@@ -942,7 +942,7 @@ def about_facts(app):
     f["commit"] = commit + (" (with local changes)" if changed else "")
   f["python"] = f"{platform.python_version()} ({sys.executable})"
   libs = []
-  for name in ("textual", "rich", "asyncssh", "textual-serve", "aiohttp", "pyte"):
+  for name in ("textual", "rich", "asyncssh", "textual-serve", "nicegui", "aiohttp", "pyte"):
     try:
       libs.append(f"{name} {importlib.metadata.version(name)}")
     except importlib.metadata.PackageNotFoundError:
