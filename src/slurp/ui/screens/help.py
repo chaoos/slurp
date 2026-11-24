@@ -520,7 +520,7 @@ file under the cursor, and (the progress file) whether slurp finds progress in i
 """),
   "ExtendScreen": ("Extend the lifetime of a link", """
 How much longer the link takes logins: 1 hour, 2, 4, 8 or 12 hours, a day, two days or a week, added to its end (to
-now, if it has ended). It says until when. A shell's or a drive's sessions that are open go on either way (this is
+now, if it has ended; not a web link: one that ended stays so, its URL opens nothing any more). It says until when. A shell's or a drive's sessions that are open go on either way (this is
 about new logins); a web link ends with its browsers.
 """),
   "NotesScreen": ("Notes", """
