@@ -4,13 +4,25 @@ on:
   push:
     branches: [main]
   pull_request:
-  workflow_dispatch:
+  workflow_dispatch: # (by hand: Actions > tests > Run workflow; or gh workflow run tests.yml -f browsers="chromium firefox webkit")
+    inputs:
+      browsers:
+        description: The browsers of the web UI's e2e tests (Playwright)
+        type: choice
+        options: ["chromium", "chromium firefox webkit", "firefox", "webkit"]
+        default: chromium
+  workflow_call: # (release.yml: the e2e tests in all three browsers before it publishes)
+    inputs:
+      browsers:
+        description: The browsers of the web UI's e2e tests (Playwright), separated by spaces
+        type: string
+        default: chromium
 
 permissions:
   contents: read
 
-concurrency:
-  group: tests-${{ github.ref }}
+concurrency: # (a run with other browsers, by hand or for a release, neither cancels nor is cancelled by the push's)
+  group: tests-${{ github.ref }}-${{ inputs.browsers || 'chromium' }}
   cancel-in-progress: true
 
 jobs:
@@ -41,7 +53,7 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: python -m pip install -e ".[all,dev]"
-      - run: python -m pytest tests/unit tests/ui
+      - run: python -m pytest tests/unit tests/ui tests/web
 
   lab:
     name: e2e (slurp against a fake Slurm over SSH)
@@ -49,6 +61,7 @@ jobs:
     timeout-minutes: 60
     env:
       SLURP_REQUIRE_LAB: "1" # a missing sshd is an error here, not a skip
+      BROWSERS: ${{ inputs.browsers || 'chromium' }} # (the web UI's browser tests: Chromium on every run, all three before a release)
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -72,8 +85,21 @@ jobs:
           sudo install -m 755 "rclone-v$v-linux-amd64/rclone" /usr/local/bin/rclone
           rclone version
       - run: python -m pip install -e ".[all,dev]"
-      - run: python -m pytest tests/e2e -v --basetemp="$RUNNER_TEMP/pytest"
-      - name: Keep the output of the e2e tests (logs, screenshots)
+      - name: Where Playwright keeps its browsers, and its version (it pins their builds) for their cache
+        id: playwright
+        run: |
+          # (explicit: Playwright looks under $XDG_CACHE_HOME when that is set, and the tests set it for slurp)
+          echo "PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright" >> "$GITHUB_ENV"
+          echo "version=$(python -c 'from importlib.metadata import version; print(version("playwright"))')" >> "$GITHUB_OUTPUT"
+          echo "browsers=$(echo $BROWSERS | tr ' ' '-')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.browsers }}
+      - name: Playwright's browsers (${{ env.BROWSERS }}; downloaded unless cached) and the libraries they need
+        run: python -m playwright install --with-deps $BROWSERS
+      - run: python -m pytest tests/e2e -v --basetemp="$RUNNER_TEMP/pytest" $(printf -- '--browser=%s ' $BROWSERS)
+      - name: Keep the output of the e2e tests (logs, screenshots, the traces of failed browser tests)
         if: always()
         uses: actions/upload-artifact@v7
         with:
