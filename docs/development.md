@@ -62,7 +62,8 @@ pre-commit run --all-files                       # the lint (ruff) and file chec
     - Logs and screenshots go to `<basetemp>/lab0/out/` (`--basetemp=DIR` sets the place).
     - One test: `python -m pytest tests/e2e/test_ui_arrays.py -k collapse`.
     - The web UI in a real browser (`test_web_*.py`, the scenarios in `web_scenarios.py`, the holder and the browser
-      in `browserkit.py`): Playwright, Chromium by default; others with `--browser firefox --browser webkit` (installed
+      in `browserkit.py`; `test_web_real.py`: W in slurp's own processes, the holder a process of its own and the app
+      in its terminal): Playwright, Chromium by default; others with `--browser firefox --browser webkit` (installed
       with `python -m playwright install firefox webkit`). `SLURP_HEADED=1` shows the browser (slowly). A failed test
       keeps the browser's trace in the output (`python -m playwright show-trace <file>.zip`: each step, the page, the
       network, the console).
