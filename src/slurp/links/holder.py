@@ -17,10 +17,22 @@ protocol: binary messages of terminal output to them, ["stdin", text], ["resize"
 and ["open_url", {url, new_tab}] to them: the app opens a URL in the browser that is active (a slurp:// link for the
 slurp helper on the user's computer, or a file to download, which the holder serves at /download/<key>).
 
+The web view has two pages. At /, the web UI: a web page of the app's own (NiceGUI, slurp/web), which the app serves on
+a Unix socket of its own and registers here; the holder passes the browsers' requests on to it, once they passed its
+checks: the token of a web link in the page's URL every time, then a ticket per browser (a cookie) for the rest, see
+docs/remote/web-access.md. Its browsers are no views: each has its own view of the app. At /terminal (and at / while the
+app has no web UI: nicegui not installed), the terminal page: textual-serve's, this terminal, one of the views.
+
+Each web link has a token of its own (the app asks for it, web_link): once the link ended (web_unlink), its URL opens
+nothing any more, by whatever way someone reaches the holder's port. The app sends these web commands over a connection
+of its own (web-control), with the key the holder gave it in its environment; when that connection closes, the web view
+stops.
+
 The holder does not import the app (it is long-lived and small); it needs pyte, and aiohttp and jinja2 (installed with
 textual-serve) for the web view."""
 
 import asyncio
+import ipaddress
 import json
 import logging
 import os
@@ -28,10 +40,12 @@ import re
 import secrets
 import signal
 import socket
+import stat
 import struct
 import subprocess
 import sys
 import termios
+import threading
 import time
 
 from .. import __version__
@@ -200,6 +214,74 @@ async def read_frame(reader):
   except (asyncio.IncompleteReadError, ConnectionError):
     return None
   return head[:1], payload
+
+# ---------------------------------------------------------------------------
+# the web UI behind the holder (docs/remote/web-access.md)
+
+WEB_DENIED = "slurp: this needs the link's URL, with its token (?token=...)"
+WEB_COMMANDS = ("web_start", "web_stop", "web_app", "web_link", "web_unlink") # (the app's: over its web-control connection)
+WEB_EXPIRY_GRACE = 30.0 # seconds after a web link's end the holder ends it itself, if the app did not (its loop stuck)
+WEB_ISSUE = 300.0 # seconds a browser's web ticket lives until its page's socket opens (its files first, over a slow relay)
+WEB_GRACE = 15.0  # ... and after its last socket closed: a page back within it goes on where it was (the web UI keeps
+                  # a page as long, web/server.py RECONNECT); later it is loaded again, with the token of its URL
+WEB_TICKETS_MAX = 1000
+WEB_MESSAGE_MAX = 2 << 20 # bytes of a websocket message from a browser at most (the web UI's page sends 1 MB at most)
+WEB_BODY_MAX = 1 << 30    # bytes of a request's body (an upload) at most
+# the web UI's paths: its own code (the same for everyone: no ticket), what is a browser's (a ticket), uploads, the socket
+NG_CODE = re.compile(r"/_nicegui/[0-9][0-9A-Za-z.+-]*/(static|libraries|components|resources|esm)/.+")
+NG_DATA = re.compile(r"/_nicegui/(?:[0-9][0-9A-Za-z.+-]*/dynamic_resources/.+|auto/(?:static|media)/.+)")
+NG_UPLOAD = re.compile(r"/_nicegui/client/[0-9A-Za-z-]+/upload/[0-9]+")
+NG_SOCKET = "/_nicegui_ws/socket.io/"
+# a browser's headers that are not passed on to the web UI: hop by hop, the holder's cookies (and all others: the web
+# UI has none), what only the holder says (X-Slurp-*, X-Forwarded-*: dropped, and its own added)
+UP_DROP = {"connection", "keep-alive", "te", "trailer", "transfer-encoding", "upgrade", "proxy-authorization",
+           "proxy-connection", "content-length", "expect", "host", "cookie", "referer", "forwarded", "x-real-ip",
+           "true-client-ip"}
+DOWN_DROP = {"connection", "keep-alive", "te", "trailer", "transfer-encoding", "upgrade", "proxy-authenticate",
+             "content-length", "set-cookie"}
+
+class WebTicket:
+  """A browser's ticket to the web UI (its cookie), for one web link: live until its page's socket opens (WEB_ISSUE at
+  most), while one of its sockets is open, and WEB_GRACE after the last one closed; never once its link ended"""
+  def __init__(self, link):
+    self.value, self.link = secrets.token_urlsafe(18), link
+    self.issued = time.monotonic()
+    self.sockets = 0
+    self.socket_seen = False
+    self.closed = 0.0
+
+  def live(self, now):
+    return bool(self.sockets) or (now - self.closed < WEB_GRACE if self.socket_seen else now - self.issued < WEB_ISSUE)
+
+def cookie_values(request, name):
+  """Every value of a cookie the request carries (aiohttp keeps only one of several with the same name: another page on
+  the same host may have set one too)"""
+  values = []
+  for header in request.headers.getall("Cookie", []):
+    for part in header.split(";"):
+      key, _, value = part.strip().partition("=")
+      if key == name:
+        values.append(value.strip().strip('"'))
+  return values
+
+def host_name(host):
+  """The name in a Host header, without its port: "localhost", "127.0.0.1", "::1", "words.trycloudflare.com"""
+  host = host.strip().lower()
+  if host.startswith("["):
+    name = host[1:host.find("]")] if "]" in host else ""
+  else:
+    name = host.rsplit(":", 1)[0] if host.count(":") == 1 else host
+  return name.rstrip(".")
+
+def private_socket(path):
+  """A Unix socket of this user in a directory only this user can enter (the web UI's: what the holder passes on to)"""
+  try:
+    sock, folder = os.lstat(path), os.lstat(os.path.dirname(path))
+  except OSError:
+    return False
+  me = os.getuid()
+  return (stat.S_ISSOCK(sock.st_mode) and sock.st_uid == me and stat.S_ISDIR(folder.st_mode) and folder.st_uid == me
+          and not stat.S_IMODE(folder.st_mode) & 0o077)
 
 # ---------------------------------------------------------------------------
 # where the holder listens
@@ -402,8 +484,21 @@ class Holder:
     self.master = None
     self.proc = None
     self.web = None       # (runner, port)
-    self.web_token = ""
-    self.web_tickets = {} # a page load's ticket (its cookie) -> when it was given (0: its websocket is open)
+    self.web_token = ""   # web_start's: it opens the pages only until the first web link has a token of its own
+    self.web_base = True
+    self.web_links = {}   # web link id -> {"token": its own, "host": its address (Cloudflare)}
+    self.web_tickets = {} # the terminal page: a page load's ticket (its cookie) -> (when it was given (0: its websocket
+                          # is open), its web link: "" for web_start's token)
+    self.web_ui = None    # the web UI's socket (the app's), while one is registered
+    self.web_client = None # (an aiohttp session to it)
+    self.web_ui_tickets = {} # the web UI: a browser's ticket (its cookie) -> WebTicket
+    self.web_dead = {}       # ... the values of tickets that ended -> when (a page back with one loads anew)
+    self.web_sockets = set() # the web UI's sockets passed on: (the browser's websocket, the web UI's, its WebTicket)
+    self.web_requests = set() # requests being passed on to the web UI: (their web link, their task)
+    self.web_controls = set() # the app's connections for its web commands (web-control)
+    self.web_owner = None    # ... the one that started the web view (or took it over): its end stops it
+    self.web_lock = asyncio.Lock()
+    self.key = secrets.token_urlsafe(18) # the app's, for its web commands (SLURP_HOLDER_KEY in its environment)
     self.info = ""        # what the app says about its web links (for the lock screens)
     self.deliveries = {}  # key -> (file name, bytes, time): downloads for the browser (see deliver)
     self.dirty = False
@@ -416,7 +511,7 @@ class Holder:
     master, slave = os.openpty()
     self.master = master
     self.set_size(self.cols, self.rows)
-    env = os.environ | {"SLURP_INNER": "1", "SLURP_HOLDER": self.path}
+    env = os.environ | {"SLURP_INNER": "1", "SLURP_HOLDER": self.path, "SLURP_HOLDER_KEY": self.key}
     env.pop("SLURP_HOLDER_SIZE", None)
     self.proc = subprocess.Popen([sys.executable, "-c", CTTY, *slurp_command(*self.args)], stdin=slave,
                                  stdout=slave, stderr=slave, start_new_session=True, env=env, close_fds=True)
@@ -465,7 +560,8 @@ class Holder:
         view.close(self.code)
       except Exception:
         pass
-    await self.web_stop()
+    async with self.web_lock:
+      await self.web_stop()
     self.done.set()
 
   # ---- views
@@ -639,6 +735,8 @@ class Holder:
     """Once a second: the lock screens (idle times), the watching views (when the screen changed)"""
     while not self.done.is_set():
       await asyncio.sleep(1)
+      self.purge_web_tickets()
+      await self.end_expired_links()
       dirty, self.dirty = self.dirty, False
       for view in list(self.views):
         if view is not self.active and (not view.watch or dirty or view.confirm):
@@ -664,6 +762,32 @@ class Holder:
         pass
       if writer in self.subscribers:
         self.subscribers.remove(writer)
+      return
+    if hello.get("type") == "web-control": # (the app's own connection for its web commands, with its key)
+      if not secrets.compare_digest(str(hello.get("key", "")).encode(), self.key.encode()):
+        writer.write(frame(b"M", {"ok": False, "error": "not the app of this session holder"}))
+        await writer.drain()
+        writer.close()
+        return
+      writer.write(frame(b"M", {"ok": True}))
+      self.web_controls.add(writer)
+      try:
+        while (f := await read_frame(reader)) is not None:
+          try:
+            request = json.loads(f[1]) if f[0] == b"M" else {}
+          except ValueError:
+            request = {}
+          reply = await self.web_command(request, writer)
+          writer.write(frame(b"M", {**reply, "id": request.get("id")})) # (the request's id: a late reply is not taken for the next)
+          await writer.drain()
+      except ConnectionError:
+        pass
+      finally:
+        self.web_controls.discard(writer)
+        if self.web_owner is writer: # (the app that has the web view is gone: so is the web view)
+          async with self.web_lock:
+            await self.web_stop()
+        writer.close()
       return
     def send(data):
       if not writer.is_closing():
@@ -699,11 +823,17 @@ class Holder:
   async def control(self, request):
     cmd = request.get("cmd")
     if cmd == "web_start":
-      port = await self.web_start()
+      async with self.web_lock:
+        port = await self.web_start()
       return {"port": port, "token": self.web_token}
     if cmd == "web_stop":
-      await self.web_stop()
+      if self.web_owner is not None: # (a slurp started in a slurp shell has the holder, not the app's connection)
+        return {"error": "the web view belongs to the app of this session holder"}
+      async with self.web_lock:
+        await self.web_stop()
       return {"ok": True}
+    if cmd in ("web_app", "web_link", "web_unlink"):
+      return {"error": "the app sends this over its own connection (web-control)"}
     if cmd == "info":
       self.info = request.get("text", "")
       self.refresh_locks()
@@ -751,7 +881,7 @@ class Holder:
     view.send_text(json.dumps(["open_url", {"url": url, "new_tab": bool(new_tab)}]))
     return {"ok": True, "view": view.label}
 
-  # ---- the web view (textual-serve's page, this terminal)
+  # ---- the web view: the web UI (the app's, passed on) and the terminal page (textual-serve's, this terminal)
   async def web_start(self):
     if self.web is not None:
       return self.web[1]
@@ -761,27 +891,30 @@ class Holder:
     serve_dir = os.path.dirname(textual_serve.__file__)
     templates = jinja2.Environment(loader=jinja2.FileSystemLoader(os.path.join(serve_dir, "templates")), autoescape=True)
     self.web_token = secrets.token_urlsafe(18)
-    self.web_tickets = {}
+    self.web_tickets, self.web_links, self.web_base, self.web_ui_tickets = {}, {}, True, {}
 
     def ticket_of(request, open_):
-      """The page's ticket, if it is valid: unused (open_ False: for its websocket, within a minute of the page
-      load) or in use by an open websocket (open_ True: downloads). The token itself is never a cookie: a page
-      needs the URL with the token every time, and what a browser kept from an earlier visit opens nothing."""
-      ticket = request.cookies.get("slurp_view", "")
-      given = next((g for t, g in self.web_tickets.items() if secrets.compare_digest(t, ticket)), None) if ticket else None
-      if given is None:
-        return None
-      return ticket if (given == 0 if open_ else given and time.time() - given < 60) else None
+      """The terminal page's ticket and its web link, if it is valid: unused (open_ False: for its websocket, within a
+      minute of the page load) or in use by an open websocket (open_ True: downloads), of a link that has not ended.
+      The token itself is never a cookie: a page needs the URL with the token every time, and what a browser kept
+      from an earlier visit opens nothing."""
+      ticket = request.cookies.get("slurp_view", "").encode()
+      found = next(((t, v) for t, v in self.web_tickets.items() if secrets.compare_digest(t.encode(), ticket)), None) if ticket else None
+      if found is None or not self.link_open(found[1][1]):
+        return None, None
+      (t, (given, link)) = found
+      return (t, link) if (given == 0 if open_ else given and time.time() - given < 60) else (None, None)
 
-    async def index(request):
-      if not secrets.compare_digest(request.query.get("token", ""), self.web_token):
-        return web.Response(status=403, text="slurp: this needs the link's URL, with its token (?token=...)")
+    async def terminal_page(request):
+      link = self.token_link(request.query.get("token", ""))
+      if link is None:
+        return web.Response(status=403, text=WEB_DENIED)
       now = time.time()
-      for t, given in list(self.web_tickets.items()):
+      for t, (given, _) in list(self.web_tickets.items()):
         if given and now - given >= 60:
           del self.web_tickets[t] # (pages that never opened their websocket)
       ticket = secrets.token_urlsafe(18)
-      self.web_tickets[ticket] = now
+      self.web_tickets[ticket] = (now, link)
       host = request.host
       secure = request.headers.get("X-Forwarded-Proto") == "https" # (through Cloudflare: the browser has HTTPS)
       page = templates.get_template("app_index.html").render(
@@ -795,14 +928,24 @@ class Holder:
       response.headers["Cache-Control"] = "no-store"
       return response
 
+    async def index(request):
+      """/: the web UI, while the app has registered it; else the terminal page"""
+      if self.web_client is not None:
+        return await self.web_ui_page(request)
+      if request.headers.get("NiceGUI-Check"): # (a page of the web UI asks, which is not there now: it asks again)
+        if self.token_link(request.query.get("token", "")) is None:
+          return web.Response(status=403, text=WEB_DENIED, headers={"Cache-Control": "no-store"})
+        return web.Response(status=503, headers={"Cache-Control": "no-store"})
+      return await terminal_page(request)
+
     async def websocket(request):
-      ticket = ticket_of(request, False)
+      ticket, link = ticket_of(request, False)
       if ticket is None:
         return web.Response(status=403)
       ws = web.WebSocketResponse(heartbeat=15)
       if not ws.can_prepare(request).ok: # (not a websocket: its ticket stays unused, it opens no download)
         return web.Response(status=400)
-      self.web_tickets[ticket] = 0 # (used: one websocket per page load; a page that closed reloads, with the token)
+      self.web_tickets[ticket] = (0, link) # (used: one websocket per page load; a page that closed reloads, with the token)
       await ws.prepare(request)
       queue = asyncio.Queue()
       def send(data):
@@ -829,6 +972,7 @@ class Holder:
       view = View(self, "web", f"{browser} (web" + (f", via Cloudflare from {remote})" if remote else ")"), send, close,
                   int(request.query.get("width", "100") or 100), int(request.query.get("height", "30") or 30))
       view.send_text = send # (a str is sent as a text message: ["open_url", ...])
+      view.link = link      # (the web link it came through: it ends with it)
       peer = request.transport.get_extra_info("peername") if request.transport else None
       view.port = peer[1] if peer else 0
       view.host = request.host.split(":")[0] if remote else "" # (only through Cloudflare: it names the link)
@@ -856,7 +1000,7 @@ class Holder:
       return ws
 
     async def download(request):
-      if ticket_of(request, True) is None:
+      if ticket_of(request, True)[0] is None:
         return web.Response(status=403)
       item = self.deliveries.get(request.match_info["key"])
       if item is None or time.time() - item[2] > 600:
@@ -868,10 +1012,29 @@ class Holder:
     async def icon_font(request):
       return web.FileResponse(icon_font_path(), headers={"Content-Type": "font/ttf", "Cache-Control": "max-age=86400"})
 
-    app = web.Application()
-    app.add_routes([web.get("/", index), web.get("/ws", websocket), web.get("/download/{key}", download),
-                    web.get("/slurp-icons.ttf", icon_font), web.static("/static", os.path.join(serve_dir, "static"))])
-    runner = web.AppRunner(app, access_log=None)
+    favicon_ico = []
+    async def favicon(request):
+      if not favicon_ico:
+        favicon_ico.append(logo.ico(sizes=(16, 32, 48)))
+      return web.Response(body=favicon_ico[0], content_type="image/x-icon", headers={"Cache-Control": "max-age=86400"})
+
+    @web.middleware
+    async def guard(request, handler):
+      """Only requests for this slurp's own addresses: else a page of another site, whose name was pointed at
+      127.0.0.1 after it loaded (DNS rebinding), reaches a web link's tunnel in the user's browser"""
+      if not request.raw_path.startswith("/"):
+        return web.Response(status=400)
+      if not self.allowed_host(request.headers.get("Host", "")):
+        return web.Response(status=421, text="slurp: not for this address")
+      return await handler(request)
+
+    app = web.Application(middlewares=[guard])
+    app.add_routes([web.get("/", index), web.get("/terminal", terminal_page), web.get("/ws", websocket),
+                    web.get("/download/{key}", download), web.get("/slurp-icons.ttf", icon_font),
+                    web.get("/favicon.ico", favicon), web.static("/static", os.path.join(serve_dir, "static"))])
+    app.router.add_route("*", "/_nicegui_ws/{tail:.*}", self.web_ui_socket)
+    app.router.add_route("*", "/_nicegui/{tail:.*}", self.web_ui_files)
+    runner = web.AppRunner(app, access_log=None, shutdown_timeout=2)
     await runner.setup()
     site = web.TCPSite(runner, "127.0.0.1", 0)
     await site.start()
@@ -886,11 +1049,373 @@ class Holder:
     runner, port = self.web
     self.web = None
     self.web_tickets = {}
+    await self.web_ui_set(None)
+    self.web_links, self.web_base, self.web_ui_tickets, self.web_dead, self.web_owner = {}, True, {}, {}, None
     for view in [v for v in self.views if v.kind == "web"]:
       view.close(None)
       self.detach(view)
     await runner.cleanup()
     log.info(f"web view on port {port} stopped")
+
+  async def web_command(self, request, channel=None):
+    """A web command of the app (over its web-control connection, channel)"""
+    cmd = request.get("cmd")
+    async with self.web_lock:
+      if cmd == "web_start":
+        port = await self.web_start()
+        self.web_owner = channel # (the app's own web view: only it stops it, its end does too)
+        return {"port": port, "token": self.web_token}
+      if cmd == "web_stop":
+        await self.web_stop()
+        return {"ok": True}
+      if self.web is None:
+        return {"error": "the web view does not run"}
+      if self.web_owner is None: # (started another way, e.g. by an older slurp's request: now the app's)
+        self.web_owner = channel
+      if cmd == "web_app": # the web UI's socket, or none
+        path = request.get("socket") or None
+        if path is not None and not private_socket(path):
+          return {"error": "not a socket of this user in a private directory"}
+        await self.web_ui_set(path)
+        return {"ok": True}
+      if cmd == "web_link": # a web link's own token (made the first time), its end, its address (Cloudflare)
+        link = str(request.get("link") or "")
+        if not link:
+          return {"error": "which link?"}
+        entry = self.web_links.setdefault(link, {"token": secrets.token_urlsafe(18), "host": "", "expires": None})
+        if request.get("host"):
+          entry["host"] = host_name(str(request["host"]))
+        if "expires" in request:
+          entry["expires"] = float(request["expires"]) if request["expires"] else None
+        if self.web_base: # (from now on only the links' own tokens open the pages: what came with web_start's ends)
+          self.web_base = False
+          await self.web_end_of("")
+        return {"token": entry["token"]}
+      if cmd == "web_unlink":
+        await self.web_unlink(str(request.get("link") or ""))
+        return {"ok": True}
+    return {"error": f"unknown request {cmd!r}"}
+
+  async def web_unlink(self, link):
+    """A web link ended: its token opens nothing any more, and what came through it ends"""
+    if self.web_links.pop(link, None) is None:
+      return
+    log.info(f"web link {link} ended")
+    await self.web_end_of(link)
+
+  async def web_end_of(self, link):
+    """What came in with a web link's token ends: the terminal page's views, the web UI's tickets, sockets and the
+    requests being passed on"""
+    for t, (_, l) in list(self.web_tickets.items()):
+      if l == link:
+        del self.web_tickets[t]
+    for view in [v for v in self.views if v.kind == "web" and getattr(v, "link", None) == link]:
+      view.close(None)
+      self.detach(view)
+    for value, t in list(self.web_ui_tickets.items()):
+      if t.link == link:
+        del self.web_ui_tickets[value]
+        self.web_dead[value] = time.monotonic()
+    for l, task in list(self.web_requests):
+      if l == link:
+        task.cancel()
+    await asyncio.gather(*(self.close_web_socket(r) for r in list(self.web_sockets) if r[2].link == link))
+
+  async def end_expired_links(self):
+    """(each second) A web link whose end passed WEB_EXPIRY_GRACE ago ends here too: the app ends it at its end (its
+    pages say so first), but not while its loop is stuck"""
+    now = time.time()
+    for link in [l for l, e in self.web_links.items() if e["expires"] and now > e["expires"] + WEB_EXPIRY_GRACE]:
+      async with self.web_lock:
+        await self.web_unlink(link)
+
+  async def web_ui_set(self, path):
+    """The web UI's socket (the app's NiceGUI), or none: what went to the old one ends"""
+    if path == self.web_ui and (path is None) == (self.web_client is None):
+      return # (W again: the same web UI, its pages go on)
+    await asyncio.gather(*(self.close_web_socket(r) for r in list(self.web_sockets)))
+    if self.web_client is not None:
+      await self.web_client.close()
+    self.web_ui = self.web_client = None
+    if path:
+      import aiohttp
+      # (a new connection for each request: nothing of one browser's goes over another's)
+      self.web_client = aiohttp.ClientSession(connector=aiohttp.UnixConnector(path=path, force_close=True),
+                                              auto_decompress=False, cookie_jar=aiohttp.DummyCookieJar(),
+                                              timeout=aiohttp.ClientTimeout(total=None, sock_connect=5))
+      self.web_ui = path
+    log.info(f"web UI: {path or 'none'}")
+
+  async def close_web_socket(self, record):
+    for ws in record[:2]:
+      try:
+        await asyncio.wait_for(ws.close(), 2)
+      except Exception:
+        pass
+
+  # ---- who may come in: tokens, tickets, addresses
+  def token_link(self, token):
+    """The web link whose token it is ("" for web_start's, while it opens the pages), None if none"""
+    if not token:
+      return None
+    given = token.encode()
+    for link, entry in self.web_links.items():
+      if secrets.compare_digest(given, entry["token"].encode()):
+        return link
+    if self.web_base and self.web_token and secrets.compare_digest(given, self.web_token.encode()):
+      return ""
+    return None
+
+  def link_open(self, link):
+    return link in self.web_links or link == "" and self.web_base
+
+  def cloudflare_host(self, host):
+    """The address a browser asked for is a Cloudflare link's (one of this slurp's: the app named it)"""
+    name = host_name(host)
+    return bool(name) and any(entry["host"] == name for entry in self.web_links.values())
+
+  def allowed_host(self, host):
+    """The address a browser asked for (its Host header) is one of this slurp's: localhost or an IP address (any
+    port: a tunnel's local end), or the address of one of its Cloudflare links"""
+    name = host_name(host)
+    if name == "localhost":
+      return True
+    try:
+      ipaddress.ip_address(name)
+      return True
+    except ValueError:
+      return self.cloudflare_host(host)
+
+  def https(self, request):
+    """The browser has HTTPS: through Cloudflare (one of its links' addresses, or as cloudflared says)"""
+    return request.headers.get("X-Forwarded-Proto") == "https" or self.cloudflare_host(request.headers.get("Host", ""))
+
+  def same_origin(self, request):
+    """The request comes from a page of this very address (scheme, host and port): its Origin, set by the browser"""
+    origin = request.headers.get("Origin", "").strip().lower()
+    scheme = "https" if self.https(request) else "http"
+    return bool(origin) and origin == f"{scheme}://{request.headers.get('Host', '').strip().lower()}"
+
+  def web_cookie(self, request):
+    """The name of a browser's web ticket: one per port of the address it asked for (two slurps on two local ports do
+    not take each other's: cookies do not tell ports apart), __Host-slurp_web under HTTPS (Cloudflare)"""
+    if self.https(request):
+      return "__Host-slurp_web"
+    host = request.headers.get("Host", "")
+    port = host.rsplit(":", 1)[1] if ":" in host.rsplit("]", 1)[-1] else "80"
+    return f"slurp_web_{port}" if port.isdigit() else "slurp_web"
+
+  def web_ticket(self, request, link=None):
+    """The browser's live web ticket (of that web link), None if it has none. Every value of its cookie counts: a page
+    on another port of the same host can add a cookie of that name, it cannot take the browser's away."""
+    now = time.monotonic()
+    for value in cookie_values(request, self.web_cookie(request)):
+      t = self.web_ui_tickets.get(value)
+      if t is not None and t.live(now) and self.link_open(t.link) and (link is None or t.link == link):
+        return t
+    return None
+
+  def purge_web_tickets(self):
+    now = time.monotonic()
+    for value, t in list(self.web_ui_tickets.items()):
+      if not (t.live(now) and self.link_open(t.link)):
+        del self.web_ui_tickets[value]
+        self.web_dead[value] = now
+    for value, when in list(self.web_dead.items()):
+      if now - when > 600:
+        del self.web_dead[value]
+
+  # ---- the web UI, passed on
+  async def web_ui_page(self, request):
+    """The web UI's page (/), or its check of it: the URL's token every time, then the browser's ticket for that link
+    (kept across its tabs and reloads)"""
+    from aiohttp import web
+    link = self.token_link(request.query.get("token", ""))
+    if link is None:
+      return web.Response(status=403, text=WEB_DENIED, headers={"Cache-Control": "no-store"})
+    if request.headers.get("NiceGUI-Check"): # the page asks whether it is still there (its socket failed)
+      if not await self.web_ui_answers():
+        return web.Response(status=503, headers={"Cache-Control": "no-store"}) # (it asks again later)
+      presented = cookie_values(request, self.web_cookie(request))
+      if self.web_ticket(request, link) is None and any(v in self.web_dead or v in self.web_ui_tickets for v in presented):
+        # (its ticket ended, so did its page in the web UI: load it anew; without any ticket, the browser keeps no
+        # cookies for this address: loading again would only repeat)
+        return web.Response(status=303, headers={"Location": request.path_qs, "Cache-Control": "no-store"})
+      return web.Response(status=204, headers={"Cache-Control": "no-store"})
+    if request.method != "GET":
+      return web.Response(status=405)
+    self.purge_web_tickets()
+    ticket = self.web_ticket(request, link)
+    if ticket is None:
+      if len(self.web_ui_tickets) >= WEB_TICKETS_MAX: # (a flood of page loads: the oldest without a socket go)
+        idle = sorted((t for t in self.web_ui_tickets.values() if not t.sockets), key=lambda t: t.issued)
+        for t in idle[:len(self.web_ui_tickets) - WEB_TICKETS_MAX + 1]:
+          del self.web_ui_tickets[t.value]
+      ticket = WebTicket(link)
+      self.web_ui_tickets[ticket.value] = ticket
+    ticket.issued, ticket.socket_seen = time.monotonic(), False # (its page's socket is to come)
+    secure = self.https(request)
+    def page(response):
+      response.set_cookie(self.web_cookie(request), ticket.value, httponly=True, samesite="Strict", secure=secure, path="/")
+      response.headers["Cache-Control"] = "no-store"
+      response.headers["Referrer-Policy"] = "no-referrer"
+      response.headers["X-Frame-Options"] = "DENY"
+      response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+    return await self.web_ui_pass(request, link, page)
+
+  async def web_ui_answers(self):
+    """The web UI's socket takes connections"""
+    if self.web_ui is None or not private_socket(self.web_ui):
+      return False
+    try:
+      _, writer = await asyncio.wait_for(asyncio.open_unix_connection(self.web_ui), 2)
+      writer.close()
+      return True
+    except (OSError, asyncio.TimeoutError):
+      return False
+
+  async def web_ui_files(self, request):
+    """The web UI's files: its own code to anyone who reaches the holder (the same for everyone), the rest only with
+    a live ticket (uploads also only from its page)"""
+    from aiohttp import web
+    if self.web_client is None:
+      return web.Response(status=404)
+    path = request.path
+    if "/../" in path or "/./" in path or "//" in path or "\\" in path or path.endswith(("/..", "/.")):
+      return web.Response(status=404)
+    if request.method in ("GET", "HEAD") and NG_CODE.fullmatch(path):
+      return await self.web_ui_pass(request, None)
+    ticket = self.web_ticket(request)
+    if ticket is None:
+      return web.Response(status=403, text=WEB_DENIED)
+    if (request.method in ("GET", "HEAD") and NG_DATA.fullmatch(path)
+        or request.method == "POST" and NG_UPLOAD.fullmatch(path) and self.same_origin(request)):
+      return await self.web_ui_pass(request, ticket.link)
+    return web.Response(status=403, text=WEB_DENIED)
+
+  async def web_ui_socket(self, request):
+    """The web UI page's socket: socket.io over a websocket only, from its page's own address, with a live ticket;
+    then relayed both ways until one side closes"""
+    from aiohttp import web, WSMsgType
+    import aiohttp
+    if self.web_client is None:
+      return web.Response(status=503)
+    query = request.rel_url.query
+    if (request.path != NG_SOCKET or request.method != "GET" or request.headers.get("Upgrade", "").lower() != "websocket"
+        or query.getall("transport", []) != ["websocket"] or query.getall("EIO", []) != ["4"] or not self.same_origin(request)):
+      return web.Response(status=403, text=WEB_DENIED)
+    ticket = self.web_ticket(request)
+    if ticket is None:
+      return web.Response(status=403, text=WEB_DENIED)
+    if not private_socket(self.web_ui): # (checked at each connection: the socket file of this user, in its directory)
+      return web.Response(status=503)
+    try:
+      up = await self.web_client.ws_connect(self.web_ui_url(request), headers=self.web_ui_headers(request, ticket.link, self.https(request), True),
+                                            max_msg_size=0, autoclose=False, autoping=True)
+    except aiohttp.WSServerHandshakeError as e:
+      return web.Response(status=e.status if 400 <= e.status < 600 else 503)
+    except (aiohttp.ClientError, OSError, asyncio.TimeoutError):
+      return web.Response(status=503)
+    down = web.WebSocketResponse(max_msg_size=WEB_MESSAGE_MAX, autoclose=False, autoping=True)
+    try:
+      await down.prepare(request)
+    except Exception:
+      await up.close()
+      raise
+    record = (down, up, ticket)
+    ticket.sockets += 1
+    ticket.socket_seen = True
+    self.web_sockets.add(record)
+    async def relay(source, target):
+      async for message in source:
+        if message.type == WSMsgType.TEXT:
+          await target.send_str(message.data)
+        elif message.type == WSMsgType.BINARY:
+          await target.send_bytes(message.data)
+        else:
+          break
+    tasks = [asyncio.ensure_future(relay(down, up)), asyncio.ensure_future(relay(up, down))]
+    try:
+      await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+      for t in tasks:
+        t.cancel()
+      await asyncio.gather(*tasks, return_exceptions=True) # (they read no more: the websockets can close)
+      self.web_sockets.discard(record)
+      ticket.sockets -= 1
+      if not ticket.sockets:
+        ticket.closed = time.monotonic()
+      await self.close_web_socket(record)
+    return down
+
+  @staticmethod
+  def web_ui_url(request):
+    """The request's address at the web UI: the same path, its query without the token"""
+    from yarl import URL
+    query = [(k, v) for k, v in request.rel_url.query.items() if k != "token"]
+    return URL("http://slurp" + request.rel_url.raw_path, encoded=True).with_query(query)
+
+  @staticmethod
+  def web_ui_headers(request, link, https, socket=False):
+    """A browser's request headers for the web UI: without what only the holder says (it adds its own), cookies, and
+    hop-by-hop headers; with the web link it came through and the scheme the browser has"""
+    from multidict import CIMultiDict
+    out = CIMultiDict()
+    for k, v in request.headers.items():
+      lk = k.lower()
+      if "_" in lk or lk in UP_DROP or lk.startswith(("x-slurp-", "x-forwarded-")) or socket and lk.startswith("sec-websocket-"):
+        continue
+      out.add(k, v)
+    out["Host"] = request.headers.get("Host", "")
+    out["X-Forwarded-Proto"] = "https" if https else "http"
+    out["X-Slurp-Link"] = link or ""
+    return out
+
+  async def web_ui_pass(self, request, link, page=None):
+    """Pass a request on to the web UI (its body streamed, WEB_BODY_MAX at most), its answer back: without cookies of
+    the web UI, cached nowhere but NiceGUI's own code (privately). link: its web link (None: NiceGUI's own code), whose
+    end ends the request too."""
+    from aiohttp import web
+    if request.content_length is not None and request.content_length > WEB_BODY_MAX:
+      return web.Response(status=413)
+    if not private_socket(self.web_ui): # (checked at each connection: the socket file of this user, in its directory)
+      return web.Response(status=503, text="slurp: the web UI does not answer")
+    async def body():
+      size = 0
+      async for chunk in request.content.iter_chunked(1 << 16):
+        size += len(chunk)
+        if size > WEB_BODY_MAX:
+          raise ValueError("the request is too large")
+        yield chunk
+    response = None
+    record = (link, asyncio.current_task())
+    if link is not None:
+      self.web_requests.add(record)
+    try:
+      async with self.web_client.request(request.method, self.web_ui_url(request),
+                                         headers=self.web_ui_headers(request, link, self.https(request)),
+                                         data=body() if request.body_exists else None, allow_redirects=False) as up:
+        response = web.StreamResponse(status=up.status, reason=up.reason)
+        for k, v in up.headers.items():
+          if k.lower() not in DOWN_DROP and not k.lower().startswith("access-control-"):
+            response.headers.add(k, v)
+        cache = response.headers.get("Cache-Control", "")
+        response.headers["Cache-Control"] = (cache.replace("public", "private") if NG_CODE.fullmatch(request.path) and "immutable" in cache
+                                             else "no-store")
+        if page is not None:
+          page(response)
+        await response.prepare(request)
+        async for chunk in up.content.iter_any():
+          await response.write(chunk)
+        await response.write_eof()
+        return response
+    except Exception as e: # (the web UI went away, the browser did, a body too large)
+      log.info(f"web UI: {request.method} {request.path}: {e!r}")
+      if response is not None and response.prepared:
+        return response
+      return web.Response(status=503, text="slurp: the web UI does not answer")
+    finally:
+      self.web_requests.discard(record)
 
   # ---- the holder's life
   async def run(self):
@@ -1039,10 +1564,14 @@ def attach(path):
 
 def control(cmd, timeout=5, path=None, **kw):
   """A request of the app to its holder (or to the holder at path) -> the reply (dict); None if slurp does not run
-  under a holder"""
+  under a holder. The web commands (WEB_COMMANDS) of the app go over its own connection (web_channel)."""
   path = path or os.environ.get("SLURP_HOLDER")
   if not path:
     return None
+  if cmd in WEB_COMMANDS and path == os.environ.get("SLURP_HOLDER"):
+    channel = web_channel()
+    if channel is not None:
+      return channel.request(cmd, timeout, **kw)
   s = socket.socket(socket.AF_UNIX)
   s.settimeout(timeout)
   try:
@@ -1062,6 +1591,103 @@ def control(cmd, timeout=5, path=None, **kw):
 
 def under_holder():
   return bool(os.environ.get("SLURP_HOLDER"))
+
+_key = None # the app's key for its web commands
+_channel = None
+_channel_lock = threading.Lock()
+
+def take_key():
+  """(the app, as it starts) The key its holder gave it for the web commands, out of its environment: what it starts
+  (shells, a slurp in a shell) does not get it. (Processes of the same user can still read the environment the app
+  started with, /proc/<pid>/environ: the key keeps apart what merely inherits SLURP_HOLDER, not the user's own code.)"""
+  global _key
+  _key = os.environ.pop("SLURP_HOLDER_KEY", None) or _key
+
+class WebChannel:
+  """The app's own connection to its holder for the web commands: opened with the first one, kept until the app ends,
+  with the key the holder gave the app. The holder takes the web commands only on it, and its end stops the web view.
+  Open, it reaches the holder also after the holder's socket file is gone (systemd removes $XDG_RUNTIME_DIR at the
+  user's last logout, while slurp runs on). Each request has an id: a reply that came too late is skipped."""
+  def __init__(self, path, key):
+    self.lock = threading.Lock()
+    self.last = 0
+    self.buffer = b""
+    self.sock = socket.socket(socket.AF_UNIX)
+    self.sock.settimeout(5)
+    try:
+      self.sock.connect(path)
+      self.sock.sendall(frame(b"M", {"type": "web-control", "key": key}))
+      reply = self._reply(time.monotonic() + 5)
+    except (OSError, ValueError) as e:
+      self.sock.close()
+      raise OSError(f"no answer from the session holder: {e}") from None
+    if not reply or not reply.get("ok"):
+      self.sock.close()
+      raise OSError((reply or {}).get("error", "refused"))
+
+  @property
+  def broken(self):
+    return self.sock is None
+
+  def _reply(self, deadline):
+    """The next frame (dict), None when the time is up (the connection stays: what comes later is read next time)"""
+    while len(self.buffer) < 5 or len(self.buffer) < 5 + struct.unpack(">I", self.buffer[1:5])[0]:
+      left = deadline - time.monotonic()
+      if left <= 0:
+        return None
+      self.sock.settimeout(left)
+      try:
+        chunk = self.sock.recv(65536)
+      except socket.timeout:
+        return None
+      if not chunk:
+        raise OSError("the session holder closed the connection")
+      self.buffer += chunk
+    size = struct.unpack(">I", self.buffer[1:5])[0]
+    payload, self.buffer = self.buffer[5:5 + size], self.buffer[5 + size:]
+    return json.loads(payload)
+
+  def request(self, cmd, timeout=5, **kw):
+    """-> the holder's reply; None when it did not come in time, or the connection is gone"""
+    with self.lock:
+      if self.sock is None:
+        return None
+      self.last += 1
+      deadline = time.monotonic() + timeout
+      try:
+        self.sock.settimeout(timeout)
+        self.sock.sendall(frame(b"M", {"cmd": cmd, "id": self.last, **kw}))
+        while (reply := self._reply(deadline)) is not None:
+          if reply.pop("id", None) == self.last:
+            return reply
+        return None # (late: skipped when it comes)
+      except (OSError, ValueError) as e:
+        log.info(f"the web commands' connection to the session holder ended: {e}")
+        self.sock.close()
+        self.sock = None
+        return None
+
+  def close(self):
+    with self.lock:
+      if self.sock is not None:
+        self.sock.close()
+        self.sock = None
+
+def web_channel():
+  """The app's connection for its web commands (made with the first one); None without a key from its holder (a slurp
+  started in a slurp shell, slurp without a holder)"""
+  global _channel
+  path = os.environ.get("SLURP_HOLDER")
+  if not path or not _key:
+    return None
+  with _channel_lock:
+    if _channel is None or _channel.broken:
+      try:
+        _channel = WebChannel(path, _key)
+      except OSError as e:
+        log.info(f"no connection for the web commands: {e}")
+        _channel = None
+    return _channel
 
 def subscribe(changed):
   """(a thread of the app) changed(kind, label, port, host) whenever the active view changes (port, host: a

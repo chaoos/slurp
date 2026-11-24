@@ -1,0 +1,88 @@
+"""Helpers of the web UI's tests: a fake core (what the app hands the web UI), the holder in front of the real web UI
+(NiceGUI on its thread), a browser as plain requests (no JavaScript)."""
+import asyncio
+import json
+import re
+
+TABS = [{"id": 0, "name": "Local", "where": "this machine", "connection": "● local", "level": "good"},
+        {"id": 1, "name": "daint", "where": "user@daint.alps.cscs.ch", "connection": "● healthy · 12 ms", "level": "good"},
+        {"id": 2, "name": "jureca", "where": "jureca", "connection": "○ not connected", "level": "warn"}]
+
+
+class FakeCore:
+  """What the app gives the web UI (ui/webui.py's WebCore): the tabs, as plain data"""
+  def __init__(self, rows=()):
+    self.rows = [dict(r) for r in rows]
+
+  def tabs(self):
+    return list(self.rows)
+
+
+class Front:
+  """A holder (in this process, without an app: its web view only) in front of the real web UI"""
+  def __init__(self, holder, server, port):
+    self.holder, self.server, self.port = holder, server, port
+    self.base = f"http://127.0.0.1:{port}"
+
+  async def command(self, cmd, **kw):
+    return await self.holder.web_command({"cmd": cmd, **kw})
+
+
+def with_front(scenario, web_ui=True):
+  """Run scenario(front) with a holder's web view, and the web UI registered with it (web_ui False: not)"""
+  async def run():
+    from slurp.links import holder
+    from slurp.web.server import WebServer
+    h = holder.Holder("/nonexistent", [])
+    port = await h.web_start()
+    server = WebServer(FakeCore(TABS))
+    try:
+      if web_ui:
+        path = await asyncio.to_thread(server.start)
+        reply = await h.web_command({"cmd": "web_app", "socket": path})
+        assert reply == {"ok": True}, reply
+      await scenario(Front(h, server, port))
+    finally:
+      await asyncio.to_thread(server.stop)
+      async with h.web_lock:
+        await h.web_stop()
+  asyncio.run(run())
+
+
+def browser():
+  """A browser's cookies (also for 127.0.0.1)"""
+  import aiohttp
+  return aiohttp.ClientSession(cookie_jar=aiohttp.CookieJar(unsafe=True))
+
+
+def client_id(page):
+  """The id of the page's client in the web UI (in the page's socket query)"""
+  m = re.search(r"""["']client_id["']:\s*["']([0-9a-f-]{36})["']""", page)
+  return m.group(1) if m else ""
+
+
+def socket_url(base, cid, transport="websocket", tab="tab-1"):
+  return (f"{base}/_nicegui_ws/socket.io/?client_id={cid}&next_message_id=0&implicit_handshake=true&document_id=doc-1"
+          f"&tab_id={tab}&old_tab_id=null&EIO=4&transport={transport}")
+
+
+async def open_socket(session, base, cid, origin=None, headers=None, **kw):
+  """The page's socket as its script opens it: engine.io's open, socket.io's connect -> (status, the websocket or None,
+  socket.io's answer)"""
+  import aiohttp
+  h = {"Origin": base if origin is None else origin} if origin != "" else {}
+  try:
+    ws = await session.ws_connect(socket_url(base, cid, **kw), headers={**h, **(headers or {})})
+  except aiohttp.WSServerHandshakeError as e:
+    return e.status, None, ""
+  opened = await ws.receive(timeout=5)
+  if opened.type != aiohttp.WSMsgType.TEXT or not opened.data.startswith("0"):
+    return 101, ws, ""
+  await ws.send_str("40")
+  answer = await ws.receive(timeout=5)
+  return 101, ws, answer.data if answer.type == aiohttp.WSMsgType.TEXT else ""
+
+
+def connected(answer):
+  """socket.io's answer to the connect: accepted (40{"sid": ...}), not refused (44{...})"""
+  return answer.startswith("40") and "sid" in json.loads(answer[2:] or "{}")
