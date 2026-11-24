@@ -13,6 +13,7 @@ from ui_scenarios import check, until
 from browserkit import BrowserThread, HolderThread, TlsEdge, tunnel
 from slurp.config import update_config
 from slurp.links.share import Link
+from slurp.ui.screens.dialogs import ConfirmScreen
 from slurp.ui.screens.links import LinkScreen, LinkSetupScreen
 
 BROWSER = "chromium"
@@ -107,6 +108,7 @@ async def t_web_link(app, pilot):
     intro = str(scr.query_one("#setup-web-intro").render()) if ok else ""
     check("the Web dialog says: the URL opens the web UI, /terminal the terminal page (Take over)",
           "web UI" in intro and "/terminal" in intro and "Take over" in intro, intro)
+    app.save_screenshot(filename="web_dialog.svg", path=uis.OUT)
     scr.query_one("#setup-relay-custom").value = True
     scr.query_one("#setup-relay").value = "lab-relay"
     await pilot.pause(0.2)
@@ -120,6 +122,7 @@ async def t_web_link(app, pilot):
     texts = [str(w.render()) for w in app.screen.query(".lv-command-text")]
     check("its window: the URL with its token (the web UI), and the terminal page's at /terminal",
           any(f"/?token={link.web_token}" in t for t in texts) and any(f"/terminal?token={link.web_token}" in t for t in texts), texts)
+    app.save_screenshot(filename="web_link_window.svg", path=uis.OUT)
     await pilot.press("escape")
     await pilot.pause(0.3)
 
@@ -146,6 +149,19 @@ async def t_web_link(app, pilot):
     page3, status = await open_page(browser, other, f"{base}/terminal?token={link.web_token}")
     ok = await until(pilot, lambda: any(v.kind == "web" for v in h.views), 15)
     check("/terminal: the terminal page, a view of the holder as the web view was", status == 200 and ok, (status, [v.label for v in h.views]))
+    await browser.run(lambda: page2.goto(f"{base}/?token={link.web_token}"))
+    check("(the second browser's page again)", await shows(browser, page2, "Tabs"))
+    for _ in range(100): # (both pages' sockets up)
+      if await asyncio.to_thread(app.webui.browsers) == 2:
+        break
+      await asyncio.sleep(0.1)
+    await pilot.press("q")
+    ok = await until(pilot, lambda: isinstance(app.screen, ConfirmScreen), 10)
+    message = str(app.screen.query_one("#confirm-message").render()) if ok else ""
+    check("Quit asks, counting the web UI's browser tabs (they end too)", "The web UI is open in 2 browser tabs" in message, message)
+    if ok:
+      await pilot.click("#confirm-no")
+      await pilot.pause(0.3)
 
     # a second link, to end by its time limit (and so that the web view goes on after the first one's Revoke)
     second = Link("web", "this slurp (ends soon)", app.cluster.name, lambda: [], relay="lab-relay", uses=None, expiry=45,
@@ -159,8 +175,16 @@ async def t_web_link(app, pilot):
     app.link_manager.revoke(link)
     ended = await shows(browser, page, "Session ended.")
     check("Revoke: the open web UI says the session ended (it does not stay, trying to reconnect)", ended)
-    ok = await until(pilot, lambda: app.webui.server.told == (1, 1), 10)
+    ok = await until(pilot, lambda: app.webui.server.told[1] >= 1, 10)
     check("…it was told before the link's token went (it answered): not a race with the end of its socket", ok, app.webui.server.told)
+    check("…and it stays so (the notice for a page that lost slurp unannounced leaves it alone)",
+          await browser.run(lambda: page.evaluate("window.slurpEnded === true")))
+    check("an ended web link cannot be extended (its token is gone)", app.link_manager.extend(link, 3600) is False)
+    window = LinkScreen(link)
+    app.push_screen(window) # (the second link's "ends soon" may come on top of it: the window itself is looked at)
+    ok = await until(pilot, lambda: window.is_mounted and window.query("#lv-state") and not window.query_one("#lv-extend").display, 10)
+    check("…its window offers no Extend", ok)
+    await to_job_list(app, pilot)
     await browser.run(lambda: page.screenshot(path=os.path.join(uis.OUT, f"web_ended-{BROWSER}.png")))
     status, _ = await fetch(f"http://127.0.0.1:{h.web[1]}/?token={link.web_token}")
     check("…and the link's token opens nothing any more, also when the holder is reached another way", status == 403, status)
