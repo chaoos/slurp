@@ -217,7 +217,9 @@ def extend_link(screen, link, done=None):
   def chosen(seconds):
     if not seconds:
       return
-    screen.app.link_manager.extend(link, seconds)
+    if not screen.app.link_manager.extend(link, seconds):
+      screen.app.notify(f"link {link.id} cannot be extended: " + "it ended: its URL opens nothing any more (make a new one)", severity="warning", timeout=8)
+      return
     screen.app.notify(f"link {link.id} extended: until {end_text(link.expires)}", timeout=5)
     if done is not None:
       done()
@@ -268,7 +270,10 @@ class WebEndingScreen(ModalScreen):
     def done(seconds):
       if not seconds:
         return
-      self.app.link_manager.extend(self.link, seconds)
+      if not self.app.link_manager.extend(self.link, seconds):
+        self.app.notify(f"web link {self.link.id} cannot be extended: " + "it ended: its URL opens nothing any more (make a new one)", severity="warning", timeout=8)
+        self.dismiss()
+        return
       self.app.notify(f"web link {self.link.id} extended: until {end_text(self.link.expires)}", timeout=5)
       self.dismiss()
     self.app.push_screen(ExtendScreen(self.link), done)
@@ -576,6 +581,25 @@ class LinkSetupScreen(ModalScreen):
       update_config(**{key: relay}, link_relay_custom=relay)
     elif relay != relay_setting(self.kind):
       update_config(**{key: relay})
+    if self.kind != "web":
+      self.create_link(link)
+      return
+    # a web link: a token of its own first (before its URL shows anywhere: once the link ended, its URL opens nothing)
+    create = self.query_one("#setup-create", Button)
+    create.disabled = True
+    def answered(result):
+      token, why = result or (None, None)
+      create.disabled = False
+      if why is not None:
+        self.notify(f"cannot create the link: {why}", severity="error")
+        return
+      if token:
+        link.web_token = token
+      self.create_link(link)
+    from ...cluster.remote import in_background
+    in_background(self, lambda: self.app.webui.link_token(link), answered, group="web-link", connection=None)
+
+  def create_link(self, link):
     try:
       self.app.link_manager.create(link)
     except Exception as e:
@@ -721,7 +745,7 @@ class LinkScreen(ModalScreen):
     grid.add_row("Valid", valid)
     extend = self.query("#lv-extend")
     if extend:
-      extend.first().display = link.expiry is not None and not link.revoked
+      extend.first().display = link.expiry is not None and not link.revoked and not link.web_ended and link.web_ending is None
     grid.add_row("Relay", relay)
     grid.add_row("Logins", logins)
     if link.cloudflare:

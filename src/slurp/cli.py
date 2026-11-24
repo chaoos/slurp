@@ -150,6 +150,8 @@ def main():
           file=sys.stderr)
 
   from . import state
+  from .links import holder
+  holder.take_key() # (under a holder: the key of the app's web commands, before anything is started from here)
   from .ui.app import Slurp
   state.setup_logging(args.log)
   app = Slurp()

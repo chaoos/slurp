@@ -296,6 +296,8 @@ class Link:
   server: object = None
   tunnel: object = None          # asyncio process of the relay tunnel
   task: object = None
+  web_ended: bool = False        # a web link that ended: what came through it was told and its token is gone (end_web)
+  web_ending: object = None      # (the task telling it)
 
   @property
   def expires(self):
@@ -509,11 +511,14 @@ def client_commands(link):
 
 class ShareManager:
   """The links of the app and their sessions. events(kind, link, session, message) is called on the event loop for
-  "login", "failure", "locked", "ended", "relay", "closed"."""
+  "login", "failure", "locked", "ended", "relay", "closed". end_web(link) (a coroutine, the app's): a web link ended
+  (revoked, expired, or nothing left of it); it runs before the link's sessions and tunnel are ended, so that the pages
+  of the web UI that came through it can say so first, and the holder forgets its token."""
 
-  def __init__(self, events=lambda *a: None):
+  def __init__(self, events=lambda *a: None, end_web=None):
     self.links = []
     self.events = events
+    self.end_web = end_web
 
   # ---- links
   def create(self, link):
@@ -756,13 +761,15 @@ class ShareManager:
         link.server = None
         audit(f"link {link.id} takes no more logins: {link.why_closed()}")
         self.events("closed", link, None, link.why_closed())
-      if link.kind == "web" and link.expired() and link.live_sessions:
+      if link.kind == "web" and not link.web_ended and (link.revoked or link.expired() or link.finished):
+        self.end_web_link(link)
+      if link.kind == "web" and link.expired() and link.live_sessions and link.web_ended:
         # (a web link's session is the browser's way into all of slurp: its lifetime ends it, as Revoke does; the
         # tunnel closes with it, and the web view once no web link is left)
         audit(f"link {link.id} expired: its {len(link.live_sessions)} web session(s) ended")
         for s in link.live_sessions:
           s.close()
-      if link.finished and link.tunnel is not None and link.tunnel.returncode is None:
+      if link.finished and (link.kind != "web" or link.web_ended) and link.tunnel is not None and link.tunnel.returncode is None:
         try:
           link.tunnel.terminate()
         except ProcessLookupError:
@@ -791,10 +798,35 @@ class ShareManager:
   def revoke(self, link, end_sessions=True):
     link.revoked = True
     audit(f"link {link.id} revoked")
-    if end_sessions:
+    if end_sessions and (link.kind != "web" or self.end_web is None): # (a web link's: once end_web told its pages)
       for s in link.live_sessions:
         s.close()
     self.tick()
+
+  def end_web_link(self, link):
+    """A web link that ended (revoked, expired, nothing left of it): end_web first, then its sessions and its tunnel
+    (tick); at once without end_web"""
+    if link.web_ending is not None or link.web_ended:
+      return
+    if self.end_web is None:
+      link.web_ended = True
+      return
+    async def end():
+      try:
+        await asyncio.wait_for(self.end_web(link), 10)
+      except Exception as e:
+        log.warning(f"ending web link {link.id}: {e!r}")
+      link.web_ended = True
+      if link.revoked or link.expired():
+        for s in link.live_sessions:
+          s.close()
+      if link.finished and link.tunnel is not None and link.tunnel.returncode is None: # (its own: it may be gone
+        try:                                                                          # from the list by now)
+          link.tunnel.terminate()
+        except ProcessLookupError:
+          pass
+      self.tick()
+    link.web_ending = asyncio.ensure_future(end())
 
   def disconnect(self, session):
     audit(f"session {session.id} of link {session.link.id} disconnected by the user")
@@ -806,10 +838,14 @@ class ShareManager:
     audit(f"link {link.id}: new password")
 
   def extend(self, link, seconds):
-    """A longer lifetime: seconds more, from its end (from now, if it has ended)"""
+    """A longer lifetime: seconds more, from its end (from now, if it has ended). Not for a web link that ended: its
+    token is gone (it opens nothing any more) -> False"""
+    if link.kind == "web" and (link.web_ended or link.web_ending is not None):
+      return False
     if link.expiry is not None:
       link.expiry = int(max(link.expires, time.time()) - link.created) + seconds
       audit(f"link {link.id}: extended to {datetime.fromtimestamp(link.expires).isoformat(timespec='seconds')}")
+    return True
 
   def active(self):
     """Links still taking logins or with sessions"""

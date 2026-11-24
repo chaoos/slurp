@@ -288,6 +288,9 @@ class Slurp(TransfersTab, App):
     icons.set_style(None) # (the set of icons stored in the config, read again)
     self.main = None # the job list (MainScreen sets it when it is mounted; the timer of tick() may run before)
     self.link_manager = ShareManager(self.link_event) # shells and drives for the user's own terminal
+    from .webui import WebUI
+    self.webui = WebUI(self) # slurp in a browser as a web page (slurp.web), with the web view
+    self.link_manager.end_web = self.webui.end_link # (a web link that ends: its pages say so first)
     # the tabs of the last run (from the config; a local tab the first time)
     saved = load_config()
     from .restore import last_run_ended_badly, placeholders, session_started
@@ -430,6 +433,8 @@ class Slurp(TransfersTab, App):
     update_config(**{self.theme_key(): theme})
 
   async def on_unmount(self):
+    if self.webui.running: # (first: its pages say that slurp ended; it stops while this loop still runs)
+      await asyncio.to_thread(self.webui.stop)
     self.shutdown()
     await self.end_links_and_drives() # (also when slurp ends without Quit, e.g. its terminal closed)
 
@@ -1057,6 +1062,10 @@ class Slurp(TransfersTab, App):
     if self.spinner_frame % 8 == 0 and (self.web_port is not None or self.web_links()): # (every 2 s) the web view
       self.stop_web_if_unused()
       self.report_web_links()
+      for link in self.webui.links_to_tell(): # (a link's new end (Extend) or address: the holder learns it)
+        in_background(self, lambda l=link: self.webui.link_changed(l), lambda _: None, group="web-link", connection=None)
+    if self.spinner_frame % 4 == 0: # (each second) what the web UI's pages show
+      self.webui.tick()
     if self.screen is self.main and (getattr(self.cluster, "checking", False) or any(not job.annotated for job in self.cluster.jobs.values())):
       table = self.main.query_one("#jobs") # (turn the spinners of the cells still coming)
       clear = getattr(table, "_clear_caches", None)
@@ -1439,6 +1448,8 @@ class Slurp(TransfersTab, App):
         self.notify(f"{what}: relay lost: {message}", title=link.tab, severity="warning", timeout=10)
       elif link.relay_state == "ready":
         link.warned = False
+        if link.cloudflare and link.kind == "web": # (its address, new with each tunnel: the holder takes it)
+          in_background(self, lambda: self.webui.link_changed(link), lambda _: None, group="web-link", connection=None)
     elif kind == "closed" and message != "revoked":
       self.notify(f"{what} takes no more logins: {message}", title=link.tab, timeout=5)
     self.refresh_status()
@@ -1546,13 +1557,16 @@ class Slurp(TransfersTab, App):
     if share_available() is not None:
       self.notify(f"remote web access {share_available()}", severity="warning", timeout=10)
       return
-    def start():
-      return holder.control("web_start")
-    def started(reply):
+    def started(result):
+      reply, why = result or (None, None)
       if not reply or not reply.get("port"):
         self.notify(f"the web view did not start: {(reply or {}).get('error', 'no answer from the session holder')}",
                     severity="error")
         return
+      if why is not None and why != getattr(self, "web_ui_why", None): # (said once: the web links open the terminal page)
+        self.web_ui_why = why
+        self.notify(f"{why}: the web link opens the terminal page (this screen in the browser)", severity="warning",
+                    timeout=12)
       self.web_port = reply["port"]
       host = os.uname().nodename
       def created(link):
@@ -1565,7 +1579,7 @@ class Slurp(TransfersTab, App):
       self.web_setup_open = True
       self.push_screen(LinkSetupScreen("web", f"this slurp on {host}", self.cluster.name, lambda: [],
                                        web=(reply["port"], reply["token"])), created)
-    in_background(self, start, started, group="web")
+    in_background(self, self.webui.start, started, group="web")
 
   def format_title(self, title, sub_title):
     """The header: the logo's mark (in the theme's colours), then the title as Textual shows it"""
@@ -1730,11 +1744,12 @@ class Slurp(TransfersTab, App):
 
   def stop_web_if_unused(self):
     """No web link takes logins or has a session any more: the web view stops (the port closes)"""
-    from ..links import holder
     if self.web_port is None or self.web_setup_open or any(l.open() or l.live_sessions for l in self.web_links()):
       return
+    if any(l.web_ending is not None and not l.web_ended for l in self.web_links()): # (its pages are told first)
+      return
     self.web_port = None
-    in_background(self, lambda: holder.control("web_stop"), lambda _: None, group="web")
+    in_background(self, self.webui.stop, lambda _: None, group="web") # (the web UI's pages end first, then the web view)
 
   def report_web_links(self):
     """What the lock screens of the other views say about the web links (sent when it changes)"""
@@ -1848,7 +1863,8 @@ class Slurp(TransfersTab, App):
     from ..links import holder
     status = holder.control("status", timeout=1) if holder.under_holder() and not getattr(self, "quit_confirmed", False) else None
     views = (status or {}).get("views", [])
-    if (live or drives or unsaved or len(views) > 1) and not getattr(self, "quit_confirmed", False):
+    pages = await asyncio.to_thread(self.webui.browsers) if self.webui.running and not getattr(self, "quit_confirmed", False) else 0
+    if (live or drives or unsaved or len(views) > 1 or pages) and not getattr(self, "quit_confirmed", False):
       def done(yes):
         if yes:
           self.quit_confirmed = True
@@ -1863,13 +1879,18 @@ class Slurp(TransfersTab, App):
         parts.append(f"Unsaved changes in {', '.join(os.path.basename(s.path) for s in unsaved)} are lost.")
       if len(views) > 1:
         parts.append(f"{len(views)} views show this slurp ({', '.join(v['label'] for v in views)}): they all close.")
+      if pages:
+        parts.append(f"The web UI is open in {pages} browser tab{'s' if pages != 1 else ''}: {'they end' if pages != 1 else 'it ends'}.")
       self.push_screen(ConfirmScreen("Quit slurp", " ".join(parts), "Quit"), done)
       return
     await self.end_links_and_drives()
     await self.real_quit()
 
   async def end_links_and_drives(self):
-    """The links' sessions and relays, the drives: ended, and waited for while the event loop still runs"""
+    """The links' sessions and relays, the drives: ended, and waited for while the event loop still runs (the web UI's
+    pages are told first: they say that slurp ended)"""
+    if self.webui.running:
+      await asyncio.to_thread(self.webui.stop)
     await self.link_manager.stopped()
     for c in self.clusters:
       if c.drive is not None:
