@@ -799,8 +799,10 @@ class Holder:
       ticket = ticket_of(request, False)
       if ticket is None:
         return web.Response(status=403)
-      self.web_tickets[ticket] = 0 # (used: one websocket per page load; a page that closed reloads, with the token)
       ws = web.WebSocketResponse(heartbeat=15)
+      if not ws.can_prepare(request).ok: # (not a websocket: its ticket stays unused, it opens no download)
+        return web.Response(status=400)
+      self.web_tickets[ticket] = 0 # (used: one websocket per page load; a page that closed reloads, with the token)
       await ws.prepare(request)
       queue = asyncio.Queue()
       def send(data):
