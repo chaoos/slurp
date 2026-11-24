@@ -1,0 +1,226 @@
+"""What the browser tests of the web UI share (test_web_*.py, web_scenarios.py): a session holder and a real browser,
+each on a thread with its own event loop, for the logged-in app of a UI session (ui_scenarios.UISession), whose loop
+runs Textual (with eager tasks, which aiohttp does not take).
+
+- HolderThread: slurp's session holder (in this process, without an app in a pty: its web view only), whose socket
+  the app of the session uses as its holder's (SLURP_HOLDER, its key).
+- BrowserThread: Chromium, Firefox or WebKit through Playwright (headless; --headed with SLURP_HEADED=1). Its steps are
+  coroutines run on its loop and awaited from the app's: run(lambda: page.goto(url)).
+- tunnel(): the user's ssh -L of a web link through the lab's relay, with the link's password (as the link window
+  shows it)."""
+import asyncio
+import os
+import shlex
+import tempfile
+import threading
+
+from slurp.links import holder as holder_module
+
+# Playwright looks for its browsers under $XDG_CACHE_HOME when that is set, and the UI sessions set it for slurp: the
+# place they were installed to (python -m playwright install), taken before
+os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "ms-playwright"))
+
+
+class HolderThread:
+  """A session holder on a thread of its own, its socket in a short directory of its own"""
+  def __init__(self):
+    self.folder = tempfile.mkdtemp(prefix="slurp-h-")
+    self.path = os.path.join(self.folder, "h.sock")
+    self.loop = self.holder = self.server = None
+
+  def start(self):
+    ready = threading.Event()
+    def run():
+      self.loop = asyncio.new_event_loop()
+      asyncio.set_event_loop(self.loop)
+      self.holder = holder_module.Holder(self.path, [])
+      self.holder.master = os.openpty()[0] # (no app in a pty: the terminal page's views get nothing from it)
+      self.server = self.loop.run_until_complete(asyncio.start_unix_server(self.holder.serve_socket, path=self.path))
+      ready.set()
+      self.loop.run_forever()
+    self.thread = threading.Thread(target=run, name="test-holder", daemon=True)
+    self.thread.start()
+    if not ready.wait(20):
+      raise RuntimeError("the holder did not start")
+    return self
+
+  def attach_app(self):
+    """The app of this process: its holder is this one (its socket, the key the holder gave it)"""
+    os.environ["SLURP_HOLDER"], os.environ["SLURP_HOLDER_KEY"] = self.path, self.holder.key
+    holder_module._channel = None
+    holder_module.take_key()
+
+  def detach_app(self):
+    os.environ.pop("SLURP_HOLDER", None)
+    os.environ.pop("SLURP_HOLDER_KEY", None)
+    if holder_module._channel is not None:
+      holder_module._channel.close()
+    holder_module._channel, holder_module._key = None, None
+
+  async def call(self, coro_fn):
+    """Run coro_fn() on the holder's loop, from another loop"""
+    return await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(coro_fn(), self.loop))
+
+  def stop(self):
+    async def end():
+      async with self.holder.web_lock:
+        await self.holder.web_stop()
+      self.server.close()
+    try:
+      asyncio.run_coroutine_threadsafe(end(), self.loop).result(30)
+    finally:
+      self.loop.call_soon_threadsafe(self.loop.stop)
+      self.thread.join(10)
+
+
+class BrowserThread:
+  """A browser through Playwright on a thread of its own. Every context records a trace; finish() keeps them when a
+  check failed (playwright show-trace), next to the session's screenshots. resolve: host names this browser finds at
+  127.0.0.1 (a Cloudflare address in the lab; not in WebKit)."""
+  def __init__(self, name, out, resolve=()):
+    self.name, self.out = name, out
+    self.contexts = []
+    self.options = {}
+    if resolve and name == "chromium":
+      self.options["args"] = ["--host-resolver-rules=" + ",".join(f"MAP {h} 127.0.0.1" for h in resolve)]
+    elif resolve and name == "firefox":
+      self.options["firefox_user_prefs"] = {"network.dns.localDomains": ",".join(resolve)}
+    elif resolve:
+      raise ValueError(f"{name} cannot map a host name to this machine")
+
+  def start(self):
+    ready = threading.Event()
+    failed = []
+    def run():
+      self.loop = asyncio.new_event_loop()
+      asyncio.set_event_loop(self.loop)
+      async def launch():
+        from playwright.async_api import async_playwright
+        self.pw = await async_playwright().start()
+        headed = os.environ.get("SLURP_HEADED") == "1"
+        self.browser = await getattr(self.pw, self.name).launch(headless=not headed, slow_mo=500 if headed else 0, **self.options)
+      try:
+        self.loop.run_until_complete(launch())
+      except BaseException as e:
+        failed.append(e)
+        ready.set()
+        return
+      ready.set()
+      self.loop.run_forever()
+    self.thread = threading.Thread(target=run, name=f"test-{self.name}", daemon=True)
+    self.thread.start()
+    ready.wait(60)
+    if failed:
+      raise RuntimeError(f"{self.name} did not start (python -m playwright install {self.name}): {failed[0]}")
+    return self
+
+  async def run(self, coro_fn):
+    """coro_fn() on the browser's loop (Playwright's objects belong to it) -> its result"""
+    async def step():
+      return await coro_fn()
+    return await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(step(), self.loop))
+
+  async def context(self, **options):
+    """A new browser (its own cookies): a context of this browser, its trace recorded"""
+    async def make():
+      ctx = await self.browser.new_context(**options)
+      ctx.set_default_timeout(20000)
+      await ctx.tracing.start(screenshots=True, snapshots=True, sources=False)
+      return ctx
+    ctx = await self.run(make)
+    self.contexts.append(ctx)
+    return ctx
+
+  async def finish(self, keep, label):
+    """Close the contexts, keeping their traces (keep: a check failed) as <out>/<label>-<n>.zip"""
+    for i, ctx in enumerate(self.contexts):
+      path = os.path.join(self.out, f"{label}-{self.name}-{i}.zip") if keep else None
+      async def end(ctx=ctx, path=path):
+        try:
+          await ctx.tracing.stop(path=path)
+        finally:
+          await ctx.close()
+      try:
+        await self.run(end)
+      except Exception:
+        pass
+    self.contexts = []
+
+  def stop(self):
+    async def end():
+      await self.browser.close()
+      await self.pw.stop()
+    try:
+      asyncio.run_coroutine_threadsafe(end(), self.loop).result(30)
+    except Exception:
+      pass
+    finally:
+      self.loop.call_soon_threadsafe(self.loop.stop)
+      self.thread.join(10)
+
+
+def tunnel(link, local, known):
+  """The user's ssh -L of a web link (its command in the link window, at another local port), with its password"""
+  from linkkit import client_env, Term
+  from slurp.links import share as sh
+  command = sh.client_commands(link)[0][1].replace("8000:", f"{local}:", 1)
+  argv = shlex.split(command)
+  argv = [argv[0], "-o", f"UserKnownHostsFile={known}", "-o", "StrictHostKeyChecking=accept-new", "-o",
+          "ExitOnForwardFailure=yes", *argv[1:]]
+  return Term(argv, client_env(link.password))
+
+
+class TlsEdge:
+  """Cloudflare's edge, as far as the lab goes: HTTPS for a link's address (a certificate of its own) at a local port,
+  relayed as it is to the holder (cloudflared's part). Run it on the holder's loop: holder.call(edge.start)."""
+  def __init__(self, host, target):
+    self.host, self.target = host, target
+    self.port, self.server = 0, None
+
+  def certificate(self):
+    import datetime
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, self.host)])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(x509.random_serial_number()).not_valid_before(now - datetime.timedelta(days=1))
+            .not_valid_after(now + datetime.timedelta(days=1))
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName(self.host)]), critical=False).sign(key, hashes.SHA256()))
+    folder = tempfile.mkdtemp(prefix="slurp-edge-")
+    certfile, keyfile = os.path.join(folder, "cert.pem"), os.path.join(folder, "key.pem")
+    open(certfile, "wb").write(cert.public_bytes(serialization.Encoding.PEM))
+    open(keyfile, "wb").write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                                serialization.NoEncryption()))
+    return certfile, keyfile
+
+  async def start(self):
+    import ssl
+    context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    context.load_cert_chain(*self.certificate())
+    async def relay(reader, writer):
+      try:
+        up_reader, up_writer = await asyncio.open_connection("127.0.0.1", self.target)
+      except OSError:
+        writer.close()
+        return
+      async def pipe(a, b):
+        try:
+          while data := await a.read(65536):
+            b.write(data)
+            await b.drain()
+        except Exception:
+          pass
+        finally:
+          b.close()
+      await asyncio.gather(pipe(reader, up_writer), pipe(up_reader, writer))
+    self.server = await asyncio.start_server(relay, "127.0.0.1", 0, ssl=context)
+    self.port = self.server.sockets[0].getsockname()[1]
+    return self.port
+
+  async def stop(self):
+    if self.server is not None:
+      self.server.close()
