@@ -78,14 +78,20 @@ def import_nicegui():
           os.environ[k] = v
   quiet()
 
+def no_process_pool():
+  """(instead of NiceGUI's run.setup) No pool of processes for run.cpu_bound, which slurp does not use: making one
+  starts multiprocessing's resource tracker with the process's stderr, and under Textual that is a capture without a
+  file descriptor (-1): NiceGUI's start failed"""
+
 def configure():
   """What ui.run does before it starts uvicorn, without what slurp must not have (a port, a browser opened, output on
   the terminal, environment variables, no second start): before each start, while NiceGUI does not run (its app is
   global; NiceGUI's test fixture resets it)"""
   from fastapi.middleware.gzip import GZipMiddleware
-  from nicegui import app, core
+  from nicegui import app, core, run
   from nicegui.middlewares import RedirectWithPrefixMiddleware, SetCacheControlMiddleware
   from ..resources import logo
+  run.setup = no_process_pool
   app.config.add_run_config(reload=False, title="slurp", viewport="width=device-width, initial-scale=1",
                             favicon=logo.svg(boxed=True), dark=None, language=None, binding_refresh_interval=0.1,
                             reconnect_timeout=RECONNECT, message_history_length=1000,
