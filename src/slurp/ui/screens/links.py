@@ -98,6 +98,10 @@ WEB_UI_INTRO_CLOUDFLARE = ("This slurp in your browser, from anywhere, through C
                            "the same time). With /terminal in place of / it shows this very screen instead: one view is "
                            "active at a time, so while this one is, the browser shows a lock screen with Take over.")
 
+def web_ui_on(app):
+  """The app's web UI runs (W started it): a web link's URL opens it (else the terminal page)"""
+  return bool(getattr(getattr(app, "webui", None), "running", False))
+
 def web_intro(cloudflare, web_ui):
   """What the Web dialog says about how it goes (web_ui: the URL opens the web UI)"""
   if web_ui:
@@ -411,7 +415,7 @@ class LinkSetupScreen(ModalScreen):
                    + self.what, id="setup-title", markup=False)
       with VerticalScroll(id="setup-body"):
         if self.kind == "web":
-          yield Static(web_intro(False, self.app.webui.running), markup=False, classes="setup-row", id="setup-web-intro")
+          yield Static(web_intro(False, web_ui_on(self.app)), markup=False, classes="setup-row", id="setup-web-intro")
         if self.kind == "drive":
           yield Static(f"Your files on the cluster as a drive (SFTP): sshfs on Linux and macOS, SSHFS-Win on Windows, "
                        f"or WinSCP, Cyberduck, file managers. It starts in {self.path}.", markup=False, classes="setup-row")
@@ -524,7 +528,7 @@ class LinkSetupScreen(ModalScreen):
       row.display = chosen != "cloudflare"
     self.query_one("#setup-key", TextArea).display = chosen != "cloudflare" and self.query_one("#setup-auth-key", RadioButton).value
     if self.kind == "web":
-      self.query_one("#setup-web-intro", Static).update(web_intro(chosen == "cloudflare", self.app.webui.running))
+      self.query_one("#setup-web-intro", Static).update(web_intro(chosen == "cloudflare", web_ui_on(self.app)))
     widget = self.query_one("#setup-warning", Static)
     try:
       relay = self.relay()
@@ -596,14 +600,15 @@ class LinkSetupScreen(ModalScreen):
       update_config(**{key: relay}, link_relay_custom=relay)
     elif relay != relay_setting(self.kind):
       update_config(**{key: relay})
-    if self.kind != "web":
+    webui = getattr(self.app, "webui", None)
+    if self.kind != "web" or webui is None:
       self.create_link(link)
       return
     # a web link: a token of its own first (before its URL shows anywhere: once the link ended, its URL opens nothing)
     create = self.query_one("#setup-create", Button)
     create.disabled = True
     def answered(result):
-      token, why = result or (None, None)
+      token, why = result if result is not None else (None, "the request failed (see the log)")
       create.disabled = False
       if why is not None:
         self.notify(f"cannot create the link: {why}", severity="error")
@@ -612,7 +617,7 @@ class LinkSetupScreen(ModalScreen):
         link.web_token = token
       self.create_link(link)
     from ...cluster.remote import in_background
-    in_background(self, lambda: self.app.webui.link_token(link), answered, group="web-link", connection=None)
+    in_background(self, lambda: webui.link_token(link), answered, group="web-link", connection=None)
 
   def create_link(self, link):
     try:
@@ -809,7 +814,7 @@ class LinkScreen(ModalScreen):
                               Horizontal(Static(link.password, classes="lv-command-text", markup=False),
                                          Button(icons.label("copy", "Copy"), classes="lv-copy", name="password", compact=True)),
                               classes="lv-command"))
-    for i, (title, text, note) in enumerate(share.client_commands(link, self.app.webui.running)):
+    for i, (title, text, note) in enumerate(share.client_commands(link, web_ui_on(self.app))):
       shown = text if len(text) <= 400 else f"{text[:90]} … ({len(text)} characters: use Copy)"
       widgets.append(Vertical(Static(title, classes="lv-command-title", markup=False),
                               Horizontal(Static(shown, classes="lv-command-text", markup=False),
@@ -823,7 +828,7 @@ class LinkScreen(ModalScreen):
     if event.button.name == "password":
       copy_text(self.app, self.link.password, f"the password of link {self.link.id}")
     else:
-      title, text, _ = share.client_commands(self.link, self.app.webui.running)[int(event.button.name)]
+      title, text, _ = share.client_commands(self.link, web_ui_on(self.app))[int(event.button.name)]
       copy_text(self.app, text, title)
 
   @on(Button.Pressed, "#lv-helper-open")

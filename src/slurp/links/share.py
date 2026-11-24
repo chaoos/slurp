@@ -462,7 +462,7 @@ def client_commands(link, web_ui=True):
                 f"(Ctrl-C there closes it). If port {local} is taken on your machine, use another one, here and in the URL"))
     if web_ui:
       out.append(("2. Then open in your browser", url,
-                  "slurp's web UI: this slurp's tabs and jobs as a web page, beside this terminal (both work at the same time)"))
+                  "slurp's web UI: this slurp as a web page (for now its tabs), beside this terminal (both work at the same time)"))
       out.append((TERMINAL_PAGE[0], f"http://localhost:{local}/terminal?token={link.web_token}", TERMINAL_PAGE[1]))
     else:
       out.append(("2. Then open in your browser", url,
@@ -824,7 +824,7 @@ class ShareManager:
       return
     async def end():
       try:
-        await asyncio.wait_for(self.end_web(link), 10)
+        await asyncio.wait_for(self.end_web(link), 30) # (the app's falls back to stopping the web view: it has the time)
       except Exception as e:
         log.warning(f"ending web link {link.id}: {e!r}")
       link.web_ended = True

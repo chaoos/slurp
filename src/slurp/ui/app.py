@@ -433,8 +433,8 @@ class Slurp(TransfersTab, App):
     update_config(**{self.theme_key(): theme})
 
   async def on_unmount(self):
-    if self.webui.running: # (first: its pages say that slurp ended; it stops while this loop still runs)
-      await asyncio.to_thread(self.webui.stop)
+    if self.webui.active: # (first: its pages say that slurp ended; it stops while this loop still runs; one being
+      await asyncio.to_thread(self.webui.stop) # started is waited for)
     self.shutdown()
     await self.end_links_and_drives() # (also when slurp ends without Quit, e.g. its terminal closed)
 
@@ -1889,7 +1889,7 @@ class Slurp(TransfersTab, App):
   async def end_links_and_drives(self):
     """The links' sessions and relays, the drives: ended, and waited for while the event loop still runs (the web UI's
     pages are told first: they say that slurp ended)"""
-    if self.webui.running:
+    if self.webui.active:
       await asyncio.to_thread(self.webui.stop)
     await self.link_manager.stopped()
     for c in self.clusters:
