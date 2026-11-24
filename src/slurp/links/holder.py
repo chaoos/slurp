@@ -948,6 +948,10 @@ class Holder:
       ws = web.WebSocketResponse(heartbeat=15)
       if not ws.can_prepare(request).ok: # (not a websocket: its ticket stays unused, it opens no download)
         return web.Response(status=400)
+      try:
+        width, height = int(request.query.get("width", "100") or 100), int(request.query.get("height", "30") or 30)
+      except ValueError: # (not a size: before its ticket is taken, which would stay so, opening downloads)
+        return web.Response(status=400)
       self.web_tickets[ticket] = (0, link) # (used: one websocket per page load; a page that closed reloads, with the token)
       await ws.prepare(request)
       queue = asyncio.Queue()
@@ -973,7 +977,7 @@ class Holder:
       browser = next((b for b in ("Firefox", "Edg", "Chrome", "Safari") if b in agent), "a browser").replace("Edg", "Edge")
       remote = re.sub(r"[^0-9A-Fa-f.:]", "", request.headers.get("Cf-Connecting-Ip", ""))[:45] # (via Cloudflare: from where)
       view = View(self, "web", f"{browser} (web" + (f", via Cloudflare from {remote})" if remote else ")"), send, close,
-                  int(request.query.get("width", "100") or 100), int(request.query.get("height", "30") or 30))
+                  width, height)
       view.send_text = send # (a str is sent as a text message: ["open_url", ...])
       view.link = link      # (the web link it came through: it ends with it)
       peer = request.transport.get_extra_info("peername") if request.transport else None

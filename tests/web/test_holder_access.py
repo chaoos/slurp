@@ -511,6 +511,14 @@ def test_the_terminal_pages_socket_only_from_its_page(check):
       except aiohttp.WSServerHandshakeError as e:
         status = e.status
       check("its socket from a page of another address (another port of localhost): refused", status == 403, status)
+      try:
+        await s.ws_connect(base + "/ws?width=abc&height=24", headers={"Origin": base})
+        status = 101
+      except aiohttp.WSServerHandshakeError as e:
+        status = e.status
+      async with s.get(base + "/download/k") as r:
+        check("its socket asked for with a size that is not one: no, and its ticket stays unused (no download with it)",
+              status == 400 and r.status == 403, (status, r.status))
       ws = await s.ws_connect(base + "/ws?width=80&height=24", headers={"Origin": base})
       await asyncio.sleep(0.2)
       check("its socket from its own page: a view of the holder", any(v.kind == "web" for v in h.views))
