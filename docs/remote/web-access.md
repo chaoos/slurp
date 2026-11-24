@@ -84,8 +84,9 @@ that this ends the very view you are using.
 
 The web view is the session holder's (on `127.0.0.1`, reached through the web links). The web UI runs in the app (the
 slurp that holds the tabs and their connections), on a Unix socket in a directory only you can enter
-(`/tmp/slurp-<uid>`): nobody else on the machine reaches it, while a port of `127.0.0.1` is open to every user of a
-login node. The holder passes a browser's requests on to it, once they passed its checks:
+(`/tmp/slurp-<uid>`): nobody else on the machine connects to it, while a port of `127.0.0.1` is open to every user of
+a login node. Only the holder does, and it passes a browser's requests on to it once they passed its checks (the web
+UI's own code, the same for everyone, to anyone who reaches the holder):
 
 - **The page needs the token of a live web link in its URL, every time.** The token is not passed on to the web UI,
   and it is not in the page. A web link's token opens nothing once the link ended. (Until no link has a token of its
@@ -96,14 +97,16 @@ login node. The holder passes a browser's requests on to it, once they passed it
   closed, so a short drop of the connection resumes the page where it was. After that it opens nothing: a browser
   that comes back loads the page again, with the URL's token.
 - **The page's socket** (socket.io, a websocket only) needs the ticket and the page's own address (its Origin): a
-  page of another site, or on another port of localhost, cannot use it. The web UI's own code (NiceGUI's files) needs
-  no ticket; files of a browser's (downloads, uploads) do.
+  page of another site, or on another port of localhost, cannot use it (nor the terminal page's). The web UI's own
+  code (NiceGUI's files, of its version) needs no ticket; files of a browser's (downloads, uploads) do. A socket that
+  was still connecting when its link ended is not let through.
 - **Only this slurp's addresses**: `localhost` and IP addresses (any port: a tunnel's local end), and the address of
   its Cloudflare links. A page of another site whose name was pointed at `127.0.0.1` after it loaded (DNS rebinding)
   does not reach a web link's tunnel in your browser. This holds for the terminal page too: a name of your own for
   this machine (an `/etc/hosts` alias) does not open it.
-- What only the holder may say (which link a request came through, HTTPS) a browser cannot say instead, and the web
-  UI gets no cookies. Nothing of it is cached on the way (Cloudflare's edge), but NiceGUI's own code, privately.
+- Which link a request came through only the holder says (a browser cannot say it instead), and the web UI gets no
+  cookies. HTTPS is what the holder sees: a Cloudflare link's address, or what cloudflared says. Nothing of it is
+  cached on the way (Cloudflare's edge), but NiceGUI's own code, privately.
 - The web links' tokens come from the holder, which the app asks over a connection of its own (with a key the holder
   gives it as it starts): a slurp started in a shell of slurp cannot make, end or stop them. When that connection ends
   (the app is gone), the web view stops.

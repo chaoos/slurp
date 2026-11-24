@@ -33,6 +33,7 @@ GONE_SCRIPT = """<script>
   }
   setInterval(function () {
     var s = window.socket, box = document.getElementById("slurp-gone");
+    if (window.slurpEnded) return; // (it was told: "Session ended.")
     if (!s || s.connected) { since = null; if (box) box.remove(); return; }
     if (since === null) { since = Date.now(); return; }
     if (Date.now() - since > 60000) {

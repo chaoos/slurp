@@ -49,10 +49,16 @@ class WebUI:
     self.core = WebCore(app)
     self.server = None # slurp.web.server.WebServer, once started
     self.lock = threading.Lock() # (start and stop run on worker threads)
+    self.healing = False
 
   @property
   def running(self):
     return self.server is not None and self.server.running
+
+  @property
+  def active(self):
+    """It runs, or it is being started (slurp's end then waits for that, and stops it)"""
+    return self.server is not None or self.lock.locked()
 
   @staticmethod
   def request(cmd, timeout=5, **kw):
@@ -75,13 +81,25 @@ class WebUI:
           from ..web.server import WebServer
           self.server = WebServer(self.core)
         path = self.server.start()
-        answer = self.request("web_app", socket=path)
+        answer = self.request("web_app", socket=path, version=self.server.version)
         if not answer or answer.get("error"):
-          why = f"the session holder did not take the web UI: {(answer or {}).get('error', 'no answer')}"
+          why = refusal(answer, "the session holder did not take the web UI")
+          self.request("web_app") # (so / is the terminal page, as the notice says)
       except Exception as e:
         log.exception("the web UI did not start")
         why = f"the web UI did not start: {e}"
       return reply, why
+
+  def heal(self):
+    """(a worker) The web UI's socket file was removed (a cleaner of /tmp): a new one, registered with the holder (its
+    pages come back by themselves)"""
+    try:
+      with self.lock:
+        if self.running and not self.server.socket_ok():
+          path = self.server.start()
+          self.request("web_app", socket=path, version=self.server.version)
+    finally:
+      self.healing = False
 
   def stop(self):
     """(a worker) The web UI's pages end (they say so), the holder forgets the web UI, it stops; then the web view"""
@@ -101,7 +119,7 @@ class WebUI:
       link.web_expires_sent = link.expires
       return reply["token"], None
     if isinstance(reply, dict) and reply.get("error"):
-      return None, f"the session holder made no token for the link: {reply['error']}"
+      return None, refusal(reply, "the session holder made no token for the link")
     if reply is None and holder.under_holder():
       return None, "the session holder did not answer: try again"
     return None, None # (no holder, or one that answers no token: the link keeps the web view's)
@@ -132,7 +150,13 @@ class WebUI:
         return
     log.warning(f"the session holder did not confirm the end of web link {link.id}: the web view stops")
     reply = await asyncio.to_thread(self.request, "web_stop")
-    if not (isinstance(reply, dict) and reply.get("ok")):
+    if isinstance(reply, dict) and reply.get("ok"):
+      self.app.web_port = None # (every web link ends with it)
+      if self.running:
+        await asyncio.to_thread(self.server.stop)
+      self.app.notify(f"the session holder did not confirm the end of web link {link.id}: the web view stopped (every "
+                      "web link's browsers lost it)", severity="warning", timeout=15)
+    else:
       self.app.notify(f"the session holder did not confirm the end of web link {link.id}: its URL may open slurp until "
                       "slurp quits", severity="error", timeout=20)
 
@@ -141,7 +165,18 @@ class WebUI:
     return self.server.browsers() if self.running else 0
 
   def tick(self):
-    """(each second, on Textual's loop) What the pages show"""
+    """(each second, on Textual's loop) What the pages show; a socket file that was removed"""
     if self.running:
       self.core.update()
       self.server.keep_fresh()
+      if not self.healing and not self.server.socket_ok():
+        self.healing = True
+        from ..cluster.remote import in_background
+        in_background(self.app, self.heal, lambda _: None, group="web-ui", connection=None)
+
+def refusal(reply, what):
+  """Why the holder refused a web command, in words"""
+  error = (reply or {}).get("error", "no answer")
+  if "own connection" in error: # (a slurp started in a shell of slurp: the holder is the outer slurp's)
+    return f"{what}: this slurp runs in a shell of another slurp, whose web links these are: make them there"
+  return f"{what}: {error}"

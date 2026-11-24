@@ -228,7 +228,7 @@ WEB_TICKETS_MAX = 1000
 WEB_MESSAGE_MAX = 2 << 20 # bytes of a websocket message from a browser at most (the web UI's page sends 1 MB at most)
 WEB_BODY_MAX = 1 << 30    # bytes of a request's body (an upload) at most
 # the web UI's paths: its own code (the same for everyone: no ticket), what is a browser's (a ticket), uploads, the socket
-NG_CODE = re.compile(r"/_nicegui/[0-9][0-9A-Za-z.+-]*/(static|libraries|components|resources|esm)/.+")
+NG_CODE = re.compile(r"/_nicegui/([0-9][0-9A-Za-z.+-]*)/(?:static|libraries|components|resources|esm)/.+")
 NG_DATA = re.compile(r"/_nicegui/(?:[0-9][0-9A-Za-z.+-]*/dynamic_resources/.+|auto/(?:static|media)/.+)")
 NG_UPLOAD = re.compile(r"/_nicegui/client/[0-9A-Za-z-]+/upload/[0-9]+")
 NG_SOCKET = "/_nicegui_ws/socket.io/"
@@ -490,6 +490,7 @@ class Holder:
     self.web_tickets = {} # the terminal page: a page load's ticket (its cookie) -> (when it was given (0: its websocket
                           # is open), its web link: "" for web_start's token)
     self.web_ui = None    # the web UI's socket (the app's), while one is registered
+    self.web_ui_version = "" # ... its NiceGUI's version: the paths of its own code (to anyone; others pass nothing)
     self.web_client = None # (an aiohttp session to it)
     self.web_ui_tickets = {} # the web UI: a browser's ticket (its cookie) -> WebTicket
     self.web_dead = {}       # ... the values of tickets that ended -> when (a page back with one loads anew)
@@ -942,6 +943,8 @@ class Holder:
       ticket, link = ticket_of(request, False)
       if ticket is None:
         return web.Response(status=403)
+      if request.headers.get("Origin") and not self.same_origin(request): # (a page of another address: another port of
+        return web.Response(status=403)                                   # localhost carries the page's cookie too)
       ws = web.WebSocketResponse(heartbeat=15)
       if not ws.can_prepare(request).ok: # (not a websocket: its ticket stays unused, it opens no download)
         return web.Response(status=400)
@@ -1048,7 +1051,7 @@ class Holder:
       return
     runner, port = self.web
     self.web = None
-    self.web_tickets = {}
+    self.web_tickets, self.web_token = {}, "" # (also while the runner ends: nothing opens any more)
     await self.web_ui_set(None)
     self.web_links, self.web_base, self.web_ui_tickets, self.web_dead, self.web_owner = {}, True, {}, {}, None
     for view in [v for v in self.views if v.kind == "web"]:
@@ -1072,11 +1075,12 @@ class Holder:
         return {"error": "the web view does not run"}
       if self.web_owner is None: # (started another way, e.g. by an older slurp's request: now the app's)
         self.web_owner = channel
-      if cmd == "web_app": # the web UI's socket, or none
+      if cmd == "web_app": # the web UI's socket, or none; its NiceGUI's version
         path = request.get("socket") or None
         if path is not None and not private_socket(path):
           return {"error": "not a socket of this user in a private directory"}
         await self.web_ui_set(path)
+        self.web_ui_version = str(request.get("version") or "") if path else ""
         return {"ok": True}
       if cmd == "web_link": # a web link's own token (made the first time), its end, its address (Cloudflare)
         link = str(request.get("link") or "")
@@ -1283,7 +1287,10 @@ class Holder:
     path = request.path
     if "/../" in path or "/./" in path or "//" in path or "\\" in path or path.endswith(("/..", "/.")):
       return web.Response(status=404)
-    if request.method in ("GET", "HEAD") and NG_CODE.fullmatch(path):
+    code = NG_CODE.fullmatch(path)
+    if request.method in ("GET", "HEAD") and code:
+      if code.group(1) != self.web_ui_version: # (another version: NiceGUI would make a page for its 404, for anyone)
+        return web.Response(status=404)
       return await self.web_ui_pass(request, None)
     ticket = self.web_ticket(request)
     if ticket is None:
@@ -1309,9 +1316,10 @@ class Holder:
       return web.Response(status=403, text=WEB_DENIED)
     if not private_socket(self.web_ui): # (checked at each connection: the socket file of this user, in its directory)
       return web.Response(status=503)
+    client = self.web_client
     try:
-      up = await self.web_client.ws_connect(self.web_ui_url(request), headers=self.web_ui_headers(request, ticket.link, self.https(request), True),
-                                            max_msg_size=0, autoclose=False, autoping=True)
+      up = await client.ws_connect(self.web_ui_url(request), headers=self.web_ui_headers(request, ticket.link, self.https(request), True),
+                                   max_msg_size=0, autoclose=False, autoping=True)
     except aiohttp.WSServerHandshakeError as e:
       return web.Response(status=e.status if 400 <= e.status < 600 else 503)
     except (aiohttp.ClientError, OSError, asyncio.TimeoutError):
@@ -1322,7 +1330,10 @@ class Holder:
     except Exception:
       await up.close()
       raise
-    record = (down, up, ticket)
+    if self.web_ui_tickets.get(ticket.value) is not ticket or not self.link_open(ticket.link) or self.web_client is not client:
+      await self.close_web_socket((down, up, ticket)) # (its link ended, or the web UI changed, while it connected)
+      return down
+    record = (down, up, ticket) # (no await from the check above to here: an end of its link now finds it)
     ticket.sockets += 1
     ticket.socket_seen = True
     self.web_sockets.add(record)
@@ -1400,8 +1411,9 @@ class Holder:
           if k.lower() not in DOWN_DROP and not k.lower().startswith("access-control-"):
             response.headers.add(k, v)
         cache = response.headers.get("Cache-Control", "")
-        response.headers["Cache-Control"] = (cache.replace("public", "private") if NG_CODE.fullmatch(request.path) and "immutable" in cache
-                                             else "no-store")
+        code = NG_CODE.fullmatch(request.path)
+        response.headers["Cache-Control"] = (cache.replace("public", "private")
+                                             if code and code.group(1) == self.web_ui_version and "immutable" in cache else "no-store")
         if page is not None:
           page(response)
         await response.prepare(request)

@@ -49,3 +49,18 @@ def test_it_starts_inside_the_app(check, monkeypatch):
     check("it starts again in the same process, and serves its page", server.running and answer.startswith(b"HTTP/1.1 200"), answer[:100])
   finally:
     server.stop()
+
+
+def test_its_socket_file_removed(check):
+  """A cleaner of /tmp (or rm -rf /tmp/slurp-*) removed the socket file: noticed, and a start makes a new one"""
+  from slurp.web.server import WebServer
+  server = WebServer(FakeCore(TABS))
+  try:
+    path = server.start()
+    check("its socket is the one it bound", server.socket_ok())
+    os.unlink(path)
+    check("removed: noticed", not server.socket_ok())
+    again = server.start()
+    check("a start makes a new one (W, or the app each second)", server.running and server.socket_ok() and os.path.exists(again), again)
+  finally:
+    server.stop()

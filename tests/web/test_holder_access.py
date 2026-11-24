@@ -8,7 +8,7 @@ import tempfile
 
 import pytest
 
-from nicekit import browser, client_id, connected, open_socket, with_front
+from nicekit import browser, client_id, connected, open_socket, with_front, raw_get
 
 pytest.importorskip("nicegui")
 
@@ -48,8 +48,10 @@ def test_the_web_uis_files_and_its_socket(check):
               (r.status, r.headers.get("Cache-Control")))
       async with stranger.get(base + "/_nicegui/auto/static/0123/x.txt") as r:
         check("what is a browser's (files the web UI hands out): not without a ticket", r.status == 403)
-      async with stranger.get(base + "/_nicegui/4.1.0/../../terminal") as r:
-        check("a path that climbs out: not passed on", r.status in (403, 404), r.status)
+      for raw in ("/_nicegui/4.1.0/static/../../../terminal", "/_nicegui/4.1.0/static/..%2F..%2F..%2Fterminal",
+                  "/_nicegui/9.9.9/static/nicegui.js"):
+        status = await raw_get(front.port, raw)
+        check(f"a path that climbs out, or another version of NiceGUI ({raw}): not passed on", status == 404, status)
     async with browser() as s:
       async with s.get(base + f"/?token={h.web_token}") as r:
         cid = client_id(await r.text())
@@ -281,6 +283,8 @@ def test_the_apps_web_commands(check):
         out["one-shot stop"] = holder.control("web_stop", path=path)
         out["late"] = channel.request("web_link", timeout=0.000001, link="L2") # (its reply comes too late)
         out["after"] = channel.request("web_link", link="L3")
+        out["L2"] = channel.request("web_link", link="L2")
+        out["L3"] = channel.request("web_link", link="L3")
         out["running"] = h.web is not None
         channel.close()
         return out
@@ -292,8 +296,8 @@ def test_the_apps_web_commands(check):
       check("the web UI's socket must be one of this user in a private directory", "private" in (out["socket of another"] or {}).get("error", ""),
             out["socket of another"])
       check("the app's web view: a stop sent the usual way is refused", "belongs to the app" in (out["one-shot stop"] or {}).get("error", ""), out["one-shot stop"])
-      check("a reply that came too late is not taken for the next request's (each has its id)", out["late"] is None
-            and (out["after"] or {}).get("token") and out["after"]["token"] != (out["link"] or {}).get("token") and out["running"], out)
+      check("a reply that came too late is not taken for the next request's (each has its id)", out["late"] is None and out["running"]
+            and (out["after"] or {}).get("token") == (out["L3"] or {}).get("token") != (out["L2"] or {}).get("token"), out)
       for _ in range(50):
         if h.web is None:
           break
@@ -324,3 +328,191 @@ def test_what_the_web_ui_hears_from_a_browser(check):
   check("…not: the browser's own X-Slurp-*, X_Slurp_*, X-Forwarded-For, Forwarded, cookies, the Referer (with a token), hop-by-hop",
         not any(k.lower() in ("x_slurp_link", "x-forwarded-for", "forwarded", "cookie", "referer", "upgrade", "sec-websocket-key") for k in out),
         list(out))
+
+
+def test_a_socket_connecting_as_its_link_ends_is_not_let_through(check):
+  """A socket whose handshake is under way when its link ends (revoke, its time limit) does not stay: the holder checks
+  its ticket again before it relays it, and the web UI has no page left for it"""
+  async def scenario(front):
+    h, base = front.holder, front.base
+    token = (await front.command("web_link", link="L1"))["token"]
+    async with browser() as s:
+      async with s.get(base + f"/?token={token}") as r:
+        cid = client_id(await r.text())
+      sockets = [asyncio.ensure_future(open_socket(s, base, cid, tab=f"t{i}")) for i in range(16)]
+      await asyncio.sleep(0.003)
+      await front.command("web_unlink", link="L1")
+      await asyncio.to_thread(front.server.end_link, "L1")
+      results = await asyncio.gather(*sockets, return_exceptions=True)
+      await asyncio.sleep(0.5)
+      left = [r for r in results if not isinstance(r, Exception) and r[1] is not None and not r[1].closed]
+      check("no socket of the ended link is left, in the holder or at the browser", not left
+            and not any(rec[2].link == "L1" for rec in h.web_sockets), (len(left), [rec[2].link for rec in h.web_sockets]))
+      for r in results:
+        if not isinstance(r, Exception) and r[1] is not None:
+          await r[1].close()
+  with_front(scenario)
+
+
+def test_the_token_does_not_reach_the_web_ui(check, monkeypatch):
+  from slurp.web.server import WebServer
+  seen = []
+  opened = WebServer.page_opened
+  def record(self, client, request):
+    seen.append(str(request.url))
+    return opened(self, client, request)
+  monkeypatch.setattr(WebServer, "page_opened", record)
+  async def scenario(front):
+    token = (await front.command("web_link", link="L1"))["token"]
+    async with browser() as s:
+      async with s.get(front.base + f"/?token={token}&zoom=2") as r:
+        check("the page", r.status == 200)
+    check("the web UI gets the page's request without the token (it is in no log of it either)",
+          seen and "token" not in seen[0] and "zoom=2" in seen[0], seen)
+  with_front(scenario)
+
+
+def test_what_comes_back_from_the_web_ui(check):
+  """What the web UI answers: cached nowhere but its own code (privately), no cookie of its, no CORS headers"""
+  async def scenario(front):
+    token = (await front.command("web_link", link="L1"))["token"]
+    import tempfile
+    folder = tempfile.mkdtemp(prefix="slurp-test-file-")
+    path = f"{folder}/data.txt"
+    open(path, "w").write("a browser's file")
+    async def add():
+      from nicegui import app
+      return app.add_static_file(local_file=path)
+    url = front.server.call(add(), 5)
+    async with browser() as stranger:
+      async with stranger.get(front.base + url) as r:
+        check("a file of the web UI's (a browser's): not without a ticket", r.status == 403, r.status)
+    async with browser() as s:
+      async with s.get(front.base + f"/?token={token}") as r:
+        pass
+      async with s.get(front.base + url) as r:
+        body = await r.text()
+        check("with the browser's ticket: the file, not cached (NiceGUI says public)", r.status == 200 and body == "a browser's file"
+              and r.headers.get("Cache-Control") == "no-store", (r.status, dict(r.headers)))
+        check("…no cookie of the web UI's, no CORS headers", "Set-Cookie" not in r.headers
+              and not any(k.lower().startswith("access-control-") for k in r.headers), dict(r.headers))
+  with_front(scenario)
+
+
+def test_limits(check, monkeypatch):
+  from slurp.links import holder
+  monkeypatch.setattr(holder, "WEB_ISSUE", 0.4)
+  async def scenario(front):
+    base = front.base
+    token = (await front.command("web_link", link="L1"))["token"]
+    async with browser() as s:
+      async with s.get(base + f"/?token={token}") as r:
+        cid = client_id(await r.text())
+      await asyncio.sleep(0.8)
+      status, _, _ = await open_socket(s, base, cid)
+      check("a ticket whose page never opened its socket (in time) is gone: its socket is refused", status == 403, status)
+      async with s.get(base + f"/?token={token}") as r:
+        cid = client_id(await r.text())
+      status, ws, answer = await open_socket(s, base, cid)
+      check("(a new page load: its socket)", connected(answer), answer)
+      import aiohttp
+      await ws.send_str("x" * (holder.WEB_MESSAGE_MAX + 1))
+      message = await ws.receive(timeout=5)
+      check("a message larger than any of the web UI's page: the socket ends", message.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED,
+            aiohttp.WSMsgType.CLOSING, aiohttp.WSMsgType.ERROR) or ws.closed, message)
+  with_front(scenario)
+
+
+def test_nothing_secret_in_the_logs(check):
+  import logging
+  from yarl import URL
+  records = []
+  class Keep(logging.Handler):
+    def emit(self, record):
+      records.append(self.format(record))
+  keep = Keep(logging.DEBUG)
+  # the levels slurp logs at: its own (with --log, and the holder's log), aiohttp's in the holder's log; NiceGUI's, as
+  # the web UI's start left them (warnings only)
+  names = {"slurp": logging.DEBUG, "aiohttp.access": logging.INFO, "aiohttp.server": logging.INFO, "aiohttp.web": logging.INFO,
+           "nicegui": None, "uvicorn": None, "uvicorn.error": None, "uvicorn.access": None, "engineio.server": None, "socketio.server": None}
+  async def scenario(front):
+    levels = {}
+    for name, level in names.items(): # (now: the web UI's start set its loggers' handlers)
+      lg = logging.getLogger(name)
+      levels[name] = lg.level
+      if level is not None:
+        lg.setLevel(level)
+      lg.addHandler(keep)
+    try:
+      token = (await front.command("web_link", link="L1"))["token"]
+      async with browser() as s:
+        async with s.get(front.base + f"/?token={token}") as r:
+          cid = client_id(await r.text())
+        _, ws, _ = await open_socket(s, front.base, cid)
+        ticket = s.cookie_jar.filter_cookies(URL(front.base)).get(f"slurp_web_{front.port}")
+        async with s.get(front.base + f"/nothing-here?token={token}") as r:
+          pass
+        async with s.get(front.base + f"/_nicegui/{front.server.version}/static/nothing?token={token}") as r:
+          pass
+        if ws is not None:
+          await ws.close()
+      await front.command("web_unlink", link="L1")
+    finally:
+      for name in names:
+        logging.getLogger(name).removeHandler(keep)
+        logging.getLogger(name).setLevel(levels[name])
+    text = "\n".join(records)
+    check("the logs have something to say (else this check checks nothing)", records, records)
+    check("…no token, ticket, key, client or tab id in any log record", token not in text and front.holder.key not in text
+          and (ticket is None or ticket.value not in text) and cid not in text and "tab-1" not in text, text[-800:])
+  with_front(scenario)
+
+
+def test_the_web_uis_socket_must_stay_private(check):
+  async def scenario(front):
+    import os
+    import shutil
+    import socket
+    import tempfile
+    open_dir = tempfile.mkdtemp(prefix="slurp-open-")
+    os.chmod(open_dir, 0o755)
+    other = socket.socket(socket.AF_UNIX)
+    other.bind(f"{open_dir}/n.sock")
+    reply = await front.command("web_app", socket=f"{open_dir}/n.sock", version="4.1.0")
+    check("a socket in a directory others can enter: refused", "private" in (reply.get("error") or ""), reply)
+    token = (await front.command("web_link", link="L1"))["token"]
+    path = front.server.path
+    os.rename(path, path + ".away") # (someone else's socket in its place, as a cleaner of /tmp and another user could)
+    shutil.copy(__file__, path)
+    async with browser() as s:
+      async with s.get(front.base + f"/?token={token}") as r:
+        check("the web UI's socket replaced: the holder passes nothing on (503)", r.status == 503, r.status)
+    os.unlink(path)
+    os.rename(path + ".away", path)
+    other.close()
+  with_front(scenario)
+
+
+def test_the_terminal_pages_socket_only_from_its_page(check):
+  async def scenario(front):
+    h, base = front.holder, front.base
+    async with browser() as s:
+      async with s.get(base + f"/terminal?token={h.web_token}") as r:
+        check("the terminal page", r.status == 200)
+      async with s.get(base + "/ws") as r:
+        check("its socket asked for without a websocket: no", r.status == 400, r.status)
+      h.deliveries["k"] = ("f.txt", b"data", __import__("time").time())
+      async with s.get(base + "/download/k") as r:
+        check("…its ticket stays unused: no download with it", r.status == 403, r.status)
+      import aiohttp
+      try:
+        await s.ws_connect(base + "/ws?width=80&height=24", headers={"Origin": "http://localhost:9999"})
+        status = 101
+      except aiohttp.WSServerHandshakeError as e:
+        status = e.status
+      check("its socket from a page of another address (another port of localhost): refused", status == 403, status)
+      ws = await s.ws_connect(base + "/ws?width=80&height=24", headers={"Origin": base})
+      await asyncio.sleep(0.2)
+      check("its socket from its own page: a view of the holder", any(v.kind == "web" for v in h.views))
+      await ws.close()
+  with_front(scenario, web_ui=False)

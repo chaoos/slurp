@@ -39,7 +39,7 @@ def with_front(scenario, web_ui=True):
     try:
       if web_ui:
         path = await asyncio.to_thread(server.start)
-        reply = await h.web_command({"cmd": "web_app", "socket": path})
+        reply = await h.web_command({"cmd": "web_app", "socket": path, "version": server.version})
         assert reply == {"ok": True}, reply
       await scenario(Front(h, server, port))
     finally:
@@ -86,3 +86,13 @@ async def open_socket(session, base, cid, origin=None, headers=None, **kw):
 def connected(answer):
   """socket.io's answer to the connect: accepted (40{"sid": ...}), not refused (44{...})"""
   return answer.startswith("40") and "sid" in json.loads(answer[2:] or "{}")
+
+
+async def raw_get(port, path):
+  """The status of a GET of path as sent, not cleaned up by a client (a request as anyone could make it)"""
+  reader, writer = await asyncio.open_connection("127.0.0.1", port)
+  writer.write(f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode())
+  await writer.drain()
+  line = await reader.readline()
+  writer.close()
+  return int(line.split()[1]) if line.startswith(b"HTTP/") else 0

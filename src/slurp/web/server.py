@@ -28,6 +28,7 @@ SESSION_ENDED = "Session ended."
 # the screen under NiceGUI's "Connection lost. Trying to reconnect..." for good. Its socket closes a moment later, once
 # the answer to this script is on its way.
 END_PAGE = """(() => {
+  window.slurpEnded = true;
   const s = window.socket;
   if (s) { s.io.reconnection(false); setTimeout(() => { try { s.off(); s.disconnect(); } catch (e) {} }, 300); }
   const box = document.createElement("div");
@@ -112,7 +113,8 @@ def configure():
 def listen_dir():
   """/tmp/slurp-<uid>: only this user can enter it (checked, not only made), and it outlives the user's login sessions
   (systemd removes $XDG_RUNTIME_DIR at the last logout, while slurp runs on). If another user made it first: a new
-  directory of a random name (the holder checks the owner of the socket and its directory at every connection)."""
+  directory of a random name (the holder checks the owner of the socket and its directory at every connection) ->
+  (the directory, whether it was made for this start)"""
   import tempfile
   path = f"/tmp/slurp-{os.getuid()}"
   try:
@@ -126,11 +128,11 @@ def listen_dir():
     if stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid():
       if stat.S_IMODE(st.st_mode) != 0o700:
         os.chmod(path, 0o700)
-      return path
+      return path, False
   except OSError:
     pass
   log.warning(f"{path} is not a directory of this user: the web UI listens in a directory of its own")
-  return tempfile.mkdtemp(prefix=f"slurp-{os.getuid()}-")
+  return tempfile.mkdtemp(prefix=f"slurp-{os.getuid()}-"), True
 
 def _remove(path):
   try:
@@ -150,6 +152,9 @@ class WebServer:
   def __init__(self, core):
     self.core = core
     self.server = self.thread = self.path = None
+    self.inode = None     # (of the socket it bound: a socket file removed meanwhile is found)
+    self.own_dir = False  # (its directory was made for it: removed with it)
+    self.version = ""     # NiceGUI's (the holder passes the paths of its own code for that version only)
     self.pages = {} # NiceGUI client id -> the web link its page came through (the holder's X-Slurp-Link)
     self.told = (0, 0) # the last end of pages: (pages told, pages that answered)
     self.lock = threading.Lock()
@@ -159,13 +164,25 @@ class WebServer:
   def running(self):
     return self.thread is not None and self.thread.is_alive()
 
+  def socket_ok(self):
+    """Its socket file is still the one it bound (a cleaner of /tmp, or rm -rf /tmp/slurp-*, did not remove it)"""
+    try:
+      st = os.lstat(self.path)
+    except (OSError, TypeError):
+      return False
+    return stat.S_ISSOCK(st.st_mode) and st.st_ino == self.inode
+
   def start(self):
     """Start it, if it does not run -> the path of its socket. Blocking (a second or so the first time, for the
     imports): on a worker thread, not on Textual's loop."""
     with self.lock:
-      if self.running:
+      if self.running and self.socket_ok():
         return self.path
+      if self.running: # (its socket file is gone: nothing reaches it any more; a new one)
+        log.warning(f"the web UI's socket {self.path} is gone: it starts again")
+        self._stop(None)
       import_nicegui()
+      import nicegui
       import uvicorn
       from nicegui import app, core, run
       configure()
@@ -174,11 +191,13 @@ class WebServer:
       if app.is_stopped and core.loop is not None: # (it ran before in this process: what its stop shut down)
         run.reset()
         core.sio.eio.start_service_task = True
-      path = os.path.join(listen_dir(), f"n{os.getpid()}.sock")
+      folder, self.own_dir = listen_dir()
+      path = os.path.join(folder, f"n{os.getpid()}.sock")
       _remove(path) # (left by a slurp of this pid that was killed)
       sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
       sock.bind(path)
       os.chmod(path, 0o600)
+      self.inode, self.version = os.lstat(path).st_ino, nicegui.__version__
       # forwarded_allow_ips: a Unix socket has no peer address, and only the holder reaches it (its X-Forwarded-Proto:
       # https through Cloudflare); uvicorn's loggers stay slurp's (log_config None)
       config = uvicorn.Config(app, log_config=None, log_level="warning", access_log=False, loop="asyncio", ws="wsproto",
@@ -206,30 +225,40 @@ class WebServer:
       return path
 
   def stop(self, message=SESSION_ENDED):
-    """Every page says the message and stops reconnecting, then NiceGUI stops. Blocking (a few seconds at most): on a
-    worker thread, or before Textual's loop ends (the pages are told first)."""
+    """Every page says the message and stops reconnecting (message None: they are not told, they come back), then
+    NiceGUI stops. Blocking (a few seconds at most): on a worker thread, or before Textual's loop ends."""
     with self.lock:
-      if self.thread is None:
-        return
-      server, thread, path = self.server, self.thread, self.path
-      if self.running:
-        try:
-          self.call(self._end_pages(None, message, delete=True), 5)
-        except Exception as e:
-          log.debug(f"ending the web pages: {e!r}")
-      server.should_exit = True
-      thread.join(10)
+      self._stop(message)
+
+  def _stop(self, message):
+    if self.thread is None:
+      return
+    server, thread, path = self.server, self.thread, self.path
+    if self.running:
+      try:
+        self.call(self._end_pages(None, message, delete=True), 5)
+      except Exception as e:
+        log.debug(f"ending the web pages: {e!r}")
+    server.should_exit = True
+    thread.join(10)
+    if self.inode is not None and self.socket_ok():
       _remove(path)
-      self.server = self.thread = self.path = None
-      self.pages.clear()
-      log.info("web UI stopped")
+    if self.own_dir:
+      try:
+        os.rmdir(os.path.dirname(path))
+      except OSError:
+        pass
+    self.server = self.thread = self.path = self.inode = None
+    self.pages.clear()
+    log.info("web UI stopped")
 
   def end_link(self, link, message=SESSION_ENDED):
     """The pages that came through the web link say the message and stop reconnecting: before the link's transport is
-    cut, else they stay on the screen trying to reconnect. Blocking (two seconds at most)."""
+    cut, else they stay on the screen trying to reconnect. Then they are gone from the web UI: a socket that still
+    comes for one finds nothing (a second fence, beside the holder's). Blocking (two seconds at most)."""
     if self.running:
       try:
-        self.call(self._end_pages(link, message), 3)
+        self.call(self._end_pages(link, message, delete=True), 3)
       except Exception as e:
         log.debug(f"ending the web pages of link {link}: {e!r}")
 
@@ -263,10 +292,10 @@ class WebServer:
     from nicegui import Client
     clients = [c for c in list(Client.instances.values())
                if not c.is_deleted and c.id in self.pages and (link is None or self.pages[c.id] == link)]
+    told = [c for c in clients if c.has_socket_connection] if message is not None else []
     script = END_PAGE % json.dumps(message)
     async def tell(client): # (NiceGUI's answer must be awaited right where it is made)
       return await client.run_javascript(script, timeout=1.5)
-    told = [c for c in clients if c.has_socket_connection]
     if told: # (the answer: the browser has the message; its socket closes after it)
       got = await asyncio.gather(*(tell(c) for c in told), return_exceptions=True)
       self.told = (len(told), sum(1 for g in got if g is True))
@@ -275,6 +304,9 @@ class WebServer:
     if delete:
       for c in clients:
         if not c.is_deleted:
+          for task in list(getattr(c, "_delete_tasks", {}).values()): # (NiceGUI's own deletion after a disconnect:
+            task.cancel()                                             # it would delete it a second time)
+          getattr(c, "_delete_tasks", {}).clear()
           c.delete()
 
   # ---- the pages (on NiceGUI's loop)
