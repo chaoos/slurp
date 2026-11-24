@@ -103,6 +103,11 @@ class BrowserThread:
         self.loop.run_until_complete(launch())
       except BaseException as e:
         failed.append(e)
+        if getattr(self, "pw", None) is not None: # (Playwright's driver started, the browser not: the driver ends too)
+          try:
+            self.loop.run_until_complete(self.pw.stop())
+          except BaseException:
+            pass
         ready.set()
         return
       ready.set()

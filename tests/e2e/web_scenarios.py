@@ -92,9 +92,12 @@ async def t_web_link(app, pilot):
   import linkkit
   linkkit.configure(uis.HERE)
   failed_before = len(uis.CURRENT.failed)
+  await until(pilot, lambda: app.cluster.loader is None, 30)
+  # the browser first: one that does not start leaves nothing to undo (and the app's first load is done: a worker
+  # still delivering to the app as its test ends keeps the test's process from exiting)
+  browser = await asyncio.to_thread(BrowserThread(BROWSER, uis.OUT).start)
   holder = HolderThread().start()
   holder.attach_app()
-  browser = BrowserThread(BROWSER, uis.OUT).start()
   tunnels = []
   try:
     await until(pilot, lambda: app.cluster.loader is None, 30)
@@ -234,6 +237,8 @@ async def t_web_cloudflare_link(app, pilot):
   any more although the edge still leads to the holder (the token is gone, not only the tunnel)"""
   import slurp.links.cloudflare as cf
   failed_before = len(uis.CURRENT.failed)
+  await until(pilot, lambda: app.cluster.loader is None, 30)
+  browser = await asyncio.to_thread(BrowserThread(BROWSER, uis.OUT, resolve=[CF_HOST]).start) # (first: as in t_web_link)
   fake = os.path.join(uis.OUT, "fake-cloudflared-web")
   open(fake, "w").write(f"""#!/bin/sh
 [ "$1" = "--version" ] && {{ echo "cloudflared version 2099.1.0 (fake)"; exit 0; }}
@@ -248,7 +253,6 @@ exec sleep 300
   cf.resolves = lambda host: True # (the fake name is in no DNS)
   holder = HolderThread().start()
   holder.attach_app()
-  browser = BrowserThread(BROWSER, uis.OUT, resolve=[CF_HOST]).start()
   edge = None
   try:
     await until(pilot, lambda: app.cluster.loader is None, 30)
