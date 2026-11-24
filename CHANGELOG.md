@@ -18,7 +18,9 @@ version may need the helper of the same version).
 - The web view takes requests only for this slurp's addresses (localhost, IP addresses, its Cloudflare links'): a
   page whose name was pointed at 127.0.0.1 (DNS rebinding) does not reach a web link's tunnel in your browser.
 - Quit also counts the browser tabs of the web UI.
-- A request for the terminal page's socket that is not a websocket no longer leaves its ticket open for downloads.
+- A request for the terminal page's socket that is not a websocket, or asks for a size that is not one (or larger than
+  any screen), no longer leaves its ticket open for downloads. A font size in its URL that is not a number gives the
+  usual size (it gave an error page).
 
 - Transfers, Browse…: a path typed while the start folder was still being
   listed is no longer replaced by that folder when its listing comes later.
