@@ -37,7 +37,7 @@ python -m pip install ".[all]"
 |---|---|---|
 | `links` | [shells and drives on your own machine](remote/links.md), [remote web access](remote/web-access.md) | asyncssh |
 | `hdf5` | the [HDF5 view](guide/files.md) | h5py |
-| `web` | [`--serve` and Textual Web](remote/browser.md) | textual-serve, textual-web |
+| `web` | [the web UI and the terminal page](remote/web-access.md) (with `links`), [`--serve` and Textual Web](remote/browser.md) | nicegui, textual-serve, textual-web |
 | `transfers` | [S3 buckets, SMB shares, WebDAV folders](guide/transfers.md#s3-smb-and-webdav) and [Globus collections](guide/transfers.md#globus) as endpoints of transfers, secrets in the system keyring (S3, SMB and WebDAV also need [rclone](https://rclone.org/install/)) | keyring, globus-sdk |
 
 Without `h5py` the HDF5 view shows `h5dump -H` when `h5dump` is installed. System commands such as `ssh`, `squeue`,

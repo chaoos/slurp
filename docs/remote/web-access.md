@@ -9,11 +9,10 @@ slurp instead of starting another one; slurp keeps running until you quit it
 terminal as before (ending with it).
 
 **This slurp in your browser** (in the menu, `W`) shows this same slurp in a browser, from
-anywhere: it starts a web view on `127.0.0.1` (a random port and an access
-token; nothing listens before you ask) and makes a *web link* through the
-relay, like the links for shells and drives (relay, password or key, logins,
-expiry, Revoke, listed in the connection window). The link only forwards to
-the web view: no shell, no files. On your machine:
+anywhere: it starts a web view on `127.0.0.1` (a random port; nothing listens before you ask) and makes a *web
+link* through the relay, like the links for shells and drives (relay, password or key, logins, expiry, Revoke,
+listed in the connection window). The link only forwards to the web view: no shell, no files. Each web link has
+an access token of its own, in its URL. On your machine:
 
 ```bash
 ssh -L 8000:127.0.0.1:<port> -J <name>@ssh-j.com slurp@slurp   # (the link window has the exact command)
@@ -23,8 +22,13 @@ It asks for the link's password, then says that the tunnel is open and
 shows the URL (`http://localhost:8000/?token=…`). Keep that window open while
 you use the browser: it carries the connection (Ctrl-C or `q` there closes
 it). The page needs the URL with the token every time: `http://localhost:8000`
-alone is refused, and nothing a browser kept from an earlier visit opens it
-(each page load gets a ticket of its own, good for its one connection).
+alone is refused, and nothing a browser kept from an earlier visit opens it.
+
+The URL opens **slurp's web UI**: a web page of this slurp (its tabs and their connections, for now), beside the
+terminal: both work at the same time, and so do several browsers, each with its own view (no lock screen). With
+`/terminal` in place of `/` (`http://localhost:8000/terminal?token=…`) it opens the **terminal page** instead: this
+very screen in the browser (see below). The web UI needs the Python package `nicegui` (`pip install "slurp-ui[web]"`);
+without it `W` says so, and the URL opens the terminal page, as before.
 
 **Through Cloudflare** (the relay *Cloudflare* in the setup panel, for web
 links only) there is nothing to do on your side: slurp runs Cloudflare's
@@ -45,7 +49,7 @@ HTTP/2 over TCP (port 7844), as QUIC (UDP) is often blocked: on Alps
 (daint) it is. The web links remember their relay apart from shells and
 drives (`link_relay_web`).
 
-The browser is another view of the same slurp (textual-serve's page, a
+The terminal page is another view of the same slurp (textual-serve's page, a
 terminal). **One view is active at a time**: its keys and mouse go to slurp,
 and the screen takes its size. The others show a lock screen: who is active
 (the terminal on which host, or which browser), since when, idle for how
@@ -55,14 +59,19 @@ active one; the other one gets the lock screen, saying who took over.
 **Watch** (`w`) shows the screen live and read only instead of the lock
 screen, **Detach** (`d`) closes the view (slurp goes on). When the active view
 goes away (a browser tab closed, a terminal gone), another one becomes active
-by itself. Quitting asks when other views are attached, and closes them all.
+by itself. Quitting asks when other views are attached, or the web UI is open in a browser, and closes them all.
 When a web link ends, the title bar counts down to it (⏱, left of **?**; a click
 opens the link): when its time limit ends (then it ends with its browsers: one that is
-open loses slurp at once, a reload gets nothing), or when its relay
+open loses slurp at once (the web UI says "Session ended."), a reload gets nothing), or when its relay
 ends the tunnel (the free pinggy relay keeps one for an hour, then a new address).
 Five minutes before, slurp warns: a time limit can be extended right there
 (**Extend lifetime…**: 1 hour up to a week); the relay's hour cannot (a relay without one, Cloudflare or your own,
 avoids it).
+
+A web link that ends (revoked, or its time limit) ends for good: its open pages say "Session ended.", its token
+opens nothing any more, by whatever way someone reaches this machine's port (another user of a login node, an
+`ssh -L` of one's own), and it cannot be extended any more (make a new one). A page of the web UI that loses slurp
+without being told (its link got a new address, its connection is down) says so after a minute.
 
 When no web link is left (revoked, expired), the web view stops listening.
 In the connection window's Links, the session of the browser you are on is
@@ -70,3 +79,36 @@ marked **◀ this view**. Disconnecting it, or revoking its link, warns first
 that this ends the very view you are using.
 
 `--serve` ([Browser access](../remote/browser.md)) is different: every browser tab gets its own new slurp.
+
+## How a browser gets in
+
+The web view is the session holder's (on `127.0.0.1`, reached through the web links). The web UI runs in the app (the
+slurp that holds the tabs and their connections), on a Unix socket in a directory only you can enter
+(`/tmp/slurp-<uid>`): nobody else on the machine reaches it, while a port of `127.0.0.1` is open to every user of a
+login node. The holder passes a browser's requests on to it, once they passed its checks:
+
+- **The page needs the token of a live web link in its URL, every time.** The token is not passed on to the web UI,
+  and it is not in the page. A web link's token opens nothing once the link ended. (Until no link has a token of its
+  own, the web view's first token does; it is never shown.)
+- **Then a ticket for this browser** (a cookie, `slurp_web_<port>`, or `__Host-slurp_web` over HTTPS: HttpOnly,
+  SameSite=Strict, no expiry date), for that link, shared by the browser's tabs. It is live until the page's socket
+  opens (5 minutes at most: a slow relay), while one of its sockets is open, and 15 seconds after the last one
+  closed, so a short drop of the connection resumes the page where it was. After that it opens nothing: a browser
+  that comes back loads the page again, with the URL's token.
+- **The page's socket** (socket.io, a websocket only) needs the ticket and the page's own address (its Origin): a
+  page of another site, or on another port of localhost, cannot use it. The web UI's own code (NiceGUI's files) needs
+  no ticket; files of a browser's (downloads, uploads) do.
+- **Only this slurp's addresses**: `localhost` and IP addresses (any port: a tunnel's local end), and the address of
+  its Cloudflare links. A page of another site whose name was pointed at `127.0.0.1` after it loaded (DNS rebinding)
+  does not reach a web link's tunnel in your browser. This holds for the terminal page too: a name of your own for
+  this machine (an `/etc/hosts` alias) does not open it.
+- What only the holder may say (which link a request came through, HTTPS) a browser cannot say instead, and the web
+  UI gets no cookies. Nothing of it is cached on the way (Cloudflare's edge), but NiceGUI's own code, privately.
+- The web links' tokens come from the holder, which the app asks over a connection of its own (with a key the holder
+  gives it as it starts): a slurp started in a shell of slurp cannot make, end or stop them. When that connection ends
+  (the app is gone), the web view stops.
+
+The terminal page (`/terminal`) keeps its own rules: a ticket per page load, good for its one connection.
+
+Whoever has a link's URL (and, for an SSH relay, its password) gets this slurp, with its shells: revoke ends the
+access, not what was started through it.

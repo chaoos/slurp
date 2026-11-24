@@ -32,8 +32,10 @@ src/slurp/            the package (installed with pip; `slurp` is slurp.cli:main
                         windows/ and linux/: the slurp helper
   resources/            the logo, the icons and their font (every frontend, the session holder)
   ui/                   the Textual app, its widgets and terminals; screens/: the windows
+  web/                  the web UI (NiceGUI): its server in the app process, its pages; no Textual, nothing of ui/
   scripts/              shell scripts slurp runs on the nodes of a job
-tests/                pytest: unit/ (no app), ui/ (Textual windows), e2e/ (slurp against lab/: a fake Slurm behind a local sshd)
+tests/                pytest: unit/ (no app), ui/ (Textual windows), web/ (the web UI, no browser), e2e/ (slurp against
+                        lab/: a fake Slurm behind a local sshd; the web UI in a real browser too)
 docs/                 this site (mkdocs.yml: its pages and settings) and its images
 tools/                maintenance scripts: the logo files, the screenshots of the docs
 ```
@@ -41,13 +43,17 @@ tools/                maintenance scripts: the logo files, the screenshots of th
 ## Tests
 
 ```bash
-python -m pytest tests/unit tests/ui   # seconds: nothing needed beyond pip
-python -m pytest tests/e2e             # slurp against a fake Slurm over SSH (~10 min)
-python -m pytest                       # all of them
-pre-commit run --all-files             # the lint (ruff) and file checks
+python -m pytest tests/unit tests/ui tests/web   # minutes: nothing needed beyond pip
+python -m playwright install chromium            # once: the browser of the web UI's e2e tests (firefox, webkit too)
+python -m pytest tests/e2e                       # slurp against a fake Slurm over SSH (~15 min)
+python -m pytest                                 # all of them
+pre-commit run --all-files                       # the lint (ruff) and file checks
 ```
 
 - `tests/unit/`: no app, no cluster. `tests/ui/`: windows of the Textual app, no cluster.
+- `tests/web/`: the web UI without a browser: its pages in NiceGUI's simulated browser (`User`: no JavaScript), and
+  the session holder in front of the real web UI (what gets in and what does not, with requests as a browser makes
+  them). `slurp.web` imports no Textual and nothing of `ui/` (`test_imports.py`).
 - `tests/e2e/` (Python 3.12+): slurp against the lab (`tests/e2e/lab/`), its own `sshd` on a free port of 127.0.0.1
   with a fake Slurm and fresh keys, in pytest's temporary directory. It needs OpenSSH (`ssh`, `sshd`, `ssh-keygen`) and
   `sshfs` (Debian/Ubuntu: `apt install openssh-server sshfs`); without `sshd` these tests are skipped. They never touch
@@ -55,6 +61,11 @@ pre-commit run --all-files             # the lint (ruff) and file checks
     - The UI tests (`test_ui_*.py`, the scenarios in `ui_scenarios.py`) run in a logged-in app per module.
     - Logs and screenshots go to `<basetemp>/lab0/out/` (`--basetemp=DIR` sets the place).
     - One test: `python -m pytest tests/e2e/test_ui_arrays.py -k collapse`.
+    - The web UI in a real browser (`test_web_*.py`, the scenarios in `web_scenarios.py`, the holder and the browser
+      in `browserkit.py`): Playwright, Chromium by default; others with `--browser firefox --browser webkit` (installed
+      with `python -m playwright install firefox webkit`). `SLURP_HEADED=1` shows the browser (slowly). A failed test
+      keeps the browser's trace in the output (`python -m playwright show-trace <file>.zip`: each step, the page, the
+      network, the console).
 - The tests use the installed slurp and stop if it is not this checkout's (another checkout or worktree: install that
   one, or `PYTHONPATH=src`). See `tests/conftest.py` and `tests/e2e/conftest.py`.
 
@@ -74,8 +85,10 @@ python -m slurp.headless --jobs user@cluster   # the job list as JSON (--cached:
 
 GitHub Actions runs on every push and pull request:
 
-- **tests** (`.github/workflows/tests.yml`): the lint, the unit and ui tests on Python 3.11 to 3.13, the e2e tests on
-  3.12 (their logs and screenshots are kept as an artifact for 14 days).
+- **tests** (`.github/workflows/tests.yml`): the lint, the unit, ui and web tests on Python 3.11 to 3.13, the e2e
+  tests on 3.12, with the web UI's browser tests in Chromium (their logs, screenshots and the traces of failed browser
+  tests are kept as an artifact for 14 days). By hand (*Actions* → *tests* → *Run workflow*, or
+  `gh workflow run tests.yml -f browsers="chromium firefox webkit"`) also in Firefox and WebKit.
 - **docs** (`.github/workflows/docs.yml`): builds this site with `mkdocs build --strict`, where a broken link, a
   missing anchor or a page left out of the navigation fails the build; from `main` it is published to GitHub Pages.
 - **release** (`.github/workflows/release.yml`): on a tag `v<version>`, see below.
@@ -90,8 +103,9 @@ the module are `slurp`). A release:
 3. Commit, tag and push: `git tag v<version> && git push origin main v<version>`.
 
 The tag runs the release workflow: it checks that the tag is the version, builds the package (`python -m build`),
-checks it (`twine check --strict`), installs it with `[all]` in an empty venv and runs it, publishes it to PyPI and
-makes a GitHub release with the same files and the version's part of the changelog. PyPI takes it through trusted
+checks it (`twine check --strict`), installs it with `[all]` in an empty venv and runs it, runs all the tests (the
+web UI's browser tests in Chromium, Firefox and WebKit: about 20 minutes), and only when they pass publishes it to PyPI
+and makes a GitHub release with the same files and the version's part of the changelog. PyPI takes it through trusted
 publishing, without a token. Set up once:
 
 - on pypi.org: *Your projects* → *Publishing* → *Add a pending publisher*: project `slurp-ui`, owner `chaoos`,

@@ -6,6 +6,20 @@ version may need the helper of the same version).
 
 ## Unreleased
 
+- **The web UI** (first step): This slurp in your browser (`W`) and its web links open a web page of slurp,
+  beside the terminal: both work at the same time, and so do several browsers, each with its own view (no lock
+  screen). For now it shows the tabs and the state of their connections; the job list and more follow. The terminal
+  page (this very screen in the browser, with Take over) is at `/terminal`. It needs `nicegui`, now in the `web` and
+  `all` extras; without it the web links open the terminal page, as before.
+- Web links: each has a token of its own, and once it ended (revoked, its time limit) its URL opens nothing any more,
+  also when someone reaches this machine's port another way (another user of a login node, an `ssh -L` of one's own):
+  before, one token opened slurp for all web links, and an ended link only lost its tunnel. Its open pages say that
+  the session ended; it cannot be extended after its end any more (make a new one).
+- The web view takes requests only for this slurp's addresses (localhost, IP addresses, its Cloudflare links'): a
+  page whose name was pointed at 127.0.0.1 (DNS rebinding) does not reach a web link's tunnel in your browser.
+- Quit also counts the browser tabs of the web UI.
+- A request for the terminal page's socket that is not a websocket no longer leaves its ticket open for downloads.
+
 - Transfers, Browse…: a path typed while the start folder was still being
   listed is no longer replaced by that folder when its listing comes later.
 - Progress of a job: no more "progress failed" now and then, when the latest
