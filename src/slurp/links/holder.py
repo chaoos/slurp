@@ -918,8 +918,12 @@ class Holder:
       self.web_tickets[ticket] = (now, link)
       host = request.host
       secure = request.headers.get("X-Forwarded-Proto") == "https" # (through Cloudflare: the browser has HTTPS)
+      try:
+        font_size = int(request.query.get("fontsize", "16") or 16)
+      except ValueError: # (not a number: the usual size, not an error page)
+        font_size = 16
       page = templates.get_template("app_index.html").render(
-        font_size=int(request.query.get("fontsize", "16") or 16), app_websocket_url=f"{'wss' if secure else 'ws'}://{host}/ws",
+        font_size=font_size, app_websocket_url=f"{'wss' if secure else 'ws'}://{host}/ws",
         config={"static": {"url": f"{'https' if secure else 'http'}://{host}/static/"}}, application={"name": "slurp"}, ping_url="")
       page = page.replace("<head>", "<head>" + COPY_SCRIPT + LINK_BANNER + _page_brand() + ICON_FONT_HEAD, 1)
       page = re.sub(r'(<div class="intro">\s*)<svg.*?</svg>\s*<div>[^<]*</div>', lambda m: m[1] + _intro_brand(), page, count=1, flags=re.S)

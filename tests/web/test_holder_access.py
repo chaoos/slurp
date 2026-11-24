@@ -497,8 +497,9 @@ def test_the_terminal_pages_socket_only_from_its_page(check):
   async def scenario(front):
     h, base = front.holder, front.base
     async with browser() as s:
-      async with s.get(base + f"/terminal?token={h.web_token}") as r:
-        check("the terminal page", r.status == 200)
+      async with s.get(base + f"/terminal?token={h.web_token}&fontsize=abc") as r:
+        check("the terminal page (a font size that is not one: the usual one)",
+              r.status == 200 and 'data-font-size="16"' in await r.text(), r.status)
       async with s.get(base + "/ws") as r:
         check("its socket asked for without a websocket: no", r.status == 400, r.status)
       h.deliveries["k"] = ("f.txt", b"data", __import__("time").time())
