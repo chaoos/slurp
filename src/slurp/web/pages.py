@@ -21,7 +21,8 @@ GONE_SCRIPT = """<script>
       var p = document.createElement("p"); p.id = "slurp-gone-text"; box.appendChild(p);
       if (again) {
         var b = document.createElement("button"); b.textContent = "Reload"; b.onclick = function () { location.reload(); };
-        b.style.cssText = "font:inherit;padding:4px 16px;cursor:pointer"; box.appendChild(b);
+        b.style.cssText = "font:inherit;padding:4px 16px;cursor:pointer;border:1px solid #888;border-radius:4px;background:#f4f4f4";
+        box.appendChild(b);
       }
       document.body.appendChild(box);
     }

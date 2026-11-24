@@ -37,7 +37,7 @@ END_PAGE = """(() => {
   text.textContent = %s;
   const again = document.createElement("button");
   again.textContent = "Restart";
-  again.style.cssText = "font: inherit; padding: 4px 16px; cursor: pointer;";
+  again.style.cssText = "font: inherit; padding: 4px 16px; cursor: pointer; border: 1px solid #888; border-radius: 4px; background: #f4f4f4;";
   again.onclick = () => location.reload();
   box.append(text, again);
   document.body.replaceChildren(box);
