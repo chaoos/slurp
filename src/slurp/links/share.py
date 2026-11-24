@@ -378,11 +378,11 @@ class Link:
     """A web link through a Cloudflare quick tunnel: no SSH at all, the browser opens url()"""
     return self.relay_type == CLOUDFLARE
 
-  def url(self):
-    """The address to open in the browser (a web link)"""
+  def url(self, path="/"):
+    """The address to open in the browser (a web link); path /terminal: the terminal page"""
     if self.cloudflare:
-      return f"https://{self.public_host}/?token={self.web_token}"
-    return f"http://localhost:8000/?token={self.web_token}"
+      return f"https://{self.public_host}{path}?token={self.web_token}"
+    return f"http://localhost:8000{path}?token={self.web_token}"
 
 UNSTABLE = 600 # seconds: reconnects within this long make a link (or a drive) unstable
 
@@ -433,9 +433,13 @@ def drive_path(data, home):
     pos += 4 + size
   return None
 
-def client_commands(link):
+TERMINAL_PAGE = ("Or the terminal page: this very screen in the browser",
+                 "one view is active at a time: as long as this one is, the browser shows a lock screen with Take over; "
+                 "a click on it (and Yes) makes the browser the active view")
+
+def client_commands(link, web_ui=True):
   """What the user runs on their own machine: [(title, text, note)]. The commands are complete only when the relay
-  is ready (an own relay picks its port then)."""
+  is ready (an own relay picks its port then). web_ui: the web view's / is the web UI (else the terminal page)."""
   host, port = link.target()
   user = LINK_USER
   alias = host_alias()
@@ -445,7 +449,9 @@ def client_commands(link):
   if link.cloudflare:
     return [("Open in your browser (anywhere: nothing to install, no password)", link.url(),
              "the address is the key: whoever has it gets this slurp, until you revoke the link or it expires. Each "
-             "new tunnel (also after a lost one) has a new address: copy it again then")]
+             "new tunnel (also after a lost one) has a new address: copy it again then"
+             + ("; it opens slurp's web UI, beside this terminal (both work at the same time)" if web_ui else "")),
+            *([(TERMINAL_PAGE[0], link.url("/terminal"), TERMINAL_PAGE[1])] if web_ui else [])]
   if link.kind == "web":
     local = 8000
     url = f"http://localhost:{local}/?token={link.web_token}"
@@ -454,9 +460,14 @@ def client_commands(link):
                 f"paste it into a terminal, cmd or PowerShell on your machine. It asks for the password (below), then "
                 f"says that the tunnel is open and shows the URL: keep that window open while you use the web view "
                 f"(Ctrl-C there closes it). If port {local} is taken on your machine, use another one, here and in the URL"))
-    out.append(("2. Then open in your browser", url,
-                "the same slurp as here. One view is active at a time: as long as this one is, the browser shows a lock "
-                "screen with Take over; a click on it (and Yes) makes the browser the active view"))
+    if web_ui:
+      out.append(("2. Then open in your browser", url,
+                  "slurp's web UI: this slurp's tabs and jobs as a web page, beside this terminal (both work at the same time)"))
+      out.append((TERMINAL_PAGE[0], f"http://localhost:{local}/terminal?token={link.web_token}", TERMINAL_PAGE[1]))
+    else:
+      out.append(("2. Then open in your browser", url,
+                  "the same slurp as here. One view is active at a time: as long as this one is, the browser shows a lock "
+                  "screen with Take over; a click on it (and Yes) makes the browser the active view"))
     out.append(("PuTTY", f"{'host ' + host + ', port ' + str(port) if link.straight else 'the proxy settings as for a shell link'}, and Connection > SSH > Tunnels: source port {local}, "
                 f"destination 127.0.0.1:{link.web_port}, Local, Add; Connection > SSH: Don't start a shell", "then the URL"))
     return out
@@ -1179,6 +1190,7 @@ class _WebNotice(asyncssh.SSHServerSession if asyncssh else object):
     url = f"http://localhost:8000/?token={link.web_token}"
     self.chan.write((f"\r\nslurp: the tunnel to the web view is open.\r\n"
                      f"  Open in your browser:  {url}\r\n"
+                     f"  (the terminal page, this slurp's screen with Take over: /terminal in place of /)\r\n"
                      f"  (with another local port than 8000 in the ssh command: that port in the URL)\r\n"
                      f"  Keep this window open while you use it; Ctrl-C (or q) here closes the tunnel.\r\n").encode())
 

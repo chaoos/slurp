@@ -88,6 +88,21 @@ WEB_INTRO = ("This slurp in your browser, from anywhere: an ssh tunnel through t
 WEB_INTRO_CLOUDFLARE = ("This slurp in your browser, from anywhere, through Cloudflare: once the link is made, it shows an "
                         "https:// address; open it in any browser. It shows this same slurp: one view is active at a "
                         "time, so while this one is, the browser shows a lock screen with Take over.")
+# with the web UI (slurp.web): the URL opens it, /terminal the terminal page
+WEB_UI_STEP = ("  3. Open the URL in your browser: slurp's web UI, beside this terminal (both work at the same time). "
+               "With /terminal in place of / it shows this very screen instead: one view is active at a time, so while "
+               "this one is, the browser shows a lock screen with Take over.")
+WEB_UI_INTRO = WEB_INTRO[:WEB_INTRO.index("  3. ")] + WEB_UI_STEP
+WEB_UI_INTRO_CLOUDFLARE = ("This slurp in your browser, from anywhere, through Cloudflare: once the link is made, it shows an "
+                           "https:// address; open it in any browser: slurp's web UI, beside this terminal (both work at "
+                           "the same time). With /terminal in place of / it shows this very screen instead: one view is "
+                           "active at a time, so while this one is, the browser shows a lock screen with Take over.")
+
+def web_intro(cloudflare, web_ui):
+  """What the Web dialog says about how it goes (web_ui: the URL opens the web UI)"""
+  if web_ui:
+    return WEB_UI_INTRO_CLOUDFLARE if cloudflare else WEB_UI_INTRO
+  return WEB_INTRO_CLOUDFLARE if cloudflare else WEB_INTRO
 
 DIRECT_NOTE = ("Direct, no relay: your machine connects to {host} port {port} itself, so it must reach this machine (the "
                "same network, a VPN; no firewall in between). For this link slurp listens on that port on every "
@@ -396,7 +411,7 @@ class LinkSetupScreen(ModalScreen):
                    + self.what, id="setup-title", markup=False)
       with VerticalScroll(id="setup-body"):
         if self.kind == "web":
-          yield Static(WEB_INTRO, markup=False, classes="setup-row", id="setup-web-intro")
+          yield Static(web_intro(False, self.app.webui.running), markup=False, classes="setup-row", id="setup-web-intro")
         if self.kind == "drive":
           yield Static(f"Your files on the cluster as a drive (SFTP): sshfs on Linux and macOS, SSHFS-Win on Windows, "
                        f"or WinSCP, Cyberduck, file managers. It starts in {self.path}.", markup=False, classes="setup-row")
@@ -509,7 +524,7 @@ class LinkSetupScreen(ModalScreen):
       row.display = chosen != "cloudflare"
     self.query_one("#setup-key", TextArea).display = chosen != "cloudflare" and self.query_one("#setup-auth-key", RadioButton).value
     if self.kind == "web":
-      self.query_one("#setup-web-intro", Static).update(WEB_INTRO_CLOUDFLARE if chosen == "cloudflare" else WEB_INTRO)
+      self.query_one("#setup-web-intro", Static).update(web_intro(chosen == "cloudflare", self.app.webui.running))
     widget = self.query_one("#setup-warning", Static)
     try:
       relay = self.relay()
@@ -794,7 +809,7 @@ class LinkScreen(ModalScreen):
                               Horizontal(Static(link.password, classes="lv-command-text", markup=False),
                                          Button(icons.label("copy", "Copy"), classes="lv-copy", name="password", compact=True)),
                               classes="lv-command"))
-    for i, (title, text, note) in enumerate(share.client_commands(link)):
+    for i, (title, text, note) in enumerate(share.client_commands(link, self.app.webui.running)):
       shown = text if len(text) <= 400 else f"{text[:90]} … ({len(text)} characters: use Copy)"
       widgets.append(Vertical(Static(title, classes="lv-command-title", markup=False),
                               Horizontal(Static(shown, classes="lv-command-text", markup=False),
@@ -808,7 +823,7 @@ class LinkScreen(ModalScreen):
     if event.button.name == "password":
       copy_text(self.app, self.link.password, f"the password of link {self.link.id}")
     else:
-      title, text, _ = share.client_commands(self.link)[int(event.button.name)]
+      title, text, _ = share.client_commands(self.link, self.app.webui.running)[int(event.button.name)]
       copy_text(self.app, text, title)
 
   @on(Button.Pressed, "#lv-helper-open")
