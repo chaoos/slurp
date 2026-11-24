@@ -147,6 +147,9 @@ def socket_header(client, name):
   found = [v for k, v in scope.get("headers", []) if k == name]
   return found[0].decode("latin-1") if len(found) == 1 else ""
 
+class StartFailed(RuntimeError):
+  """NiceGUI did not start (the message says so, and why)"""
+
 class WebServer:
   """NiceGUI on its thread; the pages open in it and the web link each came through"""
   def __init__(self, core):
@@ -218,7 +221,7 @@ class WebServer:
         if not thread.is_alive() or time.monotonic() > deadline:
           server.should_exit = True
           _remove(path)
-          raise RuntimeError("the web UI did not start" + (f": {failed[0]!r}" if failed else ""))
+          raise StartFailed("the web UI did not start" + (f": {failed[0]!r}" if failed else ""))
         time.sleep(0.02)
       self.server, self.thread, self.path, self.touched = server, thread, path, time.time()
       log.info(f"web UI on {path}")

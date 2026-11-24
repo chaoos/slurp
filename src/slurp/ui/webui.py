@@ -76,15 +76,18 @@ class WebUI:
       why = web.missing()
       if why is not None:
         return reply, why
+      from ..web.server import StartFailed, WebServer
       try:
         if self.server is None:
-          from ..web.server import WebServer
           self.server = WebServer(self.core)
         path = self.server.start()
         answer = self.request("web_app", socket=path, version=self.server.version)
         if not answer or answer.get("error"):
           why = refusal(answer, "the session holder did not take the web UI")
           self.request("web_app") # (so / is the terminal page, as the notice says)
+      except StartFailed as e: # (it says so, and why)
+        log.warning(str(e))
+        why = str(e)
       except Exception as e:
         log.exception("the web UI did not start")
         why = f"the web UI did not start: {e}"
