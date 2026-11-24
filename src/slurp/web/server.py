@@ -151,6 +151,7 @@ class WebServer:
     self.core = core
     self.server = self.thread = self.path = None
     self.pages = {} # NiceGUI client id -> the web link its page came through (the holder's X-Slurp-Link)
+    self.told = (0, 0) # the last end of pages: (pages told, pages that answered)
     self.lock = threading.Lock()
     self.touched = 0.0
 
@@ -263,9 +264,14 @@ class WebServer:
     clients = [c for c in list(Client.instances.values())
                if not c.is_deleted and c.id in self.pages and (link is None or self.pages[c.id] == link)]
     script = END_PAGE % json.dumps(message)
-    answers = [c.run_javascript(script, timeout=1.5) for c in clients if c.has_socket_connection]
-    if answers: # (the answer: the browser has the message; its socket closes after it)
-      await asyncio.gather(*answers, return_exceptions=True)
+    async def tell(client): # (NiceGUI's answer must be awaited right where it is made)
+      return await client.run_javascript(script, timeout=1.5)
+    told = [c for c in clients if c.has_socket_connection]
+    if told: # (the answer: the browser has the message; its socket closes after it)
+      got = await asyncio.gather(*(tell(c) for c in told), return_exceptions=True)
+      self.told = (len(told), sum(1 for g in got if g is True))
+      log.info(f"web UI: {len(told)} page(s) of {'every link' if link is None else 'link ' + link} told {message!r}, "
+               f"{sum(1 for g in got if g is True)} answered")
     if delete:
       for c in clients:
         if not c.is_deleted:
