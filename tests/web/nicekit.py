@@ -31,9 +31,12 @@ class Front:
 def with_front(scenario, web_ui=True):
   """Run scenario(front) with a holder's web view, and the web UI registered with it (web_ui False: not)"""
   async def run():
+    import os
+
     from slurp.links import holder
     from slurp.web.server import WebServer
     h = holder.Holder("/nonexistent", [])
+    h.master = os.openpty()[0] # (no app: a pty all the same, which takes the size of the active view)
     port = await h.web_start()
     server = WebServer(FakeCore(TABS))
     try:
@@ -46,6 +49,7 @@ def with_front(scenario, web_ui=True):
       await asyncio.to_thread(server.stop)
       async with h.web_lock:
         await h.web_stop()
+      os.close(h.master)
   asyncio.run(run())
 
 

@@ -524,4 +524,14 @@ def test_the_terminal_pages_socket_only_from_its_page(check):
       await asyncio.sleep(0.2)
       check("its socket from its own page: a view of the holder", any(v.kind == "web" for v in h.views))
       await ws.close()
+      await asyncio.sleep(0.2)
+      async with s.get(base + f"/terminal?token={h.web_token}"): # (another page load: another ticket)
+        pass
+      ws = await s.ws_connect(base + "/ws?width=70000&height=70000", headers={"Origin": base})
+      await asyncio.sleep(0.2)
+      sizes = [(v.width, v.height) for v in h.views if v.kind == "web"]
+      await ws.close()
+      await asyncio.sleep(0.2)
+      check("a size beyond any screen: the largest one (its view as usual, gone with its socket)",
+            sizes == [(1000, 500)] and not any(v.kind == "web" for v in h.views), (sizes, [v.kind for v in h.views]))
   with_front(scenario, web_ui=False)

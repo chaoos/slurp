@@ -454,12 +454,19 @@ def ago(seconds):
     return f"{seconds // 60} min"
   return f"{seconds // 3600} h {seconds % 3600 // 60} min"
 
+# the size of a view, in columns and rows: at least this, at most that (no screen is larger; the app's pty takes
+# 65535 at most, and a screen of the holder that size would take its memory, replayed to a view)
+VIEW_MIN, VIEW_MAX = (20, 5), (1000, 500)
+
+def view_size(width, height):
+  return min(max(width, VIEW_MIN[0]), VIEW_MAX[0]), min(max(height, VIEW_MIN[1]), VIEW_MAX[1])
+
 class View:
   """An attached terminal or browser"""
   def __init__(self, holder, kind, label, send, close, width, height):
     self.holder, self.kind, self.label = holder, kind, label
     self.send, self.close = send, close
-    self.width, self.height = max(width, 20), max(height, 5)
+    self.width, self.height = view_size(width, height)
     self.since = self.last_seen = time.time()
     self.last_input = None
     self.active = False
@@ -621,7 +628,7 @@ class Holder:
     self.announce()
 
   def resize(self, view, width, height):
-    view.width, view.height = max(width, 20), max(height, 5)
+    view.width, view.height = view_size(width, height)
     if view is self.active:
       self.set_size(view.width, view.height)
     else:
