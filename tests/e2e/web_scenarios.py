@@ -122,6 +122,7 @@ async def t_web_link(app, pilot):
     texts = [str(w.render()) for w in app.screen.query(".lv-command-text")]
     check("its window: the URL with its token (the web UI), and the terminal page's at /terminal",
           any(f"/?token={link.web_token}" in t for t in texts) and any(f"/terminal?token={link.web_token}" in t for t in texts), texts)
+    await pilot.pause(0.5) # (the commands came in just now: drawn, for the screenshot)
     app.save_screenshot(filename="web_link_window.svg", path=uis.OUT)
     await pilot.press("escape")
     await pilot.pause(0.3)
