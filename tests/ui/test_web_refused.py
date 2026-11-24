@@ -1,9 +1,13 @@
-"""W when the web UI cannot run: it says why once, and the web links open the terminal page. NiceGUI itself is not
-started here (a stand-in: tests/web has its own tests)."""
+"""W when the web UI cannot run: it says why once, and the web links open the terminal page. When the session holder
+does not take the web UI, it does not run either, so the Web dialog says what the notice says. W of a slurp started in
+a shell of another slurp (whose holder takes the web commands only from its own app): it says so at once, and nothing
+stays started. NiceGUI itself is not started here (a stand-in: tests/web has its own tests)."""
 import asyncio
 
 from slurp.ui.app import Slurp
 from slurp.ui.screens.links import LinkSetupScreen
+
+NESTED_ERROR = "the app sends this over its own connection (web-control)" # (the holder's answer, holder.control)
 
 
 async def until(pilot, cond, t=5):
@@ -82,4 +86,46 @@ def test_web_ui_that_does_not_start(check, monkeypatch):
             ok and "the web UI did not start: SystemExit(1): the web link opens the terminal page (this screen in the "
                    "browser)" in notes, notes)
       await pilot.press("escape")
+  asyncio.run(main())
+
+
+def test_holder_refuses_the_web_ui(check, monkeypatch):
+  calls = holder_answering(monkeypatch, "not a socket of this user in a private directory")
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      await until(pilot, lambda: app.main is not None)
+      await pilot.press("W")
+      ok = await until(pilot, lambda: isinstance(app.screen, LinkSetupScreen) and app.screen.query("#setup-web-intro"))
+      notes = [n.message for n in app._notifications]
+      check("W: the notice says why, and that the web link opens the terminal page",
+            "the session holder did not take the web UI: not a socket of this user in a private directory: the web link "
+            "opens the terminal page (this screen in the browser)" in notes, notes)
+      check("…the web UI does not run (stopped, its pages not told: there are none), the holder has none",
+            not app.webui.running and StandIn.made and StandIn.made[-1].stops == [None] and ("web_app", {}) in calls,
+            (StandIn.made and StandIn.made[-1].stops, calls))
+      intro = str(app.screen.query_one("#setup-web-intro").render()) if ok else ""
+      check("…so the Web dialog says the same: the URL shows this screen, Take over (not the web UI, no /terminal)",
+            "Take over" in intro and "web UI" not in intro and "/terminal" not in intro, intro)
+      await pilot.press("escape")
+  asyncio.run(main())
+
+
+def test_w_in_a_slurp_in_a_slurp_shell(check, monkeypatch):
+  calls = holder_answering(monkeypatch, NESTED_ERROR)
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      await until(pilot, lambda: app.main is not None)
+      await pilot.press("W")
+      said = await until(pilot, lambda: any("another slurp" in n.message for n in app._notifications))
+      notes = [n.message for n in app._notifications]
+      check("W says at once that the web links are the other slurp's",
+            said and "remote web access: this slurp runs in a shell of another slurp, whose web links these are: make "
+                     "them there" in notes, notes)
+      check("…without the Web dialog, and without the notice of the terminal page (no web link from here)",
+            not isinstance(app.screen, LinkSetupScreen) and not any("terminal page" in m for m in notes), (app.screen, notes))
+      stopped = await until(pilot, lambda: any(c == "web_stop" for c, _ in calls))
+      check("…nothing stays started: its web UI, and the web view it asked for",
+            not app.webui.running and StandIn.made[-1].stops == [None] and stopped and app.web_port is None, calls)
   asyncio.run(main())

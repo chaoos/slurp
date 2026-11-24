@@ -1558,10 +1558,16 @@ class Slurp(TransfersTab, App):
       self.notify(f"remote web access {share_available()}", severity="warning", timeout=10)
       return
     def started(result):
+      from .webui import NESTED
       reply, why = result or (None, None)
       if not reply or not reply.get("port"):
         self.notify(f"the web view did not start: {(reply or {}).get('error', 'no answer from the session holder')}",
                     severity="error")
+        return
+      if why == NESTED: # (its holder is the other slurp's: no web links from here, nothing stays started)
+        self.notify(f"remote web access: {NESTED}", severity="warning", timeout=10)
+        self.web_port = reply["port"]
+        self.stop_web_if_unused()
         return
       if why is not None and why != getattr(self, "web_ui_why", None): # (said once: the web links open the terminal page)
         self.web_ui_why = why

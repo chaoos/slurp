@@ -83,8 +83,13 @@ class WebUI:
         path = self.server.start()
         answer = self.request("web_app", socket=path, version=self.server.version)
         if not answer or answer.get("error"):
+          # it does not run then: the web links open the terminal page, as the notice, the Web dialog and the link
+          # window say
+          self.server.stop(None)
+          if nested(answer):
+            return reply, NESTED
           why = refusal(answer, "the session holder did not take the web UI")
-          self.request("web_app") # (so / is the terminal page, as the notice says)
+          self.request("web_app") # (so / is the terminal page)
       except StartFailed as e: # (it says so, and why)
         log.warning(str(e))
         why = str(e)
@@ -177,9 +182,17 @@ class WebUI:
         from ..cluster.remote import in_background
         in_background(self.app, self.heal, lambda _: None, group="web-ui", connection=None)
 
+# W of a slurp started in a shell of another slurp: its session holder is that one's, which takes the web commands only
+# from its own app
+NESTED = "this slurp runs in a shell of another slurp, whose web links these are: make them there"
+
+def nested(reply):
+  """The holder refused a web command as it did not come over the app's own connection: this slurp was started in a
+  shell of another slurp"""
+  return "own connection" in (reply or {}).get("error", "")
+
 def refusal(reply, what):
   """Why the holder refused a web command, in words"""
-  error = (reply or {}).get("error", "no answer")
-  if "own connection" in error: # (a slurp started in a shell of slurp: the holder is the outer slurp's)
-    return f"{what}: this slurp runs in a shell of another slurp, whose web links these are: make them there"
-  return f"{what}: {error}"
+  if nested(reply):
+    return f"{what}: {NESTED}"
+  return f"{what}: {(reply or {}).get('error', 'no answer')}"
