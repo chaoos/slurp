@@ -225,3 +225,7 @@ __marimo__/
 
 # Task notes: local only, never committed
 /tasks/
+
+# NiceGUI's storage (slurp keeps none; set elsewhere) and Playwright's output of failed browser tests
+.nicegui/
+test-results/
