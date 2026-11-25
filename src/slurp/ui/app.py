@@ -1479,19 +1479,22 @@ class Slurp(TransfersTab, App):
     self.drive_task(cluster, self.drive_of(cluster).remount())
 
   def drive_event(self, kind, drive, message):
+    # (what happens to a drive by itself: also to the browsers of its tab; mounted or unmounted as asked: here)
     if kind == "stuck":
-      self.notify(f"drive at {drive.path} did not answer for 30 s: mounting it again", title=drive.cluster.name,
-                  severity="warning", timeout=8)
+      self.notice(drive.cluster, f"drive at {drive.path} did not answer for 30 s: mounting it again", severity="warning",
+                  timeout=8)
       self.drive_task(drive.cluster, drive.remount())
     elif kind == "remount": # (lost before; the session of the tab is there again)
       self.drive_task(drive.cluster, drive.mount(drive.path, drive.read_only, drive.server), quiet=True)
     elif kind == "lost":
-      self.notify(f"drive at {drive.path} lost its connection: it is mounted again when the session of the tab is back",
-                  title=drive.cluster.name, severity="warning", timeout=8)
+      self.notice(drive.cluster, f"drive at {drive.path} lost its connection: it is mounted again when the session of the "
+                  "tab is back", severity="warning", timeout=8)
+    elif kind == "mounted" and message:
+      self.notice(drive.cluster, f"drive mounted again at {drive.path}", timeout=5)
     elif kind == "mounted":
-      self.notify(f"drive {'mounted again' if message else 'mounted'} at {drive.path}", title=drive.cluster.name, timeout=5)
+      self.notify(f"drive mounted at {drive.path}", title=drive.cluster.name, timeout=5)
     elif kind == "ended" and message:
-      self.notify(f"drive at {drive.path} ended: {message}", title=drive.cluster.name, severity="error", timeout=10)
+      self.notice(drive.cluster, f"drive at {drive.path} ended: {message}", severity="error", timeout=10)
     elif kind == "ended":
       self.notify(f"drive at {drive.path} unmounted", title=drive.cluster.name, timeout=4)
     self.refresh_status()

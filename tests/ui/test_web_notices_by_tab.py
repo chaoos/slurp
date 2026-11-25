@@ -100,3 +100,25 @@ def test_a_warning_of_the_web_uis_loop(check):
   got = collector.drain()
   check("titled with no tab (the TUI says it as the web UI's; no tab's browsers get it)",
         got == [(None, "a subscriber of a page failed")], got)
+
+
+def test_a_drives_events(check, home):
+  """What happens to a drive by itself (stuck, lost, mounted again, ended with an error) also goes to the browsers of
+  its tab; mounted or unmounted as asked: the TUI only"""
+  import types
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      await until(pilot, lambda: app.main is not None and app.cluster.loader is None)
+      lab = ClusterSession("lab", "lab")
+      published = []
+      app.webui.publish = lambda cluster, topic, data=None: published.append((cluster.name, topic, data))
+      app.drive_task = lambda *a, **kw: None
+      drive = types.SimpleNamespace(path="/mnt/lab", cluster=lab, read_only=False, server=None, remount=lambda: None)
+      for kind, message in (("lost", ""), ("mounted", "again"), ("ended", "fusermount failed"), ("mounted", ""), ("ended", "")):
+        app.drive_event(kind, drive, message)
+      check("by itself: to the tab's browsers", [d[1] for _, _, d in published] == [
+        "drive at /mnt/lab lost its connection: it is mounted again when the session of the tab is back",
+        "drive mounted again at /mnt/lab", "drive at /mnt/lab ended: fusermount failed"], published)
+      await pilot.press("q")
+  asyncio.run(main())
