@@ -20,6 +20,7 @@ from textual.widgets import (
 from textual.suggester import SuggestFromList
 
 
+from ... import scriptview
 from ...cluster.remote import in_background, run
 from ...cluster.jobs import with_array_spec
 from ..widgets import bash_editor, command_args, open_clicked_url
@@ -281,11 +282,10 @@ class SubmitScriptScreen(ModalScreen[list[str] | None]):
   def compose(self) -> ComposeResult:
     with Vertical(id="submit-dialog"):
       yield Static(f"Submit {os.path.basename(self.path)}", id="submit-title", markup=False)
-      yield Static(self.problems + f" It is submitted in {os.path.dirname(self.path)}.", markup=False)
+      yield Static(scriptview.submit_intro(self.path, self.problems), markup=False)
       with Horizontal(id="submit-fields"):
-        yield Label("Array (task ids)")
-        yield Input(self.script_array, id="submit-array", placeholder="e.g. 1-100, 0-9:2, 1,5,7, 1-1000%50",
-                    tooltip="an array job: its task ids (sbatch --array); empty: not an array (or as the script says)")
+        yield Label(scriptview.ARRAY_LABEL)
+        yield Input(self.script_array, id="submit-array", placeholder=scriptview.ARRAY_PLACEHOLDER, tooltip=scriptview.ARRAY_TIP)
       yield Static(id="submit-array-note")
       yield bash_editor(shlex.join(["sbatch", self.path]), "submit-command")
       with Horizontal(id="submit-buttons"):
@@ -297,38 +297,16 @@ class SubmitScriptScreen(ModalScreen[list[str] | None]):
     self.query_one("#submit-command").focus()
 
   def command(self):
-    try:
-      return command_args(self.query_one("#submit-command", TextArea).text)
-    except ValueError:
-      return None
+    return scriptview.command_of(self.query_one("#submit-command", TextArea).text)
 
   @on(Input.Changed, "#submit-array")
   def array_changed(self, event=None):
     """The range writes the command's --array option (the rest of the command, edited or not, stays)"""
-    spec = self.query_one("#submit-array", Input).value.strip()
-    note = self.query_one("#submit-array-note", Static)
-    count = array_task_count(spec) if spec else None
-    if spec and count is None:
-      note.update(Text("not an array range: ids like 1-100, 0-9:2 (every 2nd), 1,5,7, and %50 for at most 50 at a time",
-                       style="red"))
+    args, parts = scriptview.submit_array(self.command(), self.path, self.query_one("#submit-array", Input).value,
+                                          self.script_array, self.uses_task_id)
+    self.query_one("#submit-array-note", Static).update(Text.assemble(*parts))
+    if args is None:
       return
-    args = self.command() or ["sbatch", self.path]
-    args = without_array(args)
-    if spec and spec != self.script_array: # (the script's own --array needs no option)
-      args = with_array_spec(args, spec)
-    if not spec:
-      note.update(Text("not an array: one job" if not self.script_array else
-                       f"the script asks for --array={self.script_array} itself (sbatch cannot take it back)", style="dim"))
-    else:
-      limit = spec.split("%")[1] if "%" in spec else ""
-      ids, off = array_ids_text(spec)
-      text = Text(f"an array of {count} task{'s' if count != 1 else ''}, {ids}" + (f", at most {limit} at a time" if limit else ""),
-                  style="green")
-      if off:
-        text.append(f" · {off}", style="bold yellow")
-      if not self.uses_task_id:
-        text.append(" · the script never uses $SLURM_ARRAY_TASK_ID: every task would do the same (B03)", style="bold yellow")
-      note.update(text)
     editor = self.query_one("#submit-command", TextArea)
     if self.command() != args: # (only when it changes: the user's line breaks stay otherwise)
       editor.load_text(shlex.join(args))
@@ -336,13 +314,9 @@ class SubmitScriptScreen(ModalScreen[list[str] | None]):
   @on(Button.Pressed, "#submit-submit")
   def submit(self, event):
     event.stop()
-    try:
-      args = command_args(self.query_one("#submit-command", TextArea).text)
-    except ValueError as e:
-      self.notify(f"invalid command: {e}", severity="error")
-      return
-    if not args or os.path.basename(args[0]) != "sbatch":
-      self.notify("the command must start with sbatch", severity="error")
+    args, why = scriptview.submit_command(self.query_one("#submit-command", TextArea).text)
+    if why:
+      self.notify(why, severity="error")
       return
     self.dismiss(args)
 
