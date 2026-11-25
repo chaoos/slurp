@@ -165,6 +165,7 @@ class TransfersPanel(SubtabPanel):
       if tab.label != label:
         tab.label = label
         tab.update()
+      if self.tips[name].text != entry["t"].name: # (its full name)
         self.tips[name].text = entry["t"].name
     if self.to_open is not None and self.to_open in transfers:
       self.open_transfer(self.to_open)

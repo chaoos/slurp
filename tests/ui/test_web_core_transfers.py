@@ -215,3 +215,25 @@ def test_open_its_tab_does_not_move_the_terminal(check, monkeypatch):
         app.webui.server = None
       await pilot.press("q")
   asyncio.run(main())
+
+
+def test_needs_you_by_the_webs_rule(check):
+  """An endpoint that is a tab "needs you" for the browsers when its login printed something and takes more than a
+  moment (the tab's row: may_need_user), not while the terminal's own pane shows the login"""
+  from slurp.state import ClusterState
+  from slurp.transfer import endpoints as E
+  from slurp.ui.webcore_transfers import ForBrowsers
+  jedi = ClusterState("jedi", "jedi")
+  jedi.connection = types.SimpleNamespace(ready=False, state="connecting", wanted=True, latency=None)
+  terminal = types.SimpleNamespace(clusters=[jedi], login_visible=lambda cluster: True) # (the terminal shows its login)
+  core = types.SimpleNamespace(app=terminal, rows=[{"id": jedi.uid, "login": {"session": 1, "done": False, "code": None, "may_need_user": False}}])
+  check("for the terminal the tab needs you (its pane shows the login)", E.tab_state(jedi, terminal)[0] == "needs you")
+  check("for the browsers it connects: its login asked nothing yet", E.tab_state(jedi, ForBrowsers(core)) == ("connecting", "connecting"),
+        E.tab_state(jedi, ForBrowsers(core)))
+  core.rows[0]["login"]["may_need_user"] = True
+  check("…it printed something and takes more than a moment: needs you", E.tab_state(jedi, ForBrowsers(core)) ==
+        ("needs you", "its login waits for you (in its tab)"), E.tab_state(jedi, ForBrowsers(core)))
+  check("the tabs are the app's", ForBrowsers(core).clusters == [jedi])
+  core.rows.clear()
+  check("a tab the rows do not have (yet): it connects", E.tab_state(jedi, ForBrowsers(core))[0] == "connecting")
+
