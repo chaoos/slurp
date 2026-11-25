@@ -57,3 +57,30 @@ def test_pager_status(check):
   check("a text run again: no head, watching", head == "" and parts == ["watching every 5 s"], (head, parts))
   head, parts = files.pager_status(None, None, False, 1, 3, 0, 0, True, False, False, lambda: "", False, hints)
   check("…not watching, without a hint: nothing", parts == [], parts)
+
+
+def test_the_part_before_a_long_line(check, tmp_path, monkeypatch):
+  """Reading the part before the one shown when a line longer than a part crosses their border: the part up to it,
+  whole (it was cut at its last line end: the text between went missing)"""
+  from slurp import files
+  monkeypatch.setattr(files, "CHUNK", 2000)
+  data = b"short\n" + b"B" * 5000 + b"\nend\n"
+  path = tmp_path / "f"
+  path.write_bytes(data)
+  end = 3000 # (where the part shown starts: inside the long line)
+  start, got_end, got = files.read_part(str(path), max(0, end - files.CHUNK), end, end)
+  check("up to the part shown, whole", got_end == end and data[start:end] == got and got.endswith(b"B" * 100), (start, got_end))
+
+def test_the_search_wraps_backward(check):
+  """Previous, the whole file shown: from the start round to the end"""
+  from slurp.files import find_in
+  lines = ["a", "b", "c needle", "d", "e"]
+  check("before the first match: round to the last one", find_in(lambda i: lines[i], 5, 1, 0, "needle", False, True) == (2, 2),
+        find_in(lambda i: lines[i], 5, 1, 0, "needle", False, True))
+  check("…not round when only a part is shown", find_in(lambda i: lines[i], 5, 1, 0, "needle", False, False) is None)
+
+def test_submit_with_the_scripts_own_range(check):
+  """Submit with the range the script has (#SBATCH --array): no --array option added"""
+  from slurp.scriptview import submit_array
+  args, _ = submit_array(None, "/w/a.sh", "0-9", "0-9", True)
+  check("the command as it is", args == ["sbatch", "/w/a.sh"], args)

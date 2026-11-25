@@ -942,7 +942,7 @@ class FileScreen(SplitScreen):
     self.read_on()
 
   def read_before(self):
-    end, path, size = self.start_pos, self.path, self.file_size
+    end, path = self.start_pos, self.path
     def got(result):
       self.reading = False
       if result is None or end != self.start_pos:
@@ -966,7 +966,8 @@ class FileScreen(SplitScreen):
       self.show_line_numbers()
       self.update_status()
     self.reading = True
-    in_background(self, lambda: read_part(path, max(0, end - CHUNK), end, size), got, group="read-on")
+    # (up to the part shown, whole: not cut at its last line end, which a line longer than a part has not)
+    in_background(self, lambda: read_part(path, max(0, end - CHUNK), end, end), got, group="read-on")
     self.update_status()
 
   def read_after(self):

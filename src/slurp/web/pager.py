@@ -244,7 +244,7 @@ class Pager:
       self.read_after()
 
   def read_before(self):
-    end, path, size = self.start_pos, self.path, self.file_size
+    end, path = self.start_pos, self.path
     def got(result):
       self.reading = False
       if result is None or end != self.start_pos:
@@ -266,7 +266,8 @@ class Pager:
       self.trim(keep="top")
       self.update_status()
     self.reading = True
-    self.work(lambda: files.read_part(path, max(0, end - files.CHUNK), end, size), got, "read-on", "reading on")
+    # (up to the part shown, whole: not cut at its last line end, which a line longer than a part has not)
+    self.work(lambda: files.read_part(path, max(0, end - files.CHUNK), end, end), got, "read-on", "reading on")
     self.update_status()
 
   def read_after(self):
