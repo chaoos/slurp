@@ -157,10 +157,10 @@ class EndpointScreen(ModalScreen):
         g.add_row(label, str(value))
     if d.kind == "globus" and d.settings.get("needs_consent"):
       g.add_row("Consent", "its data needs your consent (asked at the Globus login)")
-    if d.secrets: # (only whether the keyring has them: never a value)
-      have = Text()
+    if d.secrets: # (only whether the keyring has them: never a value; asked once, not every second)
+      have, found = Text(), E.secrets_there(d)
       for i, name in enumerate(d.secrets):
-        there = bool(S.get(S.user(d.id, name))) if S.available()[0] else False
+        there = found.get(name, False)
         have.append(("" if not i else ", ") + SECRET_LABELS.get(name, name) + " ")
         have.append("✓" if there else "✗ missing", style="green" if there else "red")
       have.append(" (in the keyring)", style="dim")

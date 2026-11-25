@@ -188,7 +188,7 @@ def listing(app, store, statuses=None):
     if c.destination and store.links.get(tab_id(c), {}).get("collection"):
       out[-1].where += f" · Globus: {store.links[tab_id(c)].get('collection_name') or store.links[tab_id(c)]['collection']}"
   for d in sorted(store.defs, key=lambda d: d.name.lower()):
-    state, words = statuses.get(d.id) or default_state(d)
+    state, words = statuses.get(d.id) or kept_state(d)
     out.append(Endpoint(d.id, d.name, d.kind, d.where(), state, words, definition=d))
   return out
 
@@ -211,6 +211,21 @@ def default_state(definition):
       return "not set up", why
     return ("not connected", "") if G.logged_in() else ("not set up", "log in to Globus")
   return "not connected", ""
+
+def kept_state(definition):
+  """default_state as the lists and the windows ask for it, every second: it reads the keyring (and looks for rclone),
+  so its answer is kept with the definition until slurp writes to the keyring (a save, a Globus login), a Reload, or
+  the definition is saved again (a new one)"""
+  from . import secrets as S
+  return S.kept(vars(definition).setdefault("kept", {}), "state", lambda: default_state(definition))
+
+def secrets_there(definition):
+  """{name: is it in the keyring?} of an endpoint's secrets (its window; never a value), kept as kept_state"""
+  from . import secrets as S
+  def ask():
+    ok = S.available()[0]
+    return {name: bool(ok and S.get(S.user(definition.id, name))) for name in definition.secrets}
+  return S.kept(vars(definition).setdefault("kept", {}), "secrets", ask)
 
 # ---- Globus: the collections of a transfer's ends
 def collection_of(store, ref):
@@ -277,7 +292,7 @@ def resolve(app, store, ref, statuses=None):
   d = store.get(eid)
   if d is None:
     return Endpoint(eid, "(deleted)", "?", "", "failed", "this endpoint was deleted")
-  state, words = (statuses or {}).get(eid) or default_state(d)
+  state, words = (statuses or {}).get(eid) or kept_state(d)
   return Endpoint(d.id, d.name, d.kind, d.where(), state, words, definition=d)
 
 def ref_of(endpoint, **more):

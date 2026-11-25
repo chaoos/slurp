@@ -18,7 +18,7 @@ import time
 import types
 
 from ..state import log
-from . import endpoints as E, globus as G, model as M, plan as P, rclone as RC, relay as RL, rsync as R, runner as RN
+from . import endpoints as E, globus as G, model as M, plan as P, rclone as RC, relay as RL, rsync as R, runner as RN, secrets as S
 from .host import Host, NotConnected
 
 POLL_SHOWN = 3      # seconds between looks at a run on a cluster while its transfer is shown
@@ -411,6 +411,7 @@ class Manager:
   def reload(self, transfers=None):
     """Ask again now (Reload): the runs on clusters and at Globus of these transfers (None: all), and the S3 and Globus
     endpoints they use (None: all of them) tested again"""
+    S.forget() # (what the keyring has: read again)
     chosen = list(self.transfers if transfers is None else transfers)
     for t in chosen:
       if t.id in self.followed:

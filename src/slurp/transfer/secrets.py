@@ -2,7 +2,10 @@
 Manager), never in a file of slurp, a log, a command line or a message.
 
 Each is under the service "slurp", as "endpoint:<id>:<name>"; the Globus login (one per user, for every collection) as
-"globus:refresh_token". Without a working keyring the kinds that need secrets cannot be made (available() says why)."""
+"globus:refresh_token". Without a working keyring the kinds that need secrets cannot be made (available() says why).
+
+What the views show of it every second (is a secret there? is there a Globus login?) is read once and kept (kept):
+each read is a round trip to the keyring's service, and a locked keyring may block."""
 
 SERVICE = "slurp"
 NO_KEYRING = "needs a keyring (Secret Service, Keychain or Windows Credential Manager): there is none here"
@@ -28,6 +31,36 @@ def available():
     return False, NO_KEYRING
   return True, ""
 
+# ---- what was read of it, kept until it may no longer hold
+changes = 0  # counts when it may no longer hold: slurp wrote to the keyring (put, delete), a Reload (forget), another keyring
+_seen = None # (the keyring it was read from)
+
+def forget():
+  """What was read from the keyring is read again when it is asked for next (Reload; slurp wrote to it)"""
+  global changes
+  changes += 1
+
+def generation():
+  global changes, _seen
+  keyring = _keyring()
+  try:
+    backend = keyring.get_keyring() if keyring is not None else None
+  except Exception:
+    backend = None
+  if backend is not _seen:
+    _seen, changes = backend, changes + 1
+  return changes
+
+def kept(holder, name, ask):
+  """ask()'s answer (what the keyring has), kept in holder (a dict) under name until it may no longer hold"""
+  now = generation()
+  found = holder.get(name)
+  if found is not None and found[0] == now:
+    return found[1]
+  value = ask()
+  holder[name] = (now, value)
+  return value
+
 def user(eid, name):
   return f"endpoint:{eid}:{name}"
 
@@ -46,6 +79,7 @@ def put(username, value):
   ok, why = available()
   if not ok:
     raise RuntimeError(why)
+  forget()
   try:
     _keyring().set_password(SERVICE, username, value)
   except Exception as e:
@@ -55,6 +89,7 @@ def delete(username):
   keyring = _keyring()
   if keyring is None:
     return
+  forget()
   try:
     keyring.delete_password(SERVICE, username)
   except Exception: # (not there)
