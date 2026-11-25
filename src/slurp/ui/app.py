@@ -1014,7 +1014,7 @@ class Slurp(TransfersTab, App):
         self.notify(f"{cluster.name}: SSH settings saved", timeout=4)
     self.push_screen(AddClusterScreen(cluster), saved)
 
-  RECONNECT_DELAYS = (0, 5, 15, 30, 60) # seconds before the 1st, 2nd, ... attempt to reconnect a broken session
+  RECONNECT_DELAYS = remote.RECONNECT_DELAYS # seconds before the 1st, 2nd, ... attempt to reconnect a broken session
 
   def action_connection(self):
     if not isinstance(self.screen, ConnectionScreen):
@@ -1188,32 +1188,7 @@ class Slurp(TransfersTab, App):
     return text.append_text(hint) if hint is not None else text
 
   def connection_state_text(self, cluster):
-    if not cluster.destination:
-      return Text("local", style="dim")
-    c = cluster.connection
-    if c is None or c.state == "new":
-      return Text(f"SSH {cluster.destination}: not connected", style="dim")
-    if c.state == "closed":
-      return Text(f"SSH {cluster.destination}: closed · Connect in the job list", style="yellow")
-    if c.ready:
-      waiting = c.responding()
-      if waiting is not None and waiting > remote.PING_SLOW:
-        return Text(f"{self.spinner()} SSH {c.identity}: no answer for {waiting:.0f} s", style="bold red")
-      latency = f" · {c.latency * 1000:.0f} ms" if c.latency is not None else ""
-      level, words = connection_health(c)
-      return Text(f"● SSH {c.identity}{latency}" + ("" if level == "good" else f" · {words}"), style=HEALTH_STYLES[level])
-    if c.state == "connecting":
-      what = "log in on the right" if self.shell is cluster.login_terminal else "connecting"
-      attempt = f" (attempt {cluster.attempts})" if cluster.attempts > 1 else ""
-      return Text(f"{self.spinner()} SSH {cluster.destination}: {what}{attempt}", style="yellow")
-    # broken
-    reason = f" ({c.error[:60] + '…' if len(c.error) > 60 else c.error})" if c.error else "" # (short: the status page follows)
-    if not c.wanted:
-      return Text(f"SSH {cluster.destination}: disconnected{reason} · Connect in the job list", style="red")
-    delay = self.RECONNECT_DELAYS[min(cluster.attempts, len(self.RECONNECT_DELAYS) - 1)]
-    left = max(0, delay - (time.monotonic() - (cluster.broken_at or time.monotonic())))
-    return Text(f"{self.spinner()} SSH {cluster.destination}: connection lost{reason}, reconnecting"
-                + (f" in {left:.0f} s" if left >= 1 else ""), style="bold red")
+    return Text(*remote.connection_status(cluster, self.shell is cluster.login_terminal, self.spinner()))
 
   def load_text(self, cluster):
     if cluster.loader is None:

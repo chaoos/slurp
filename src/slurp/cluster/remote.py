@@ -687,6 +687,39 @@ class RemoteSSH:
 HEALTH_STYLES = {"good": "bold green", "warn": "bold yellow", "bad": "bold red"}
 SLOW_ROUND_TRIP = 1.0 # seconds: a heartbeat round trip longer than this is slow
 
+RECONNECT_DELAYS = (0, 5, 15, 30, 60) # seconds before the 1st, 2nd, ... attempt to reconnect a broken session
+
+def connection_status(cluster, shows_login=False, spinner="", login_where="on the right"):
+  """The state of a tab's SSH session, as the footer says it -> (text, style); shows_login: this view shows the tab's
+  login (it says to log in there, login_where); spinner: a frame of the view's own (a turning one while it waits)"""
+  import time
+  sp = spinner + " " if spinner else ""
+  if not cluster.destination:
+    return "local", "dim"
+  c = cluster.connection
+  if c is None or c.state == "new":
+    return f"SSH {cluster.destination}: not connected", "dim"
+  if c.state == "closed":
+    return f"SSH {cluster.destination}: closed · Connect in the job list", "yellow"
+  if c.ready:
+    waiting = c.responding()
+    if waiting is not None and waiting > PING_SLOW:
+      return f"{sp}SSH {c.identity}: no answer for {waiting:.0f} s", "bold red"
+    latency = f" · {c.latency * 1000:.0f} ms" if c.latency is not None else ""
+    level, words = connection_health(c)
+    return f"● SSH {c.identity}{latency}" + ("" if level == "good" else f" · {words}"), HEALTH_STYLES[level]
+  if c.state == "connecting":
+    what = f"log in {login_where}" if shows_login else "connecting"
+    attempt = f" (attempt {cluster.attempts})" if cluster.attempts > 1 else ""
+    return f"{sp}SSH {cluster.destination}: {what}{attempt}", "yellow"
+  # broken
+  reason = f" ({c.error[:60] + '…' if len(c.error) > 60 else c.error})" if c.error else "" # (short: the status page follows)
+  if not c.wanted:
+    return f"SSH {cluster.destination}: disconnected{reason} · Connect in the job list", "red"
+  delay = RECONNECT_DELAYS[min(cluster.attempts, len(RECONNECT_DELAYS) - 1)]
+  left = max(0, delay - (time.monotonic() - (cluster.broken_at or time.monotonic())))
+  return f"{sp}SSH {cluster.destination}: connection lost{reason}, reconnecting" + (f" in {left:.0f} s" if left >= 1 else ""), "bold red"
+
 def connection_health(connection):
   """("good" | "warn" | "bad", in words) of an SSH connection (None: the local machine)"""
   c = connection
