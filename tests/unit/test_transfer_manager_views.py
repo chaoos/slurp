@@ -1,6 +1,6 @@
 """Transfers: the manager with several views of it (the terminal's, each browser's): what a click causes is said to who
 clicked (tell), a transfer is shown until its last view goes, what nobody caused (a run's end) also goes to the other
-frontends (notices)"""
+frontends (notices), a Verify is the manager's (every view sees it)"""
 import queue
 import time
 import types
@@ -225,3 +225,31 @@ def test_a_runs_end_goes_to_every_frontend(check, tmp_path, monkeypatch):
   m.globus_submitted(g, "task-2")
   check("…announced", until(app, lambda: len(heard) == 5) and heard[-1] == (g.id, "queued", "pausing did not work: log in to Globus again", "error", 8)
         and app.notes[-1] == ("pausing did not work: log in to Globus again", "error", "g", 8), (heard[-1], app.notes[-1]))
+
+
+# ---- Verify: the manager's
+def test_verify_is_the_managers(check, tmp_path, monkeypatch):
+  """A view starts it: every view sees it going on (no second one beside it); its result to who clicked"""
+  app, m = manager(tmp_path)
+  here = app.clusters[0]
+  t = between(m, here, here, route="rclone-here")
+  asked, changed = [], []
+  monkeypatch.setattr(m, "verify", lambda t, done: asked.append(done))
+  m.listeners.append(lambda t: changed.append(t.id if t else None))
+  told, tell = teller()
+  check("nothing verified", m.verifying == set())
+  check("Verify: started", m.verify_now(t, tell=tell) is True and len(asked) == 1)
+  check("…verifying, said in its log, the views told", t.id in m.verifying and t.log[-1][1] == "verifying (rclone check) …" and changed == [t.id],
+        (m.verifying, t.log[-1:], changed))
+  check("another view's Verify meanwhile: not a second one", m.verify_now(t) is False and len(asked) == 1 and app.notes == [])
+  asked[0]((True, "everything of the sources is on the destination, the same"))
+  check("its end: no longer verifying, in its log", t.id not in m.verifying and t.log[-1][1] == "verified: everything of the sources is on the destination, the same"
+        and changed == [t.id, t.id], (t.log[-1:], changed))
+  check("…its result to who clicked, titled as the terminal's", told == [("everything of the sources is on the destination, the same", "information",
+                                                                         "t: Verify", 10)] and app.notes == [], (told, app.notes))
+  check("again, from the terminal (nobody named)", m.verify_now(t) is True and len(asked) == 2)
+  asked[1]((False, "2 differences (1 missing on the destination)"))
+  check("…differences: a warning, the app's notification", app.notes == [("2 differences (1 missing on the destination)", "warning", "t: Verify", 10)]
+        and len(told) == 1, app.notes)
+  t.state = "running"
+  check("not while a run is under way", m.verify_now(t) is False and len(asked) == 2 and t.id not in m.verifying)

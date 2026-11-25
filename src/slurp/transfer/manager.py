@@ -83,6 +83,7 @@ class Manager:
     self.notices = []       # fn(transfer, message, severity, seconds) on the UI thread: what a transfer says that nobody
                             # caused (a run's end), for the frontends besides the app (announce)
     self.checking = set()   # ids being checked again (their details: Check again)
+    self.verifying = set()  # ids being verified (their details: Verify): one at a time, whichever view started it
     self.logins = {}        # id -> ((open, login node) or (None, why), when looked): your login of a direct route
     self.lock = threading.RLock()
     for t in self.store.transfers: # (runs that went on without slurp: followed again)
@@ -147,13 +148,14 @@ class Manager:
     except RuntimeError: # (the app is gone)
       pass
 
-  def say(self, t, message, severity="information", timeout=8, tell=None):
+  def say(self, t, message, severity="information", timeout=8, tell=None, title=None):
     """What a transfer says to who caused it (a click): tell(message, severity, title, seconds), called on the UI
-    thread (a browser's click: that browser, which hands it over); None: the app's notification (the terminal's)"""
+    thread (a browser's click: that browser, which hands it over); None: the app's notification (the terminal's).
+    Titled with the transfer's name (or title)"""
     if tell is not None:
-      tell(message, severity, t.name, timeout)
+      tell(message, severity, title or t.name, timeout)
     else:
-      self.app.notify(message, title=t.name, severity=severity, timeout=timeout)
+      self.app.notify(message, title=title or t.name, severity=severity, timeout=timeout)
 
   def announce(self, t, message, severity="information", timeout=8):
     """What a transfer says that nobody caused (a run ended: done, failed: …, paused): the app's notification, and
@@ -698,6 +700,24 @@ class Manager:
         result = (False, f"not verified: {e}")
       self.from_thread(done, result)
     threading.Thread(target=work, daemon=True, name=f"verify {t.name}").start()
+
+  def verify_now(self, t, tell=None):
+    """Verify, as a view starts it (its button): verifying while it goes on (every view of the transfer shows it, none
+    starts a second one), its events, and the result said to who clicked (tell: as say's). False: not now (one goes
+    on, or a run)"""
+    if t.id in self.verifying or t.active:
+      return False
+    self.verifying.add(t.id)
+    t.event("verifying (rclone check) …")
+    self.changed(t, save=False)
+    def verified(result):
+      ok, words = result
+      self.verifying.discard(t.id)
+      t.event(f"verified: {words}")
+      self.changed(t)
+      self.say(t, words, "information" if ok else "warning", 10, tell, title=f"{t.name}: Verify")
+    self.verify(t, verified)
+    return True
 
   def rclone_check(self, t, report):
     """The check of an rclone transfer (in a thread): rclone where it runs (with a tab: on its cluster, or here

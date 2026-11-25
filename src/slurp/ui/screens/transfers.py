@@ -2488,7 +2488,6 @@ class TransferScreen(TransfersBase):
   def __init__(self, tid):
     super().__init__()
     self.tid = tid
-    self.verifying = set() # (ids whose Verify goes on)
 
   def reloaded_transfers(self):
     return [self.transfer] if self.transfer is not None else []
@@ -2603,7 +2602,7 @@ class TransferScreen(TransfersBase):
     q("#xd-job", Button).display = bool(t.run.get("job") or (t.runs and t.runs[-1].get("job")))
     verify = q("#xd-verify", Button)
     verify.display = t.route == "rclone-here"
-    verify.disabled = t.active or t.id in self.verifying or bool(waits_for)
+    verify.disabled = t.active or t.id in self.manager.verifying or bool(waits_for) # (the manager's: whichever view started it)
     p = t.progress
     lines = Text()
     progress_bar = q("#xd-bar", ProgressBar)
@@ -2801,16 +2800,8 @@ class TransferScreen(TransfersBase):
     elif bid in ("xd-src-connect", "xd-dst-connect"):
       self.connect_end(t, bid.split("-")[1])
     elif bid == "xd-verify":
-      self.verifying.add(t.id)
-      t.event("verifying (rclone check) …")
+      self.manager.verify_now(t)
       self.refresh_view()
-      def verified(result):
-        ok, words = result
-        self.verifying.discard(t.id)
-        t.event(f"verified: {words}")
-        self.manager.changed(t)
-        self.app.notify(words, title=f"{t.name}: Verify", severity="information" if ok else "warning", timeout=10)
-      self.manager.verify(t, verified)
     elif bid == "xd-copy":
       in_background(self, lambda: self.manager.command_text(t), lambda text: text and copy_text(self.app, text, "the command"),
                     group="xd-copy", name="the command of the transfer", connection=None)
