@@ -22,15 +22,22 @@ class TabPanel:
         self.connect_button = ui.button("Connect", on_click=self.connect).props("no-caps")
       self.login = LoginView(view.core, view.hub, view.client, uid, on_change=self.refresh)
       self.login.card.visible = False
-      # the subtabs: the job list, and what this browser opened on the tab (a job, an array): one each
-      self.subtabs = ui.tabs(value="jobs", on_change=lambda e: self.show_subtab(e.value)).props("dense inline-label no-caps align=left")
+      # the subtabs: the job list, and what this browser opened on the tab (a job, an array): one each; its shells
+      with ui.row().classes("items-center w-full no-wrap gap-2"):
+        self.subtabs = ui.tabs(value="jobs", on_change=lambda e: self.show_subtab(e.value)).props("dense inline-label no-caps align=left") \
+          .classes("min-w-0")
+        from .shells import SHELL_ICON
+        ui.button(f"{SHELL_ICON} Shell on the cluster", on_click=self.open_shell).props("no-caps dense flat") \
+          .tooltip("a shell of this browser's on the tab (on this machine for a local tab), in a subtab")
       with self.subtabs:
         ui.tab(name="jobs", label="Jobs")
       self.area = ui.column().classes("w-full")
       with self.area:
         self.jobs = JobList(self)
       self.jobs.on_open = self.row_opened
-      self.views = {} # subtab name ("job <id>", "array <id>") -> (its tab, its box, the view)
+      self.views = {} # subtab name ("job <id>", "array <id>", "shell <n>") -> (its tab, its box, the view)
+      from .shells import panel_made
+      panel_made(self) # (this browser's shells of the tab come into their subtabs: once its page knows its browser tab)
 
   def update(self, row):
     self.row = row
@@ -89,14 +96,18 @@ class TabPanel:
     self.open_view(f"array {array_id}", lambda box: ArrayView(self, array_id, box))
 
   def open_shell(self):
-    """This browser's shell on the tab (its own, not the TUI's)"""
-    from nicegui import ui
-    ui.notify("the shell: next", type="info")
+    """This browser's shell on the tab (its own, not the TUI's): Shell on the cluster, asked where as in the TUI ->
+    the task that opens it (it ends with the Shell, None: none opened)"""
+    from nicegui import background_tasks
+    from .shells import open_tab_shell
+    return background_tasks.create(open_tab_shell(self), name="shell", context=self.view.client)
 
   def open_node_shell(self, job):
-    """This browser's shell on a node of a running job (Shell… of the job view)"""
-    from nicegui import ui
-    ui.notify("the shell on a node: next", type="info")
+    """This browser's shell on a node of a running job (Shell… of the job view; job: the job, or its JobView): on
+    which node, as in the TUI -> the task that opens it"""
+    from nicegui import background_tasks
+    from .shells import open_node_shell
+    return background_tasks.create(open_node_shell(self, job), name="node shell", context=self.view.client)
 
   def open_view(self, name, make):
     """Show the subtab of that name, made the first time"""

@@ -154,8 +154,10 @@ class WebServer:
   """NiceGUI on its thread; the pages open in it and the web link each came through"""
   def __init__(self, core):
     from .hub import Hub
+    from .shells import BrowserShells
     self.core = core
     self.hub = Hub() # the pages' subscriptions to what the app publishes
+    self.shells = BrowserShells(self) # the browsers' own shells, by browser tab (they end with their web link, and the web UI)
     self.server = self.thread = self.path = None
     self.inode = None     # (of the socket it bound: a socket file removed meanwhile is found)
     self.own_dir = False  # (its directory was made for it: removed with it)
@@ -249,6 +251,7 @@ class WebServer:
         log.debug(f"ending the web pages: {e!r}")
     server.should_exit = True
     thread.join(10)
+    self.shells.reap() # (a browser's shell that outlived its hangup: its loop is gone, it is killed now)
     if self.inode is not None and self.socket_ok():
       _remove(path)
     if self.own_dir:
@@ -327,6 +330,7 @@ class WebServer:
             task.cancel()                                             # it would delete it a second time)
           getattr(c, "_delete_tasks", {}).clear()
           c.delete()
+      self.shells.end(link) # (then the browser shells that came through the link: their pages are gone)
 
   # ---- the pages (on NiceGUI's loop)
   def page_opened(self, client, request):

@@ -22,6 +22,7 @@ def test_web_imports_no_textual(check):
   modules += ["slurp.web.job_diagnostics", "slurp.diagnostics", "slurp.web.job_progress", "slurp.jobprogress", "slurp.web.job_nodes",
               "slurp.jobnodes"] # (a job's diagnostics, progress, Run on the nodes)
   modules += ["slurp.web.job_actions", "slurp.jobactions"] # (a job's actions)
+  modules += ["slurp.web.shells", "slurp.shells"] # (a browser's shells)
   code = BLOCKER + "".join(f"import {m}\n" for m in modules) + """
 import asyncio, importlib.util
 if importlib.util.find_spec("nicegui"): # (the code where the web UI imports things: its start, a page built and served)

@@ -114,4 +114,4 @@ UI's own code, the same for everyone, to anyone who reaches the holder):
 The terminal page (`/terminal`) keeps its own rules: a ticket per page load, good for its one connection.
 
 Whoever has a link's URL (and, for an SSH relay, its password) gets this slurp, with its shells: revoke ends the
-access, not what was started through it.
+access, and the web UI's own shells of the browsers that came through the link, not what else was started through it.
