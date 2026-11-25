@@ -261,14 +261,9 @@ class ChecksSection:
       self.write_copy(target, new)
 
   def write_copy(self, target, text):
-    from nicegui import ui
-    from ..checks import fixes
-    caption = self.caption()
-    def written(path):
-      if path:
-        ui.notify(f"wrote {path}", timeout=5000, caption=caption)
-    remote.in_background(self.view.scheduler, lambda: fixes.write_copy(target, text), written, group="write",
-                         connection=self.view.connection())
+    """The copy written, then opened in the script view (the TUI's write_fixed_copy)"""
+    from .scriptview import write_fixed_copy
+    write_fixed_copy(self.view.panel, target, text)
 
   def what_changed(self):
     """What changed (a job that failed): its script and command line against the last run that worked, in the pager

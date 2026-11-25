@@ -248,6 +248,12 @@ def test_findings_and_the_script(check, core, monkeypatch, tmp_path):
     check("Write: the copy written (job5.fixed.sh is taken: job5.fixed2.sh), said so",
           ok and "module purge" in (tmp_path / "job5.fixed2.sh").read_text() and f"wrote {tmp_path}/job5.fixed2.sh" in user.notify.messages,
           user.notify.messages[-2:])
+    panel = s.view.panel
+    ok = await until(lambda: f"path {tmp_path}/job5.fixed2.sh" in panel.views)
+    check("…and opened in the script view, in a subtab (the TUI's job window opens it too)", ok
+          and panel.subtabs.value == f"path {tmp_path}/job5.fixed2.sh", list(panel.views))
+    panel.subtabs.set_value("job 9005") # (back to the job)
+    panel.show_subtab("job 9005")
     # the rule catalogue: its text as it is (M1), at a rule
     user.find("Rule catalogue").click()
     await user.should_see("# Rule catalogue")
