@@ -14,7 +14,7 @@ import shlex
 from .. import findings
 from .. import scriptview as sv
 from ..cluster import remote
-from .files import connection, reachable
+from .files import connection, reachable, ready
 from .findings_list import FindingsList, fix_preview, mark_lines, show_parts
 from .job_actions import answer_of, asking, buttons, command_editor, sym, tell
 
@@ -237,12 +237,21 @@ class ScriptView:
     self.mark()
     self.editor.reveal_line(line)
 
+  polling = False
+
   def poll(self):
-    """Check again when the file changed (e.g. saved in an editor); while editing, said once"""
-    if self.mtime is None or not (self.outer.visible and self.panel.box.visible) or not self.connected():
+    """Check again when the file changed (e.g. saved in an editor); while editing, said once. One at a time, only while
+    the tab answers"""
+    if self.mtime is None or self.polling or not (self.outer.visible and self.panel.box.visible) or not ready(self.panel):
       return
     path = self.path
+    def stat():
+      try:
+        return sv.mtime(path)
+      except (OSError, EOFError): # (the connection lost meanwhile: the next poll)
+        return None
     def compare(mtime):
+      self.polling = False
       if mtime is None or mtime == self.mtime:
         return
       if self.editing: # (not under the user's edits: Save asks before it overwrites)
@@ -253,7 +262,8 @@ class ScriptView:
         return
       self.mtime = mtime
       self.check()
-    remote.in_background(self.scheduler, lambda: sv.mtime(path), compare, group="poll", connection=self.connection())
+    self.polling = True
+    remote.in_background(self.scheduler, stat, compare, group="poll", connection=self.connection())
 
   def connected(self):
     """The tab can be asked now (quietly: the poll)"""

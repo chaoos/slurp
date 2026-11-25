@@ -297,3 +297,46 @@ def test_a_save_that_fails(check, core, fast, monkeypatch, tmp_path):
           and not any(m.startswith("saved") for m in user.notify.messages), (user.notify.messages, status(v)))
   from test_pages import simulate
   simulate(core, scenario)
+
+
+def test_the_poll_one_at_a_time(check, core, fast, monkeypatch, tmp_path):
+  """The script view's look whether its file changed: one at a time (during a reconnect each waited minutes, a new one
+  every few seconds: threads piled up)"""
+  import threading
+  local_tab(core)
+  path = tmp_path / "job.sh"
+  path.write_text(SCRIPT)
+  real, stuck, calls = sv.mtime, threading.Event(), []
+  async def scenario(user, server):
+    await user.open("/")
+    await see(user, "Jobs")
+    panel = the_panel()
+    panel.open_path(str(path))
+    ok = await until(lambda: view_of(panel, path) is not None and view_of(panel, path).mtime is not None)
+    def mtime(p):
+      calls.append(p)
+      stuck.wait(5) # (the connection does not answer)
+      return real(p)
+    monkeypatch.setattr(sv, "mtime", mtime)
+    await asyncio.sleep(1.5) # (POLL is 0.3 s here: five polls due)
+    n = len(calls)
+    stuck.set()
+    check("one look at a time while it hangs", ok and n == 1, n)
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
+def test_no_poll_while_the_tab_does_not_answer(check, core):
+  """What runs by itself (a poll, a follow, Watch) only while the tab's connection is there and ready"""
+  from types import SimpleNamespace as NS
+  from slurp.web import files
+  panel = NS(view=NS(core=core), uid=21)
+  lab = ClusterState("lab", "lab")
+  core.clusters[21] = lab
+  states = []
+  for connection in (None, NS(ready=False), NS(ready=True)):
+    lab.connection = connection
+    states.append(files.ready(panel))
+  core.clusters[22] = ClusterState("Local")
+  check("none, reconnecting or closed: no; ready: yes; this machine: yes", states == [False, False, True]
+        and files.ready(NS(view=NS(core=core), uid=22)), states)

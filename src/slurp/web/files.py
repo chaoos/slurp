@@ -44,6 +44,14 @@ def reachable(panel):
     return False
   return True
 
+def ready(panel):
+  """The panel's tab answers now (quietly: for what runs by itself, a poll, a follow): its connection there and ready
+  (one that reconnects would hold a poll's worker for minutes, a closed one fails each time)"""
+  cluster = panel.view.core.cluster(panel.uid)
+  if cluster is None:
+    return False
+  return not cluster.destination or cluster.connection is not None and cluster.connection.ready
+
 def scheduler(panel):
   """The workers of the panel (one scheduler per panel: they end with its page)"""
   from .workers import PageScheduler

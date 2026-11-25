@@ -12,7 +12,7 @@ import time
 from .. import files
 from ..cluster import listing as lister, remote
 from ..resources.icons import ICONS, file_kind
-from .files import connection, reachable
+from .files import connection, reachable, ready
 from .joblist import HEADER_CELL, PARTS_CELL, STYLE_CLASS
 
 FOLLOW_EVERY = 2.0 # seconds between listings while following (the TUI's)
@@ -183,9 +183,7 @@ class DirView:
       return
     if self.typed_at is not None and time.monotonic() - self.typed_at >= SEARCH_PAUSE:
       self.start_search()
-    cluster = self.cluster()
-    connected = cluster is not None and (not cluster.destination or cluster.connection is not None)
-    if (self.following and not self.scanning and connected and self.shown_now()
+    if (self.following and not self.scanning and ready(self.panel) and self.shown_now()
         and time.monotonic() - self.listed_at >= FOLLOW_EVERY):
       self.list_now()
 

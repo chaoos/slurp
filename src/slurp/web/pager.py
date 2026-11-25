@@ -123,11 +123,6 @@ class Pager:
   def connection(self):
     return web_files.connection(self.panel)
 
-  def connected(self):
-    """The tab can be reached now (quietly: for what runs by itself)"""
-    cluster = self.panel.view.core.cluster(self.panel.uid)
-    return cluster is not None and not (cluster.destination and cluster.connection is None)
-
   def work(self, work, done, group, name=""):
     if group in ("count-lines", "search-file"): # (a newer one replaces it: each may read GBs on the cluster)
       self.scheduler.cancel_group(group)
@@ -325,7 +320,7 @@ class Pager:
   # ---- following
   def poll(self):
     """Each second, while followed and shown: what was written to the file since (when its end is shown)"""
-    if not self.following or not self.shown() or not self.connected():
+    if not self.following or not self.shown() or not web_files.ready(self.panel):
       return
     if self.polling or self.reading or self.decoder is None or self.head_only:
       return
@@ -336,7 +331,7 @@ class Pager:
         size = remote.fs_getsize(path)
         if size > pos:
           data = remote.fs_read(path, pos, TAIL_BYTES)
-      except OSError:
+      except (OSError, EOFError): # (the connection lost meanwhile: the next poll)
         pass
       return pos, size, data
     def got(result):
@@ -466,7 +461,8 @@ class Pager:
     self.update_status()
 
   def watched(self):
-    if self.shown() and not self.scheduler.running("rerun"): # (a run that takes longer: the next one after it)
+    if self.shown() and web_files.ready(self.panel) and not self.scheduler.running("rerun"): # (a run that takes longer: the
+      # next one after it; none while the tab does not answer)
       self.rerun()
 
   def rerun(self):
