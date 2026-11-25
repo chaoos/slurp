@@ -8,7 +8,8 @@ any number of browsers, each with its own view. How a browser gets there (the li
 The web UI needs the Python package `nicegui` 4.1 or newer (`pip install "slurp-ui[web]"`). It has no keys of its
 own: what the job list, the job window, the array window and the file windows reach by a key is a button, a checkbox
 or a link there.
-Transfers, the categories window, the guides and the rest of the terminal's windows follow.
+The Transfers tab is there with its list (see [Transfers](#transfers)); a transfer's own view, the wizard and the
+endpoints follow, as do the categories window, the guides and the rest of the terminal's windows.
 
 A dialog that asks for something (Notes…, Categorize…, Cancel job's why, Restart, Run array, a progress file, where
 a shell opens, which node) closes only by its buttons or Esc, as the terminal's windows: a click beside it leaves it
@@ -21,11 +22,14 @@ The tabs, their connections and logins, the job lists (one load per tab, for eve
 the reasons kept for cancelling, a job's checks, the memory watch of a job, and the settings are slurp's: a change in
 one browser shows in the others and in the terminal. Each browser has its own view of them: the tab it shows (a new
 browser starts on the terminal's), the subtabs it opened, the job list's sort, filter, **Only problems**, marks,
-**group arrays** and opened arrays, and its own shells.
+**group arrays** and opened arrays, and its own shells. The transfers and their endpoints are slurp's too; a
+browser's own are whether it shows the Transfers tab, the subtabs it opened there, the sort of the list and the row
+chosen in it.
 
 Notifications go to the view that caused them; those nobody caused (an automatic reconnect, `connected to …`, a
 web link's logins and losses, the rules of the categories, a drive's own events, the warnings slurp's threads log)
-go to the terminal and to every browser that shows their tab.
+go to the terminal and to every browser that shows their tab. What a transfer says on its own (a run ended: `done`,
+`failed: …`, `paused`) goes to the terminal and to every browser, whatever it shows.
 
 ## Tabs and connecting
 
@@ -156,6 +160,28 @@ itself. All of it runs with the connection of the tab the browser shows.
 directory, read with `gdb --batch`), its size and date. **Open with GDB** shows the GDB command, editable (with the
 program, if it is still there), and runs it in a shell of this browser's, in a subtab of its own, where the terminal
 runs it in its shell pane.
+
+## Transfers
+
+**Transfers** is always the first tab in the header ([Transfers](../guide/transfers.md)), also while there are no
+transfers yet, labelled as the terminal's (`⇅ Transfers · 1 running · 42 %`, `· 2 waiting`). While a browser shows it,
+the header says `Transfers` and what runs (`⇅ 1 · 42 % · 12.0 MiB/s`) in place of a tab's connection. A new browser
+starts on the terminal's cluster tab, or on Transfers while the terminal shows its own. Its subtabs: **All
+transfers**, **Endpoints**, and one for each transfer this browser opened (✕ closes the subtab, the transfer goes on;
+it follows the transfer's name and goes when the transfer is deleted, in any view).
+
+**All transfers** is the terminal's list: the same columns, rows and texts, the bar or `comparing` in Progress. A
+click on a header sorts by it (again: the other way), for this browser only, starting from the order the terminal
+kept. A click chooses a row (the first one at the start): the note under the list describes it (its state and why,
+its paths in full), and the bar above the list acts on it, where the terminal has keys: **Pause** (a transfer job:
+asked first, as in the terminal), **Continue**, **Run now**, **Edit…**, **Delete** (asked first). What they say goes
+to the browser that clicked. The transfer's name (or **Open**) opens it in a subtab. **Reload** asks again now;
+**⟳ 0:42** counts down to the next automatic reload, which the views share: one view's reload (the terminal's Reload
+too) counts for the others.
+
+Not there yet: **New transfer** and **Edit…** (the wizard), a transfer's own view (its subtab shows its name, its
+state and the picture of how its data flows), *your login* of a direct route, and **Endpoints**. Each says so; they
+are in slurp's terminal.
 
 ## Shells in the browser
 
