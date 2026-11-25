@@ -309,6 +309,16 @@ def runtime_dir():
 def socket_path(name="default"):
   return os.path.join(runtime_dir(), f"{name}.sock")
 
+def file_id(st):
+  """Which file an lstat is of: its inode on its file system, and its ctime (as it was made and chmod-ed). The inode
+  alone is not: at the user's next login $XDG_RUNTIME_DIR is a new tmpfs, whose inode numbers start again; another
+  holder's socket may get the number of the one this holder bound."""
+  return st.st_dev, st.st_ino, st.st_ctime_ns
+
+# The holder's Unix servers leave the socket file to it (it removes it only while it is its own, socket_ok). asyncio
+# removes it at close() from Python 3.13 on if its inode is the one bound: another holder's may have that number.
+KEEP_SOCKET_FILE = {"cleanup_socket": False} if sys.version_info >= (3, 13) else {}
+
 def alive(path):
   """A holder answers at path (a socket left by a holder that died is removed)"""
   s = socket.socket(socket.AF_UNIX)
@@ -491,7 +501,7 @@ class Holder:
   def __init__(self, path, args, cols=100, rows=30):
     self.path, self.args = path, args
     self.servers = []     # its Unix servers: the one at path, and those whose socket file went (see keep_socket)
-    self.inode = None     # (of the socket file it bound: one removed meanwhile is found)
+    self.bound = None     # (the socket file it bound, file_id: one removed meanwhile is found)
     self.foreign = None   # ... another holder's socket file now at path (it stays; said once), see keep_socket
     self.socket_checked = 0.0
     self.cols, self.rows = cols, rows
@@ -1479,10 +1489,10 @@ class Holder:
     except FileExistsError:
       pass
     os.chmod(folder, 0o700)
-    server = await asyncio.start_unix_server(self.serve_socket, path=self.path)
+    server = await asyncio.start_unix_server(self.serve_socket, path=self.path, **KEEP_SOCKET_FILE)
     os.chmod(self.path, 0o600)
     self.servers.append(server)
-    self.inode = os.lstat(self.path).st_ino
+    self.bound = file_id(os.lstat(self.path))
 
   def socket_ok(self):
     """Its socket file is still the one it bound"""
@@ -1490,7 +1500,7 @@ class Holder:
       st = os.lstat(self.path)
     except OSError:
       return False
-    return stat.S_ISSOCK(st.st_mode) and st.st_ino == self.inode
+    return stat.S_ISSOCK(st.st_mode) and file_id(st) == self.bound
 
   async def keep_socket(self):
     """Its socket file gone (systemd removes $XDG_RUNTIME_DIR at the user's last logout, while slurp runs on; a cleaner
@@ -1505,8 +1515,8 @@ class Holder:
     except OSError:
       return
     if st is not None and alive(self.path): # (alive removes a socket nobody listens on)
-      if st.st_ino != self.foreign:
-        self.foreign = st.st_ino
+      if file_id(st) != self.foreign:
+        self.foreign = file_id(st)
         log.warning(f"another session holder listens at {self.path} now: this one is reached no more by its path")
       return
     try:

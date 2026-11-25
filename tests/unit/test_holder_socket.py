@@ -90,3 +90,27 @@ def test_the_holder_makes_its_socket_again(check, tmp_path, monkeypatch):
         and os.lstat(path).st_ino == left[0][1] and reaches(left[0][0]))
   for sock, _ in left:
     sock.close()
+
+
+def test_its_socket_is_the_file_it_bound(check, tmp_path, monkeypatch):
+  """Its own socket: the file it bound, not only its inode number (a new tmpfs at the next login numbers again)"""
+  path = str(tmp_path / "default.sock")
+  h = hd.Holder(path, [])
+  sock = socket.socket(socket.AF_UNIX)
+  sock.bind(path)
+  st = os.lstat(path)
+  h.bound = hd.file_id(st)
+  check("the file it bound: its own", h.socket_ok())
+  real = os.lstat
+  def other(**changed): # (another file at path, its inode number the same)
+    fake = os.stat_result(tuple(changed.get(k, getattr(st, k)) for k in ("st_mode", "st_ino", "st_dev", "st_nlink",
+      "st_uid", "st_gid", "st_size", "st_atime", "st_mtime", "st_ctime")), {"st_ctime_ns": changed.get("st_ctime_ns", st.st_ctime_ns)})
+    monkeypatch.setattr(hd.os, "lstat", lambda p: fake if p == path else real(p))
+  other(st_dev=st.st_dev + 1)
+  check("the same inode number on another file system (a new tmpfs): not its own", not h.socket_ok())
+  other(st_ctime_ns=st.st_ctime_ns + 1)
+  check("the same inode number made later: not its own", not h.socket_ok())
+  monkeypatch.setattr(hd.os, "lstat", real)
+  sock.close()
+  check("asyncio leaves the socket file to the holder (Python 3.13: close() removed it by its inode number)",
+        hd.KEEP_SOCKET_FILE == ({"cleanup_socket": False} if sys.version_info >= (3, 13) else {}))
