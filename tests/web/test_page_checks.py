@@ -4,6 +4,7 @@ findings, Mute, Copy, Fixed copy, Placement, What changed, the rule catalogue, a
 The findings are the engine's, of the lab's bad script (9005's), without a cluster (stand-ins for the remote work);
 against the lab: the TUI's tests (tests/e2e/test_ui_scripts.py)."""
 import asyncio
+import json
 import threading
 from datetime import datetime
 
@@ -141,6 +142,14 @@ async def until(cond, t=5):
   return cond()
 
 
+class Answer:
+  """The browser's answer to a script: awaited (true) or not (fire and forget)"""
+  def __await__(self):
+    return self.true().__await__() # (a coroutine made only when awaited)
+  async def true(self):
+    return True
+
+
 def test_findings_and_the_script(check, core, monkeypatch, tmp_path):
   from nicegui import ui
   lab = Lab(monkeypatch)
@@ -148,8 +157,12 @@ def test_findings_and_the_script(check, core, monkeypatch, tmp_path):
   made = sections(monkeypatch)
   revealed, copied, scripts = [], [], []
   monkeypatch.setattr(ui.codemirror, "reveal_line", lambda self, line: revealed.append(line))
-  monkeypatch.setattr(ui.clipboard, "write", lambda text: copied.append(text))
-  monkeypatch.setattr(ui, "run_javascript", lambda code, **kw: scripts.append(code))
+  def run_javascript(code, **kw): # (the browser: a copy to its clipboard works, other scripts just run)
+    scripts.append(code)
+    if "navigator.clipboard.writeText(" in code:
+      copied.append(json.loads(code.partition("writeText(")[2].partition(").then")[0]))
+    return Answer()
+  monkeypatch.setattr(ui, "run_javascript", run_javascript)
   async def scenario(user, server):
     await user.open("/")
     await user.should_see("1 queued")
@@ -201,7 +214,7 @@ def test_findings_and_the_script(check, core, monkeypatch, tmp_path):
     emit(button_in(entry, "Copy"), "click", {})
     await until(lambda: copied)
     check("Copy: the fix to this browser's clipboard, said so", copied == [snippet.snippet]
-          and f"copied the fix for {snippet.rule.id}" in user.notify.messages, (copied, user.notify.messages))
+          and f"copied the fix for {snippet.rule.id} (the browser's clipboard)" in user.notify.messages, (copied, user.notify.messages))
     # Mute: in the config (the app's), then checked again
     lab.environment.clear()
     user.find("Mute R01 everywhere").click()

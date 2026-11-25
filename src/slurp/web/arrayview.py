@@ -5,7 +5,6 @@ connection (never remote.CURRENT, the TUI's tab), on threads, its results on thi
 countdown to the next automatic reload, as the TUI's array window. Long arrays: the tasks in a table that draws only
 the rows in sight (virtual scroll), the ids of a state as one element."""
 
-import json
 import time
 
 from .. import arrayview, joblist
@@ -19,7 +18,6 @@ IDS_CSS = ".slurp-ids u { cursor: pointer; }"
 # a click on an id (one element for all ids of a state, however many: the browser says which one)
 IDS_CLICK = "(e) => { if (e.target.tagName === 'U') emit(e.target.textContent) }"
 # the clipboard of the browser (only where it lets a page have it: https, localhost) -> whether it took the text
-COPY = "if (window.isSecureContext && navigator.clipboard) return navigator.clipboard.writeText(%s).then(() => true, () => false); return false;"
 
 # the TUI's help of the array window, its keys named by their controls (a draft, for Roman's OK; plain text in M1)
 HELP = """One job array as a whole.
@@ -322,26 +320,11 @@ class ArrayView:
 
   # ---- copying ids (to the browser's clipboard, else to copy by hand)
   async def copy(self, ids, what):
-    from nicegui import ui
-    if not ids:
-      return
-    text = ",".join(map(str, ids))
-    label = f"{len(ids)} ids of array {self.array_id} ({what})"
-    try:
-      took = await ui.run_javascript(COPY % json.dumps(text), timeout=5)
-    except TimeoutError:
-      took = None
-    if took:
-      self.notify(f"copied {label} (the browser's clipboard)", seconds=4)
-      return
-    with ui.dialog() as dialog, ui.card().style("width: min(100ch, 95vw); max-width: 95vw"):
-      ui.label(f"Copy {label}").classes("text-weight-bold")
-      ui.label("This browser does not let the page put it on the clipboard here (it does over https and on localhost): "
-               "select it and copy it.").classes("text-grey-7")
-      ui.textarea(value=text).props("readonly outlined autogrow").classes("w-full").style("max-height: 50vh; overflow-y: auto")
-      with ui.row().classes("w-full justify-end"):
-        ui.button("Close", on_click=dialog.close).props("flat no-caps")
-    await shown(dialog)
+    from .clipboard import copy_text
+    if ids:
+      cluster = self.cluster()
+      await copy_text(",".join(map(str, ids)), f"{len(ids)} ids of array {self.array_id} ({what})",
+                      cluster.name if cluster is not None else None)
 
   async def copy_all(self):
     """Copy all ids: every task id, sorted (nothing before the first load)"""

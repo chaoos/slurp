@@ -237,11 +237,10 @@ class ChecksSection:
         ui.button(f"Mute {f.rule.id} everywhere", on_click=lambda: self.mute(f)).props("no-caps dense flat") \
           .tooltip(findings.MUTE_TIP)
 
-  def copy(self, f):
-    """The fix to this browser's clipboard"""
-    from nicegui import ui
-    ui.clipboard.write(f.snippet)
-    ui.notify(f"copied the fix for {f.rule.id}", timeout=4000, caption=self.caption())
+  async def copy(self, f):
+    """The fix to this browser's clipboard (where the browser lets the page: else to copy by hand)"""
+    from .clipboard import copy_text
+    await copy_text(f.snippet, f"the fix for {f.rule.id}", self.caption())
 
   async def mute(self, f):
     """Mute … everywhere: the rule into the config (the app's: on its loop), then this job checked again"""
