@@ -17,6 +17,7 @@ rule that matches a job (in their order) has it."""
 import json
 import os
 import re
+import threading
 from collections import Counter
 from datetime import datetime
 
@@ -472,13 +473,26 @@ def apply_op(store, op):
     raise ValueError(f"no change {name!r}")
   return getattr(store, name)(*args)
 
+_changing = {} # the destination of a file's machine ("": this machine) -> its lock: one change at a time
+_changing_lock = threading.Lock()
+
 def change(cluster, fn):
-  """Apply fn(store) to the categories as the file has them now and write them back; returns (store, fn's result)"""
-  data = read_all()
-  store = Store(cluster, data["clusters"].get(cluster))
-  result = fn(store)
-  data["clusters"][cluster] = store.to_data()
-  write_all(data)
+  """Apply fn(store) to the categories as the file has them now and write them back; returns (store, fn's result).
+  One change at a time per file (in a worker: the file of its tab's machine): two at once (two views, a reason and a
+  category, a load writing the changes kept meanwhile) each wrote back the file without the other's change."""
+  from .remote import check_cancelled, conn
+  with _changing_lock:
+    lock = _changing.setdefault(getattr(conn(), "destination", None) or "", threading.Lock())
+  while not lock.acquire(timeout=0.2): # (an aborted worker stops waiting)
+    check_cancelled()
+  try:
+    data = read_all()
+    store = Store(cluster, data["clusters"].get(cluster))
+    result = fn(store)
+    data["clusters"][cluster] = store.to_data()
+    write_all(data)
+  finally:
+    lock.release()
   log.info(f"categories of {cluster}: {len(store.paths)} categories, {len(store.jobs)} jobs")
   return store, result
 
