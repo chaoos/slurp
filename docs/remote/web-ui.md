@@ -7,8 +7,7 @@ any number of browsers, each with its own view. How a browser gets there (the li
 
 The web UI needs the Python package `nicegui` 4.1 or newer (`pip install "slurp-ui[web]"`). It has no keys of its
 own: what the job list, the job window and the array window reach by a key is a button, a checkbox or a link there.
-The file windows, transfers, the categories window, the guides and the rest of the terminal's windows follow; until
-then a file of a job opens as plain text.
+Transfers, the categories window, the guides and the rest of the terminal's windows follow.
 
 A dialog that asks for something (Notes…, Categorize…, Cancel job's why, Restart, Run array, a progress file, where
 a shell opens, which node) closes only by its buttons or Esc, as the terminal's windows: a click beside it leaves it
@@ -58,7 +57,8 @@ connection; the view counts down to its own next reload (only while it is shown)
   (another range, checked as you type), **Array** (its view), **Shell…** (a shell on a node of the running job, in a
   subtab of its own), **Notes…** (Markdown), **Categorize…**.
 - **Its details**: a click on the array opens it, a kept reason's `job N` opens that job (an array's: the array).
-- **Its notes**, with their web addresses as links (they open in a new browser tab).
+- **Its notes**, with their web addresses as links (they open in a new browser tab) and the paths in them that exist
+  (looked up against the job's directory, your home and the job's variables, as in the terminal: they open in slurp).
 - **Checks**: the findings (each with why it matters, how to fix, **Copy** of a fix, **Go to line**, **Mute … everywhere**),
   the checked script read only with the lines of the findings marked, **Check** again, **Placement**, **Fixed copy…**
   (the safe fixes as a diff, then **Write**), **What changed** (against the last run that worked), **Rule catalogue**.
@@ -67,10 +67,13 @@ connection; the view counts down to its own next reload (only while it is shown)
   its CPU and GPU memory over time as plots).
 - **Progress**: the bar and its line, **Progress file…** to choose another file in the file picker (see below), or
   **Use stdout**.
-- **Files**: a file opens at its end, read only and plain; a directory lists its entries; a binary file says it is
-  one. sacct's fields of the job and its steps open the same way.
-- **Steps**: a click on one shows all its fields.
-- **Run on the nodes of the job** (a running one): the command, the node, **Run**, the presets; the output read only.
+- **Files**: each in its view, in a subtab of its own (see [Files and directories](#files-and-directories)):
+  stdout, stderr and the progress file at their end, followed while the job runs; other files at their top; a
+  directory in the directory window; a binary file says it is one. sacct's fields open in the pager too, with **Run
+  again** and **Watch**.
+- **Steps**: a click on one shows all its fields (in the pager).
+- **Run on the nodes of the job** (a running one): the command, the node, **Run**, the presets; the output in the
+  pager, with **Run again** and **Watch** (a command run again shows in its subtab).
 
 ## An array
 
@@ -81,6 +84,10 @@ and its countdown, **?** for what it shows. Copying uses the browser's clipboard
 https and on localhost); elsewhere a dialog shows the ids (or the fix, or the screen) to copy by hand.
 
 ## Files and directories
+
+A path opens in the view that fits it, as in the terminal ([Files and node tools](../guide/files.md)), in a subtab
+of this browser's on its tab (one per path: opened again, its subtab is shown); what it is, is found out with the tab's
+connection. A binary file, and one that is not there (yet), is said so.
 
 A directory opens in a subtab of this browser's, as the terminal's directory window ([Files](../guide/files.md)),
 listed with the tab's connection: the path (edit it, Enter goes there; `~` is your home, a relative path is in it),
@@ -111,6 +118,23 @@ into it, a click on a file puts it under the cursor, and shows its end and what 
 none). **↑ Up**, the path (Enter goes there; a file: its directory, with the file under the cursor), **↻ Reload** (the
 cursor stays on its file), a filter of the file names (a part of the name or a pattern; directories stay), **Choose**
 takes the file under the cursor, **Cancel** none.
+
+**The pager** shows a file, and a text that is not one (sacct's fields, a step's, What changed, the output of Run on
+the nodes), read only, with the file's line numbers, as the terminal's file window. A file opens at its top, a job's
+log (stdout, stderr, the progress file) at its end, followed while the job runs. A large file is never read as a
+whole: up to 4 MiB of it is shown, and scrolling near the top or the end of what is shown reads on, 1 MiB at a time
+(like `less`); the line above it says which lines and which share of the file are shown. **Top** and **Bottom** go to
+the file's start and end, **Go to** to a line number (12000) or a place in the file (50%), **Next** and **Previous**
+to the next or the previous match of the search field, in the text shown and then in the rest of the file (searched
+on the cluster). **Follow** shows what is written to the file, each second while the pager is shown (**Stop
+following**); **Reload** reads it again, **Download** brings it to this computer. A text that can be run again has
+**Run again** and **Watch** (again every 5 s while it is shown). A click on a word that names a file or a directory
+(relative to the job's directory or the file's) opens it.
+
+**A Markdown file** (`.md`, `.markdown`, `.mdown`, `.mdx`) is shown rendered (its first MiB), with its contents beside
+it (a click on a heading goes there) and **Reload**. A web address in it opens in a new browser tab, a link to a
+heading of it goes there, a link to a path (relative to the file's directory) opens that path in slurp; no link takes
+slurp's page away.
 
 ## Shells in the browser
 
