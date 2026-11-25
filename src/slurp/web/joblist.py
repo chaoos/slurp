@@ -311,5 +311,15 @@ class JobList:
     self.tick()
 
   async def categorize(self):
-    from nicegui import ui
-    ui.notify("Categorize: next", type="info") # (the dialog comes with the categories, M1 next step)
+    """Categorize… (the TUI's c): this browser's marked rows (an array's row: the whole array) in a category, or out
+    of theirs; the marks go then"""
+    from .. import jobactions
+    from .job_actions import categorize_jobs, clear_marks, tell
+    cluster = self.cluster()
+    if cluster is None:
+      return
+    jids = jobactions.category_targets(self.marked)
+    if not jids:
+      tell("no job here to categorize", "warning", cluster.name)
+      return
+    await categorize_jobs(self.core, self.uid, cluster, jids, jobactions.marked_arrays(self.marked), after=lambda: clear_marks(self))

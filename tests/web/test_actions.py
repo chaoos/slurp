@@ -1,7 +1,8 @@
 """A job's actions in the web UI (NiceGUI's simulated browser): the action bar by the job's state (the TUI's show_job);
 Restart job and Run array, their dialogs and what they submit (the work on the cluster here a stand-in of
 slurp/jobactions.py's: the lab's is tests/e2e); Notes… and Categorize… through the app (the tab's categories: every view
-of the tab shows the change at once); Array, Shell… and Cancel job (where they lead)."""
+of the tab shows the change at once); Categorize… of the job list (this browser's marks); Array, Shell… and Cancel job
+(where they lead)."""
 import asyncio
 from datetime import datetime
 
@@ -84,6 +85,10 @@ def texts(element):
   """The texts of the element and of those in it"""
   from nicegui import ui
   return " ".join(e.text for e in element.descendants(include_self=True) if isinstance(e, ui.label))
+
+
+def the_list_status(user):
+  return " ".join(e.text for e in user.find(marker=None).elements if getattr(e, "_props", {}).get("data-testid") == "status")
 
 
 def changes(core):
@@ -311,6 +316,42 @@ def test_categorize_a_job(check, core, no_loads):
     check("Take out of its category", ok, changes(core)[-1:])
     ok = await until(lambda: user.notify.contains("1 job taken out of their category"))
     check("…said so", ok, user.notify.messages)
+  simulate(core, scenario)
+
+
+def test_categorize_from_the_list(check, core, no_loads):
+  from nicegui import ui
+  local_tab(core, job("9001"), job("100_1", name="sweep"), job("100_2", "PENDING", name="sweep", reason="Priority"))
+  async def scenario(user, server):
+    await user.open("/")
+    await user.should_see("3 queued")
+    table = the_list(user)
+    picked = [r for r in table.rows if r["key"] in ("9001", "group|100")]
+    emit(table, "selection", {"added": True, "rows": picked, "keys": [r["key"] for r in picked]})
+    emit(button(user, "Categorize…"), "click", {})
+    await user.should_see("Categorize 2 jobs: 9001, 100 (array)")
+    check("Categorize…: the marked rows (an array's row: the whole array)", True)
+    path = [i for i in user.find(ui.input).elements if i.props.get("placeholder", "").startswith("a category")][0]
+    path.value = "runs"
+    emit(path, "keydown.enter", {})
+    ok = await until(lambda: changes(core))
+    check("Enter in the field (as the TUI's): the jobs and the array in it, with their names",
+          ok and changes(core)[-1][2] == ["assign", ["9001", "100"], "runs", {"9001": "sim", "100": "sweep"}], changes(core))
+    ok = await until(lambda: user.notify.contains("2 jobs put in runs"))
+    check("…said so", ok, user.notify.messages)
+    ok = await until(lambda: not the_list(user).selected and "marked" not in the_list_status(user))
+    check("…the marks are gone; the list shows the category", ok and any(c["name"] == "category" for c in the_list(user).columns),
+          [c["name"] for c in the_list(user).columns])
+    core.category_answer = {"done": True, "result": None, "notices": [
+      ("the cluster cannot be reached: the change is kept here and written to the cluster with the next load", "warning", "lab", 8)]}
+    emit(table, "selection", {"added": True, "rows": [r for r in the_list(user).rows if r["key"] == "9001"], "keys": ["9001"]})
+    emit(button(user, "Categorize…"), "click", {})
+    await user.should_see("Categorize job: 9001")
+    path = [i for i in user.find(ui.input).elements if i.props.get("placeholder", "").startswith("a category")][-1]
+    path.value = "offline/test"
+    user.find("Put in the category").click()
+    ok = await until(lambda: user.notify.contains("the change is kept here and written to the cluster with the next load"))
+    check("what the app says of the change (here: kept while the cluster cannot be reached), in this browser", ok, user.notify.messages)
   simulate(core, scenario)
 
 
