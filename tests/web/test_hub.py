@@ -30,7 +30,7 @@ def test_by_tab_and_topic(check):
   got = []
   hub.subscribe(a, 7, "jobs", lambda data: got.append(("a7", data, a.inside)))
   hub.subscribe(b, 8, "jobs", lambda data: got.append(("b8", data)))
-  hub.subscribe(b, ANY, "jobs", lambda uid, data: got.append(("b*", uid, data)))
+  hub.subscribe(b, ANY, "jobs", lambda uid, data: got.append(("b*", uid, data)), every_tab=True)
   hub.subscribe(a, ANY, "tabs", lambda data: got.append(("a-tabs", data)))
   hub.dispatch(7, "jobs", "x")
   check("a tab's topic: its subscribers (in their client's context), and those of every tab (with the tab)",

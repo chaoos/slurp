@@ -150,6 +150,18 @@ class BrowserView:
     self.area = ui.column().classes("w-full")
     self.update(self.core.tabs())
     self.hub.subscribe(self.client, None, "tabs", self.update) # (the app pushes them when they change)
+    self.hub.subscribe(self.client, None, "notice", self.notice, every_tab=True)
+
+  SEVERITY = {"warning": "warning", "error": "negative"}
+
+  def notice(self, uid, data):
+    """A notification nobody caused (an automatic reconnect, "connected to", a link event, a warning of slurp's): shown
+    while this browser shows its tab"""
+    from nicegui import ui
+    if uid != self.shown:
+      return
+    title, message, severity = data
+    ui.notify(message, caption=title or None, type=self.SEVERITY.get(severity, "info"), multi_line=True)
 
   def update(self, rows):
     from nicegui import ui

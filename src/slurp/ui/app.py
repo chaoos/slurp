@@ -1113,7 +1113,7 @@ class Slurp(TransfersTab, App):
       if c.ready and cluster.ready_generation != c.generation: # (re)connected
         cluster.ready_generation, cluster.attempts, cluster.view.show_login = c.generation, 0, False
         cluster.broken_at = None
-        self.notify(f"connected to {c.identity}", timeout=3)
+        self.notice(cluster, f"connected to {c.identity}", timeout=3)
         if not cluster.loaded and cluster.loader is None:
           self.reload_cluster(cluster)
         if any(v.pending for v in cluster.view.views): # (its kept subtabs: open now)
@@ -1446,25 +1446,27 @@ class Slurp(TransfersTab, App):
   def link_event(self, kind, link, session, message):
     """Logins, wrong passwords and the state of the links, as notifications (they must not go unnoticed)"""
     what = f"link {link.id} ({link.title})"
+    cluster = next((c for c in self.clusters if c.name == link.tab), None) # (its tab: the browsers showing it hear it too)
+    def notify(message, **kw):
+      self.notice(cluster, message, **kw)
     if kind == "login":
-      self.notify(f"{session.kind} opened through {what}" + (f", key {session.key}" if session.key else ""),
-                  title=link.tab, timeout=8)
+      notify(f"{session.kind} opened through {what}" + (f", key {session.key}" if session.key else ""), title=link.tab, timeout=8)
     elif kind == "failure":
-      self.notify(f"{what}: {message}", title=link.tab, severity="warning", timeout=8)
+      notify(f"{what}: {message}", title=link.tab, severity="warning", timeout=8)
     elif kind == "locked":
-      self.notify(f"{what} locked after {MAX_FAILURES} wrong passwords", title=link.tab, severity="error", timeout=15)
+      notify(f"{what} locked after {MAX_FAILURES} wrong passwords", title=link.tab, severity="error", timeout=15)
     elif kind == "ended" and session is not None and session.kind:
-      self.notify(f"{session.kind} through {what} ended", title=link.tab, timeout=4)
+      notify(f"{session.kind} through {what} ended", title=link.tab, timeout=4)
     elif kind == "relay":
       if link.relay_state == "broken" and not getattr(link, "warned", False):
         link.warned = True
-        self.notify(f"{what}: relay lost: {message}", title=link.tab, severity="warning", timeout=10)
+        notify(f"{what}: relay lost: {message}", title=link.tab, severity="warning", timeout=10)
       elif link.relay_state == "ready":
         link.warned = False
         if link.cloudflare and link.kind == "web": # (its address, new with each tunnel: the holder takes it)
           in_background(self, lambda: self.webui.link_changed(link), lambda _: None, group="web-link", connection=None)
     elif kind == "closed" and message != "revoked":
-      self.notify(f"{what} takes no more logins: {message}", title=link.tab, timeout=5)
+      notify(f"{what} takes no more logins: {message}", title=link.tab, timeout=5)
     self.refresh_status()
 
   # ---- the login directory as a drive on this machine (links/mounts.py)
@@ -1949,8 +1951,21 @@ class Slurp(TransfersTab, App):
     return True
 
   def show_warnings(self):
+    """The warnings slurp's threads logged, titled with their tab: all of them here, and to the browsers showing that
+    tab (the tab as tab_name() names it: the destination, or Local)"""
     for tab, msg in dict.fromkeys(collector.drain()):
       self.notify(msg, title=tab, severity="warning", timeout=8)
+      cluster = next((c for c in self.clusters if (c.destination or "Local") == tab), None)
+      if cluster is not None:
+        self.webui.publish(cluster, "notice", (tab, msg, "warning"))
+
+  def notice(self, cluster, message, severity="information", timeout=None, title=None):
+    """A notification nobody caused (an automatic reconnect, "connected to", a link event): here, titled with the tab
+    it is about, and to the browsers showing that tab"""
+    title = title or (cluster.name if cluster is not None else "")
+    self.notify(message, title=title, severity=severity, timeout=timeout)
+    if cluster is not None:
+      self.webui.publish(cluster, "notice", (title, message, severity))
 
   def notify(self, message, *, title="", severity="information", timeout=None, markup=True):
     """Every notification names its tab (the active one unless the caller says which)"""

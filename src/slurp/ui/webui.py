@@ -319,6 +319,7 @@ class WebUI:
     if self.running:
       if self.core.update():
         self.publish(None, "tabs", self.core.tabs())
+      self.app.show_warnings() # (also those of a browser's work: to the views showing their tab)
       self.server.keep_fresh()
       if not self.healing and not self.server.socket_ok():
         self.healing = True

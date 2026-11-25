@@ -14,20 +14,21 @@ import logging
 
 log = logging.getLogger("slurp")
 
-ANY = None # (the tab of a subscription to a topic of every tab)
+ANY = None # (the "tab" of a topic of no tab: the tabs themselves)
 
 
 class Hub:
   def __init__(self):
-    self.subscribers = {} # (tab uid or ANY, topic) -> [(client, fn)]
+    self.subscribers = {} # (tab uid, ANY, or "*": every tab, topic) -> [(client, fn)]
 
-  def subscribe(self, client, uid, topic, fn):
-    """fn(data) when the app publishes the topic for the tab (uid ANY: for every tab, fn(uid, data)), in the client's
-    context, until the client is gone or the returned function is called"""
+  def subscribe(self, client, uid, topic, fn, every_tab=False):
+    """fn(data) when the app publishes the topic for the tab (uid ANY: a topic of no tab, e.g. the tabs; every_tab:
+    the topic of each tab, fn(uid, data)), in the client's context, until the client is gone or the returned function
+    is called"""
     entry = (client, fn)
-    self.subscribers.setdefault((uid, topic), []).append(entry)
+    self.subscribers.setdefault(("*" if every_tab else uid, topic), []).append(entry)
     def end():
-      entries = self.subscribers.get((uid, topic), [])
+      entries = self.subscribers.get(("*" if every_tab else uid, topic), [])
       if entry in entries:
         entries.remove(entry)
     client.on_delete(end)
@@ -35,7 +36,7 @@ class Hub:
 
   def dispatch(self, uid, topic, data):
     """(on NiceGUI's loop) What the app published, to its subscribers"""
-    keys = [((uid, topic), (data,))] + ([((ANY, topic), (uid, data))] if uid is not ANY else [])
+    keys = [((uid, topic), (data,))] + ([(("*", topic), (uid, data))] if uid is not ANY else [])
     for key, args in keys:
       for client, fn in list(self.subscribers.get(key, [])):
         if client.is_deleted:
