@@ -189,6 +189,18 @@ def test_the_array(check, core, lab):
     ok = await until(by_hand)
     check("…where the browser gives the page no clipboard: the ids to copy by hand (all of them, sorted)", ok
           and by_hand()[0].value.count(",") == 149 and by_hand()[0].props.get("readonly"))
+    by_hand()[0].parent_slot.parent.parent_slot.parent.close() # (its dialog)
+    await until(lambda: not by_hand())
+    other = [b for b in view.groups_box.descendants() if isinstance(b, ui.button)
+             and not texts(b.parent_slot.parent).startswith("✗ FAILED (exit 2:0)")][0] # (a state's ids, not to the clipboard)
+    emit(other, "click", {})
+    dialogs = lambda: [d for d in user.client.elements.values() if isinstance(d, ui.dialog) and d.value]
+    ok = await until(dialogs)
+    view.show_groups() # (as a reload draws the groups again)
+    await asyncio.sleep(0.1)
+    check("…a state's ids by hand: the dialog stays while the view reloads", ok and dialogs())
+    for d in dialogs():
+      d.close()
     help_button = next(b for b in view.box.descendants() if isinstance(b, ui.button) and b.text == "?")
     emit(help_button, "click", {})
     await user.should_see("One job array as a whole.")

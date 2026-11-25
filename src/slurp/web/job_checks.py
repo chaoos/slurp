@@ -240,7 +240,7 @@ class ChecksSection:
   async def copy(self, f):
     """The fix to this browser's clipboard (where the browser lets the page: else to copy by hand)"""
     from .clipboard import copy_text
-    await copy_text(f.snippet, f"the fix for {f.rule.id}", self.caption())
+    await copy_text(f.snippet, f"the fix for {f.rule.id}", self.caption(), self.view.box) # (the entries are drawn anew)
 
   async def mute(self, f):
     """Mute … everywhere: the rule into the config (the app's: on its loop), then this job checked again"""

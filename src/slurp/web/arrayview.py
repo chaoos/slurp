@@ -324,7 +324,7 @@ class ArrayView:
     if ids:
       cluster = self.cluster()
       await copy_text(",".join(map(str, ids)), f"{len(ids)} ids of array {self.array_id} ({what})",
-                      cluster.name if cluster is not None else None)
+                      cluster.name if cluster is not None else None, self.box) # (not in the groups: a reload clears them)
 
   async def copy_all(self):
     """Copy all ids: every task id, sorted (nothing before the first load)"""
