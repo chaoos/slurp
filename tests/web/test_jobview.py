@@ -196,14 +196,14 @@ def test_a_directory_and_a_binary_file(check, core, monkeypatch, tmp_path):
     check("the workdir: in the directory window, with the job's directory and variables for the paths in it",
           ok and made[0][0] == str(tmp_path) and made[0][1]["bases"] == ["/w"] and made[0][1]["env"].get("SLURM_JOB_ID") == "9001",
           made)
-    check("…in a subtab of its own", subtab_labels(user) == ["Jobs", "job 9001", tmp_path.name], subtab_labels(user))
+    check("…in a subtab of its own (its path, as the TUI labels a directory)", subtab_labels(user) == ["Jobs", "job 9001", (str(tmp_path) + "/")[:40]], subtab_labels(user))
     for tabs in user.find(ui.tabs).elements:
       if any(t.label == "Jobs" for t in tabs.default_slot.children):
         tabs.set_value("job 9001")
     await user.should_see(str(core_file))
     emit(list(user.find(str(core_file)).elements)[0].parent_slot.parent, "click", {})
     await user.should_see(f"{core_file} is a binary file")
-    check("a binary file: said so, no subtab", subtab_labels(user) == ["Jobs", "job 9001", tmp_path.name], subtab_labels(user))
+    check("a binary file: said so, no subtab", subtab_labels(user) == ["Jobs", "job 9001", (str(tmp_path) + "/")[:40]], subtab_labels(user))
   from test_pages import simulate
   simulate(core, scenario)
 
