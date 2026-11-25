@@ -172,8 +172,10 @@ async def t_web_transfers_tab(app, pilot):
     check("Run now of the bar (the row chosen): the app runs it through the relay, done", await until(pilot, lambda: t.state == "done", 90),
           (t.state, t.message, t.log[-4:]))
     check("…the files are on this machine", same_tree(src, os.path.join(dst, "src")))
-    check("…the browser's list says so, and the browser was told (what nobody caused: every browser)",
-          await visible(browser, lambda: entry().get_by_text("done").first) and await shows(browser, page, "done"))
+    told = lambda: page.locator(".q-notification").filter(has_text="done").filter(has=page.locator(".q-notification__caption", has_text="web tab"))
+    check("…the browser was told (what nobody caused: every browser): a notification titled with the transfer's name",
+          await visible(browser, lambda: told().first))
+    check("…and its list says so", await visible(browser, lambda: entry().get_by_text("done").first))
     check("…the terminal stayed where it was", app.cluster is shown and app.current_mode == mode and not app.in_transfers,
           (app.cluster.name, app.current_mode))
     await browser.run(lambda: page.screenshot(path=os.path.join(uis.OUT, f"web_transfers_list-{BROWSER}.png")))

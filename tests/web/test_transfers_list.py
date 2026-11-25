@@ -367,6 +367,24 @@ def test_reload_and_the_shared_automatic_reload(check, core):
     lst.tick()
     ok = await until(core, lambda: core.manager.last_reload() > 0)
     check("the automatic reload when its time is up", ok, core.manager.reloaded)
+    from slurp import joblist
+    every = joblist.refresh_seconds()
+    asked = []
+    refresh_due = core.transfers_refresh_due
+    async def due(tids=None):
+      asked.append(tids)
+      return await refresh_due(tids)
+    core.transfers_refresh_due = due
+    lst.shown_at = time.time() - 10 ** 6 # (its own time is up again…)
+    core.manager.reloaded.clear()
+    core.manager.reload() # (…and another view reloads: the terminal's Reload, another browser's)
+    await until(core, lambda: core.transfers()["reloaded"] > 0)
+    lst.tick()
+    await until(core, lambda: False, 0.2)
+    left = lst.countdown.text[2:].split(":")
+    check("another view reloaded: this list's countdown counts from that reload, and it does not ask again",
+          asked == [] and len(left) == 2 and every - 3 <= int(left[0]) * 60 + int(left[1]) <= every, (lst.countdown.text, every, asked))
+    del core.transfers_refresh_due
     panel.show("endpoints")
     check("another subtab shown: the list's timer rests", not lst.timer.active)
     panel.show("list")
