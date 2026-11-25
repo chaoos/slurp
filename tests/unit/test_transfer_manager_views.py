@@ -1,6 +1,7 @@
 """Transfers: the manager with several views of it (the terminal's, each browser's): what a click causes is said to who
 clicked (tell), a transfer is shown until its last view goes, what nobody caused (a run's end) also goes to the other
-frontends (notices), a Verify is the manager's (every view sees it)"""
+frontends (notices), a Verify is the manager's (every view sees it), the store's part of the wizard's Add and Save and of
+Delete, with why not"""
 import queue
 import time
 import types
@@ -253,3 +254,50 @@ def test_verify_is_the_managers(check, tmp_path, monkeypatch):
         and len(told) == 1, app.notes)
   t.state = "running"
   check("not while a run is under way", m.verify_now(t) is False and len(asked) == 2 and t.id not in m.verifying)
+
+
+# ---- the wizard's Add and Save, Delete: the store's part
+def test_add_and_save(check, tmp_path):
+  app, m = manager(tmp_path)
+  here = app.clusters[0]
+  changed = []
+  m.listeners.append(lambda t: changed.append(t.id if t else None))
+  ref = {"endpoint": "local", "name": "Local", "tab": M.tab_ref(here)}
+  draft = M.Transfer(M.new_id(), "run42", {**ref, "paths": ["/data/run42"]}, {**ref, "path": "/scratch/in"}, route="relay", runs_on="slurp",
+                     state="done", message="of the draft")
+  t, why = m.save_transfer(draft)
+  check("Add: stored, not started, said in its log", t is draft and why == "" and m.get(draft.id) is t and (t.state, t.message) == ("new", "")
+        and t.log[-1][1] == "set up" and changed == [t.id], (why, t.state, t.log, changed))
+  check("…written", M.Store(m.store.path).get(t.id) is not None)
+  t.runs, t.state = [{"started": 1.0, "ended": 2.0, "result": "done"}], "done"
+  edited = M.Transfer(t.id, "run42 again", {**ref, "paths": ["/data/run42", "/data/run43"]}, {**ref, "path": "/scratch/in2"}, route="same-fs",
+                      runs_on="detached", options={"checksum": True}, plan={"done": True}, secrets_to={"jedi": ["s1"]}, state="new")
+  saved, why = m.save_transfer(edited, t.id)
+  check("Save: the stored transfer gets the settings", saved is t and why == "" and t.name == "run42 again" and t.source["paths"] == ["/data/run42", "/data/run43"]
+        and t.dest["path"] == "/scratch/in2" and (t.route, t.runs_on) == ("same-fs", "detached") and t.options == {"checksum": True}
+        and t.plan == {"done": True} and t.secrets_to == {"jedi": ["s1"]}, vars(t))
+  check("…its state, its runs and its log stay", t.state == "done" and len(t.runs) == 1 and [e[1] for e in t.log] == ["set up", "settings changed"]
+        and changed[-1] == t.id, (t.state, t.log))
+  t.state = "running" # (another view's Run now while the wizard was open)
+  again = M.Transfer(t.id, "not this", dict(edited.source), dict(edited.dest))
+  saved, why = m.save_transfer(again, t.id)
+  check("Save of one that runs by now: refused, as Edit… refuses", saved is None and why == "pause it first: a running transfer cannot be changed"
+        and t.name == "run42 again" and t.log[-1][1] == "settings changed", (why, t.name))
+  t.state = "paused"
+  saved, why = m.save_transfer(again, t.id)
+  check("…paused: saved (the last Save wins)", saved is t and t.name == "not this", why)
+  check("Delete: gone", m.delete_transfer(t.id) == "" and m.get(t.id) is None and changed[-1] is None)
+  saved, why = m.save_transfer(again, t.id)
+  check("Save of one deleted meanwhile: said, not put back", saved is None and why == "it was deleted meanwhile: its settings are not saved"
+        and m.transfers == [], (why, m.transfers))
+
+
+def test_delete(check, tmp_path):
+  app, m = manager(tmp_path)
+  here = app.clusters[0]
+  t = between(m, here, here)
+  t.state = "running"
+  check("one that runs: not deleted, why", m.delete_transfer(t.id) == "pause it first" and m.get(t.id) is t)
+  t.state = "paused"
+  check("paused: deleted", m.delete_transfer(t.id) == "" and m.get(t.id) is None and M.Store(m.store.path).transfers == [])
+  check("deleted before (another view): nothing to say", m.delete_transfer(t.id) == "")

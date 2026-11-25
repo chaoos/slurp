@@ -40,6 +40,10 @@ def client_side(route):
   """Which end runs rsync: "source" or "dest" """
   return "dest" if route == "direct-pull" else "source"
 
+SETTINGS = ("name", "source", "dest", "route", "runs_on", "options", "plan", "secrets_to") # (what the wizard sets of a transfer)
+RUNNING = "pause it first: a running transfer cannot be changed" # (why its settings are not saved; Edit… says it too)
+GONE = "it was deleted meanwhile: its settings are not saved"
+
 class Shown:
   """The ids of the transfers whose details are shown, counted: several views (the terminal's, each browser's) show
   the same transfer, and it is shown until the last of them goes. As a set to its users: add, discard, in"""
@@ -183,6 +187,39 @@ class Manager:
     self.store.remove(t)
     self.followed.pop(t.id, None)
     self.changed(None)
+
+  # ---- the wizard's Add and Save, and Delete: the store's part (a view does its own after: its subtab opened, closed)
+  def save_transfer(self, new, tid=None):
+    """The wizard's result into the store: Add (tid None: new, not started: it runs on Run now), or Save of the
+    transfer tid: its settings become new's (its state, its runs and its log stay). Save looks again, the transfer may
+    have changed while the wizard was open (another view's click): one that runs is not changed, one deleted not put
+    back; else the last Save wins. -> (the stored transfer, "") or (None, why not)"""
+    if tid is None:
+      new.state, new.message = "new", ""
+      new.event("set up")
+      self.add(new)
+      return new, ""
+    t = self.get(tid)
+    if t is None:
+      return None, GONE
+    if t.active:
+      return None, RUNNING
+    for key in SETTINGS:
+      setattr(t, key, getattr(new, key))
+    t.event("settings changed")
+    self.changed(t)
+    return t, ""
+
+  def delete_transfer(self, tid):
+    """Delete of the transfer tid from the store -> "" (it is gone: also one deleted before), or why not"""
+    t = self.get(tid)
+    if t is None:
+      return ""
+    try:
+      self.delete(t)
+    except ValueError as e:
+      return str(e)
+    return ""
 
   # ---- starting a run
   def start(self, t):
