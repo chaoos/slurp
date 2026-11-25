@@ -50,3 +50,14 @@ print("ok", sorted(m for m in sys.modules if m == "textual" or m.startswith(("te
   check("slurp.web runs without Textual and without slurp.ui: imported, started, a page built and served",
         r.returncode == 0 and r.stdout.strip() == "ok []",
         (r.stdout[-300:], r.stderr[-1200:]))
+
+
+def test_nicegui_too_old(check, monkeypatch):
+  """W on an older nicegui (installed before, without the web extra): no web UI, and why, as without nicegui"""
+  import importlib.metadata
+  from slurp import web
+  check("versions", [web.too_old(v) for v in ("3.11.1", "4.0.2", "4.1.0", "4.1.0rc1", "4.10", "5.0")]
+        == [True, True, False, False, False, False])
+  monkeypatch.setattr(importlib.metadata, "version", lambda name: "4.0.2")
+  why = web.missing()
+  check("…said, with how to update", why == 'the web UI needs nicegui 4.1 or newer, here is 4.0.2 (pip install -U "slurp-ui[web]")', why)
