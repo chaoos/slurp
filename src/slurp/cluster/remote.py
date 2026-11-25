@@ -95,7 +95,8 @@ def start_worker(target, fn, group, exclusive=True, connection=CURRENT, name="")
     finally:
       del _thread.conn, _thread.cancel
   worker = sched.submit(body, group, exclusive, name or group)
-  worker.abort = abort
+  if worker is not None: # (None: the receiver's app has ended, nothing started)
+    worker.abort = abort
   return worker
 
 def in_background(target, work, done, group="io", name="", connection=CURRENT):
