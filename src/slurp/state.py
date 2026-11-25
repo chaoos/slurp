@@ -2,7 +2,9 @@
 
 import itertools
 import logging
+import os
 import re
+import stat
 from dataclasses import dataclass, field
 
 
@@ -136,6 +138,16 @@ def is_local_destination(destination):
   return destination.lower() in {"localhost", "127.0.0.1", "::1"}
 
 def setup_logging(logfile):
+  if logfile: # (only for the user: it has hostnames, commands, paths, job ids; also a file of an earlier run)
+    try:
+      fd = os.open(logfile, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+      try:
+        if stat.S_ISREG(os.fstat(fd).st_mode): # (not a device: /dev/null, a terminal)
+          os.fchmod(fd, 0o600)
+      finally:
+        os.close(fd)
+    except OSError: # (one that cannot be opened: FileHandler says so)
+      pass
   for name in ("slurp", "asyncssh"): # asyncssh: the logger of links
     lg = logging.getLogger(name)
     lg.handlers.clear()

@@ -47,6 +47,8 @@ version may need the helper of the same version).
   listens, and the running slurp now makes its socket there again within seconds, at once when a new `slurp` asks for
   it (on Linux: also `ssh -t host slurp` right after the login). A new `slurp` found none and started a second one.
   Another slurp that took its place meanwhile keeps it.
+- The log file (`--log FILE`) is only for you (0600), also one an earlier run made: it was readable by every user of a
+  shared login node (hostnames, commands, paths, job ids).
 
 - Transfers, Browse…: a path typed while the start folder was still being
   listed is no longer replaced by that folder when its listing comes later.
