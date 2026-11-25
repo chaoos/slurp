@@ -1,0 +1,17 @@
+"""Which view a path opens in (slurp/files.py, both frontends): a directory, Markdown, an ELF core dump, a job script,
+text; a binary file and one that is not there are said so"""
+from slurp import files
+
+
+def test_path_kind(check, tmp_path):
+  (tmp_path / "notes.md").write_text("# notes\n")
+  (tmp_path / "job.sh").write_text("#!/bin/bash\n#SBATCH --nodes=2\nsrun ./app\n")
+  (tmp_path / "out.log").write_text("step 1/10\n")
+  (tmp_path / "data.bin").write_bytes(b"\x00\x01\x02 binary")
+  core = bytearray(64)
+  core[:4], core[5], core[16:18] = b"\x7fELF", 1, (4).to_bytes(2, "little") # (ELF, little endian, ET_CORE)
+  (tmp_path / "core.123").write_bytes(bytes(core))
+  kinds = {name: files.path_kind(str(tmp_path / name)) for name in ("notes.md", "job.sh", "out.log", "data.bin", "core.123", "gone")}
+  kinds["."] = files.path_kind(str(tmp_path))
+  check("each path's view", kinds == {"notes.md": "markdown", "job.sh": "script", "out.log": "text", "data.bin": "binary",
+                                      "core.123": "core", "gone": "missing", ".": "dir"}, kinds)

@@ -20,12 +20,16 @@ from textual.widgets.text_area import Selection
 
 from ...state import TAIL_BYTES
 from ...cluster.remote import (
-  cluster_work, fs_getsize, fs_isdir, fs_isfile, fs_read, in_background, run_cmd, start_worker, tab_name
+  cluster_work, fs_getsize, fs_isdir, fs_isfile, fs_read, in_background, start_worker, tab_name
 )
 from ...cluster.paths import is_binary, resolve_path
 from ...cluster.storage import drive_dirs
 from ...cluster.listing import can_read, can_write, listing, local_listing, matches_name, mode_text, search, short_acl
 from ...resources import icons
+from ...files import ( # noqa: F401 (also the TUI's names: neutral, the web UI's too)
+  CHUNK, DIR_COLUMNS, DIR_LIMIT, PLACE_LABELS, SEARCH_LIMIT, WINDOW, expand_path, grep_offset, home_of, is_markdown,
+  lines_before, offset_of_line, read_part, shell_in
+)
 from ..widgets import clean, ClickTable, crumb_title, PathArea
 from .base import SplitScreen
 
@@ -82,9 +86,6 @@ def open_resolved(screen, word, crumbs, bases, env, quiet=True):
       screen.notify(f"no existing file or directory named {word}", severity="warning")
   in_background(screen, lambda: resolve_path(word, bases, env) or "", opened, group="resolve")
 
-def is_markdown(path):
-  return os.path.splitext(path)[1].lower() in {".md", ".markdown", ".mdown", ".mdx"}
-
 def open_markdown(app, crumbs, path, bases=(), env=None):
   """(runs in a worker)"""
   try:
@@ -133,14 +134,6 @@ class MarkdownScreen(SplitScreen):
   def action_back(self):
     self.pop_back()
 
-PLACE_LABELS = {"HOME": "Home", "SCRATCH": "Scratch", "PROJECT": "Project", "STORE": "Store", "WORK": "Work"}
-
-def home_of(cluster):
-  """The login directory of a tab ("" while its session is not ready)"""
-  if cluster.destination:
-    return cluster.connection.home if cluster.connection and cluster.connection.ready else ""
-  return os.path.expanduser("~")
-
 def with_places(node, cluster, then):
   """then(places) with the places of a tab: [(label, path)] of its home, $SCRATCH, $PROJECT, $STORE and $WORK (those
   set on the cluster), looked up in the background the first time (then kept with the tab)"""
@@ -154,15 +147,6 @@ def with_places(node, cluster, then):
     then(cluster.places or [("Home", home)])
   in_background(node, lambda: drive_dirs(home), found, group="places", name="looking up the directories",
                 connection=cluster.connection if cluster.destination else None)
-
-def expand_path(text, home):
-  """A path typed in: ~ and ~/… are in home, a relative path is relative to home"""
-  text = text.strip()
-  if text == "~" or text.startswith("~/"):
-    text = home + text[1:]
-  elif not text.startswith("/"):
-    text = os.path.join(home, text)
-  return os.path.normpath(text)
 
 class OpenDirScreen(ModalScreen[str | None]):
   """Which directory to open (dismissed with its path, or None): the places of the tab (home first, the default) or
@@ -234,9 +218,6 @@ class OpenDirScreen(ModalScreen[str | None]):
 
   def action_cancel(self):
     self.dismiss(None)
-
-DIR_COLUMNS = [("name", "Name"), ("size", "Size"), ("mtime", "Modified"), ("mode", "Permissions"), ("owner", "Owner"),
-               ("you", "You"), ("acl", "ACL")]
 
 class FilePickScreen(ModalScreen[str | None]):
   """A window to choose a file of the cluster: a directory listing (Enter or a click: into a directory, or the file),
@@ -468,13 +449,6 @@ def access_text(entry):
   if not can_write(entry):
     marks.append(("no write", "yellow"))
   return Text(" ").join(Text(text, style=style) for text, style in marks)
-DIR_LIMIT = 20000 # entries listed at most
-SEARCH_LIMIT = 5000 # matches of a search in the subdirectories at most
-
-def shell_in(path):
-  """The command of a shell that starts in a directory: there, then the user's login shell (its $SHELL)"""
-  return ["sh", "-c", 'cd -- "$1" || exit 1; exec "${SHELL:-/bin/sh}" -l', "sh", path]
-
 class DirScreen(SplitScreen):
   """Directory browser: click (or Enter) a subdirectory to enter it, a file to open it"""
   SHOW_BACK = True
@@ -810,53 +784,6 @@ class DirScreen(SplitScreen):
   def action_hidden(self):
     self.show_hidden = not self.show_hidden
     self.populate()
-
-CHUNK = TAIL_BYTES       # a large file is read in parts of this size …
-WINDOW = 4 * TAIL_BYTES  # … and this much of it is shown at most (scrolling past its ends reads on, like less)
-
-def read_part(path, start, end, size, align=True):
-  """The bytes [start, end) of a file as whole lines (worker): from the first line start at or after start (align;
-  0: the file's start), to the last line end before end (the file's end: up to it); (start, end, data). A line longer
-  than the part is kept as it is."""
-  if start > 0 and align: # (one byte before: is start a line start already?)
-    data = fs_read(path, start - 1, end - start + 1)
-    i = data.find(b"\n")
-    if 0 <= i < len(data) - 1:
-      data, start = data[i + 1:], start + i
-    else:
-      data = data[1:]
-  else:
-    data = fs_read(path, start, end - start)
-  end = start + len(data)
-  if end < size:
-    i = data.rfind(b"\n")
-    if i >= 0:
-      data = data[:i + 1]
-      end = start + len(data)
-  return start, end, data
-
-def lines_before(path, offset):
-  """How many lines the file has before a byte offset (worker; on the cluster, without reading it here)"""
-  if offset <= 0:
-    return 0
-  res = run_cmd(["sh", "-c", 'head -c "$2" -- "$1" | wc -l', "sh", path, str(offset)], timeout=300)
-  return int(res.stdout.strip()) if res.returncode == 0 and res.stdout.strip().isdigit() else None
-
-def offset_of_line(path, line):
-  """The byte offset where a line (1: the first) starts (worker)"""
-  res = run_cmd(["sh", "-c", 'head -n "$2" -- "$1" | wc -c', "sh", path, str(max(0, line - 1))], timeout=300)
-  return int(res.stdout.strip()) if res.returncode == 0 and res.stdout.strip().isdigit() else None
-
-def grep_offset(path, term, offset, forward):
-  """The byte offset of the line start of the next match of term (case-insensitive) after offset (forward), or of the
-  last one before it; None: none (worker)"""
-  script = ('tail -c +"$(($2 + 1))" -- "$1" | grep -b -m1 -i -F -e "$3"' if forward else
-            'head -c "$2" -- "$1" | grep -b -i -F -e "$3" | tail -n 1')
-  res = run_cmd(["sh", "-c", script, "sh", path, str(offset), term], timeout=600)
-  first = res.stdout.split(":", 1)[0].strip() if res.returncode == 0 else ""
-  if not first.isdigit():
-    return None
-  return offset + int(first) if forward else int(first)
 
 class FileScreen(SplitScreen):
   """Read-only viewer for a file (with tail -f style following) or for text (optionally re-run by a refresher). A

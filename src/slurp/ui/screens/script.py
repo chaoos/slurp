@@ -20,17 +20,8 @@ from .base import SplitScreen
 from ..widgets import crumb_title
 from .dialogs import ConfirmScreen
 from .files import register_file_view
+from ...files import is_job_script # noqa: F401 (also the TUI's name)
 from .checks import FindingsView
-
-def is_job_script(path):
-  """(runs in a worker) a text file with #SBATCH lines, or #! and srun"""
-  if os.path.splitext(path)[1].lower() not in ("", ".sh", ".sbatch", ".slurm", ".job", ".bash", ".run", ".batch"):
-    return False
-  try:
-    head = fs_read(path, size=16384).decode("utf-8", errors="replace")
-  except OSError:
-    return False
-  return "\0" not in head and checks.looks_like_job_script(head)
 
 def open_job_script(app, crumbs, path, bases=(), env=None):
   """(runs in a worker)"""
