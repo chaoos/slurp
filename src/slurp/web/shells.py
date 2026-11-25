@@ -597,9 +597,13 @@ class ShellView:
         ui.button(f"{COPY_ICON} Copy the screen").props("no-caps") \
           .on("click", lambda e: self.screen_copied(e, dialog), js_handler=COPY_SCREEN.replace("ID", str(self.term.id)))
         ui.button("Close", on_click=lambda: dialog.submit(None)).props("flat no-caps")
-    await dialog
+    by_hand = await dialog # (the screen's text, when the browser did not let the page copy it)
     if not dialog.is_deleted:
       dialog.delete()
+    if by_hand is not None and not self.box.is_deleted: # (after the help's dialog is gone: not in it)
+      from .jobview import TextView
+      TextView("Copy the screen of the terminal", self.box).show(by_hand, "your browser did not let slurp copy it: "
+                                                                          "select it here and copy it")
 
   def screen_copied(self, e, dialog):
     """Copy the screen: the browser copied it, or the screen is empty, or it could not (the text to copy by hand)"""
@@ -609,13 +613,10 @@ class ShellView:
     if result == "empty":
       ui.notify("the screen is empty", type="warning")
       return
-    dialog.submit(None)
+    failed = result == "failed" and isinstance(args.get("text"), str)
+    dialog.submit(args["text"] if failed else None) # (help shows it, once its dialog is gone)
     if result == "copied":
       ui.notify("copied the screen of the terminal")
-    elif result == "failed" and isinstance(args.get("text"), str):
-      from .jobview import TextView
-      TextView("Copy the screen of the terminal").show(args["text"], "your browser did not let slurp copy it: select it here "
-                                                                    "and copy it")
 
 # (run in the page) the terminal fitted whenever its place changes size (its subtab or tab shown: after xterm.js
 # measured its font, which it does when it comes into view), focused when it comes into view; SIZE: its size now

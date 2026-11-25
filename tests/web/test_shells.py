@@ -195,6 +195,18 @@ def test_the_tabs_shell(check, core, daint, written):
     emit(copy, "click", [{"result": "copied"}])
     ok = ok and await until(lambda: "copied the screen of the terminal" in user.notify.messages)
     check("Copy the screen (the browser copies it): an empty screen said, a copied one said, the help closes", ok, user.notify.messages)
+    await until(lambda: not [d for d in user.client.elements.values() if isinstance(d, ui.dialog)]) # (the help gone)
+    emit(helps[0], "click", {})
+    await user.should_see("Copy the screen", retries=SEE)
+    copy = max(user.find(kind=ui.button, content="Copy the screen").elements, key=lambda b: b.id)
+    emit(copy, "click", {"result": "failed", "text": "$ echo the-screen"})
+    def by_hand():
+      return [e.text for e in user.client.elements.values() if isinstance(e, ui.label) and e.text == "$ echo the-screen"]
+    ok = await until(lambda: by_hand() and not [d for d in user.client.elements.values()
+                                                if isinstance(d, ui.dialog) and d.value and "This terminal" in str(d.default_slot.children)])
+    await asyncio.sleep(0.3)
+    check("…where the browser does not let the page copy: the screen's text to copy by hand, after the help is gone",
+          ok and by_hand(), by_hand())
     proc = shells_of(server)[0].pty.proc
     closes = sorted((b for b in user.find("✕").elements if b.props.get("size") == "xs"), key=lambda b: b.id)
     emit(closes[0], "click.stop", {})
