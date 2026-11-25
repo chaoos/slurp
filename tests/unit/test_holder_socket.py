@@ -244,3 +244,22 @@ def test_no_holder_to_wake(check, tmp_path, monkeypatch):
   finally:
     other.terminate()
     other.wait(10)
+
+
+def test_alive_without_cleaning(check, tmp_path, monkeypatch):
+  """A new slurp waiting for a woken holder looks without removing (the holder may have bound its socket and not yet
+  listen on it); no file descriptor left: not known, no error (the holder's tick goes on)"""
+  import socket as sk
+  from slurp.links import holder as hd
+  path = str(tmp_path / "s.sock")
+  bound = sk.socket(sk.AF_UNIX)
+  bound.bind(path) # (bound, not listening: a connect is refused)
+  try:
+    check("bound, not listening, looked at without cleaning: there, and stays", not hd.alive(path, clean=False) and os.path.exists(path))
+    check("…looked at as usual: removed (a dead holder's)", not hd.alive(path) and not os.path.exists(path))
+  finally:
+    bound.close()
+  def no_fd(*a, **kw):
+    raise OSError(24, "Too many open files")
+  monkeypatch.setattr(hd.socket, "socket", no_fd)
+  check("no file descriptor left: not alive, no error", hd.alive(path) is False)

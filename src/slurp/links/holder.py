@@ -331,9 +331,12 @@ class NotPrivate(OSError):
 # removes it at close() from Python 3.13 on if its inode is the one bound: another holder's may have that number.
 KEEP_SOCKET_FILE = {"cleanup_socket": False} if sys.version_info >= (3, 13) else {}
 
-def alive(path):
-  """A holder answers at path (a socket left by a holder that died is removed)"""
-  s = socket.socket(socket.AF_UNIX)
+def alive(path, clean=True):
+  """A holder answers at path (clean: a socket left by a holder that died is removed)"""
+  try:
+    s = socket.socket(socket.AF_UNIX)
+  except OSError: # (no file descriptor left: not known, taken as none)
+    return False
   s.settimeout(2)
   try:
     s.connect(path)
@@ -341,6 +344,8 @@ def alive(path):
   except FileNotFoundError:
     return False
   except ConnectionRefusedError: # (nothing listens: a holder that died left it)
+    if not clean:
+      return False
     try:
       os.unlink(path)
     except OSError:
@@ -393,7 +398,7 @@ def wake(path, wait=WAKE_WAIT):
       pass
   deadline = time.monotonic() + wait
   while pids and time.monotonic() < deadline:
-    if alive(path):
+    if alive(path, clean=False): # (not removed: the woken holder may have bound it, not yet listening)
       return True
     time.sleep(0.05)
   return False
@@ -829,7 +834,10 @@ class Holder:
       await asyncio.sleep(1)
       if time.monotonic() - self.socket_checked >= SOCKET_CHECK:
         self.socket_checked = time.monotonic()
-        await self.check_socket()
+        try:
+          await self.check_socket()
+        except Exception: # (the rest of the tick must go on: the links' ends, the tickets, the lock screens)
+          log.exception(f"checking the socket {self.path}")
       self.purge_web_tickets()
       await self.end_expired_links()
       dirty, self.dirty = self.dirty, False
