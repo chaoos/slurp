@@ -115,3 +115,24 @@ def test_what_nobody_caused_shows_in_every_browser(check, core):
     finally:
       await other.http_client.aclose()
   simulate(core, scenario)
+
+
+def test_a_transfers_subtab_until_its_view_is_there(check, core):
+  from test_pages import simulate
+  local, daint, jureca = with_tabs(core)
+  t = core.transfer("results", daint, local, state="running", progress={"percent": 10.0, "rate": 2 ** 20})
+  async def scenario(user, server):
+    core.server = server
+    await user.open("/")
+    panel = await to_transfers(user, core)
+    panel.open_transfer(t.id)
+    view = panel.views[f"transfer {t.id}"][2]
+    drawn = view.flow.content
+    check("a transfer's subtab: the picture of how its data flows, moving while it runs", "animate: true" in drawn and "daint" in drawn, drawn)
+    for rate in (3, 5, 7):
+      t.progress = {"percent": 10.0 * rate, "rate": rate * 2 ** 20}
+      core.manager.changed(t)
+      await until(core, lambda: panel.entry(t.id)["t"].progress["rate"] == rate * 2 ** 20)
+    check("…its changing rate does not draw the picture anew (Mermaid blanks it each time)", view.flow.content == drawn and "MiB/s" not in drawn,
+          view.flow.content)
+  simulate(core, scenario)

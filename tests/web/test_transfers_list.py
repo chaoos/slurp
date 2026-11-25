@@ -285,8 +285,8 @@ def test_a_transfer_in_its_subtab(check, core, monkeypatch):
           core.transfers()["transfers"][a.id]["details"] is not None and core.transfers()["transfers"][b.id]["details"] is None
           and core.transfer_viewers == {panel.viewer: ((a.id,), False)}, core.transfer_viewers)
     check("…how its data flows, as a picture: the boxes of its ends (their dots, their names, what runs there), the arrow's words "
-          "and the bandwidth measured, moving while it runs", "●</span> <span class='text-weight-bold'>daint</span>" in view.flow.content
-          and "rsync (sends)" in view.flow.content and "<i>over slurp's SSH</i>" in view.flow.content and "12.0 MiB/s" in view.flow.content
+          "(not its run's rate, which changes each second), moving while it runs", "●</span> <span class='text-weight-bold'>daint</span>" in view.flow.content
+          and "rsync (sends)" in view.flow.content and "<i>over slurp#39;s SSH</i>" in view.flow.content and "MiB/s" not in view.flow.content
           and "animate: true" in view.flow.content and "⌂" in view.flow.content, view.flow.content)
     a.name = "alpha, renamed"
     core.manager.changed(a)

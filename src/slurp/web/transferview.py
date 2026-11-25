@@ -42,5 +42,4 @@ class TransferView:
       return
     t = entry["t"]
     show_parts(self.head, TV.with_icons(TL.note_parts(t)[:-1], symbol)) # (its name, its state and why; not its paths)
-    self.flow.update(self.flow_data(), moving=0 if t.state == "running" else None,
-                     rate=t.progress.get("rate") if t.state == "running" else None)
+    self.flow.update(self.flow_data(), moving=0 if t.state == "running" else None) # (not its rate: drawn anew each second)

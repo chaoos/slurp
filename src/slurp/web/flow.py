@@ -2,7 +2,11 @@
 them, the arrows with what they say and the bandwidth measured under it, then how a direct route logs in and the
 estimate: what the terminal draws in characters (transferview.flow_lines), from the same description
 (transferview.flow). A Mermaid flowchart (NiceGUI's ui.mermaid: its library comes with NiceGUI, through the session
-holder as the rest of NiceGUI's code: no CDN); the texts in it are HTML that Mermaid cleans (securityLevel strict)."""
+holder as the rest of NiceGUI's code: no CDN); the texts in it are HTML that Mermaid cleans (securityLevel strict).
+
+Mermaid draws the whole picture anew for any change of it (blank for a moment): it is for what does not change each
+second (the flow, whether it moves, a bandwidth measured once: a check's). A run's changing rate is not passed to it:
+it is shown beside it (the progress). A picture wider than its place scrolls in its own box."""
 
 import re
 import unicodedata
@@ -11,6 +15,7 @@ from .. import transferview as TV
 from .joblist import STYLE_CLASS, symbol
 
 CONFIG = {"securityLevel": "strict", "theme": "neutral", "flowchart": {"htmlLabels": True, "curve": "linear", "useMaxWidth": False}}
+SCROLLS = "max-width: 100%; overflow-x: auto" # (a narrow window: the picture keeps its size and scrolls in its box)
 # (Mermaid's own codes, #<number>; or #<name>;, for what its syntax, its markdown or HTML would take: a quote ends the
 # label, %%{…}%% anywhere is a directive that configures the drawing, a backtick starts markdown. Its parser takes
 # "style …:…#…;" and "classDef …" in a label for a statement, and $$…$$ is drawn as a formula also when written in
@@ -57,14 +62,15 @@ class FlowPicture:
     from nicegui import ui
     self.picture = None # the ui.mermaid (made with the first flow: Mermaid draws an error for an empty one)
     self.content = ""   # its flowchart as sent last (sent only when it changed: Mermaid draws it anew)
-    with ui.column().classes("gap-1") as self.box:
+    with ui.column().classes("gap-1").style("max-width: 100%") as self.box:
       self.login = ui.row().classes("gap-0 items-baseline")
       self.estimate = ui.label("").classes("text-weight-bold")
     self.update(flow, **how)
 
   def update(self, flow, moving=None, rate=None, measuring=False, estimate=None):
-    """flow: transferview.flow's description (None: no picture); moving: not None while it runs; rate: the bandwidth
-    measured (bytes/s; measuring: not yet); estimate: a line of words under it"""
+    """flow: transferview.flow's description (None: no picture); moving: not None while it runs; rate: a bandwidth
+    measured once (bytes/s; measuring: not yet; not a run's rate, which changes each second: see above); estimate: a
+    line of words under it"""
     from nicegui import ui
     from .job_actions import show_parts
     self.box.visible = flow is not None
@@ -75,7 +81,7 @@ class FlowPicture:
       self.content = content
       if self.picture is None:
         with self.box:
-          self.picture = ui.mermaid(content, config=CONFIG).props('data-testid="flow"')
+          self.picture = ui.mermaid(content, config=CONFIG).props('data-testid="flow"').style(SCROLLS)
         self.picture.move(target_index=0)
       else:
         self.picture.set_content(content)

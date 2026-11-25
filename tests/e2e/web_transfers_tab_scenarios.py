@@ -65,7 +65,7 @@ async def flows_drawn(app, browser, page, cases):
     from nicegui import Client, ui
     from slurp.web.flow import flow_picture
     client = next(c for c in Client.instances.values() if c.id in app.webui.server.pages and c.has_socket_connection)
-    with client.content, ui.column().props('data-testid="flow-cases"'):
+    with client.content, ui.column().classes("w-full").props('data-testid="flow-cases"'): # (as a subtab's box)
       for _, flow, how in cases:
         flow_picture(flow, **how)
   async def clear(): # (those drawn before)
@@ -150,6 +150,15 @@ async def t_web_transfers_tab(app, pilot):
       "() => [window.pwned === undefined, document.querySelectorAll('[data-testid^=\"flow-cases\"] script, [data-testid^=\"flow-cases\"] img, "
       "[data-testid^=\"flow-cases\"] a, [data-testid^=\"flow-cases\"] .katex, [data-testid^=\"flow-cases\"] math').length]"))
     check("…and nothing of a name runs or becomes an element of the page", injected == [True, 0], injected)
+    size = page.viewport_size
+    async def narrow(): # (a narrow window: where the last picture, three boxes, is and how wide what it draws is)
+      await page.set_viewport_size({"width": 420, "height": size["height"]})
+      wide = await page.evaluate("""() => { const e = [...document.querySelectorAll('[data-testid="flow-cases"] [data-testid="flow"]')].pop();
+        const r = e.getBoundingClientRect(); return [r.right <= window.innerWidth, e.scrollWidth > e.clientWidth, getComputedStyle(e).overflowX]; }""")
+      await page.set_viewport_size(size)
+      return wide
+    wide = await browser.run(narrow)
+    check("…in a narrow window a picture stays in the page: it scrolls in its own box", wide == [True, True, "auto"], wide)
     check("…everything the page loaded came through the holder (no other site: Mermaid is NiceGUI's own code)",
           hosts == {f"127.0.0.1:{h.web[1]}"}, hosts)
     await browser.run(lambda: page.screenshot(path=os.path.join(uis.OUT, f"web_transfers_tab-{BROWSER}.png")))
