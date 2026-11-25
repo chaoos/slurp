@@ -137,6 +137,39 @@ class TerminalSession:
     self.vt = self.stream = self.proc = self.fd = None
     self.size = None
     self.done, self.code, self.error = False, None, ""
+    self.taps = [] # fn(kind, data), on Textual's loop: ("data", bytes) its output, ("size", (cols, rows)), ("ended",
+                   # code): other views of it (a browser shows the tab's login: web/login.py)
+
+  def tap(self, kind, data):
+    for fn in list(self.taps):
+      try:
+        fn(kind, data)
+      except Exception:
+        log.exception("a view of a terminal failed")
+
+  def snapshot(self):
+    """Its screen as terminal output, for a terminal of its size that comes in (a browser): the modes the command
+    set, the lines, the cursor (b"" before it started)"""
+    vt = self.vt
+    if vt is None:
+      return b""
+    from ..links.holder import render
+    cols, rows = self.size
+    out = ["\x1b[0m"]
+    if vt.saved is not None:
+      out.append("\x1b[?1049h")
+    out.append("\x1b[2J")
+    for m in sorted(vt.mode):
+      if m >= 32 and m % 32 == 0: # (pyte keeps a private mode as m << 5)
+        if m >> 5 not in ALT_SCREEN_MODES and m >> 5 != 25:
+          out.append(f"\x1b[?{m >> 5}h")
+      elif m != 20: # (LNM, newline mode: xterm's default is off, as a fresh pyte's)
+        out.append(f"\x1b[{m}h")
+    out.append(render(vt, cols, rows))
+    out.append(f"\x1b[{min(vt.cursor.y, rows - 1) + 1};{min(vt.cursor.x, cols - 1) + 1}H")
+    if vt.cursor.hidden:
+      out.append("\x1b[?25l")
+    return "".join(out).encode()
 
   def ensure(self, cols, rows):
     """Start with, or resize to, the size of the pane"""
@@ -147,6 +180,7 @@ class TerminalSession:
       self.size = (cols, rows)
       self.vt.resize(rows, cols)
       self.set_winsize(cols, rows)
+      self.tap("size", (cols, rows))
 
   def start(self, cols, rows):
     self.size = (cols, rows)
@@ -196,6 +230,7 @@ class TerminalSession:
       self.finish()
       return
     self.stream.feed(data)
+    self.tap("data", data)
     self.app.refresh_terminal()
 
   def close_fd(self):
@@ -219,6 +254,7 @@ class TerminalSession:
       except subprocess.TimeoutExpired:
         self.proc.kill()
         self.code = self.proc.wait()
+    self.tap("ended", self.code)
     if self.proc and self.app.shell is self and not self.login: # a login stays, so that its errors can be read
       self.app.close_shell()
     else:
@@ -234,6 +270,7 @@ class TerminalSession:
       except subprocess.TimeoutExpired:
         self.proc.kill()
     self.done = True
+    self.tap("ended", self.proc.returncode if self.proc else None)
 
   def write(self, data):
     if self.fd is not None and not self.done:
