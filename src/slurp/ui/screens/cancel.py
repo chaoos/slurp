@@ -1,8 +1,6 @@
 """Cancelling a job or an array: the dialog asks why (a list of the usual reasons, or your own words), kept with the
 job (cluster/categories.py, on the cluster) and shown in its window and in the categories window"""
 
-from datetime import datetime
-
 from rich.style import Style
 from rich.text import Text
 from textual import on
@@ -13,15 +11,16 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Input, OptionList, RadioButton, RadioSet, Static
 from textual.widgets.option_list import Option
 
-from ...cancel import (DEPENDENCY_GUIDE, LABELS, REASONS, choice_id, choice_matches, job_choices, job_label, # noqa: F401
-                      reason_parts, related_jobs, short_reason, submit_seconds) # (the reasons and their texts: also the web UI's)
+from ...cancel import (BACK, DEPENDENCY_GUIDE, DETAILS, GUIDE, KEEPING, LABELS, REASONS, SEARCH, SHOWN, WHY, # noqa: F401
+                      choice_id, choice_matches, chosen_parts, details_placeholder, job_choices, job_label, matching,
+                      missing_reason, reason_entry, reason_hint, reason_parts, related_jobs, short_reason, submit_seconds,
+                      wants) # (the reasons and their texts, the dialog's: also the web UI's)
 
-def reason_text(entry, link=True):
-  """Why it was cancelled, for the job window: the reason, the details, the related job (a link), the guide (a link)"""
-  if not entry:
-    return Text("")
+def parts_text(parts):
+  """Texts with style names as one text; a link (text, "link", target) underlined, a click opens it: "job:<id>" that
+  job's window, "guides:<heading>" the guides there"""
   out = Text()
-  for part in reason_parts(entry, link):
+  for part in parts:
     if len(part) == 3: # (a link: a click opens it)
       text, _, target = part
       kind, _, arg = target.partition(":")
@@ -30,6 +29,10 @@ def reason_text(entry, link=True):
     else:
       out.append(part[0], style=part[1] or None)
   return out
+
+def reason_text(entry, link=True):
+  """Why it was cancelled, for the job window: the reason, the details, the related job (a link), the guide (a link)"""
+  return parts_text(reason_parts(entry, link)) if entry else Text("")
 
 
 class CancelScreen(ModalScreen[dict | None]):
@@ -56,7 +59,7 @@ class CancelScreen(ModalScreen[dict | None]):
   """
   BINDINGS = [Binding("escape", "back", "Do not cancel")]
 
-  SHOWN = 50 # jobs listed at most (the search narrows them down)
+  SHOWN = SHOWN # jobs listed at most (the search narrows them down)
 
   def __init__(self, title, message, ok_label, related=()):
     super().__init__()
@@ -75,20 +78,20 @@ class CancelScreen(ModalScreen[dict | None]):
       yield Static(self.title_text, id="cr-title", markup=False)
       yield Static(self.message, id="cr-message", markup=False)
       with VerticalScroll(id="cr-body"):
-        yield Static("Why? (kept with the job: its window and its category show it; you may also not say)", id="cr-why")
+        yield Static(WHY, id="cr-why")
         with RadioSet(id="cr-reasons"):
           for key, label, _, _ in REASONS:
             yield RadioButton(label, name=key)
         yield Static(id="cr-hint", classes="-empty", markup=False)
         with Vertical(id="cr-related"):
-          yield Input(id="cr-related-search", placeholder="which job? type to search: id, name, state, directory …")
+          yield Input(id="cr-related-search", placeholder=SEARCH)
           yield OptionList(id="cr-related-list", compact=True)
           yield Static(id="cr-related-chosen")
-        yield Button("Dependencies in the guides", id="cr-guide", compact=True)
-        yield Input(id="cr-details", placeholder="details (optional): what happened, what to do next time")
+        yield Button(GUIDE, id="cr-guide", compact=True)
+        yield Input(id="cr-details", placeholder=DETAILS)
       yield Static(id="cr-error")
       with Horizontal(id="cr-buttons"):
-        yield Button("Do not cancel", id="cr-back", compact=True)
+        yield Button(BACK, id="cr-back", compact=True)
         yield Button(self.ok_label, id="cr-ok", variant="error", compact=True)
 
   def on_mount(self):
@@ -98,8 +101,7 @@ class CancelScreen(ModalScreen[dict | None]):
 
   def show_jobs(self):
     """The jobs that match the search (the likely ones first: marked ★)"""
-    words = self.query_one("#cr-related-search", Input).value.lower().split()
-    found = [(j, alike) for j, alike in self.related if not words or choice_matches(j, words)]
+    found = matching(self.related, self.query_one("#cr-related-search", Input).value)
     box = self.query_one("#cr-related-list", OptionList)
     box.clear_options()
     box.add_options([Option(Text.assemble(("★ " if alike else "  ", "yellow"), job_label(j)), id=choice_id(j))
@@ -109,18 +111,7 @@ class CancelScreen(ModalScreen[dict | None]):
     self.show_chosen(len(found))
 
   def show_chosen(self, found=None):
-    chosen = next((j for j, _ in self.related if choice_id(j) == self.related_jid), None)
-    text = Text()
-    if chosen is not None:
-      text.append("chosen: ", style="bold")
-      text.append(job_label(chosen))
-    else:
-      text.append("none chosen (Enter or a click chooses one; none: leave it)", style="dim")
-    if found is not None and found > self.SHOWN:
-      text.append(f"  · {found} match, the first {self.SHOWN} listed: type more", style="dim")
-    elif found == 0:
-      text.append("  · no job of the job list matches", style="yellow")
-    self.query_one("#cr-related-chosen", Static).update(text)
+    self.query_one("#cr-related-chosen", Static).update(parts_text(chosen_parts(self.related, self.related_jid, found)))
 
   @on(Input.Changed, "#cr-related-search")
   def search_changed(self, event):
@@ -142,15 +133,13 @@ class CancelScreen(ModalScreen[dict | None]):
     self.show_chosen()
 
   def show_choice(self):
-    entry = next((r for r in REASONS if r[0] == self.reason), None)
+    text = reason_hint(self.reason)
     hint = self.query_one("#cr-hint", Static)
-    hint.update(entry[2] if entry else "")
-    hint.set_class(not (entry and entry[2]), "-empty")
-    self.query_one("#cr-related").display = bool(entry and entry[3] == "job" and self.related)
+    hint.update(text)
+    hint.set_class(not text, "-empty")
+    self.query_one("#cr-related").display = wants(self.reason) == "job" and bool(self.related)
     self.query_one("#cr-guide", Button).display = self.reason == "dependency"
-    details = self.query_one("#cr-details", Input)
-    details.placeholder = ("the reason, in your words" if self.reason == "other" else
-                           "details (optional): what happened, what to do next time")
+    self.query_one("#cr-details", Input).placeholder = details_placeholder(self.reason)
 
   @on(RadioSet.Changed, "#cr-reasons")
   def reason_changed(self, event):
@@ -166,21 +155,15 @@ class CancelScreen(ModalScreen[dict | None]):
 
   def answer(self):
     """The reason as kept, None if none was said"""
-    text = self.query_one("#cr-details", Input).value.strip()
-    if self.reason is None and not text:
-      return None
-    wants_job = next((r[3] for r in REASONS if r[0] == self.reason), "") == "job"
-    reason = self.reason or "other"
-    return {"reason": reason, "label": "" if reason == "other" else LABELS[reason], "text": text,
-            "related": self.related_jid if wants_job and self.related else "",
-            "at": datetime.now().strftime("%Y-%m-%d %H:%M")}
+    return reason_entry(self.reason, self.query_one("#cr-details", Input).value, self.related_jid, bool(self.related))
 
   @on(Button.Pressed, "#cr-ok")
   @on(Input.Submitted, "#cr-details")
   def ok(self, event):
     event.stop()
-    if self.reason == "other" and not self.query_one("#cr-details", Input).value.strip():
-      self.query_one("#cr-error", Static).update("say the reason below (or choose one of the list)")
+    error = missing_reason(self.reason, self.query_one("#cr-details", Input).value)
+    if error:
+      self.query_one("#cr-error", Static).update(error)
       self.query_one("#cr-details", Input).focus()
       return
     self.dismiss({"reason": self.answer()})
@@ -204,4 +187,4 @@ def keep_reason(app, cluster, jid, reason, what="", after=None):
       after()
     if app.main is not None:
       app.call_later(app.populate)
-  change_categories(app, cluster, ["cancel_reason", jid, entry], kept, "keeping why the job was cancelled")
+  change_categories(app, cluster, ["cancel_reason", jid, entry], kept, KEEPING)
