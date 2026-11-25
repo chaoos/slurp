@@ -17,7 +17,8 @@ def loop_runs(app, loop):
 def call_from_thread(app, fn, *args, **kwargs):
   """From a thread: fn(*args, **kwargs) on the app's loop, its result, as app.call_from_thread; but only while that loop runs:
   once it stopped or closed (the app ended; a test's app that quit) fn is dropped, None (Textual's waits for a loop
-  that does not run any more forever, and leaves its coroutine never awaited when the loop is closed)"""
+  that does not run any more forever, and leaves its coroutine never awaited when the loop is closed). fn's error is
+  raised here, as by Textual's."""
   loop = app._loop
   if not loop_runs(app, loop):
     return None
@@ -39,11 +40,11 @@ def call_from_thread(app, fn, *args, **kwargs):
   except RuntimeError: # (closed meanwhile)
     return None
   while True:
-    try:
-      return future.result(timeout=0.1)
-    except concurrent.futures.TimeoutError:
-      if not loop_runs(app, loop) and (future.cancel() or not future.done()): # (not started: it never will)
-        return None
+    done, _ = concurrent.futures.wait([future], timeout=0.1) # (not future.result(timeout): fn's own TimeoutError is not a wait's)
+    if done:
+      return future.result() # (fn's error: raised here, once)
+    if not loop_runs(app, loop) and (future.cancel() or not future.done()): # (not started: it never will)
+      return None
 
 
 class TextualScheduler(Scheduler):
