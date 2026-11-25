@@ -527,9 +527,9 @@ class Slurp(TransfersTab, App):
       return False
     c.ssh_options += ["-o", "IdentitiesOnly=yes"]
     c.event("too many authentication failures: logging in again with only the configured keys (IdentitiesOnly=yes)")
-    self.notify(f"{cluster.destination} refused after too many keys (the agent's are offered first): logging in again with "
-                f"only the configured key. To keep it so, add \"IdentitiesOnly yes\" to Host {cluster.destination} in "
-                "~/.ssh/config", title=cluster.name, severity="warning", timeout=15)
+    self.notice(cluster, f"{cluster.destination} refused after too many keys (the agent's are offered first): logging in "
+                f"again with only the configured key. To keep it so, add \"IdentitiesOnly yes\" to Host {cluster.destination} "
+                "in ~/.ssh/config", severity="warning", timeout=15)
     cluster.broken_at = None
     self.login(cluster, show=cluster.view.show_login)
     return True
@@ -1123,7 +1123,7 @@ class Slurp(TransfersTab, App):
       elif c.state == "broken" and c.wanted and (cluster.login_terminal is None or cluster.login_terminal.done):
         if cluster.broken_at is None:
           cluster.broken_at = now
-          log.warning(f"session {c.destination} broke: {c.error}")
+          log.warning(f"session {c.destination} broke: {c.error}", extra={"tab": c.destination}) # (its tab's, not the TUI's)
         delay = self.RECONNECT_DELAYS[min(cluster.attempts, len(self.RECONNECT_DELAYS) - 1)]
         if now - cluster.broken_at >= delay:
           cluster.broken_at = now
@@ -1935,13 +1935,13 @@ class Slurp(TransfersTab, App):
       if cluster is not None:
         self.webui.publish(cluster, "notice", (tab, msg, "warning"))
 
-  def notice(self, cluster, message, severity="information", timeout=None, title=None):
-    """A notification nobody caused (an automatic reconnect, "connected to", a link event): here, titled with the tab
-    it is about, and to the browsers showing that tab"""
+  def notice(self, cluster, message, severity="information", timeout=None, title=None, web=None):
+    """A notification nobody caused (an automatic reconnect, "connected to", a link event, a load's): here, titled with
+    the tab it is about, and to the browsers showing that tab (web: their text, when the TUI's names keys)"""
     title = title or (cluster.name if cluster is not None else "")
     self.notify(message, title=title, severity=severity, timeout=timeout)
     if cluster is not None:
-      self.webui.publish(cluster, "notice", (title, message, severity))
+      self.webui.publish(cluster, "notice", (title, web or message, severity))
 
   def notify(self, message, *, title="", severity="information", timeout=None, markup=True):
     """Every notification names its tab (the active one unless the caller says which)"""
@@ -2146,9 +2146,9 @@ class Slurp(TransfersTab, App):
           for pid, cpu, minutes, comm in hogs or []:
             if pid not in told:
               told.add(pid)
-              self.notify(f"B09: {comm} (pid {pid}) uses {cpu:.0f}% CPU for {minutes} min on the login node: "
-                          "run heavy work as a job (i: interactive job). F2: the rule catalogue",
-                          title=cluster.name, severity="warning", timeout=15)
+              said = f"B09: {comm} (pid {pid}) uses {cpu:.0f}% CPU for {minutes} min on the login node: run heavy work as a job"
+              self.notice(cluster, f"{said} (i: interactive job). F2: the rule catalogue", severity="warning", timeout=15,
+                          web=said) # (the browsers: without the TUI's keys)
         in_background(self, login_hogs, done, group=f"login-{cluster.name}", connection=cluster.connection)
 
   def action_guides(self, anchor=""):

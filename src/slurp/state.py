@@ -39,13 +39,14 @@ PRESETS = {
 
 class Collector(logging.Handler):
   """The warnings, with the tab of the thread that logs each; tab_of() names that tab (cluster/remote.py sets it: it knows the
-  connections, this module is below it)"""
+  connections, this module is below it). A warning about a tab logged outside its work (the heartbeat's thread, the
+  TUI's loop) names it: log.warning(…, extra={"tab": destination})"""
   def __init__(self):
     super().__init__(logging.WARNING)
     self.messages = []
     self.tab_of = lambda: "Local"
   def emit(self, record):
-    self.messages.append((self.tab_of(), record.getMessage()))
+    self.messages.append((getattr(record, "tab", None) or self.tab_of(), record.getMessage()))
   def drain(self):
     msgs, self.messages = self.messages, []
     return msgs

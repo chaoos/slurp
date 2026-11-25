@@ -540,7 +540,7 @@ class RemoteSSH:
         self.latencies.append(self.latency)
       except TimeoutError:
         if generation == self.generation and self.ready:
-          log.warning(f"session {self.destination}: no answer for {PING_DEAD} s, reconnecting")
+          log.warning(f"session {self.destination}: no answer for {PING_DEAD} s, reconnecting", extra={"tab": self.destination})
           self.event(f"session {generation}: no answer to the heartbeat for {PING_DEAD} s, giving it up")
           self.error = f"no answer for {PING_DEAD} s"
           self.kill_session()

@@ -1,11 +1,14 @@
 """Notifications by tab: finished since or the scope set in a browser on a tab that is not connected says so to that
-browser (the TUI's reload said it in the TUI, titled with the TUI's tab)"""
+browser (the TUI's reload said it in the TUI, titled with the TUI's tab); a notice nobody caused goes to the browsers
+of its tab in their words (without the TUI's keys); a warning about a tab logged outside its work (the heartbeat's
+thread, the TUI's loop) is titled with that tab, not with the one the TUI shows"""
 import asyncio
+import logging
 import shutil
 
 import pytest
 
-from slurp.state import ClusterSession
+from slurp.state import ClusterSession, collector
 from slurp.ui.app import Slurp
 from slurp.ui.webui import WebCore
 
@@ -57,5 +60,25 @@ def test_notices_by_tab(check, home):
       check("…the scope too", lab.scope == "all" and lab.loader is None and why and why.startswith("not connected to lab"), why)
       check("…nothing of it in the TUI", not any("lab" in str(n.message) for n in app._notifications),
             [str(n.message) for n in app._notifications])
+      published = []
+      app.webui.publish = lambda cluster, topic, data=None: published.append((cluster.name, topic, data))
+      app.notice(lab, "B09: x (pid 1) … on the login node: run heavy work as a job (i: interactive job)", severity="warning",
+                 web="B09: x (pid 1) … on the login node: run heavy work as a job")
+      await pilot.pause(0.1)
+      check("a notice nobody caused: to the tab's browsers in their words (no keys), the TUI's with its keys",
+            published == [("lab", "notice", ("lab", "B09: x (pid 1) … on the login node: run heavy work as a job", "warning"))]
+            and any("i: interactive job" in str(n.message) for n in app._notifications), published)
       await pilot.press("q")
   asyncio.run(main())
+
+
+def test_a_warning_names_its_tab(check):
+  log = logging.getLogger("slurp.test")
+  log.addHandler(collector) # (the app adds it to slurp's logger: setup_logging)
+  collector.drain()
+  log.warning("session lab broke: gone", extra={"tab": "lab"})
+  log.warning("something of the tab at work")
+  got = collector.drain()
+  log.removeHandler(collector)
+  check("a warning about a tab: titled with that tab; others with the tab of the work (here: Local)",
+        got == [("lab", "session lab broke: gone"), ("Local", "something of the tab at work")], got)
