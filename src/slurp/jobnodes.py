@@ -23,5 +23,7 @@ def output_title(cmd, node):
 
 def clean(text):
   """Remove terminal escape sequences and lines overwritten with carriage returns"""
-  text = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07', '', text)
-  return re.sub(r'[^\n]*\r(?!\n)', '', text.replace("\r\n", "\n"))
+  # (linear in the text: from a line's start only, an OSC up to its BEL or the next ESC; a line of MBs without \r took
+  # minutes, quadratic, holding the UI's loop: the web UI's for every browser)
+  text = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*\x07', '', text)
+  return re.sub(r'(?m)^[^\n]*\r(?!\n)', '', text.replace("\r\n", "\n"))
