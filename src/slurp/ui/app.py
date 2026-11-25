@@ -31,12 +31,12 @@ from ..cluster.remote import (
   command_exists, connection_health, CURRENT, fs_isdir, fs_isfile, HEALTH_STYLES, in_background, RemoteSSH, run, run_cmd, SLURM_ENV, start_worker
 )
 from ..cluster.jobs import (
-  annotate, array_task_id, collapse_arrays, COLLAPSE_MIN, compress_array_ids, duration_text, fmt_time, is_time, load_jobs, pace_eta, progress_for_job, slurm_accounts
+  annotate, array_task_id, collapse_arrays, COLLAPSE_MIN, fmt_time, is_time, load_jobs, progress_for_job, slurm_accounts
 )
 from ..cluster.details import current_memory_usage, MEMORY, record_memory
 from ..cluster.paths import job_vars
 from ..resources import icons
-from .widgets import ClickTable, err_text, SPINNING, STATE_STYLES, state_text, url_text
+from .widgets import ClickTable, err_text, SPINNING, state_text, url_text
 from .terminal import SWITCH_KEY, TerminalSession, TerminalView
 from .screens.dialogs import ConfirmScreen, InteractiveJobScreen
 from .screens.base import SplitScreen
@@ -55,31 +55,19 @@ from .screens.links import ShellChoiceScreen, LinkSetupScreen, LinkScreen, Drive
 from .screens.script import ScriptScreen # (registers the view of batch scripts)
 from .transfers_tab import CLUSTER_ACTIONS, TransfersTab
 from ..links import mounts
-from ..checks.engine import check_jobs, counts as checks_counts, SEVERITY_ICON, SEVERITY_STYLE, ERROR, WARNING
+from ..checks.engine import check_jobs
+from .. import joblist
+from ..joblist import job_has_problems # noqa: F401 (also the TUI's)
 
 LOGIN_CHECK_EVERY = 300 # seconds between the checks of your processes on the login nodes (B09)
 
-def job_has_problems(job):
-  c = checks_counts(job.checks)
-  return bool(c[ERROR] or c[WARNING])
-
 def category_cell(path):
   """A job's category in the job list: its own name bold, the categories it is in dimmed"""
-  if not path:
-    return ""
-  up, _, leaf = path.rpartition("/")
-  return Text.assemble((up + "/", "dim") if up else "", leaf)
+  return Text.assemble(*joblist.category_parts(path)) if path else ""
 
 def checks_cell(findings):
   """✖1 ⚠2 in the colours of the severities ('' without errors and warnings)"""
-  c = checks_counts(findings)
-  parts = []
-  for sev in (ERROR, WARNING):
-    if c[sev]:
-      if parts:
-        parts.append(" ")
-      parts.append((f"{SEVERITY_ICON[sev]}{c[sev]}", SEVERITY_STYLE[sev]))
-  return Text.assemble(*parts) if parts else Text("")
+  return Text.assemble(*joblist.checks_parts(findings))
 
 def new_session(cluster):
   """The SSH session of a tab (not started): its destination, with its full SSH settings if it has them"""
@@ -333,15 +321,11 @@ class Slurp(TransfersTab, App):
   # the title bar; a click there switches it off and on (kept in the config)
   @property
   def auto_refresh(self):
-    return load_config().get("auto_refresh", True) is not False
+    return joblist.auto_refresh()
 
   def refresh_seconds(self):
-    """Seconds between the automatic refreshes: "refresh_seconds" of the config (60; at least 10);
-    SLURP_REFRESH_SECONDS overrides it (the tests: nothing refreshes in the middle of a scenario)"""
-    try:
-      return max(10, int(os.environ.get("SLURP_REFRESH_SECONDS") or load_config().get("refresh_seconds") or 60))
-    except (TypeError, ValueError):
-      return 60
+    """Seconds between the automatic refreshes (joblist.refresh_seconds)"""
+    return joblist.refresh_seconds()
 
   def toggle_auto_refresh(self):
     on = not self.auto_refresh
@@ -1234,10 +1218,7 @@ class Slurp(TransfersTab, App):
   def load_text(self, cluster):
     if cluster.loader is None:
       return Text("")
-    waiting = " (waiting for the connection)" if cluster.connection and not cluster.connection.ready else ""
-    what = "reading the files of the jobs" if cluster.listed else "loading jobs"
-    return Text(f"{self.spinner()} {what} {time.monotonic() - cluster.load_started:.0f} s{waiting} · a: abort",
-                style="yellow")
+    return Text(joblist.load_text(cluster, self.spinner()), style="yellow")
 
   def tab_label(self, cluster):
     """Its icon (this machine or a cluster over SSH), its name, for a cluster a dot coloured by the health of its
@@ -1322,11 +1303,7 @@ class Slurp(TransfersTab, App):
     """▲ (ascending) or ▼ (descending) after the label of the column the list is sorted by"""
     labels = dict(COLUMNS)
     for key, column in table.columns.items():
-      label = labels.get(key.value, str(column.label))
-      if key.value == self.sort_column:
-        label += " ▼" if self.sort_reverse else " ▲"
-      elif key.value == "jobid" and self.sort_column == "arrayid": # by array index: hollow marks
-        label += " ▽ array" if self.sort_reverse else " △ array"
+      label = joblist.header_label(key.value, labels.get(key.value, str(column.label)), self.sort_column, self.sort_reverse)
       if str(column.label) != label:
         column.label = Text(label)
       # the width again from the label: the rows added next widen it as needed (DataTable never narrows a column, so
@@ -2098,12 +2075,12 @@ class Slurp(TransfersTab, App):
 
   def offline(self, cluster):
     """An SSH tab whose cluster cannot be reached now (not logged in, lost, closed)"""
-    return bool(cluster.destination) and (cluster.connection is None or not cluster.connection.ready)
+    return joblist.offline(cluster)
 
   def stale_text(self, cluster):
     """The job list may be outdated: kept from an earlier load, or the cluster cannot be reached (None: it is current)"""
-    if not cluster.loaded or cluster.updated is None:
-      return None
+    text = joblist.stale_text(cluster)
+    return Text(text, style="bold yellow") if text is not None else None
     when = f"{cluster.updated:%m-%d %H:%M}" if cluster.updated.date() != datetime.now().date() else f"{cluster.updated:%H:%M}"
     c = cluster.connection
     if self.offline(cluster):
@@ -2325,25 +2302,12 @@ class Slurp(TransfersTab, App):
     task is (followed by the tasks if the row was opened)"""
     return collapse_arrays(ordered, cluster.view.expanded, self.COLLAPSE_MIN)
 
-  STATE_CODES = {"RUNNING": "R", "PENDING": "PD", "COMPLETED": "CD", "COMPLETING": "CG", "CONFIGURING": "CF",
-                 "FAILED": "F", "CANCELLED": "CA", "TIMEOUT": "TO", "OUT_OF_MEMORY": "OOM", "NODE_FAIL": "NF",
-                 "BOOT_FAIL": "BF", "DEADLINE": "DL", "PREEMPTED": "PR", "SUSPENDED": "S", "REQUEUED": "RQ"}
+  STATE_CODES = joblist.STATE_CODES
 
   def mixed_state(self, tasks):
     """How many tasks are in which state, with the short codes of Slurm in the colours of the states:
     30R 10PD 100CD 5F (running, pending, completed, failed first, then the others)"""
-    counts = {}
-    for j in tasks:
-      state = j.state.split()[0].rstrip("+") if j.state else "?"
-      counts[state] = counts.get(state, 0) + 1
-    order = ["RUNNING", "PENDING", "COMPLETED"]
-    parts = []
-    for state in sorted(counts, key=lambda s: (order.index(s) if s in order else len(order), s)):
-      if parts:
-        parts.append(" ")
-      style = {"RUNNING": "bold green", "COMPLETED": "green", "PENDING": "blue", "CANCELLED": "yellow"}.get(state)
-      parts.append((f"{counts[state]}{self.STATE_CODES.get(state, state[:3])}", style or STATE_STYLES.get(state, "red")))
-    return Text.assemble(*parts)
+    return Text.assemble(*joblist.mixed_state_parts(tasks))
 
   def job_id_cell(self, job, under_its_array=False):
     """The id of a job in the job list, after the icon of an array (a task of one) or room for it; the tasks under
@@ -2357,10 +2321,7 @@ class Slurp(TransfersTab, App):
   def group_row(self, key, tasks, cluster):
     """Cells of the row of the tasks of an array"""
     array_id = key
-    indices = sorted(int(t) for j in tasks if (t := array_task_id(j)) is not None)
-    ids = compress_array_ids(indices)
-    if len(ids) > 15: # interleaved states give long lists (1,3,5,...): they would make the column very wide
-      ids = f"{indices[0]}…{indices[-1]}"
+    ids = joblist.array_ids(key, tasks)
     opened = key in cluster.view.expanded
     first = tasks[0].rec
     values = [Text(icons.label("array", f"{array_id}_[{ids}] {'▾' if opened else '▸'} {len(tasks)} tasks"), style="bold"), first["JobName"]]
@@ -2449,24 +2410,11 @@ class Slurp(TransfersTab, App):
       except Exception:
         pass
     all_jobs = list(cluster.jobs.values())
-    store = cluster.categories
-    for job in all_jobs:
-      job.category = store.category_of(job.jid) if store else ""
+    joblist.assign_categories(cluster)
     self.setup_job_columns()
-    pattern = self.job_filter.casefold()
-    from ..cluster.categories import within
-    only = self.job_filter.strip()[4:].strip().strip("/") if pattern.startswith("cat:") else None # (cat:a/b: that category)
     # (the jobs of hidden categories: left out, unless cat: asks for a category)
-    hidden = [job for job in all_jobs if store and job.category and store.hidden_by(job.category)] if only is None else []
-    hidden_ids = {job.jid for job in hidden}
-    visible_jobs = [job for job in all_jobs if job.jid not in hidden_ids and (not self.problems_only or job_has_problems(job)) and (
-      (not job.category if only == "-" else within(job.category, only) and (job.category or not only)) if only is not None else
-      not pattern or pattern in " ".join(str(value or "") for value in (
-      job.jid, job.rec.get("JobName"), job.state, job.rec.get("User"), job.rec.get("Account"),
-      job.rec.get("Partition"), job.rec.get("NodeList"), job.rec.get("WorkDir"), job.command,
-      job.rec.get("SubmitLine"), job.rec.get("ExitCode"), job.category,
-    )).casefold())]
-    cluster.view.marked &= {job.jid for job in all_jobs} | {"group|" + job.jid.partition("_")[0] for job in all_jobs} # (gone ones)
+    visible_jobs, hidden = joblist.select_jobs(all_jobs, cluster.categories, self.job_filter, self.problems_only)
+    cluster.view.marked &= joblist.known_marks(cluster.view.marked, all_jobs) # (gone ones)
     table.clear()
     self.mark_sort_column(table)
     ordered = sorted(visible_jobs, key=SORT_KEYS[self.sort_column], reverse=self.sort_reverse)
@@ -2482,9 +2430,7 @@ class Slurp(TransfersTab, App):
         continue
       job = item
       rec = job.rec
-      state = job.state if job.queued and job.state != "PENDING" else \
-              f"{job.state} ({job.reason})" if job.queued else f"{job.state} ({rec['ExitCode']})"
-      start = fmt_time(rec["Start"])
+      state = joblist.state_label(job)
       in_open_array = rows and job.jid.partition("_")[0] in rows and array_task_id(job) is not None # under its row
       values = [self.job_id_cell(job, in_open_array), rec["JobName"]]
       if job.jid in cluster.view.marked:
@@ -2498,15 +2444,11 @@ class Slurp(TransfersTab, App):
         progress = progress_for_job(job)
         values.append(RichProgressBar(total=max(progress.total, 1), completed=progress.current, width=8) if progress
                       else SPINNING if job.running and not job.annotated else "")
-        going = job.running and job.progress and job.progress.current < job.progress.total
         if job.running and not job.annotated:
           values.append(SPINNING)
         else:
-          eta = pace_eta(job.progress, "current") if going else None
-          values.append(Text(duration_text(eta - time.time()) if eta and eta > time.time() else "overdue" if eta
-                             else "-" if going else "", style="" if not eta or eta > time.time() else "yellow"))
-      values.extend((rec["NNodes"], f"{rec['Elapsed']} / {rec['Timelimit']}",
-                     ("~" + start) if start and job.state == "PENDING" else start, fmt_time(rec["End"]),
+          values.append(Text(*joblist.eta_parts(job)))
+      values.extend((rec["NNodes"], f"{rec['Elapsed']} / {rec['Timelimit']}", joblist.start_text(job), fmt_time(rec["End"]),
                      checks_cell(job.checks) if job.checks is not None else SPINNING if getattr(cluster, "checking", False) else "",
                      err_text(job.err) if job.annotated else SPINNING, job.command[:150] if job.annotated else SPINNING))
       table.add_row(*values, key=job.jid)
@@ -2517,35 +2459,7 @@ class Slurp(TransfersTab, App):
         pass
     self.show_no_slurm(cluster) # (first: a table hidden on a tab without Slurm cannot take the focus)
     self.focus_jobs()
-    if cluster.no_slurm:
-      cluster.summary = f"no Slurm on {cluster.destination or 'this machine'}"
-      self.refresh_status()
-      return
-    if not cluster.loaded:
-      cluster.summary = "no jobs loaded yet" if not cluster.destination or (cluster.connection and cluster.connection.ready) \
-                        else "press Connect to load the jobs"
-      self.refresh_status()
-      return
-    queued = [j for j in all_jobs if j.queued]
-    running = sum(j.running for j in queued)
-    finished = [j for j in all_jobs if not j.queued]
-    errors = sum(j.err[0] == "file" and j.err[1] > 0 for j in all_jobs)
-    status = f"{len(queued)} queued ({running} running, {len(queued)-running} pending)"
-    if cluster.since:
-      status += f" · {len(finished)} finished since {cluster.since:%m-%d %H:%M}, {sum(j.node_hours() for j in finished):.1f} node hours"
-    if pattern:
-      status += f" · {len(visible_jobs)} of {len(all_jobs)} jobs match '{self.job_filter}'"
-    if hidden:
-      tops = sorted({store.hidden_by(job.category) for job in hidden})
-      status += (f" · {len(hidden)} hidden job{'s' if len(hidden) != 1 else ''} (in {', '.join(tops[:3])}{' …' if len(tops) > 3 else ''}:"
-                 " K, Show in the job list)")
-    if self.problems_only:
-      status += f" · only the {len(visible_jobs)} jobs with problems (!: all)"
-    if errors:
-      status += f" · {errors} with output in their error file"
-    if cluster.view.marked:
-      status += f" · {len(cluster.view.marked)} marked (c: categorize, M: none)"
-    cluster.summary = status + f" · updated {cluster.updated:%H:%M:%S}"
+    cluster.summary = joblist.summary(cluster, all_jobs, visible_jobs, hidden, self.job_filter, self.problems_only, cluster.view.marked)
     self.refresh_status()
 
   @on(Button.Pressed, "#reload")
@@ -2694,15 +2608,7 @@ class Slurp(TransfersTab, App):
 
   @on(DataTable.HeaderSelected, "#jobs")
   def sort_by(self, event):
-    col = event.column_key.value
-    if col == "jobid": # four orders: job ID descending, ascending, array index ascending, descending
-      orders = [("jobid", True), ("jobid", False), ("arrayid", False), ("arrayid", True)]
-      current = (self.sort_column, self.sort_reverse)
-      self.sort_column, self.sort_reverse = orders[(orders.index(current) + 1) % 4] if current in orders else orders[0]
-    elif col == self.sort_column:
-      self.sort_reverse = not self.sort_reverse
-    else:
-      self.sort_column, self.sort_reverse = col, col in ("jobid", "start", "end", "err")
+    self.sort_column, self.sort_reverse = joblist.next_sort(event.column_key.value, self.sort_column, self.sort_reverse)
     self.populate(list(self.jobs.values()))
 
   def current_job(self):

@@ -5,7 +5,6 @@ import shlex
 import time
 from datetime import datetime
 
-import humanize
 from rich.segment import Segment
 from rich.style import Style
 from rich.text import Text
@@ -22,12 +21,11 @@ from ..resources import icons
 # ---------------------------------------------------------------------------
 # widgets and screens
 
-STATE_STYLES = {"RUNNING": "green", "COMPLETED": "green", "COMPLETING": "green", "CONFIGURING": "green",
-                "PENDING": "blue", "REQUEUED": "blue", "SUSPENDED": "yellow"}
+from ..joblist import STATE_STYLES, err_parts, state_style # noqa: F401 (the job list as data)
 
 def state_text(state):
   """A Slurm state in its colour, with its icon in front"""
-  return Text(icons.label(icons.state_icon(state), state), style=STATE_STYLES.get(state.split(" ")[0], "red"))
+  return Text(icons.label(icons.state_icon(state), state), style=state_style(state))
 
 class Spinning:
   """A cell whose value is still coming: a spinner that turns when the table is redrawn"""
@@ -40,14 +38,8 @@ class Spinning:
 SPINNING = Spinning()
 
 def err_text(err):
-  kind, size = err
-  if kind == "file":
-    return Text(f"! {humanize.naturalsize(size)}", style="bold red") if size else Text("")
-  if kind == "merged":
-    return Text("(stdout)", style="dim")
-  if kind == "missing":
-    return Text("?", style="yellow")
-  return Text("")
+  text, style = err_parts(err)
+  return Text(text, style=style)
 
 class ClickTable(DataTable):
   """Row table where a single click selects (opens) a row and remembers the clicked column"""
