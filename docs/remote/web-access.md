@@ -24,8 +24,9 @@ you use the browser: it carries the connection (Ctrl-C or `q` there closes
 it). The page needs the URL with the token every time: `http://localhost:8000`
 alone is refused, and nothing a browser kept from an earlier visit opens it.
 
-The URL opens **slurp's web UI**: a web page of this slurp (its tabs and their connections, for now), beside the
-terminal: both work at the same time, and so do several browsers, each with its own view (no lock screen). With
+The URL opens **slurp's web UI** ([The web UI](web-ui.md)): a web page of this slurp, with its tabs, their job lists
+and jobs, cancelling, and shells on the cluster, beside the terminal: both work at the same time, and so do several
+browsers, each with its own view (no lock screen). Whoever has the URL can do all of that, as you can in the terminal. With
 `/terminal` in place of `/` (`http://localhost:8000/terminal?token=…`) it opens the **terminal page** instead: this
 very screen in the browser (see below). The web UI needs the Python package `nicegui` (`pip install "slurp-ui[web]"`);
 without it `W` says so, and the URL opens the terminal page, as before.

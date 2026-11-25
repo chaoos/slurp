@@ -462,7 +462,7 @@ def client_commands(link, web_ui=True):
                 f"(Ctrl-C there closes it). If port {local} is taken on your machine, use another one, here and in the URL"))
     if web_ui:
       out.append(("2. Then open in your browser", url,
-                  "slurp's web UI: this slurp as a web page (for now its tabs), beside this terminal (both work at the same time)"))
+                  "slurp's web UI: this slurp as a web page (its tabs, job lists, jobs and shells), beside this terminal (both work at the same time)"))
       out.append((TERMINAL_PAGE[0], f"http://localhost:{local}/terminal?token={link.web_token}", TERMINAL_PAGE[1]))
     else:
       out.append(("2. Then open in your browser", url,

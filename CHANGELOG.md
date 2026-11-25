@@ -6,11 +6,31 @@ version may need the helper of the same version).
 
 ## Unreleased
 
-- **The web UI** (first step): This slurp in your browser (`W`) and its web links open a web page of slurp,
-  beside the terminal: both work at the same time, and so do several browsers, each with its own view (no lock
-  screen). For now it shows the tabs and the state of their connections; the job list and more follow. The terminal
-  page (this very screen in the browser, with Take over) is at `/terminal`. It needs `nicegui`, now in the `web` and
-  `all` extras; without it the web links open the terminal page, as before.
+- **The web UI**: This slurp in your browser (`W`) and its web links open slurp as a web page, beside the terminal:
+  both work at the same time, and so do several browsers, each with its own view (no lock screen). It has the tabs
+  with their connections (Connect, the tab's login typed in the browser), the job list as the terminal's (each
+  browser with its own sort, filter, only problems, marks and opened arrays), a job in a subtab of the browser's (its
+  details, checks with the checked script, diagnostics with the memory over time, progress, files and steps, Run on
+  the nodes; Cancel job with its why, Restart, Run array, Notes, Categorize), an array's view (cancel all of it or
+  its pending tasks), and the browser's own shells, on the tab or on a job's node: they stay a while after their page
+  goes (Options: *Browser shells*, 5 minutes) and come back with a reload of the same browser tab. What the job list,
+  the job window and the array window reach by a key is a button there; the file windows, transfers, the categories
+  window, the guides and the rest follow. See [The web UI](remote/web-ui.md). The terminal page (this very screen in
+  the browser, with Take over) is at `/terminal`. It needs `nicegui`, now in the `web` and `all` extras; without it the
+  web links open the terminal page, as before.
+- Notifications nobody caused (connected to …, a web link's logins and losses, too many keys, B09, the rules of the
+  categories, changes to them written later, a drive's own events, slurp's warnings) also go to the browsers showing
+  their tab; `connected to …`, a session that broke and one that stopped answering are titled with their own tab (they
+  were titled with the one shown).
+- The job window shows at once what another window or a browser changed of the job: its notes, category, why it was
+  cancelled, and the interval of the memory watch (they showed with its next reload).
+- Run array: a huge range typed in its fields is checked at once (each keystroke went over every id of the range).
+- A tab that is not shown, loaded when it connected, lists the jobs finished within its own *finished since* (it took
+  the shown tab's).
+- The array window: why its tasks were cancelled is kept also when it is closed before Slurm answered.
+- Categories: two changes at once (two windows, the terminal and a browser) no longer lose one.
+- A job's check is shared by its windows (the terminal's and the browsers'): the latest one shows when the job is
+  opened again.
 - Web links: each has a token of its own, and once it ended (revoked, its time limit) its URL opens nothing any more,
   also when someone reaches this machine's port another way (another user of a login node, an `ssh -L` of one's own):
   before, one token opened slurp for all web links, and an ended link only lost its tunnel. Its open pages say that

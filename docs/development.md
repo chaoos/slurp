@@ -61,9 +61,12 @@ pre-commit run --all-files                       # the lint (ruff) and file chec
     - The UI tests (`test_ui_*.py`, the scenarios in `ui_scenarios.py`) run in a logged-in app per module.
     - Logs and screenshots go to `<basetemp>/lab0/out/` (`--basetemp=DIR` sets the place).
     - One test: `python -m pytest tests/e2e/test_ui_arrays.py -k collapse`.
-    - The web UI in a real browser (`test_web_*.py`, the scenarios in `web_scenarios.py`, the holder and the browser
-      in `browserkit.py`; `test_web_real.py`: W in slurp's own processes, the holder a process of its own and the app
-      in its terminal): Playwright, Chromium by default; others with `--browser firefox --browser webkit` (installed
+    - The web UI against the lab in NiceGUI's simulated browser (`test_web_smoke.py`: the four smoke scenarios, through
+      `slurp/headless.py`, no holder, no browser).
+    - The web UI in a real browser (the other `test_web_*.py`; their scenarios in `web_scenarios.py`,
+      `web_login_scenarios.py`, `web_cancel_scenarios.py` and `web_shells_scenarios.py`; the holder and the browser in
+      `browserkit.py`; `test_web_real.py`: W in slurp's own processes, the holder a process of its own and the app in
+      its terminal): Playwright, Chromium by default; others with `--browser firefox --browser webkit` (installed
       with `python -m playwright install firefox webkit`). `SLURP_HEADED=1` shows the browser (slowly). A failed test
       keeps the browser's trace in the output (`python -m playwright show-trace <file>.zip`: each step, the page, the
       network, the console).
