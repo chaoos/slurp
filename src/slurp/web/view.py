@@ -151,6 +151,7 @@ class BrowserView:
     self.update(self.core.tabs())
     self.hub.subscribe(self.client, None, "tabs", self.update) # (the app pushes them when they change)
     self.hub.subscribe(self.client, None, "notice", self.notice, every_tab=True)
+    ui.timer(1.0, self.show_connection)
 
   SEVERITY = {"warning": "warning", "error": "negative"}
 
@@ -207,5 +208,13 @@ class BrowserView:
     ui.page_title(f"slurp · {self.rows[uid]['name']}")
 
   def show_connection(self):
-    row = self.rows.get(self.shown)
-    self.connection.text = f"{row['where']} · {row['connection']}" if row else ""
+    """The state of the shown tab's connection, as the TUI's footer says it (each second: a reconnect counts down)"""
+    from ..cluster import remote
+    cluster = self.core.cluster(self.shown) if self.shown is not None else None
+    panel = self.panels.get(self.shown)
+    if cluster is None:
+      row = self.rows.get(self.shown)
+      self.connection.text = f"{row['where']} · {row['connection']}" if row else ""
+      return
+    text, _ = remote.connection_status(cluster, shows_login=bool(panel and panel.login.card.visible), login_where="below")
+    self.connection.text = text
