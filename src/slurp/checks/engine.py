@@ -1408,9 +1408,10 @@ def rule_matches(r, query):
   text = " ".join((r.id, r.title, r.what, r.implies, r.fix, r.example, r.severity, STACKS.get(r.stack, ""))).lower()
   return all(word in text for word in query.lower().split())
 
-def rules_markdown(facts=None, where="", query=""):
+def rules_markdown(facts=None, where="", query="", window=True):
   """The catalogue; with the facts of a cluster (where: its name) the rules that do not apply there say so (and the
-  rule catalogue window greys them out); query: only the rules that match it"""
+  rule catalogue window greys them out); query: only the rules that match it; window: for the TUI's catalogue window
+  (its keys, what it greys out), else its text as it is (the web UI's)"""
   stacks_text = (f"{where or 'This cluster'} has " + (" and ".join(sorted(facts.stacks)) if facts.stacks else
                  "no module system and no uenv that slurp found (all rules apply)") + "." if facts is not None else "")
   out = ["# Rule catalogue",
@@ -1423,12 +1424,12 @@ def rules_markdown(facts=None, where="", query=""):
          "**Muting:** a comment in the script mutes rules for that script: `# slurp: ignore R08 S07`. "
          "To mute a rule everywhere, use *Mute* in a finding, or add its id to `\"checks_muted\"` in slurp's config.json.",
          "",
-         "The guides (F1) explain the background: job scripts, arrays, software, filesystems, NUMA placement, GPUs, "
-         "failed jobs.",
+         "The guides" + (" (F1)" if window else "") + " explain the background: job scripts, arrays, software, filesystems, NUMA "
+         "placement, GPUs, failed jobs.",
          "",
          "**Software stacks:** most rules apply everywhere; some only on " + " or on ".join(STACKS.values()) + ". "
          "Module rules also apply in part to a uenv's modules view (--view=modules). " + stacks_text
-         + (" The rules that do not apply there are greyed out." if facts is not None else ""),
+         + (" The rules that do not apply there are greyed out." if facts is not None and window else ""),
          ""]
   if facts is not None:
     from ..sites import pack_text

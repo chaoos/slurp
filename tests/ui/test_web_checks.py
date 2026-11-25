@@ -1,11 +1,12 @@
 """The app's side of the Checks in the web UI (ui/webcore_checks.py): a browser's check of a job is shared on Textual's
 loop as the TUI's job window shares its own (the job's findings, kept for its views, the TUI's windows of it and the
-browsers told, the job lists told when it is their job)."""
+browsers told, the job lists told when it is their job); Mute changes the config there."""
 import asyncio
 import threading
 
 from slurp import findings
 from slurp.cluster.jobs import Job
+from slurp.config import load_config, update_config
 from slurp.state import ClusterSession
 from slurp.ui.webui import WebCore
 
@@ -26,7 +27,7 @@ class App:
     self.changed.append(cluster.uid)
 
 
-def test_a_check_shared(check, monkeypatch):
+def test_a_check_shared_and_a_rule_muted(check, monkeypatch):
   monkeypatch.setattr(findings, "_kept", {})
   textual = asyncio.new_event_loop() # (Textual's loop, on a thread of its own here)
   thread = threading.Thread(target=textual.run_forever, name="textual", daemon=True)
@@ -51,6 +52,10 @@ def test_a_check_shared(check, monkeypatch):
     await core.keep_checks(tab.uid, "9001", copy, findings.Checked([], None, by=7))
     check("…a copy of the job: not the job lists' (theirs is another)", copy.checks == [] and listed.checks == ["a finding"]
           and app.changed == [tab.uid], app.changed)
+    update_config(checks_muted=["S07"])
+    await core.mute_rule("R01")
+    check("Mute: the rule into the config, with those muted before", load_config().get("checks_muted") == ["R01", "S07"],
+          load_config().get("checks_muted"))
   try:
     asyncio.run(nicegui())
   finally:
