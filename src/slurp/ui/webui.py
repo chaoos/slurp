@@ -181,8 +181,12 @@ class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands,
       # (the state of its session as the TUI's footer says it; a browser that shows the login: "log in below")
       status, _ = remote.connection_status(cluster)
       status_login, _ = remote.connection_status(cluster, shows_login=True, login_where="below")
+      # (its site's status page while the login fails: as the TUI's footer says it)
+      failing = c is not None and (c.state not in ("new", "closed", "ready", "connecting") or c.state == "connecting" and cluster.attempts > 1)
+      from ..sites import status_page
       rows.append({"id": cluster.uid, "name": cluster.name, "where": where, "connection": f"{dot} {words}", "level": level,
-                   "status": status, "status_login": status_login,
+                   "status": status, "status_login": status_login, "loading": cluster.loader is not None,
+                   "status_page": status_page(cluster.name, cluster.destination) if failing and cluster.destination else None,
                    "destination": cluster.destination, "state": "local" if not cluster.destination else c.state if c is not None else "new",
                    "wanted": bool(c is not None and c.wanted), "ready": bool(not cluster.destination or c is not None and c.ready),
                    "needs_login": self.app.needs_login(cluster), "login": login, "in_tui": cluster is self.app.cluster})

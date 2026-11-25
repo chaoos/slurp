@@ -156,6 +156,8 @@ class BrowserView:
       self.tabs = ui.tabs(on_change=lambda e: self.show(e.value)).props("dense inline-label no-caps")
       ui.space()
       self.connection = ui.label("").classes("text-sm").props('data-testid="connection"')
+      self.status_page = ui.link("", "#", new_tab=True).classes("text-sm text-white") # (its site's, while the login fails)
+      self.status_page.visible = False
     self.area = ui.column().classes("w-full")
     self.update(self.core.tabs())
     self.hub.subscribe(self.client, None, "tabs", self.update) # (the app pushes them when they change)
@@ -182,6 +184,8 @@ class BrowserView:
         panel.box.delete()
     for row in rows:
       label = f"{row['name']} {row['connection'].split(' ', 1)[0]}" if row.get("destination") else row["name"]
+      if row.get("loading"): # (its list loads: as the TUI's tab)
+        label += " ⟳"
       item = self.tab_items.get(row["id"])
       if item is None:
         with self.tabs:
@@ -226,3 +230,9 @@ class BrowserView:
       self.connection.text = row["status_login"] if panel is not None and panel.login.card.visible else row["status"]
     else:
       self.connection.text = f"{row['where']} · {row['connection']}"
+    url = (row or {}).get("status_page")
+    self.status_page.visible = bool(url)
+    if url and self.status_page.props.get("href") != url:
+      self.status_page.text = f"check {url.split('://', 1)[-1].rstrip('/')}"
+      self.status_page.props["href"] = url
+      self.status_page.update()

@@ -54,6 +54,14 @@ def test_the_tabs_and_their_connections(check, core):
     ok = await until(lambda: len(tab_labels(user)) == 4)
     check("it follows what the app publishes: a connection's new state, a new tab",
           ok and tab_labels(user) == ["Local", "daint ●", "jureca ◌", "new ○"], tab_labels(user))
+    core.rows[1] = dict(core.rows[1], loading=True, status_page="https://status.cscs.ch/")
+    server.push(None, "tabs", core.tabs())
+    from nicegui import ui
+    def status_links():
+      return [e for e in user.client.elements.values() if isinstance(e, ui.link) and e.visible and e.props.get("href") == "https://status.cscs.ch/"]
+    ok = await until(lambda: tab_labels(user)[1] == "daint ● ⟳" and status_links())
+    check("its list loading: ⟳ on its tab; the login failing: its site's status page, linked (a new browser tab)",
+          ok and status_links()[0].text == "check status.cscs.ch", tab_labels(user))
     del core.rows[1]
     server.push(None, "tabs", core.tabs())
     ok = await until(lambda: len(tab_labels(user)) == 3)
