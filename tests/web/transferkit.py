@@ -1,4 +1,4 @@
-"""Helpers of the transfers' web tests (test_transfers_tab.py, test_transferlist.py, and those of a transfer's view,
+"""Helpers of the transfers' web tests (test_transfers_tab.py, test_transfers_list.py, and those of a transfer's view,
 the wizard and the endpoints): the fake core's tabs as ClusterState objects, the page's view and its Transfers panel,
 waiting while the fake app goes on (core.pump(): fake_transfers.py)."""
 import asyncio
