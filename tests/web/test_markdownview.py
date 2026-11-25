@@ -1,0 +1,41 @@
+"""A Markdown file in the web UI (web/markdownview.py, NiceGUI's simulated browser): rendered (in a worker), its table of
+contents, a link to a relative path opened in slurp, Reload. (A web address and a heading of it: the browser's own,
+tests/e2e/web_pager_scenarios.py.)"""
+import pytest
+
+from nicekit import emit
+
+pytest.importorskip("nicegui")
+
+from test_pager import local_tab, opened, until  # noqa: E402
+
+
+def test_markdown(check, core, tmp_path):
+  (tmp_path / "docs").mkdir()
+  (tmp_path / "docs" / "setup.txt").write_text("set up\n")
+  md = tmp_path / "README.md"
+  md.write_text("# Runs\n\nSee [the setup](docs/setup.txt), <https://example.org> and [Results](#results).\n\n"
+                "```python\nprint('hi')\n```\n\n## Results &amp; plots\n\n| a | b |\n|---|---|\n| 1 | 2 |\n")
+  local_tab(core)
+  async def scenario(user, server):
+    from slurp.web.markdownview import MarkdownView
+    panel, v = await opened(user, str(md))
+    ok = await until(lambda: "<h1>" in v.doc.props.get("innerHTML", ""))
+    check("a Markdown file: in its view, rendered (in a worker: the element's content stays empty)", ok and isinstance(v, MarkdownView)
+          and "<table>" in v.doc.props["innerHTML"] and v.doc.content == "" and v.doc.props.get("sanitize") is True, v.doc.props.get("innerHTML"))
+    toc = [label.text for label in v.toc.descendants() if hasattr(label, "text")]
+    check("its table of contents: its headings", toc == ["Runs", "Results & plots"], toc)
+    emit(v.doc, "click", "docs/setup.txt")
+    key = f"path {tmp_path}/docs/setup.txt"
+    ok = await until(lambda: key in panel.views)
+    check("a link to a relative path: opened in slurp (relative to the file's directory)", ok, list(panel.views))
+    emit(v.doc, "click", "mailto:me@example.org")
+    emit(v.doc, "click", "gone.txt")
+    await user.should_see("no existing file or directory named gone.txt")
+    check("…another kind of address: nothing; a path that is not there: said", len(panel.views) == 2, list(panel.views))
+    md.write_text("# Changed\n")
+    v.reload()
+    ok = await until(lambda: "Changed" in v.doc.props.get("innerHTML", ""))
+    check("Reload: read again", ok)
+  from test_pages import simulate
+  simulate(core, scenario)

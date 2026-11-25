@@ -23,7 +23,7 @@ def test_web_imports_no_textual(check):
               "slurp.jobnodes"] # (a job's diagnostics, progress, Run on the nodes)
   modules += ["slurp.web.job_actions", "slurp.jobactions"] # (a job's actions)
   modules += ["slurp.web.shells", "slurp.shells"] # (a browser's shells)
-  modules += ["slurp.web.files", "slurp.files", "slurp.web.pager"] # (files: the pager)
+  modules += ["slurp.web.files", "slurp.files", "slurp.web.pager", "slurp.web.markdownview"] # (files: the pager, Markdown)
   code = BLOCKER + "".join(f"import {m}\n" for m in modules) + """
 import asyncio, importlib.util
 if importlib.util.find_spec("nicegui"): # (the code where the web UI imports things: its start, a page built and served)
