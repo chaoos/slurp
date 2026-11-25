@@ -27,9 +27,9 @@ from ...cluster.listing import can_read, listing, local_listing, mode_text, sear
 from ...resources import icons
 from ...files import ( # noqa: F401 (also the TUI's names: neutral, the web UI's too)
   CHUNK, DIR_COLUMNS, DIR_LIMIT, PLACE_LABELS, PREVIEW_BYTES, SEARCH_LIMIT, WINDOW, access_marks, dir_status, entry_name,
-  entry_style, expand_path, grep_offset, home_of, is_markdown, lines_before, mtime_text, next_sort, offset_of_line,
-  pick_mtime, pick_shown, pick_status, preview_lines, read_part, search_status, shell_in, shown_entries, shown_results,
-  size_text, sorted_entries
+  entry_style, expand_path, find_in, grep_offset, home_of, is_markdown, lines_before, mtime_text, next_sort,
+  offset_of_line, pager_status, part_at, pick_mtime, pick_shown, pick_status, preview_lines, read_part, search_status,
+  shell_in, shown_entries, shown_results, size_text, sorted_entries
 )
 from ..widgets import clean, ClickTable, crumb_title, PathArea
 from .base import SplitScreen
@@ -835,23 +835,9 @@ class FileScreen(SplitScreen):
 
   def update_status(self):
     """Two lines: the file (its path and size; a long path wraps), then what is shown of it and whether it is followed"""
-    parts, head = [], ""
-    if self.path:
-      if self.file_size is None:
-        head = f"{self.path}  (not readable)" if self.decoder else f"{self.path} · loading …"
-      else:
-        head = f"{self.path}  {humanize.naturalsize(self.file_size)}"
-      if self.file_size and not self.whole:
-        share = lambda pos: f"{100 * pos / self.file_size:.0f}%"
-        where = (f"lines {self.first_line:,}–{self.first_line + max(0, self.area.document.line_count - 2):,}, "
-                 if self.first_line is not None else "")
-        parts.append(f"showing {where}{share(self.start_pos)}–{share(self.file_pos)} of it (scrolling reads on; "
-                     "g / G: start / end, :: a line or %)")
-      if self.reading:
-        parts.append("reading …")
-      parts.append("following" if self.following else "not following (f)")
-    if self.refresher:
-      parts.append("watching every 5 s" if self.watching else "w: watch, r: run again")
+    head, parts = pager_status(self.path, self.file_size, bool(self.decoder), self.first_line, self.area.document.line_count,
+                               self.start_pos, self.file_pos, self.whole, self.reading, self.following, self.refresher,
+                               self.watching)
     status = Text(head, style="bold") if head else Text()
     if parts:
       status.append(("\n" if head else "") + " · ".join(parts))
@@ -888,26 +874,7 @@ class FileScreen(SplitScreen):
     path = self.path
     def read():
       try:
-        size = fs_getsize(path)
-        at = None
-        if where == "line":
-          at = offset_of_line(path, value)
-          if at is None:
-            raise OSError(f"cannot find line {value}")
-          at = min(at, size)
-        elif where == "percent":
-          at = int(size * min(max(value, 0), 100) / 100)
-        elif where == "offset":
-          at = min(value, size)
-        if where == "top":
-          start, end = 0, min(size, CHUNK)
-        elif where == "end" or (at is not None and at >= size - CHUNK // 2):
-          start, end = max(0, size - CHUNK), size
-        else:
-          start = max(0, at - CHUNK // 2)
-          end = min(size, start + CHUNK)
-        start, end, data = read_part(path, start, end, size)
-        return size, start, end, data, at
+        return part_at(path, where, value)
       except OSError as e:
         return None, 0, 0, f"cannot read {path}: {e}\n".encode(), None
     def got(result):
@@ -1223,20 +1190,12 @@ class FileScreen(SplitScreen):
     sel = area.selection
     row, col = (max(sel.start, sel.end) if forward else min(sel.start, sel.end))
     around = self.path is None or self.whole
-    for i in range(n + 1):
-      r = (row + i) % n if forward else (row - i) % n
-      if not around and i and (r < row if forward else r > row): # (past the end of what is shown)
-        break
-      line = doc.get_line(r).lower()
-      if forward:
-        c = line.find(term, col if i == 0 else 0)
-      else:
-        c = line.rfind(term, 0, col if i == 0 else len(line))
-        c = -1 if (i == 0 and c >= col) else c
-      if c >= 0:
-        area.selection = Selection((r, c), (r, c + len(term)))
-        area.scroll_cursor_visible(center=True)
-        return
+    found = find_in(doc.get_line, n, row, col, term, forward, around)
+    if found is not None:
+      r, c = found
+      area.selection = Selection((r, c), (r, c + len(term)))
+      area.scroll_cursor_visible(center=True)
+      return
     if around or (forward and not self.head_only) or (not forward and not self.truncated):
       self.notify(f"'{self.term}' not found" + ("" if around else " " + ("below" if forward else "above")), severity="warning")
       return

@@ -6,8 +6,10 @@ directory"""
 import os
 from datetime import datetime
 
+import humanize
+
 from .state import TAIL_BYTES
-from .cluster.remote import conn, fs_isdir, fs_isfile, fs_read, run_cmd
+from .cluster.remote import conn, fs_getsize, fs_isdir, fs_isfile, fs_read, run_cmd
 from .cluster.paths import is_binary, is_core_dump, is_hdf5
 from .cluster.listing import can_read, can_write, matches_name, mode_text, short_acl
 
@@ -221,6 +223,71 @@ def grep_offset(path, term, offset, forward):
   if not first.isdigit():
     return None
   return offset + int(first) if forward else int(first)
+
+
+def part_at(path, where, value=None):
+  """The part of a file a pager shows at: "top", "end", "offset" (a byte), "line" (a number), "percent" (worker; raises
+  OSError) -> (size, start, end, data, at: the byte offset jumped to, None for top and end)"""
+  size = fs_getsize(path)
+  at = None
+  if where == "line":
+    at = offset_of_line(path, value)
+    if at is None:
+      raise OSError(f"cannot find line {value}")
+    at = min(at, size)
+  elif where == "percent":
+    at = int(size * min(max(value, 0), 100) / 100)
+  elif where == "offset":
+    at = min(value, size)
+  if where == "top":
+    start, end = 0, min(size, CHUNK)
+  elif where == "end" or (at is not None and at >= size - CHUNK // 2):
+    start, end = max(0, size - CHUNK), size
+  else:
+    start = max(0, at - CHUNK // 2)
+    end = min(size, start + CHUNK)
+  start, end, data = read_part(path, start, end, size)
+  return size, start, end, data, at
+
+def find_in(get_line, n, row, col, term, forward, around):
+  """The next (forward) or previous match of term (lower case) in a text of n lines (get_line(i)), from (row, col);
+  around: past its end from its start (the whole file shown) -> (row, col), or None"""
+  for i in range(n + 1):
+    r = (row + i) % n if forward else (row - i) % n
+    if not around and i and (r < row if forward else r > row): # (past the end of what is shown)
+      break
+    line = get_line(r).lower()
+    if forward:
+      c = line.find(term, col if i == 0 else 0)
+    else:
+      c = line.rfind(term, 0, col if i == 0 else len(line))
+      c = -1 if (i == 0 and c >= col) else c
+    if c >= 0:
+      return r, c
+  return None
+
+# what a pager's status says of its controls (the TUI's keys; the web UI names its buttons; "": nothing)
+PAGER_HINTS = {"window": "scrolling reads on; g / G: start / end, :: a line or %", "not following": "not following (f)",
+               "rerun": "w: watch, r: run again"}
+
+def pager_status(path, size, unreadable, first_line, rows, start, end, whole, reading, following, rerun, watching,
+                 hints=PAGER_HINTS):
+  """What a pager's status says: (its head: the file's path and size, "" for a text; [what is shown of it, whether it
+  is read or followed]). size: as last read (None: not yet, or unreadable); rows: the lines shown (the last one empty
+  after a newline); start, end: the bytes of the file shown (whole: all of it)"""
+  parts, head = [], ""
+  if path:
+    head = (f"{path}  (not readable)" if unreadable else f"{path} · loading …") if size is None else f"{path}  {humanize.naturalsize(size)}"
+    if size and not whole:
+      share = lambda pos: f"{100 * pos / size:.0f}%"
+      where = f"lines {first_line:,}–{first_line + max(0, rows - 2):,}, " if first_line is not None else ""
+      parts.append(f"showing {where}{share(start)}–{share(end)} of it" + (f" ({hints['window']})" if hints["window"] else ""))
+    if reading:
+      parts.append("reading …")
+    parts.append("following" if following else hints["not following"])
+  if rerun:
+    parts.append("watching every 5 s" if watching else hints["rerun"])
+  return head, [p for p in parts if p]
 
 
 def find_places(home):
