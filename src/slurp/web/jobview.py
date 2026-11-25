@@ -6,6 +6,7 @@ import time
 
 from .. import joblist, jobview
 from ..cluster import remote
+from ..cluster.paths import is_binary
 from ..state import TAIL_BYTES
 from .joblist import STYLE_CLASS
 
@@ -217,15 +218,27 @@ class JobView:
     elif e.path:
       path = e.path
       def work():
+        if remote.fs_isdir(path): # (its window comes with Files: its entries, as text)
+          from ..cluster.listing import listing
+          _, entries = listing(path)
+          names = sorted(x["name"] + ("/" if x["dir"] else "") for x in entries)
+          return "dir", 0, len(names), "\n".join(names)
+        if is_binary(path):
+          return "binary", 0, 0, ""
         size = remote.fs_getsize(path)
         start = max(0, size - TEXT_TAIL)
-        return start, size, remote.fs_read(path, start, TEXT_TAIL).decode("utf-8", errors="replace")
+        return "file", start, size, remote.fs_read(path, start, TEXT_TAIL).decode("utf-8", errors="replace")
       def done(result):
         if result is None:
           view.show("", "cannot be read")
           return
-        start, size, text = result
-        view.show(text, f"{path} · its end: the last {size - start} of {size} bytes" if start else path)
+        what, start, size, text = result
+        if what == "binary":
+          view.show("", f"{path} is a binary file")
+        elif what == "dir":
+          view.show(text, f"{path} · {size} entries (its window, with sizes and opening them, comes with Files)")
+        else:
+          view.show(text, f"{path} · its end: the last {size - start} of {size} bytes" if start else path)
       view.show("", "reading …")
       remote.in_background(self.scheduler, work, done, group="file", name="reading the file", connection=self.connection())
     elif e.text is not None:

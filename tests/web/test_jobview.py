@@ -90,7 +90,6 @@ def test_a_job(check, core, monkeypatch, tmp_path):
   simulate(core, scenario)
 
 
-
 @pytest.mark.parametrize("related, opens", [("77", "array 77"), ("78", None), ("79", "job 79")])
 def test_the_link_of_a_kept_reason(check, core, monkeypatch, related, opens):
   """The "job N" of a kept reason opens that job, the array when N is one (not an empty job), says so when not listed"""
@@ -121,6 +120,42 @@ def test_the_link_of_a_kept_reason(check, core, monkeypatch, related, opens):
     else:
       await user.should_see("job 78 is not in the job list")
       check("a job not listed: said, no subtab", subtab_labels(user) == ["Jobs", "job 9001"], subtab_labels(user))
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
+def test_a_directory_and_a_binary_file(check, core, monkeypatch, tmp_path):
+  """A directory (the job's workdir) lists its entries; a binary file is said to be one, not read as text"""
+  from slurp.cluster import details
+  (tmp_path / "out").mkdir()
+  (tmp_path / "a.txt").write_text("a")
+  core_file = tmp_path / "core.123"
+  core_file.write_bytes(b"\x7fELF\0\0\0binary")
+  monkeypatch.setattr(details, "load_details", lambda job: {
+    "files": [Entry("workdir", str(tmp_path), path=str(tmp_path), exists=True),
+              Entry("core", str(core_file), path=str(core_file), exists=True)], "sstat": {}, "nodes": [], "progress": None})
+  cluster = ClusterState("Local")
+  job = a_job()
+  cluster.jobs = {job.jid: job}
+  cluster.loaded, cluster.updated = True, datetime(2026, 11, 16, 10, 30)
+  core.rows[0] = dict(core.rows[0], in_tui=True)
+  core.clusters[10] = cluster
+  async def scenario(user, server):
+    from nicegui import ui
+    await user.open("/")
+    await user.should_see("1 queued")
+    table = [t for t in user.find(ui.table).elements if any(c["name"] == "jobid" for c in t.columns)][0]
+    emit(table, "rowClick", [{}, {"key": "9001", "kind": "job"}, 0])
+    await user.should_see(str(core_file))
+    def code():
+      return [c.content for c in user.find(ui.code).elements]
+    workdir = [e for e in user.find(str(tmp_path)).elements if getattr(e, "text", None) == str(tmp_path)][0]
+    emit(workdir.parent_slot.parent, "click", {}) # (its label exactly: the core file's has its path in it)
+    ok = await until(lambda: any(c.split("\n") == ["a.txt", "core.123", "out/"] for c in code()))
+    check("the workdir: its entries (directories with /)", ok, code())
+    emit(list(user.find(str(core_file)).elements)[0].parent_slot.parent, "click", {})
+    await user.should_see(f"{core_file} is a binary file")
+    check("a binary file: said so, not read as text", not any("ELF" in c for c in code()), code())
   from test_pages import simulate
   simulate(core, scenario)
 
