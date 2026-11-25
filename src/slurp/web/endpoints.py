@@ -7,7 +7,8 @@ NOT THERE YET (a stub with the signature the Transfers panel calls)."""
 class EndpointsView:
   """The endpoints, in the box of the panel's Endpoints subtab (made when it is first shown). panel: the
   TransfersPanel (web/transfers.py); the endpoints are in the snapshot while the subtab is shown
-  (panel.snapshot()["endpoints"])"""
+  (panel.snapshot()["endpoints"]). It is made BEFORE the snapshot has them (the panel tells the app after: None at
+  first): it draws empty and fills when the snapshot is a new one (panel.subscribe: ids None)"""
 
   def __init__(self, panel, box):
     from nicegui import ui

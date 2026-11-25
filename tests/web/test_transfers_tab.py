@@ -185,3 +185,32 @@ def test_a_transfers_subtab_until_its_view_is_there(check, core):
     panel.close_view(f"transfer {t.id}")
     check("…closed: none", heard() == before - 1, (before, heard()))
   simulate(core, scenario)
+
+
+def test_who_needs_the_endpoints_gets_them(check, core, monkeypatch):
+  from test_pages import simulate
+  with_tabs(core)
+  said = []
+  shown_by_the_app = core.transfers_shown
+  async def slowly(viewer, tids=(), endpoints=False): # (the app's answer takes a while: Textual's loop is busy)
+    said.append((tuple(tids), endpoints))
+    await asyncio.sleep(0.1)
+    return await shown_by_the_app(viewer, tids, endpoints)
+  monkeypatch.setattr(core, "transfers_shown", slowly)
+  async def scenario(user, server):
+    core.server = server
+    await user.open("/")
+    panel = await to_transfers(user, core)
+    await until(core, lambda: False, 0.3)
+    check("the list shown: the endpoints are not in the snapshot (the keyring is not asked for nothing)", core.transfers()["endpoints"] is None)
+    first, second = await asyncio.gather(panel.need_endpoints("a wizard"), panel.need_endpoints("a form"))
+    check("two that need the endpoints at the same time (a wizard, a form over it): each gets the snapshot with them, the app is told once",
+          first["endpoints"] is not None and second["endpoints"] is not None and said == [((), True)],
+          (first["endpoints"] is not None, second["endpoints"] is not None, said))
+    panel.release_endpoints("a wizard")
+    await until(core, lambda: False, 0.4)
+    check("one of them released: still there for the other", core.transfers()["endpoints"] is not None and len(said) == 1, said)
+    panel.release_endpoints("a form")
+    ok = await until(core, lambda: core.transfers()["endpoints"] is None)
+    check("…both: no longer asked for", ok and said[-1] == ((), False), said)
+  simulate(core, scenario)

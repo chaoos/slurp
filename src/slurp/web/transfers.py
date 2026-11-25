@@ -7,6 +7,8 @@ What it shows is the app's snapshot of the transfers (core.transfers(): ui/webco
 "transfers"; the panel says to the app what this page shows (the transfers opened: their details; the endpoints while
 their subtab or a wizard is shown)."""
 
+import asyncio
+
 from .view import SubtabPanel, end_view
 
 LIST, ENDPOINTS = "list", "endpoints"
@@ -39,7 +41,8 @@ class TransfersPanel(SubtabPanel):
     self.init_subtabs()
     self.tips = {}       # subtab name -> the tooltip of its tab (a transfer's full name)
     self.needs = set()   # who needs the endpoints in the snapshot (the Endpoints subtab while shown, a wizard)
-    self.said = ((), False) # what this page last said it shows
+    self.said = ((), False) # what this page last said it shows (and the app's snapshot has)
+    self.saying = asyncio.Lock()
     self.to_open = None  # a transfer to open once the snapshot has it (just added)
     self.endpoints = None # the EndpointsView (made when first shown)
     with ui.column().classes("w-full gap-2") as self.box:
@@ -79,7 +82,7 @@ class TransfersPanel(SubtabPanel):
 
   async def need_endpoints(self, who):
     """who (a name: a wizard, a form) needs the endpoints in the snapshot ("endpoints", "kinds") until
-    release_endpoints(who) -> the snapshot with them"""
+    release_endpoints(who) -> the snapshot with them (always: also for who asks while another's asking is under way)"""
     self.needs.add(who)
     return await self.say_shown()
 
@@ -91,14 +94,15 @@ class TransfersPanel(SubtabPanel):
   async def say_shown(self):
     """What this page shows now (the transfers in its subtabs, whether the endpoints) to the app, if it changed ->
     the snapshot"""
-    now = (tuple(name.split(" ", 1)[1] for name in self.views if name.startswith("transfer ")), bool(self.needs))
-    if now == self.said:
-      return self.snapshot()
-    self.said = now
-    try:
-      return await self.core.transfers_shown(self.viewer, *now)
-    except RuntimeError: # (slurp is ending)
-      return self.snapshot()
+    async with self.saying: # (one at a time: who comes while it is being said waits for the answer, then has it)
+      now = (tuple(name.split(" ", 1)[1] for name in self.views if name.startswith("transfer ")), bool(self.needs))
+      if now != self.said:
+        try:
+          await self.core.transfers_shown(self.viewer, *now)
+        except RuntimeError: # (slurp is ending)
+          return self.snapshot()
+        self.said = now # (said: the app's snapshot has it)
+    return self.snapshot()
 
   def say_soon(self):
     from nicegui import background_tasks
