@@ -126,6 +126,11 @@ async def t_web_transfers_tab(app, pilot):
     state = await browser.run(lambda: page.get_by_test_id("connection").inner_text())
     check("…the header's words: Transfers", state.strip() == "Transfers", state)
     check("…its note under the list (the row chosen: the first)", await shows(browser, page, f"lab:{src}"))
+    marks = await browser.run(lambda: page.evaluate("""() => { const t = [...document.querySelectorAll('.q-table')].filter(e => e.offsetParent)[0];
+      return [t.querySelectorAll('[role=checkbox]').length, [...t.querySelectorAll('tbody [role=radio]')].map(e => e.getAttribute('aria-checked')),
+              t.querySelectorAll('tbody tr.selected').length]; }"""))
+    check("…the row chosen is marked as the one (a radio mark, highlighted), not ticked as one of several (no checkbox)",
+          marks == [0, ["true"], 1], marks)
     await browser.run(lambda: entry().get_by_role("link", name="web tab").click())
     check("its name: its subtab", await visible(browser, lambda: page.get_by_role("tab", name="web tab")))
     picture = lambda: page.get_by_test_id("flow").filter(visible=True).locator("svg")

@@ -76,8 +76,9 @@ def test_rows_sort_and_the_row_chosen(check, core):
           texts(rows["gamma"]["from"]) == "✕ jedi:/p/x" and rows["gamma"]["comparing"] is True and rows["gamma"]["progress"] is None
           and rows["alpha"]["comparing"] is False, rows["gamma"])
     check("the summary, without the terminal's keys", lst.summary.text == "4 transfers, 2 running", lst.summary.text)
-    check("the first row is the one chosen at the start: ticked, its note under the list (its state, its paths in full)",
-          lst.chosen == c.id and [s["id"] for s in table.selected] == [c.id]
+    check("the first row is the one chosen at the start: marked as the one (a radio mark, not a checkbox as the job list's marks of "
+          "several), its note under the list (its state, its paths in full)",
+          lst.chosen == c.id and [s["id"] for s in table.selected] == [c.id] and "<q-radio" in table.slots["body-selection"].template
           and text_of(lst.note) == "gamma: ▶ running\njedi:/p/x  →  Local:/scratch/in", (lst.chosen, text_of(lst.note)))
     emit(table, "rowClick", [{}, rows["delta"], 1])
     check("a click chooses a row: its note (why it failed)", lst.chosen == d.id and [s["id"] for s in table.selected] == [d.id]

@@ -1,9 +1,10 @@
 """The list of transfers in a browser: the first subtab of the Transfers tab (the TUI's TransfersScreen;
 slurp/transferlist.py decides what it shows and says). The transfers are the app's, the same in every view; this
 browser's own: the sort (a click on a header; it starts from the order the terminal kept, and is not written back) and
-the row chosen. A click chooses a row (the terminal's cursor: the first one at the start, kept by its transfer): the
-note under the list describes it, the bar above acts on it (Pause, Continue, Run now, Edit…, Delete, as the terminal's
-keys), its name opens it in a subtab."""
+the row chosen. A click chooses a row (the terminal's cursor: the first one at the start, kept by its transfer; marked
+with a radio mark: web/chosenrow.py, the endpoints' list chooses the same way): the note under the list describes it,
+the bar above acts on it (Pause, Continue, Run now, Edit…, Delete, as the terminal's keys), its name opens it in a
+subtab."""
 
 import time
 
@@ -41,10 +42,9 @@ class TransferList:
 
   def __init__(self, panel):
     from nicegui import ui
+    from .chosenrow import ChosenRow
     self.panel, self.core, self.client = panel, panel.core, panel.client
     self.sort = TL.kept_sort() # (this browser's: from the order the terminal kept)
-    self.chosen = None         # the id of the row chosen (None: the first one)
-    self.index = 0             # …and where it was (it is gone: the row there)
     self.shown_rows = self.shown_columns = None
     self.shown_at = time.time()
     self.reloading = False
@@ -69,8 +69,7 @@ class TransferList:
         self.edit_button = ui.button(sym("edit", "Edit…"), on_click=self.edit).props("no-caps dense flat").tooltip("its settings, in the wizard")
         self.delete_button = ui.button(sym("cancel_job", "Delete"), on_click=self.delete, color="negative").props("no-caps dense flat") \
           .tooltip("its settings and history (not the files)")
-      self.table = ui.table(columns=[], rows=[], row_key="id", selection="single", pagination={"rowsPerPage": 0},
-                            on_select=lambda e: self.selected()) \
+      self.table = ui.table(columns=[], rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
         .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 280px)"')
       self.note = ui.element("div").classes("q-px-sm").props('data-testid="transfers-note"') # (two lines of text)
       self.timer = ui.timer(1.0, self.tick, active=False) # (only while the list is the one shown: active())
@@ -81,7 +80,7 @@ class TransferList:
     self.table.add_slot("header-cell", HEADER_CELL)
     self.table.on("sort", lambda e: self.sort_by(e.args))
     self.table.on("open", lambda e: self.open(e.args))
-    self.table.on("rowClick", lambda e: self.choose((e.args[1] or {}).get("id") if len(e.args) > 1 else None))
+    self.row = ChosenRow(self.table, self.refresh) # (the row chosen: a click on it, its mark; web/chosenrow.py)
     panel.subscribe(lambda ids: self.refresh() if self.timer.active else None) # (not shown: drawn when it is, active())
     self.refresh()
 
@@ -114,18 +113,12 @@ class TransferList:
     snapshot = self.panel.snapshot()
     transfers = self.transfers()
     rows = browser_rows(TL.list_rows(transfers, lambda t: snapshot["transfers"][t.id]["ends"], self.sort))
-    ids = [r["id"] for r in rows]
-    if self.chosen not in ids: # (at the start: the first; the one chosen is gone: the row where it was)
-      self.chosen = ids[min(self.index, len(ids) - 1)] if ids else None
-    self.index = ids.index(self.chosen) if self.chosen in ids else 0
     columns = [{"name": key, "label": TL.header_label(key, label, *self.sort), "field": key, "align": "left"} for key, label in TL.COLUMNS]
     if columns != self.shown_columns: # (sent to the browser only when they changed)
       self.table.columns = self.shown_columns = columns
     if rows != self.shown_rows:
       self.table.rows = self.shown_rows = rows
-    selected = [r for r in rows if r["id"] == self.chosen]
-    if self.table.selected != selected: # (the row chosen: ticked, and marked as the one)
-      self.table.selected = selected
+    self.row.follow(rows) # (at the start: the first; the one chosen is gone: the row where it was)
     self.summary.text = TL.summary(transfers, HINTS["summary"])
     self.show_chosen()
 
@@ -167,18 +160,18 @@ class TransferList:
     self.sort = TL.next_sort(key, self.sort)
     self.refresh()
 
-  def choose(self, tid):
-    """A click on a row: it is the one chosen"""
-    if tid is not None:
-      self.chosen = tid
-    self.refresh()
+  @property
+  def chosen(self):
+    """The id of the transfer chosen (None: no rows)"""
+    return self.row.id
 
-  def selected(self):
-    """Its checkbox clicked: chosen (one is always chosen: unticked, it stays)"""
-    picked = [r["id"] for r in self.table.selected]
-    if picked:
-      self.chosen = picked[0]
-    self.refresh()
+  @chosen.setter
+  def chosen(self, tid):
+    self.row.id = tid
+
+  def choose(self, tid):
+    """That row is the one chosen (a click on it: web/chosenrow.py)"""
+    self.row.choose(tid)
 
   def open(self, tid):
     """Its name (or Open): its subtab"""
