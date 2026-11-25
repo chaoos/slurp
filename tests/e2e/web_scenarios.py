@@ -46,7 +46,7 @@ async def shows(browser, page, text, timeout=20000):
   from playwright.async_api import expect
   async def look():
     try:
-      await expect(page.get_by_text(text, exact=False).first).to_be_visible(timeout=timeout)
+      await expect(page.get_by_text(text, exact=False).filter(visible=True).first).to_be_visible(timeout=timeout)
       return True
     except AssertionError:
       return False
