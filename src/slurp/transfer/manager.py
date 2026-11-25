@@ -2,9 +2,12 @@
 them (their progress, their end), pauses and continues them. A transfer runs only when the user says so (Run now):
 there are no schedules (Copy as a command gives the command for scrontab or cron).
 
-It needs of the app: clusters (the tabs), notify(message, title=, severity=, timeout=), call_from_thread(fn, *args),
-login(cluster, show=False), needs_login(cluster) and login_visible(cluster). Everything that waits for a cluster runs in threads of its own;
-tick() (every second, on the UI thread) only looks at the state."""
+It needs of the app: clusters (the tabs), notify(message, title=, severity=, timeout=), call_from_thread(fn, *args)
+and login_visible(cluster) (is a tab's login shown: endpoints.tab_state). Everything that waits for a cluster runs in
+threads of its own; tick() (every second, on the UI thread) only looks at the state.
+
+Several views show it (the terminal's, each browser's): what changed goes to listeners; what a click causes is said to
+who clicked (say with tell); what nobody caused (a run's end) to the app and to notices (announce)."""
 
 import os
 import posixpath
@@ -77,6 +80,8 @@ class Manager:
     self.polling = set()    # ids being looked at now
     self.shown = Shown()    # ids whose details are shown (counted: by each view of them): looked at more often
     self.listeners = []     # fn(transfer or None) on the UI thread when something changed
+    self.notices = []       # fn(transfer, message, severity, seconds) on the UI thread: what a transfer says that nobody
+                            # caused (a run's end), for the frontends besides the app (announce)
     self.checking = set()   # ids being checked again (their details: Check again)
     self.logins = {}        # id -> ((open, login node) or (None, why), when looked): your login of a direct route
     self.lock = threading.RLock()
@@ -149,6 +154,20 @@ class Manager:
       tell(message, severity, t.name, timeout)
     else:
       self.app.notify(message, title=t.name, severity=severity, timeout=timeout)
+
+  def announce(self, t, message, severity="information", timeout=8):
+    """What a transfer says that nobody caused (a run ended: done, failed: …, paused): the app's notification, and
+    the notices (every other frontend shows it too, whatever it shows)"""
+    self.app.notify(message, title=t.name, severity=severity, timeout=timeout)
+    for fn in list(self.notices):
+      try:
+        fn(t, message, severity, timeout)
+      except Exception as e:
+        log.debug(f"transfer notice: {e!r}")
+
+  def to_everyone(self, t):
+    """A tell (as say's) for what no one view caused: announced"""
+    return lambda message, severity, title, seconds: self.announce(t, message, severity, seconds)
 
   def add(self, t):
     self.store.add(t)
@@ -240,7 +259,7 @@ class Manager:
     t.event(f"submitted to Globus: task {task_id}")
     self.followed[t.id] = 0
     if t.state == "pausing": # (paused while it was submitted)
-      self.pause_globus(t, "queued")
+      self.pause_globus(t, "queued", tell=self.to_everyone(t)) # (who paused it is not known any more)
       return
     t.state, t.message = "queued", "submitted to Globus"
     self.changed(t)
@@ -298,10 +317,10 @@ class Manager:
   def pause_failed(self, t, prev, message, why, tell=None):
     """A pause that did not work: said (to who asked for it), and the run is what it was (its state and words before
     the pause)"""
-    self.say(t, f"pausing did not work: {why}", "error", tell=tell)
     if t.state == "pausing":
       t.state, t.message = prev, message
       self.changed(t)
+    self.say(t, f"pausing did not work: {why}", "error", tell=tell)
 
   def endpoint_event(self, key, text, state=""):
     """A line of an endpoint's course (its window shows them): a test began or ended"""
@@ -1062,8 +1081,8 @@ class Manager:
       t.progress["percent"] = 100.0
     self.changed(t)
     severity = {"done": "information", "done-errors": "warning", "paused": "information"}.get(state, "error")
-    self.say(t, {"done": "done", "done-errors": f"done, with errors ({t.progress.get('errors', 0)} files)",
-                 "paused": "paused", "failed": f"failed: {words}"}.get(state, state), severity, 10 if severity != "information" else 6)
+    self.announce(t, {"done": "done", "done-errors": f"done, with errors ({t.progress.get('errors', 0)} files)",
+                      "paused": "paused", "failed": f"failed: {words}"}.get(state, state), severity, 10 if severity != "information" else 6)
     return entry
 
   # ---- pause, continue

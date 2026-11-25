@@ -1,5 +1,6 @@
 """Transfers: the manager with several views of it (the terminal's, each browser's): what a click causes is said to who
-clicked (tell), a transfer is shown until its last view goes"""
+clicked (tell), a transfer is shown until its last view goes, what nobody caused (a run's end) also goes to the other
+frontends (notices)"""
 import queue
 import time
 import types
@@ -178,3 +179,49 @@ def test_pause_tells_who_clicked(check, tmp_path, monkeypatch):
   m.pause(g, tell=tell)
   check("Globus: the same", until(app, lambda: bool(told)) and told == [("pausing did not work: log in to Globus again", "error", "g", 8)]
         and app.notes == [] and g.state == "running", (told, app.notes, g.state))
+
+
+# ---- what nobody caused: to every frontend
+def test_a_runs_end_goes_to_every_frontend(check, tmp_path, monkeypatch):
+  app, m = manager(tmp_path)
+  here = app.clusters[0]
+  t = between(m, here, here, route="relay")
+  heard, changed = [], []
+  m.notices.append(lambda t, message, severity, seconds: heard.append((t.id, t.state, message, severity, seconds)))
+  m.listeners.append(lambda t: changed.append(t.state if t else None))
+  t.state, t.run = "running", {"kind": "slurp", "started": time.time() - 5, "route": "relay"}
+  m.ended(t, 0)
+  check("done: the app's notification, as before", app.notes == [("done", "information", "t", 6)], app.notes)
+  check("…and the notices, after the transfer changed", heard == [(t.id, "done", "done", "information", 6)] and changed == ["done"], (heard, changed))
+  t.state, t.run = "running", {"kind": "slurp", "started": time.time() - 5, "route": "relay"}
+  m.ended(t, None, "the run did not start: no rsync on jedi")
+  check("failed: with why, an error, longer", heard[-1] == (t.id, "failed", "failed: the run did not start: no rsync on jedi", "error", 10)
+        and app.notes[-1] == ("failed: the run did not start: no rsync on jedi", "error", "t", 10), (heard[-1], app.notes[-1]))
+  t.state, t.run = "pausing", {"kind": "slurp", "started": time.time() - 5, "route": "relay"}
+  m.ended(t, None, "", stopped=True)
+  check("paused", heard[-1][1:] == ("paused", "paused", "information", 6), heard[-1])
+  def broken(t, message, severity, seconds):
+    raise RuntimeError("a frontend's own trouble")
+  m.notices.insert(0, broken)
+  t.state, t.run = "running", {"kind": "slurp", "started": time.time() - 5, "route": "relay"}
+  m.ended(t, 0)
+  check("a hook that fails does not hide it from the others", len(heard) == 4 and len(app.notes) == 4, (len(heard), len(app.notes)))
+  m.notices.remove(broken)
+  # what a click caused is not announced: only who clicked hears it
+  told, tell = teller()
+  jedi = tab("jedi", "jedi")
+  app.clusters.append(jedi)
+  far = between(m, here, jedi, name="far")
+  m.recheck(far, tell=tell)
+  m.recheck(far)
+  check("a refusal: to who clicked, or to the app; never to the notices", len(told) == 1 and len(app.notes) == 5 and len(heard) == 4,
+        (told, app.notes[-1], len(heard)))
+  # a pause of a Globus transfer that was being submitted: who paused is not known when it fails
+  g = between(m, here, here, name="g", route="globus", runs_on="globus")
+  g.state, g.message, g.run = "pausing", "pausing …", {"kind": "globus", "started": 1.0}
+  def no_client():
+    raise MG.G.GlobusError("expired", "log in to Globus again")
+  monkeypatch.setattr(MG.G, "client", no_client)
+  m.globus_submitted(g, "task-2")
+  check("…announced", until(app, lambda: len(heard) == 5) and heard[-1] == (g.id, "queued", "pausing did not work: log in to Globus again", "error", 8)
+        and app.notes[-1] == ("pausing did not work: log in to Globus again", "error", "g", 8), (heard[-1], app.notes[-1]))
