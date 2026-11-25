@@ -6,7 +6,6 @@ import subprocess
 import time
 from datetime import datetime
 
-import humanize
 from rich.style import Style
 from rich.table import Table
 from rich.text import Text
@@ -17,15 +16,14 @@ from textual.widgets import Button, DataTable, Input, Label, Markdown, OptionLis
 from textual.widgets.option_list import Option
 from textual.worker import get_current_worker
 
-from ...cluster import slurm as sl
 
 from ...state import PRESETS, STEP_NAME
 from ...cluster.remote import cluster_work, in_background, run, run_cmd, SLURM_ENV, start_worker, tab_name
 from ...cluster.jobs import (
-  annotate, array_ids_not_running_or_completed, array_task_id, array_task_states, compress_array_ids, eta_text, expand_array_spec, FAILED_JOB_STATES, guess_array_progress, is_time, load_jobs, original_array_spec, original_submission, output_progress, PROGRESS, progress_for_job, progress_path, progress_pattern, progress_state, rate_text, record_progress, restart_args, set_array_pattern, set_progress_file, with_array_spec
+  annotate, array_ids_not_running_or_completed, array_task_id, array_task_states, compress_array_ids, eta_text, expand_array_spec, FAILED_JOB_STATES, guess_array_progress, load_jobs, original_array_spec, original_submission, output_progress, PROGRESS, progress_for_job, progress_path, progress_pattern, progress_state, rate_text, record_progress, restart_args, set_array_pattern, set_progress_file, with_array_spec
 )
 from ...cluster.details import (
-  load_details, MEMORY_EVERY, memory_watch, peak_job_memory, record_memory, run_on_nodes, sacct_all
+  load_details, MEMORY_EVERY, memory_watch, record_memory, run_on_nodes, sacct_all
 )
 from ...cluster.paths import job_vars
 from ...resources import icons
@@ -35,77 +33,28 @@ from .base import SplitScreen
 from .files import FilePickScreen, FileScreen, open_path
 from .links import ShellChoiceScreen
 from .checks import FindingsView
-from .cancel import reason_text
 from ..notes import open_link, show_notes
 from ...checks import engine as checks
 
+from ...jobview import (CPU_SOURCES, STEP_COLUMNS, cpu_memory_text, details_rows, file_entry, gpu_memory_text, memory_text, # noqa: F401
+                        node_hours_parts, step_rows, step_text)
+
 def node_hours_text(job):
-  """The node hours a job used (nodes × elapsed time): bold, with how they come about; for a running job so far and
-  at most at the time limit, for a pending one what it may take"""
-  rec = job.rec
-  try:
-    nodes = int(rec["NNodes"] or 0)
-  except ValueError:
-    nodes = 0
-  try:
-    limit = sl.hours(rec["Timelimit"]) if rec["Timelimit"] and rec["Timelimit"][0].isdigit() else None
-  except ValueError:
-    limit = None
-  if job.state == "PENDING":
-    text = Text("none yet", style="bold")
-    if nodes and limit:
-      text.append(f"   at most {nodes * limit:.2f} ({nodes} node{'s' if nodes != 1 else ''} × {limit:.2f} h limit)", style="dim")
-    return text
-  used = job.node_hours()
-  text = Text(f"{used:.2f}", style="bold")
-  text.append(f"   {nodes} node{'s' if nodes != 1 else ''} × {used / nodes if nodes else 0:.2f} h", style="dim")
-  if job.running:
-    text.append("   so far", style="yellow")
-    if nodes and limit:
-      text.append(f", at most {nodes * limit:.2f} at the time limit", style="dim")
-  return text
+  """The node hours a job used (jobview.node_hours_parts)"""
+  return Text.assemble(*node_hours_parts(job))
 
-def memory_text(value, fmt="%.1f"):
-  """Bytes in binary units (KiB, MiB, GiB), as free -h and nvidia-smi show them (not the decimal kB, MB, GB)"""
-  return humanize.naturalsize(value, binary=True, format=fmt)
-
-CPU_SOURCES = {"cgroup": "the job's cgroup: what Slurm counts against --mem",
-               "PSS": "the job's processes, PSS: shared memory counted once",
-               "RSS": "the job's processes, RSS: shared memory counted in every process",
-               "sstat estimate": "sstat's estimate"}
-
-def cpu_memory_text(result):
-  """The CPU memory of a query: the job's (and what it is), its processes, the nodes as free shows them"""
-  cpu = result["cpu_bytes"]
-  if cpu is None:
-    return "unavailable"
-  lines = [f"{memory_text(cpu)} ({CPU_SOURCES.get(result['cpu_source'], result['cpu_source'])}"
-           + (f"; {memory_text(result['cpu_cache'])} of it page cache" if result.get("cpu_cache") else "")
-           + (", partial" if result["cpu_partial"] else "") + ")"]
-  procs = [f"{memory_text(result[k])} {name}" for k, name in (("cpu_pss", "PSS"), ("cpu_rss", "RSS"))
-           if result.get(k) is not None and result["cpu_source"] != name]
-  if procs:
-    lines.append("the processes: " + ", ".join(procs))
-  for node, total, available, free, cache in (result.get("nodes") or [])[:8]:
-    lines.append(f"{node} (as free): used {memory_text(total - available)} of {memory_text(total)}, "
-                 f"available {memory_text(available)}, buff/cache {memory_text(cache)}")
-  return "\n".join(lines)
-
-def gpu_memory_text(result):
-  """The GPU memory of a query: the job's, and every GPU's used and total (the numbers of nvidia-smi's table)"""
-  gpu, gpus = result["gpu_bytes"], result.get("gpus") or []
-  if gpu is None:
-    errors = result["gpu_errors"]
-    lines = [f"unavailable ({errors[0]})" if errors else "unavailable"] if not gpus else []
-  else:
-    how = ("the GPUs of the job: the driver does not report its processes" if result.get("gpu_how") == "its GPUs"
-           else "processes of the job")
-    lines = [f"{memory_text(gpu)} ({how}" + (", partial" if result["gpu_partial"] else "") + ")"]
-  if gpus:
-    used, total = sum(g[3] for g in gpus), sum(g[4] for g in gpus)
-    lines.append(f"GPUs of the nodes (as nvidia-smi): {memory_text(used)} of {memory_text(total)} used ({used / max(total, 1):.0%})")
-    lines += [f"  {node} GPU {idx} {name}: {memory_text(u)} / {memory_text(t)}" for node, idx, name, u, t in gpus[:16]]
-  return "\n".join(lines)
+def parts_text(parts, actions):
+  """Text of jobview's parts; a link: underlined, a click runs its action (actions: target -> the action)"""
+  out = Text()
+  for part in parts:
+    if len(part) == 3:
+      text, _, target = part
+      kind, _, arg = target.partition(":")
+      action = actions.get(kind)
+      out.append(text, style=Style(underline=True) + Style.from_meta({"@click": action.format(arg)}) if action else None)
+    else:
+      out.append(part[0], style=part[1] or None)
+  return out
 
 def progress_preview(path, tail):
   """What the progress of a file would be (the file chooser's preview)"""
@@ -227,7 +176,7 @@ class JobScreen(SplitScreen):
     self.set_interval(1, self.show_progress_age)
 
   def show_job(self):
-    job, rec = self.job, self.job.rec
+    job = self.job
     self.query_one("#cancel-job", Button).disabled = not (job.queued or job.running)
     self.query_one("#restart-job", Button).disabled = restart_args(job) is None
     self.query_one("#run-array", Button).display = array_task_id(job) is not None and restart_args(job) is not None
@@ -236,42 +185,18 @@ class JobScreen(SplitScreen):
     grid = Table.grid(padding=(0, 2))
     grid.add_column(style="bold")
     grid.add_column()
-    state = state_text(job.state)
-    if job.reason and job.reason not in ("None", ""):
-      state.append(f"  ({job.reason})", style="dim")
-    elif not job.queued and rec["ExitCode"]:
-      state.append(f"  exit code {rec['ExitCode']}")
     store = self.app.cluster.categories if self.app.clusters else None
     category = store.category_of(job.jid) if store else ""
     cancelled = store.cancel_reason_of(job.jid) if store else None
-    def link(text, action, tip):
-      return Text.assemble((text, Style(underline=True) + Style.from_meta({"@click": f"screen.{action}"})), (f"  {tip}", "dim"))
-    rows = [
-      ("Job", f"{job.jid}  {rec['JobName']}"),
-      *([("Array", link(f"{job.jid.partition('_')[0]}  (task {array_task_id(job)})", "open_array_window",
-                         "→ a click: the array"))] if array_task_id(job) is not None else []),
-      *([("Category", link(category, "open_category", "→ a click: the category"))] if category else []),
-      *([("Cancelled because", reason_text(cancelled))] if cancelled else []),
-      ("State", state),
-      ("User / account", f"{rec['User']} / {rec['Account']}   partition {rec['Partition']}"),
-      ("Nodes", f"{rec['NNodes']}  {rec['NodeList'] if rec['NodeList'] not in ('None assigned', '') else ''}"),
-      ("Tasks", str(rec["NTasks"] or max((int(s["NTasks"] or 0) for s in job.steps), default=0) or "-")),
-      ("Submit", rec["Submit"].replace("T", " ")),
-      ("Start", ("~ " if job.state == "PENDING" else "") + rec["Start"].replace("T", " ") if is_time(rec["Start"]) else "-"),
-      ("End", rec["End"].replace("T", " ") if is_time(rec["End"]) else "-"),
-      ("Elapsed / limit", f"{rec['Elapsed']} / {rec['Timelimit']}"),
-      ("Node hours (total)", node_hours_text(job)),
-      ("WorkDir", rec["WorkDir"]),
-      ("Submitted with", rec["SubmitLine"]),
-      ("Command", job.command),
-    ]
-    state_name = job.state.split()[0].rstrip("+") if job.state else ""
-    if not job.queued and state_name in (FAILED_JOB_STATES | {"COMPLETED"}):
-      peak_cpu, peak_gpu = peak_job_memory(job)
-      rows.append(("Peak CPU memory (Slurm DB)", memory_text(peak_cpu) if peak_cpu else "not reported"))
-      if peak_gpu:
-        rows.append(("Peak GPU memory (Slurm DB)", memory_text(peak_gpu)))
-    for key, val in rows:
+    actions = {"array": "screen.open_array_window", "category": "screen.open_category", "job": "app.open_job('{}')",
+               "guides": "app.guides('{}')"}
+    for key, val in details_rows(job, category, cancelled): # (jobview: the same rows as the web UI's)
+      if key == "State": # (with the state's icon in front, as everywhere in the TUI)
+        text = state_text(job.state)
+        text.append_text(parts_text(val[1:], actions))
+        val = text
+      elif isinstance(val, list):
+        val = parts_text(val, actions)
       grid.add_row(key, val)
     self.query_one("#info", Static).update(grid)
     self.show_notes()
@@ -417,36 +342,27 @@ class JobScreen(SplitScreen):
   def show_steps(self):
     table = self.query_one("#steps", ClickTable)
     table.clear()
-    sstat = self.details["sstat"]
-    for s in self.job.steps:
-      step = s["JobID"].partition(".")[2]
-      live = sstat.get(step, {})
-      maxrss = sl.sacct_bytes(live.get("MaxRSS") or s["MaxRSS"])
-      ntasks = int(s["NTasks"] or 0)
-      total = sl.sacct_bytes(live.get("AveRSS") or s["AveRSS"]) * ntasks
-      table.add_row(step, s["JobName"], state_text(s["State"]), s["ExitCode"], s["Elapsed"], s["NTasks"], s["NNodes"],
-                    memory_text(maxrss) if maxrss else "", memory_text(total) if total else "",
-                    s["SubmitLine"], key=s["JobID"])
-    if not self.job.steps:
-      table.add_row("", "no steps", *[""]*8)
+    for row in step_rows(self.job, self.details["sstat"]): # (jobview: the same as the web UI's)
+      if not row["key"]:
+        table.add_row(*[row[k] for k, _ in STEP_COLUMNS])
+        continue
+      table.add_row(*[state_text(row[k]) if k == "state" else row[k] for k, _ in STEP_COLUMNS], key=row["key"])
 
   def show_files(self):
     files = self.query_one("#files", OptionList)
     files.clear_options()
     for i, e in enumerate(self.details["files"]):
+      entry = file_entry(e, self.job) # (jobview: the same as the web UI's)
       prompt = Text()
-      kind = ("folder" if e.kind in ("workdir", "output dir") else "script" if e.kind == "script" else "core" if e.kind == "core"
-              else icons.file_kind(os.path.basename(e.path)) if e.path else "file")
-      if icons.icon(kind):
-        prompt.append(icons.icon(kind) + " ")
-      prompt.append(f"{e.kind:<10} ", style="bold")
-      openable = (e.path and e.exists) or e.text is not None or e.kind == "sacct"
-      prompt.append(e.label, style="" if openable else "dim")
-      if e.note:
-        prompt.append(f"  {e.note}", style="dim")
-      if e.kind == "stderr" and e.path and self.job.err[0] == "file" and self.job.err[1]:
+      if icons.icon(entry["icon"]):
+        prompt.append(icons.icon(entry["icon"]) + " ")
+      prompt.append(f"{entry['kind']:<10} ", style="bold")
+      prompt.append(entry["label"], style="" if entry["openable"] else "dim")
+      if entry["note"]:
+        prompt.append(f"  {entry['note']}", style="dim")
+      if entry["error"]:
         prompt.append("  !", style="bold red")
-      files.add_option(Option(prompt, id=str(i), disabled=not openable))
+      files.add_option(Option(prompt, id=str(i), disabled=not entry["openable"]))
     if self.details["nodes"]:
       self.query_one("#node", Select).set_options([(n, n) for n in self.details["nodes"]])
 
@@ -961,8 +877,7 @@ class JobScreen(SplitScreen):
     self.query_one("#steps", ClickTable).take_clicked_column()
     step = next((s for s in self.job.steps if s["JobID"] == event.row_key.value), None)
     if step:
-      width = max(map(len, step))
-      text = "\n".join(f"{k:<{width}}  {v}" for k, v in step.items() if v) + "\n"
+      text = step_text(step)
       bases, env = self.context()
       self.app.push_screen(FileScreen(["Jobs", self.job.jid, f"step {step['JobID']}"], text=text, bases=bases, env=env))
 
