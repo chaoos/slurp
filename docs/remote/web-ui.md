@@ -61,7 +61,7 @@ connection; the view counts down to its own next reload (only while it is shown)
   (looked up against the job's directory, your home and the job's variables, as in the terminal: they open in slurp).
 - **Checks**: the findings (each with why it matters, how to fix, **Copy** of a fix, **Go to line**, **Mute … everywhere**),
   the checked script read only with the lines of the findings marked, **Check** again, **Placement**, **Fixed copy…**
-  (the safe fixes as a diff, then **Write**), **What changed** (against the last run that worked), **Rule catalogue**.
+  (the safe fixes as a diff, then **Write**: the copy opens in the script view), **What changed** (against the last run that worked), **Rule catalogue**.
   A check is shared by the job's views: the latest one shows wherever the job is open.
 - **Diagnostics**: **Query runtime diagnostics…** (one query, or repeated: the memory watch, shared with the terminal,
   its CPU and GPU memory over time as plots).
@@ -135,6 +135,26 @@ following**); **Reload** reads it again, **Download** brings it to this computer
 it (a click on a heading goes there) and **Reload**. A web address in it opens in a new browser tab, a link to a
 heading of it goes there, a link to a path (relative to the file's directory) opens that path in slurp; no link takes
 slurp's page away.
+
+**A job script** (a file with `#SBATCH` lines, or `#!` and `srun`) opens in the script view, in a subtab of this
+browser's named by the file, as in the terminal ([Checks and the rule catalogue](../guide/checks.md)): its text at
+once, then the findings of the checks as they come (the script, its paths and programs on the cluster, then the quota
+and its environment replayed on the login node), each entry as in a job's Checks and with **Mute … in this script**
+(a `# slurp: ignore` comment), the lines of the findings marked. **Check** runs them again; **Explain** writes after
+every `#SBATCH` line what Slurm makes of it. **Edit** makes the script editable right there, checked as you type (the
+text, then its paths on the cluster); **Save** writes it (asking first if something else changed the file meanwhile)
+and checks it fully, **Done** stops editing, **Reload** reads the file again (while editing: into the editor). Done,
+Reload and ✕ ask before unsaved changes are lost, and the browser asks before the page goes with them. **Edit outside**
+opens your `$VISUAL` or `$EDITOR` in a shell of this browser's. **Test** asks Slurm whether it accepts the script and
+when it would start (`sbatch --test-only`); **Submit…** shows the `sbatch` command to edit, with an **Array** range
+written into it, submits it in the script's directory and loads the tab's job list again; **Fixed copy…** writes a
+copy with the safe fixes next to the script and opens it. A change of the file (saved elsewhere) is checked again by
+itself. All of it runs with the connection of the tab the browser shows.
+
+**A core dump** (an ELF core file) opens in the core view: what it is from (the program, its command line and its
+directory, read with `gdb --batch`), its size and date. **Open with GDB** shows the GDB command, editable (with the
+program, if it is still there), and runs it in a shell of this browser's, in a subtab of its own, where the terminal
+runs it in its shell pane.
 
 ## Shells in the browser
 
