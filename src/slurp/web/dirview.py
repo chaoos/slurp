@@ -18,7 +18,7 @@ from .joblist import HEADER_CELL, PARTS_CELL, STYLE_CLASS
 FOLLOW_EVERY = 2.0 # seconds between listings while following (the TUI's)
 SEARCH_PAUSE = 0.5 # seconds of no typing before a search in the subdirectories starts (the TUI's)
 FOLDER, FILE = ICONS["folder"][0], ICONS["file"][0]
-STYLES = {**STYLE_CLASS, "cyan": "text-cyan-8", "bold blue dim": "text-blue-8 text-weight-bold text-grey-6",
+STYLES = {**STYLE_CLASS, "cyan": "text-cyan-8", "bold blue dim": "text-blue-4 text-weight-bold",
           "bold blue": "text-blue-8 text-weight-bold"}
 DOWNLOAD_CELL = ('<q-td :props="props"><q-btn v-if="props.row.file" flat dense no-caps size="sm" label="Download" '
                  '@click.stop="$parent.$parent.$emit(\'download\', props.row.key)"/></q-td>')
