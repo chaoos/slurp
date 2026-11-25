@@ -99,6 +99,15 @@ def start_worker(target, fn, group, exclusive=True, connection=CURRENT, name="")
     worker.abort = abort
   return worker
 
+def run_with(connection, fn, abort=None):
+  """fn() on this thread with a tab's connection, as a worker started with it runs it: for a thread that is no
+  worker's (asyncio.to_thread's: a download's parts); abort: an event that stops the command it waits for (Cancelled)"""
+  _thread.conn, _thread.cancel = connection, abort or threading.Event()
+  try:
+    return fn()
+  finally:
+    del _thread.conn, _thread.cancel
+
 def in_background(target, work, done, group="io", name="", connection=CURRENT):
   """Run work() in a worker (remote file access and commands never run on the UI thread), then done(result) on the
   UI thread, if target is still there; result is None if work() failed (the error is shown)"""

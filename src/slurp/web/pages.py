@@ -47,7 +47,9 @@ def build(server):
   """Register the pages (again: NiceGUI's test fixture clears them; a page registered again replaces the old one)"""
   from fastapi import Request
   from nicegui import Client, ui
+  from . import download
   from .view import BrowserView
+  download.route(server) # (the files a page offers its browser)
 
   @ui.page("/")
   async def index(client: Client, request: Request):

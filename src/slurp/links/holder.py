@@ -246,6 +246,7 @@ WEB_BODY_MAX = 1 << 30    # bytes of a request's body (an upload) at most
 NG_CODE = re.compile(r"/_nicegui/([0-9][0-9A-Za-z.+-]*)/(?:static|libraries|components|resources|esm)/.+")
 NG_DATA = re.compile(r"/_nicegui/(?:[0-9][0-9A-Za-z.+-]*/dynamic_resources/.+|auto/(?:static|media)/.+)")
 NG_UPLOAD = re.compile(r"/_nicegui/client/[0-9A-Za-z-]+/upload/[0-9]+")
+NG_DOWNLOAD = re.compile(r"/_nicegui/slurp/download/[0-9A-Za-z_-]{43}") # (a file a page offers its browser: web/download.py)
 NG_SOCKET = "/_nicegui_ws/socket.io/"
 # a browser's headers that are not passed on to the web UI: hop by hop, the holder's cookies (and all others: the web
 # UI has none), what only the holder says (X-Slurp-*, X-Forwarded-*: dropped, and its own added)
@@ -1402,7 +1403,7 @@ class Holder:
 
   async def web_ui_files(self, request):
     """The web UI's files: its own code to anyone who reaches the holder (the same for everyone), the rest only with
-    a live ticket (uploads also only from its page)"""
+    a live ticket (uploads also only from its page; a download GET only)"""
     from aiohttp import web
     if self.web_client is None:
       return web.Response(status=404)
@@ -1420,6 +1421,8 @@ class Holder:
     if (request.method in ("GET", "HEAD") and NG_DATA.fullmatch(path)
         or request.method == "POST" and NG_UPLOAD.fullmatch(path) and self.same_origin(request)):
       return await self.web_ui_pass(request, ticket.link)
+    if request.method == "GET" and NG_DOWNLOAD.fullmatch(path):
+      return await self.web_ui_pass(request, ticket.link, length=True)
     return web.Response(status=403, text=WEB_DENIED)
 
   async def web_ui_socket(self, request):
@@ -1504,10 +1507,12 @@ class Holder:
     out["X-Slurp-Link"] = link or ""
     return out
 
-  async def web_ui_pass(self, request, link, page=None):
-    """Pass a request on to the web UI (its body streamed, WEB_BODY_MAX at most), its answer back: without cookies of
-    the web UI, cached nowhere but NiceGUI's own code (privately). link: its web link (None: NiceGUI's own code), whose
-    end ends the request too."""
+  async def web_ui_pass(self, request, link, page=None, length=False):
+    """Pass a request on to the web UI (its body streamed, WEB_BODY_MAX at most), its answer back (streamed as it
+    comes: a download of any size): without cookies of the web UI, cached nowhere but NiceGUI's own code (privately).
+    link: its web link (None: NiceGUI's own code), whose end ends the request too. length: the answer's length as the
+    web UI says it (a download: the browser knows how much is to come, and that one cut short is not complete). An
+    answer cut short (the web UI failed, or went away) cuts the browser's connection: it does not end as if complete."""
     from aiohttp import web
     if request.content_length is not None and request.content_length > WEB_BODY_MAX:
       return web.Response(status=413)
@@ -1538,6 +1543,8 @@ class Holder:
                                              if code and code.group(1) == self.web_ui_version and "immutable" in cache else "no-store")
         if page is not None:
           page(response)
+        if length and up.content_length is not None:
+          response.content_length = up.content_length
         await response.prepare(request)
         async for chunk in up.content.iter_any():
           await response.write(chunk)
@@ -1546,6 +1553,8 @@ class Holder:
     except Exception as e: # (the web UI went away, the browser did, a body too large)
       log.info(f"web UI: {request.method} {request.path}: {e!r}")
       if response is not None and response.prepared:
+        if request.transport is not None: # (cut: no end of a chunked body, no keep-alive with bytes missing)
+          request.transport.close()
         return response
       return web.Response(status=503, text="slurp: the web UI does not answer")
     finally:

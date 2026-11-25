@@ -7,7 +7,7 @@ import os
 from datetime import datetime
 
 from .state import TAIL_BYTES
-from .cluster.remote import fs_isdir, fs_isfile, fs_read, run_cmd
+from .cluster.remote import conn, fs_isdir, fs_isfile, fs_read, run_cmd
 from .cluster.paths import is_binary, is_core_dump, is_hdf5
 from .cluster.listing import can_read, can_write, matches_name, mode_text, short_acl
 
@@ -151,6 +151,24 @@ def preview_lines(tail):
   from .jobnodes import clean
   return [line[:200] for line in [line for line in clean(tail).splitlines() if line.strip()][-6:]]
 
+
+def readable_size(path):
+  """(a worker, with the tab's connection) The size of a file the user can read; else OSError, why not (it does not
+  exist, is not a file, cannot be read). One round trip on a cluster."""
+  c = conn()
+  if c is None:
+    if not os.path.isfile(path):
+      raise OSError("no such file" if not os.path.lexists(path) else "not a file")
+    if not os.access(path, os.R_OK):
+      raise OSError("you cannot read it")
+    return os.path.getsize(path)
+  script = ('[ -e "$1" ] || { echo "no such file"; exit 1; }; [ -f "$1" ] || { echo "not a file"; exit 1; }; '
+            '[ -r "$1" ] || { echo "you cannot read it"; exit 1; }; stat -L -c %s -- "$1"')
+  res = c.run(["sh", "-c", script, "sh", path], quiet=True)
+  out = (res.stdout or "").strip()
+  if res.returncode or not out.isdigit():
+    raise OSError(out or (res.stderr or "").strip() or f"cannot read {path}")
+  return int(out)
 
 def shell_in(path):
   """The command of a shell that starts in a directory: there, then the user's login shell (its $SHELL)"""

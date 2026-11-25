@@ -96,6 +96,7 @@ def open_text(panel, key, title, text, refresher=None, **how):
                   label=title)
 
 def download(panel, path):
-  """The file to this browser's computer (Download): streamed from the cluster with the tab's connection"""
-  from nicegui import ui
-  ui.notify("downloads: next", type="info") # (web/download.py: with the directory window)
+  """The file to this browser's computer (Download): streamed from the cluster with the tab's connection
+  (web/download.py)"""
+  from .download import start
+  start(panel, path)

@@ -94,6 +94,7 @@ def configure():
   the terminal, environment variables, no second start): before each start, while NiceGUI does not run (its app is
   global; NiceGUI's test fixture resets it)"""
   from fastapi.middleware.gzip import GZipMiddleware
+  from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES
   from nicegui import app, core, run
   from nicegui.middlewares import RedirectWithPrefixMiddleware, SetCacheControlMiddleware
   from ..resources import logo
@@ -111,7 +112,8 @@ def configure():
   core.sio.eio.cors_allowed_origins = None
   app.user_middleware.clear() # (exactly these, also after an earlier start: Starlette builds them anew at the next request)
   app.middleware_stack = None
-  app.add_middleware(GZipMiddleware)
+  # (a download, octet-stream: not compressed, its length known; a file of the cluster is streamed as it is)
+  app.add_middleware(GZipMiddleware, exclude_content_types=(*DEFAULT_EXCLUDED_CONTENT_TYPES, "application/octet-stream"))
   app.add_middleware(RedirectWithPrefixMiddleware)
   app.add_middleware(SetCacheControlMiddleware)
 
@@ -168,6 +170,7 @@ class WebServer:
     self.own_dir = False  # (its directory was made for it: removed with it)
     self.version = ""     # NiceGUI's (the holder passes the paths of its own code for that version only)
     self.pages = {} # NiceGUI client id -> the web link its page came through (the holder's X-Slurp-Link)
+    self.downloads = {} # key -> the file a page offered its browser (web/download.py)
     self.told = (0, 0) # the last end of pages: (pages told, pages that answered)
     self.lock = threading.Lock()
     self.touched = 0.0
