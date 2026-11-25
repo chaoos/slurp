@@ -1930,7 +1930,7 @@ class Slurp(TransfersTab, App):
     """The warnings slurp's threads logged, titled with their tab: all of them here, and to the browsers showing that
     tab (the tab as tab_name() names it: the destination, or Local)"""
     for tab, msg in dict.fromkeys(collector.drain()):
-      self.notify(msg, title=tab, severity="warning", timeout=8)
+      self.notify(msg, title=tab or "web UI", severity="warning", timeout=8) # (None: of the web UI's loop, no tab's)
       cluster = next((c for c in self.clusters if (c.destination or "Local") == tab), None)
       if cluster is not None:
         self.webui.publish(cluster, "notice", (tab, msg, "warning"))

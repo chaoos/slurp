@@ -38,7 +38,14 @@ def tab_name():
   c = conn()
   return c.destination if c is not None else "Local"
 
-collector.tab_of = tab_name # (the warnings collected for the UI are titled with their tab)
+def warning_tab():
+  """The tab a warning logged now is about: the work's; None on the web UI's loop outside a worker (its pages show
+  any tab: not the one the TUI shows)"""
+  if not hasattr(_thread, "conn") and threading.get_ident() in ui_threads:
+    return None
+  return tab_name()
+
+collector.tab_of = warning_tab # (the warnings collected for the UI are titled with their tab)
 
 def check_cancelled():
   event = getattr(_thread, "cancel", None)

@@ -82,3 +82,21 @@ def test_a_warning_names_its_tab(check):
   log.removeHandler(collector)
   check("a warning about a tab: titled with that tab; others with the tab of the work (here: Local)",
         got == [("lab", "session lab broke: gone"), ("Local", "something of the tab at work")], got)
+
+
+def test_a_warning_of_the_web_uis_loop(check):
+  """A warning logged on the web UI's loop (not in a worker of a tab): no tab's (not the one the TUI shows)"""
+  import threading
+  from slurp.cluster import remote
+  log = logging.getLogger("slurp.test")
+  log.addHandler(collector)
+  collector.drain()
+  remote.ui_threads.add(threading.get_ident())
+  try:
+    log.warning("a subscriber of a page failed")
+  finally:
+    remote.ui_threads.discard(threading.get_ident())
+    log.removeHandler(collector)
+  got = collector.drain()
+  check("titled with no tab (the TUI says it as the web UI's; no tab's browsers get it)",
+        got == [(None, "a subscriber of a page failed")], got)
