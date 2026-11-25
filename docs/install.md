@@ -54,7 +54,7 @@ slurp --help                       # all options
 `slurp` runs in the background, like tmux: running it again (in another terminal, or after an SSH connection
 dropped) attaches to the slurp that runs already (see [One slurp, several views](remote/web-access.md)). `--new`
 starts a separate one, `--no-holder` runs it directly in the terminal. `--log FILE` logs Slurm commands and debug
-events (only you can read the file). slurp needs no configuration file: tabs, jobs and files are chosen in the app, and the
+events (only you can read the file; slurp warns if it cannot make it so: a file of another user). slurp needs no configuration file: tabs, jobs and files are chosen in the app, and the
 [settings](guide/settings.md) it keeps are made there too.
 
 ## The icon font

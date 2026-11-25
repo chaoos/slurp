@@ -44,3 +44,45 @@ def test_an_existing_log_file(check, tmp_path):
 def test_a_device(check):
   setup_logging(os.devnull) # (not changed, and no error)
   check("/dev/null as it was", mode(os.devnull) == 0o666, oct(mode(os.devnull)))
+
+def not_private(check, capsys, path):
+  """setup_logging(path) twice: it says once, on stderr and in the log (which the app shows), that the file is not
+  only for the user"""
+  from slurp import state
+  state.collector.drain()
+  setup_logging(str(path))
+  setup_logging(str(path))
+  err = capsys.readouterr().err
+  warnings = [m for _, m in state.collector.drain()]
+  said = [line for line in err.splitlines() if "not only for you" in line]
+  check("said on stderr, once", len(said) == 1 and str(path) in said[0], err)
+  check("…and in the log, once", len(warnings) == 1 and "not only for you" in warnings[0], warnings)
+  check("in the file too", "not only for you" in path.read_text(), path.read_text())
+  return said[0] if said else ""
+
+def test_a_log_file_of_another_user(check, tmp_path, monkeypatch, capsys):
+  path = tmp_path / "slurp.log"
+  path.write_text("")
+  path.chmod(0o644)
+  uid = os.getuid()
+  monkeypatch.setattr(os, "getuid", lambda: uid + 1) # (as if the file were another user's)
+  said = not_private(check, capsys, path)
+  check("why", "another user" in said, said)
+  check("not changed", mode(path) == 0o644, oct(mode(path)))
+
+def test_a_log_file_whose_permissions_cannot_change(check, tmp_path, monkeypatch, capsys):
+  path = tmp_path / "slurp.log"
+  path.write_text("")
+  path.chmod(0o644)
+  def fchmod(fd, mode):
+    raise PermissionError(1, "Operation not permitted")
+  monkeypatch.setattr(os, "fchmod", fchmod)
+  said = not_private(check, capsys, path)
+  check("why", "cannot be changed" in said, said)
+
+def test_a_private_one_said_nothing(check, tmp_path, capsys):
+  from slurp import state
+  state.collector.drain()
+  setup_logging(str(tmp_path / "slurp.log"))
+  setup_logging(os.devnull) # (a device: not the user's, nothing to say)
+  check("nothing said", capsys.readouterr().err == "" and state.collector.drain() == [])

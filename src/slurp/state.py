@@ -2,13 +2,11 @@
 
 import itertools
 import logging
-import os
 import re
-import stat
+import sys
 from dataclasses import dataclass, field
 
-
-
+from .private import private_file
 
 
 log = logging.getLogger("slurp")
@@ -137,15 +135,13 @@ class View:
 def is_local_destination(destination):
   return destination.lower() in {"localhost", "127.0.0.1", "::1"}
 
+_not_private = set() # the log files said to be readable by others (once each)
+
 def setup_logging(logfile):
+  why = None
   if logfile: # (only for the user: it has hostnames, commands, paths, job ids; also a file of an earlier run)
     try:
-      fd = os.open(logfile, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-      try:
-        if stat.S_ISREG(os.fstat(fd).st_mode): # (not a device: /dev/null, a terminal)
-          os.fchmod(fd, 0o600)
-      finally:
-        os.close(fd)
+      why = private_file(logfile)
     except OSError: # (one that cannot be opened: FileHandler says so)
       pass
   for name in ("slurp", "asyncssh"): # asyncssh: the logger of links
@@ -158,3 +154,8 @@ def setup_logging(logfile):
       fh = logging.FileHandler(logfile)
       fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s [%(funcName)s] %(message)s"))
       lg.addHandler(fh)
+  if why and logfile not in _not_private: # (in the log, the app shows it; on stderr, before the app)
+    _not_private.add(logfile)
+    message = f"the log file {logfile} is not only for you ({why}): others may read the hostnames, commands, paths and job ids in it"
+    print(f"slurp: {message}", file=sys.stderr)
+    log.warning(message)
