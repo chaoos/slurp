@@ -6,6 +6,7 @@ its changes pushed by the app (topic "jobs"). Every action the TUI reaches by a 
 import time
 
 from .. import joblist
+from ..resources import icons
 from ..cluster.jobs import COLLAPSE_MIN, array_task_id, collapse_arrays, fmt_time, progress_for_job
 
 # the styles of joblist's texts, as the page's classes
@@ -32,6 +33,16 @@ HEADER_CELL = ('<q-th :props="props" class="cursor-pointer" @click="$parent.$par
                '{{ props.col.label }}</q-th>')
 
 
+def symbol(name):
+  """The plain symbol of a concept (the TUI's plain set: the browser has no Nerd Font)"""
+  return icons.ICONS.get(name, ("",))[0]
+
+def with_symbol(state):
+  """A Slurm state ("FAILED (1:0)", "PENDING (Priority)") with its symbol in front, as the TUI's state cells"""
+  mark = symbol(icons.state_icon(state))
+  return f"{mark} {state}" if mark else state
+
+
 def parts(items):
   return [{"t": text, "c": STYLE_CLASS.get(style, "")} for text, style in items if text]
 
@@ -43,8 +54,9 @@ def job_row(job, cluster, under=False):
   progress = progress_for_job(job)
   checks = job.checks
   return {"key": job.jid, "kind": "task" if under else "job", "under": under,
-          "jobid": parts([(job.jid, "")]), "name": rec["JobName"], "category": parts(joblist.category_parts(job.category)),
-          "user": rec["User"], "state": parts([(joblist.state_label(job), joblist.state_style(joblist.state_label(job)))]),
+          "jobid": parts([((f"{symbol('array')} " if array_task_id(job) is not None and not under else "") + job.jid, "")]),
+          "name": rec["JobName"], "category": parts(joblist.category_parts(job.category)),
+          "user": rec["User"], "state": parts([(with_symbol(joblist.state_label(job)), joblist.state_style(joblist.state_label(job)))]),
           "progress": (progress.current / progress.total if progress.total else 0.0) if progress else None, "progress_spin": waiting and not progress,
           "eta_now": parts([joblist.eta_parts(job)]) if not waiting else [], "eta_now_spin": waiting,
           "nodes": rec["NNodes"], "time": f"{rec['Elapsed']} / {rec['Timelimit']}", "start": joblist.start_text(job),
@@ -61,7 +73,7 @@ def array_row(key, tasks, opened):
   progress = joblist.array_progress(tasks)
   checks = [f for j in tasks for f in (j.checks or [])]
   return {"key": "group|" + key, "kind": "array", "array": key, "open": opened, "under": False,
-          "jobid": parts([(f"{key}_[{joblist.array_ids(key, tasks)}] {len(tasks)} tasks", "bold")]),
+          "jobid": parts([(f"{symbol('array')} {key}_[{joblist.array_ids(key, tasks)}] {len(tasks)} tasks", "bold")]),
           "name": tasks[0].rec["JobName"], "category": parts(cells["category"]), "user": cells["user"],
           "state": parts(joblist.mixed_state_parts(tasks)),
           "progress": (progress[0] / progress[1] if progress[1] else 0.0) if progress else None, "progress_spin": False,
@@ -106,8 +118,9 @@ class JobList:
           .tooltip("whose jobs are listed: yours, or those of one or all of your Slurm accounts")
         self.group = ui.checkbox("group arrays", value=self.collapse, on_change=self.group_changed) \
           .tooltip("big arrays as one row (on) or every task individually (off)")
-        self.filter_input = ui.input(placeholder="filter …", on_change=self.filter_changed).props("dense clearable").classes("w-48") \
-          .tooltip("any text of a job; cat:a/b the jobs of a category, cat:- those in none")
+        self.filter_input = ui.input(placeholder=f"{symbol('filter')} filter jobs by name, command, ID, state, user, account, "
+                                     "path, category… (cat:a/b: only that category)", on_change=self.filter_changed) \
+          .props("dense clearable").classes("w-96") # (the TUI's words)
         self.problems_box = ui.checkbox("Only problems", on_change=self.problems_changed) \
           .tooltip("only the jobs whose checks found errors or warnings")
         self.categorize_button = ui.button("Categorize…", on_click=self.categorize).props("no-caps dense flat")

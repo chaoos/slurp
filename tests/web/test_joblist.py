@@ -71,10 +71,10 @@ def test_the_list_and_this_browsers_view(check, core):
     rows = {r["key"]: r for r in table.rows}
     check("the rows: jobs newest first, the array's tasks as one row (the TUI's order: by Job ID descending)",
           [r["key"] for r in table.rows] == ["9002", "9001", "8000", "group|100"], [r["key"] for r in table.rows])
-    check("…the states as the TUI says them (a pending one with its reason, an ended one with its exit code)",
-          texts(rows["9001"]["state"]) == "RUNNING" and texts(rows["9002"]["state"]) == "PENDING (Priority)"
-          and texts(rows["8000"]["state"]) == "COMPLETED (0:0)", [texts(r["state"]) for r in table.rows])
-    check("…the array: its ids and tasks, the mix of their states", texts(rows["group|100"]["jobid"]) == "100_[1-2] 2 tasks"
+    check("…the states as the TUI says them, with its symbols (a pending one with its reason, an ended one with its exit code)",
+          texts(rows["9001"]["state"]) == "▶ RUNNING" and texts(rows["9002"]["state"]) == "◷ PENDING (Priority)"
+          and texts(rows["8000"]["state"]) == "✓ COMPLETED (0:0)", [texts(r["state"]) for r in table.rows])
+    check("…the array: its ids and tasks, the mix of their states", texts(rows["group|100"]["jobid"]) == "⊞ 100_[1-2] 2 tasks"
           and texts(rows["group|100"]["state"]) == "1R 1PD", (rows["group|100"]["jobid"], rows["group|100"]["state"]))
     headers = [c["label"] for c in table.columns]
     check("the TUI's columns (no User: only my jobs), the sort marked in its header", headers[:3] == ["Job ID ▼", "Name", "State"]
@@ -91,7 +91,7 @@ def test_the_list_and_this_browsers_view(check, core):
     check("an array opened: its tasks under it (in this browser)", keys[keys.index("group|100") + 1:] == ["100_2", "100_1"]
           and table.rows[-1]["under"], keys)
     from nicegui import ui
-    inputs = [e for e in user.find(ui.input).elements if e.props.get("placeholder") == "filter …"]
+    inputs = [e for e in user.find(ui.input).elements if (e.props.get("placeholder") or "").startswith("⌕ filter jobs")]
     inputs[0].set_value("sweep")
     keys = [r["key"] for r in table.rows]
     check("the filter: only the jobs that match (also the array's tasks)", keys == ["100_2", "100_1"] or keys[0] == "group|100", keys)
@@ -143,7 +143,7 @@ def test_custom_since_and_marks_the_filter_hides(check, core):
     table = the_table(user)
     picked = [r for r in table.rows if r["key"] in ("9001", "8000")]
     emit(table, "selection", {"added": True, "rows": picked, "keys": [r["key"] for r in picked]})
-    inputs = [e for e in user.find(ui.input).elements if e.props.get("placeholder") == "filter …"]
+    inputs = [e for e in user.find(ui.input).elements if (e.props.get("placeholder") or "").startswith("⌕ filter jobs")]
     inputs[0].set_value("sim")
     shown = [r for r in table.rows if r["key"] == "9001"]
     emit(table, "selection", {"added": False, "rows": shown, "keys": ["9001"]}) # (9001 unmarked; 8000 is hidden)

@@ -9,7 +9,7 @@ from ..notes import linked
 from ..cluster import remote
 from ..cluster.paths import is_binary
 from ..state import TAIL_BYTES
-from .joblist import STYLE_CLASS
+from .joblist import STYLE_CLASS, with_symbol
 
 TEXT_TAIL = TAIL_BYTES # (the end of a file shown: as the TUI's file window shows a large one)
 SECTION = "text-subtitle1 text-primary text-weight-bold q-mt-sm" # (a section's title: the TUI's .section)
@@ -107,6 +107,7 @@ class JobView:
       ui.label("Steps").classes(SECTION)
       self.steps = ui.table(columns=[{"name": k, "label": label, "field": k, "align": "left"} for k, label in jobview.STEP_COLUMNS],
                             rows=[], row_key="key", pagination={"rowsPerPage": 0}).props("flat dense hide-bottom").classes("w-full")
+      self.steps.add_slot("body-cell-state", '<q-td :props="props" :class="props.row.state_c">{{ props.value }}</q-td>')
       self.steps.on("rowClick", lambda e: self.step_opened(e.args[1] if len(e.args) > 1 else None))
       self.nodes = NodesSection(self)
       ui.timer(1.0, self.tick) # (in its box: it ends with the subtab)
@@ -189,6 +190,8 @@ class JobView:
     self.info.clear()
     with self.info:
       for key, value in jobview.details_rows(job, category, cancelled):
+        if key == "State" and isinstance(value, list) and value: # (with its symbol in front, as everywhere in the TUI)
+          value = [(with_symbol(value[0][0]), *value[0][1:]), *value[1:]]
         ui.label(key).classes("text-weight-bold")
         if isinstance(value, list):
           with ui.row().classes("gap-0 items-baseline"):
@@ -202,7 +205,9 @@ class JobView:
     self.notes.content = linked(notes) if notes else "" # (its web addresses as links; paths: with the file windows)
     self.notes.visible = bool(notes)
     self.show_files()
-    self.steps.rows = jobview.step_rows(job, self.details["sstat"])
+    self.steps.rows = [dict(r, state=with_symbol(r["state"]) if r.get("state") else r.get("state"),
+                            state_c=STYLE_CLASS.get(joblist.state_style(r["state"]), "") if r.get("state") else "")
+                       for r in jobview.step_rows(job, self.details["sstat"])]
     for section in self.sections: # (each shows what it has of the job, as the TUI's show_job does)
       section.update()
 
