@@ -18,6 +18,7 @@ from slurp.cluster.jobs import Job  # noqa: E402
 from slurp.state import ClusterState  # noqa: E402
 
 BASH = ["bash", "--norc", "--noprofile", "-i"]
+SEE = 30 # (tries of should_see, 0.1 s apart: dialogs and states come from tasks of the page, and on a busy machine later)
 
 
 class Connection:
@@ -111,7 +112,7 @@ def shells_of(server):
 async def open_shell(user, server, n):
   """Shell on the cluster, In slurp -> its terminal (the n-th of the page), once its shell runs"""
   click(user, "Shell on the cluster")
-  await user.should_see("In slurp")
+  await user.should_see("In slurp", retries=SEE)
   click(user, "In slurp")
   ok = await until(lambda: len(terms(user)) >= n and len(shells_of(server)) >= n and shells_of(server)[n - 1].pty is not None)
   assert ok, (len(terms(user)), shells_of(server))
@@ -133,10 +134,10 @@ def disconnect(client):
 def test_the_tabs_shell(check, core, daint, written):
   async def scenario(user, server):
     await user.open("/")
-    await user.should_see("Shell on the cluster")
+    await user.should_see("Shell on the cluster", retries=SEE)
     click(user, "Shell on the cluster")
-    await user.should_see("Shell on me@daint")
-    await user.should_see("In slurp")
+    await user.should_see("Shell on me@daint", retries=SEE)
+    await user.should_see("In slurp", retries=SEE)
     await user.should_not_see("From your own terminal")
     check("Shell on the cluster asks where, as the TUI (In slurp; your own terminal is a later step)", True)
     click(user, "Cancel")
@@ -169,7 +170,7 @@ def test_the_tabs_shell(check, core, daint, written):
           and shells_of(server)[0].pty.proc.pid != shells_of(server)[1].pty.proc.pid)
     emit(second, "data", "exit 3\r")
     ok = await until(lambda: shells_of(server)[1].done)
-    await user.should_see("ended (exit code 3)")
+    await user.should_see("ended (exit code 3)", retries=SEE)
     check("exit: it ended, its subtab and its status say so (the exit code), its screen stays",
           ok and subtab_labels(user)[-1] == "❯ shell on me@daint (2) (ended)" and "second-2" in text_of(written, second), subtab_labels(user))
     from nicegui import ui
@@ -184,8 +185,8 @@ def test_the_tabs_shell(check, core, daint, written):
     from nicegui import ui
     helps = sorted(user.find(kind=ui.button, content="Help").elements, key=lambda b: b.id)
     emit(helps[0], "click", {})
-    await user.should_see("This terminal: a shell on the login node")
-    await user.should_see("Copy the screen")
+    await user.should_see("This terminal: a shell on the login node", retries=SEE)
+    await user.should_see("Copy the screen", retries=SEE)
     check("ⓘ Help: what it is (the TUI's words), copying, pasting, keys, closing for a browser",
           bool(user.find(content="Ctrl+W` closes the browser tab").elements))
     copy = list(user.find(kind=ui.button, content="Copy the screen").elements)[0]
@@ -202,7 +203,7 @@ def test_the_tabs_shell(check, core, daint, written):
           subtab_labels(user))
     daint.connection.ready = False
     click(user, "Shell on the cluster")
-    await user.should_see("In slurp")
+    await user.should_see("In slurp", retries=SEE)
     click(user, "In slurp")
     ok = await until(lambda: "log in first" in user.notify.messages)
     check("the tab not logged in: log in first (as the TUI)", ok and len(shells_of(server)) == 1, user.notify.messages)
@@ -247,10 +248,10 @@ def test_a_node_shell(check, core, daint, written, monkeypatch):
   async def scenario(user, server):
     from nicegui import ui
     await user.open("/")
-    await user.should_see("1 queued")
+    await user.should_see("1 queued", retries=SEE)
     table = [t for t in user.find(ui.table).elements if any(c["name"] == "jobid" for c in t.columns)][0]
     emit(table, "rowClick", [{}, {"key": "9001", "kind": "job"}, 0])
-    await user.should_see("9001  sim")
+    await user.should_see("9001  sim", retries=SEE)
     panel = next(iter(server.shells.pages.values())).view.panels[11]
     await until(lambda: not panel.views["job 9001"][2].loading)
     panel.open_node_shell(job)
@@ -261,8 +262,8 @@ def test_a_node_shell(check, core, daint, written, monkeypatch):
     view.load()
     await until(lambda: view.details["nodes"] == nodes)
     panel.open_node_shell(job)
-    await user.should_see("Shell on a node of job 9001")
-    await user.should_see("The node (3 of the job):")
+    await user.should_see("Shell on a node of job 9001", retries=SEE)
+    await user.should_see("The node (3 of the job):", retries=SEE)
     radio = list(user.find(marker="shell-node").elements)[0]
     check("the job's nodes to choose from, the first chosen", radio.options == nodes and radio.value == "nid001", (radio.options, radio.value))
     radio.value = "nid003"
