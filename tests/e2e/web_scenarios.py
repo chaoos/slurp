@@ -54,15 +54,17 @@ async def shows(browser, page, text, timeout=20000):
 
 
 async def row(browser, page, name, contains, timeout=20000):
-  """The row of the tabs' table with that name, once it contains the text -> its text ("" if it does not)"""
+  """The tab with that name (in the header) shown, the state of its connection once it contains the text -> its text
+  ("" if it does not)"""
   from playwright.async_api import expect
   async def look():
-    r = page.get_by_role("row").filter(has_text=name).first
+    await page.get_by_role("tab").filter(has_text=name).first.click(timeout=timeout)
+    state = page.get_by_test_id("connection")
     try:
-      await expect(r).to_contain_text(contains, timeout=timeout)
+      await expect(state).to_contain_text(contains, timeout=timeout)
     except AssertionError:
       return ""
-    return await r.inner_text()
+    return await state.inner_text()
   return await browser.run(look)
 
 
@@ -137,15 +139,15 @@ async def t_web_link(app, pilot):
 
     one = await browser.context()
     page, status = await open_page(browser, one, f"{base}/?token={link.web_token}")
-    check("the browser opens the web UI with the link's token", status == 200 and await shows(browser, page, "Tabs"), status)
-    lab = await row(browser, page, "lab", "●")
+    check("the browser opens the web UI with the link's token", status == 200 and await shows(browser, page, "Local"), status)
     local_row = await row(browser, page, "Local", "this machine")
-    check("it shows the app's tabs and their connections: the lab, logged in (● healthy), this machine",
-          "healthy" in lab and "Local" in local_row, (lab, local_row))
+    lab = await row(browser, page, "lab", "healthy")
+    check("it shows the app's tabs and their connections: this machine, the lab logged in (● healthy)",
+          "healthy" in lab and "● local" in local_row, (lab, local_row))
     await browser.run(lambda: page.screenshot(path=os.path.join(uis.OUT, f"web_ui-{BROWSER}.png")))
     other = await browser.context()
     page2, status = await open_page(browser, other, f"{base}/?token={link.web_token}")
-    check("a second browser at the same time, its own page", status == 200 and "healthy" in await row(browser, page2, "lab", "●"))
+    check("a second browser at the same time, its own page", status == 200 and "healthy" in await row(browser, page2, "lab", "healthy"))
     response = await browser.run(lambda: page2.goto(f"{base}/"))
     body = await browser.run(lambda: page2.content())
     check("a reload without the token: refused (the browser's ticket does not open the page)", response.status == 403 and "token" in body,
@@ -154,7 +156,7 @@ async def t_web_link(app, pilot):
     ok = await until(pilot, lambda: any(v.kind == "web" for v in h.views), 15)
     check("/terminal: the terminal page, a view of the holder as the web view was", status == 200 and ok, (status, [v.label for v in h.views]))
     await browser.run(lambda: page2.goto(f"{base}/?token={link.web_token}"))
-    check("(the second browser's page again)", await shows(browser, page2, "Tabs"))
+    check("(the second browser's page again)", await shows(browser, page2, "Local"))
     for _ in range(100): # (both pages' sockets up)
       if await asyncio.to_thread(app.webui.browsers) == 2:
         break
@@ -200,7 +202,7 @@ async def t_web_link(app, pilot):
     base2 = f"http://localhost:{local2}"
     check("the second link's tunnel", await reaches(base2))
     page4, status = await open_page(browser, one, f"{base2}/?token={second.web_token}")
-    check("the second link opens the web UI", status == 200 and await shows(browser, page4, "Tabs"))
+    check("the second link opens the web UI", status == 200 and await shows(browser, page4, "Local"))
     ok = await until(pilot, lambda: second.expired(), 60)
     ended = await shows(browser, page4, "Session ended.")
     check("its time limit: the open web UI says the session ended", ok and ended)
@@ -276,7 +278,7 @@ exec sleep 300
     base = f"https://{CF_HOST}:{port}"
     ctx = await browser.context(ignore_https_errors=True)
     page, status = await open_page(browser, ctx, f"{base}/?token={link.web_token}")
-    check("over HTTPS, at the link's address: the web UI", status == 200 and "healthy" in await row(browser, page, "lab", "●"), status)
+    check("over HTTPS, at the link's address: the web UI", status == 200 and "healthy" in await row(browser, page, "lab", "healthy"), status)
     cookies = await browser.run(lambda: ctx.cookies())
     ticket = [c for c in cookies if c["name"].startswith("__Host-slurp_web")]
     check("…its ticket for HTTPS only (__Host-: no other address can set it; Secure, HttpOnly, SameSite=Strict)",

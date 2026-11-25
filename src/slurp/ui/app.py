@@ -494,6 +494,42 @@ class Slurp(TransfersTab, App):
     cluster.view.show_login = show
     cluster.attempts += 1
     cluster.ready_generation = None
+    self.webui.publish(cluster, "login", ("new", None)) # (a browser that shows the login shows this one now)
+
+  # ---- a tab's login from another view (a browser, through ui/webui.py): here, on Textual's loop, as the TUI's own
+  def connect_from_view(self, cluster):
+    """Connect: the login as Connect makes it. The TUI shows it only once it waits for input, as for an automatic
+    reconnect (a browser's Connect does not take the TUI's pane)."""
+    if not self.needs_login(cluster):
+      return False
+    cluster.attempts, cluster.broken_at = 0, None
+    self.login(cluster, show=False)
+    self.refresh_status()
+    return True
+
+  def login_again_from_view(self, cluster):
+    """Log in again after a login ended (a wrong password), as Enter in the TUI's login pane"""
+    t = cluster.login_terminal
+    if t is None or not t.done or not cluster.destination:
+      return False
+    self.login(cluster, show=cluster.view.show_login)
+    if cluster is self.cluster:
+      remote.ssh_connection = cluster.connection
+      self.show_tab_shell()
+    self.refresh_status()
+    return True
+
+  def close_login_from_view(self, cluster):
+    """✕ on the login: gives up the connection, as closing it in the TUI's pane"""
+    if cluster.login_terminal is None:
+      return False
+    self.disconnect(cluster)
+    cluster.login_terminal = None
+    self.webui.publish(cluster, "login", ("gone", None))
+    if cluster is self.cluster:
+      self.show_tab_shell()
+    self.refresh_status()
+    return True
 
   def too_many_keys(self, c, lines):
     """The server ended the login after too many keys (ssh offers the agent's keys before the configured one, e.g. a

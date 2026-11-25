@@ -1,0 +1,126 @@
+"""One browser tab's view of slurp (the TUI's ViewState, per browser): the app's tabs, the one it shows, and per tab
+its panel: the state of its connection, Connect, its login when this browser is to see it, and (next) its job list.
+The tabs themselves, their connections and logins are the app's, shared by every view."""
+
+
+class TabPanel:
+  """An app tab, as one browser shows it"""
+
+  def __init__(self, view, uid):
+    from nicegui import ui
+    from .login import LoginView
+    self.view, self.uid = view, uid
+    self.row = {}
+    self.login_shown_for = None # the login this browser shows (it connected, or the login waited for input): it stays
+                                # shown until the tab is ready (a failed one: its messages can be read)
+    self.asked = False          # this browser clicked Connect: the next login is shown at once
+    with ui.column().classes("w-full gap-2") as self.box:
+      with ui.row().classes("items-center gap-3") as self.connect_bar:
+        self.connect_note = ui.markdown("")
+        self.connect_button = ui.button("Connect", on_click=self.connect).props("no-caps")
+      self.login = LoginView(view.core, view.hub, view.client, uid, on_change=self.refresh)
+      self.login.card.visible = False
+
+  def update(self, row):
+    self.row = row
+    self.refresh()
+
+  def refresh(self):
+    row = self.row
+    login = row.get("login")
+    where = row.get("destination") or ""
+    idle = bool(row.get("needs_login")) and (row.get("state") in ("new", "closed") or not row.get("wanted"))
+    connecting = row.get("state") == "connecting"
+    # the login: shown when this browser asked for it, or it waits for input (sticky for that login); ended: only
+    # where it was shown; the tab ready: hidden (as the TUI's login_visible, per browser)
+    session = login["session"] if login else None
+    if login and (self.asked or login["may_need_user"]) and not row.get("ready"):
+      self.login_shown_for, self.asked = session, False
+    shown = bool(login) and not row.get("ready") and self.login_shown_for == session and (connecting or login["done"])
+    if shown and self.login.session != session:
+      from nicegui import background_tasks
+      background_tasks.create(self.login.attach(), name="login view")
+    self.login.card.visible = shown
+    # the note (the TUI's connect panel): not connected, with Connect; connecting
+    if idle:
+      self.connect_note.content = f"**Not connected to {where}**  \nthe jobs are listed once you are logged in"
+    elif connecting and shown:
+      self.connect_note.content = f"**Connecting to {where} …**  \nlog in below"
+    self.connect_bar.visible = bool(row.get("destination")) and (idle or connecting and shown)
+    self.connect_button.visible = idle
+
+  async def connect(self):
+    self.asked = True
+    if not await self.view.core.connect(self.uid):
+      self.asked = False
+
+
+class BrowserView:
+  """The page of one browser tab: the app's tabs in the header, the panel of the one it shows"""
+
+  def __init__(self, server, client):
+    self.server, self.core, self.hub, self.client = server, server.core, server.hub, client
+    self.panels = {}  # uid -> TabPanel (made when the tab is first shown; kept while the page is there)
+    self.tab_items = {} # uid -> its ui.tab
+    self.rows = {}
+    self.shown = None
+
+  def build(self):
+    from nicegui import ui
+    from ..resources import logo
+    with ui.header().classes("items-center gap-3 py-1"):
+      ui.html(logo.svg(size=32, boxed=True), sanitize=False) # (slurp's own drawing)
+      ui.label("slurp").classes("text-xl font-bold")
+      self.tabs = ui.tabs(on_change=lambda e: self.show(e.value)).props("dense inline-label no-caps")
+      ui.space()
+      self.connection = ui.label("").classes("text-sm").props('data-testid="connection"')
+    self.area = ui.column().classes("w-full")
+    self.update(self.core.tabs())
+    self.hub.subscribe(self.client, None, "tabs", self.update) # (the app pushes them when they change)
+
+  def update(self, rows):
+    from nicegui import ui
+    self.rows = {r["id"]: r for r in rows}
+    for uid in [u for u in self.tab_items if u not in self.rows]: # (a tab closed in the TUI)
+      self.tabs.remove(self.tab_items.pop(uid))
+      panel = self.panels.pop(uid, None)
+      if panel is not None:
+        panel.box.delete()
+    for row in rows:
+      label = f"{row['name']} {row['connection'].split(' ', 1)[0]}" if row.get("destination") else row["name"]
+      item = self.tab_items.get(row["id"])
+      if item is None:
+        with self.tabs:
+          item = self.tab_items[row["id"]] = ui.tab(name=str(row["id"]), label=label)
+      elif item.label != label:
+        item.label = label
+        item.update()
+    if self.shown not in self.rows and rows: # (at first the tab the TUI shows; the one shown closed: the first one)
+      first = next((r for r in rows if r.get("in_tui")), rows[0]) if self.shown is None else rows[0]
+      self.tabs.value = str(first["id"])
+      self.show(str(first["id"]))
+    for uid, panel in self.panels.items():
+      panel.update(self.rows[uid])
+    self.show_connection()
+
+  def show(self, name):
+    from nicegui import ui
+    try:
+      uid = int(name)
+    except (TypeError, ValueError):
+      return
+    if uid not in self.rows:
+      return
+    self.shown = uid
+    if uid not in self.panels:
+      with self.area:
+        self.panels[uid] = TabPanel(self, uid)
+      self.panels[uid].update(self.rows[uid])
+    for u, panel in self.panels.items():
+      panel.box.visible = u == uid
+    self.show_connection()
+    ui.page_title(f"slurp · {self.rows[uid]['name']}")
+
+  def show_connection(self):
+    row = self.rows.get(self.shown)
+    self.connection.text = f"{row['where']} · {row['connection']}" if row else ""

@@ -92,10 +92,10 @@ def test_w_in_slurps_own_processes(check, tmp_path, browser_name):
       try:
         page = browser.new_page()
         response = page.goto(base + f"/?token={token}")
-        page.get_by_text("Tabs").wait_for(timeout=15000)
-        row = page.locator("tr", has_text="Local").inner_text(timeout=10000)
+        page.get_by_role("tab").filter(has_text="Local").first.click(timeout=15000)
+        state = page.get_by_test_id("connection").inner_text(timeout=10000)
         check("the browser: the web UI (NiceGUI in the app, through the holder), with the app's tabs",
-              response.status == 200 and "local" in row, row)
+              response.status == 200 and "local" in state, state)
         live = False
         for _ in range(40):
           term.pump(0.25)

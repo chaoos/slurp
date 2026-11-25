@@ -4,7 +4,6 @@ reloads a page with its address), so the UI never moves to another address; view
 What it shows comes from the server's core (the app's, built on Textual's loop and handed over as plain data): the
 pages only read it."""
 
-LEVEL_CLASS = {"good": "text-positive", "warn": "text-warning", "bad": "text-negative"}
 
 # A page that loses slurp without being told (its link's address went away, e.g. a Cloudflare tunnel replaced, or its
 # connection is down for long) says so after a minute, instead of staying under NiceGUI's "Connection lost. Trying to
@@ -44,30 +43,14 @@ GONE_SCRIPT = """<script>
 })();
 </script>"""
 
-TAB_COLUMNS = [
-  {"name": "name", "label": "Tab", "field": "name", "align": "left"},
-  {"name": "where", "label": "Where", "field": "where", "align": "left"},
-  {"name": "connection", "label": "Connection", "field": "connection", "align": "left"},
-]
-
 def build(server):
   """Register the pages (again: NiceGUI's test fixture clears them; a page registered again replaces the old one)"""
   from fastapi import Request
   from nicegui import Client, ui
-  from ..resources import logo
+  from .view import BrowserView
 
   @ui.page("/")
   async def index(client: Client, request: Request):
     server.page_opened(client, request)
     ui.add_body_html(GONE_SCRIPT)
-    with ui.header().classes("items-center gap-3 py-2"):
-      ui.html(logo.svg(size=32, boxed=True), sanitize=False) # (slurp's own drawing)
-      ui.label("slurp").classes("text-xl font-bold")
-    ui.label("Tabs").classes("text-lg")
-    table = ui.table(columns=TAB_COLUMNS, rows=[], row_key="id").classes("w-full").props("flat bordered")
-    table.add_slot("body-cell-connection",
-                   '<q-td :props="props"><span :class="props.row.level_class">{{ props.value }}</span></q-td>')
-    def show(rows):
-      table.rows = [dict(row, level_class=LEVEL_CLASS.get(row.get("level"), "")) for row in rows]
-    show(server.core.tabs())
-    server.hub.subscribe(client, None, "tabs", show) # (the app pushes them when they change)
+    BrowserView(server, client).build()

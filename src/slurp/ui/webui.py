@@ -6,6 +6,7 @@ docs/remote/web-access.md."""
 import asyncio
 import logging
 import threading
+import time
 
 from ..cluster import remote
 from ..links import holder
@@ -21,6 +22,7 @@ class WebCore:
     self.app = app
     self.rows = ()
     self.loop = None # Textual's loop (taken by WebUI.tick)
+    self.taps = {} # a browser's sink of a login -> the login (TerminalSession) it taps
 
   def tabs(self):
     return list(self.rows)
@@ -39,6 +41,52 @@ class WebCore:
       return fn(*args)
     return await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(run(), loop))
 
+  # ---- commands (on NiceGUI's loop; each runs on Textual's loop, through the app's own code)
+  def on_tab(self, uid, fn, *args):
+    cluster = self.cluster(uid)
+    return fn(cluster, *args) if cluster is not None else None
+
+  async def connect(self, uid):
+    """Connect the tab (log in): True if a login started"""
+    return await self.call(self.on_tab, uid, self.app.connect_from_view)
+
+  async def login_again(self, uid):
+    return await self.call(self.on_tab, uid, self.app.login_again_from_view)
+
+  async def login_close(self, uid):
+    """✕ on the login: gives up the connection"""
+    return await self.call(self.on_tab, uid, self.app.close_login_from_view)
+
+  async def login_view(self, uid, sink):
+    """Show the tab's login in a browser: sink(kind, data) gets its output, size and end (called on Textual's loop:
+    the sink hands it over to NiceGUI's loop itself) -> what to draw first (its snapshot, size, end), None without a
+    login. The snapshot and the start of the tap are taken at once: nothing is lost or doubled in between."""
+    def view(cluster):
+      t = cluster.login_terminal
+      if t is None:
+        return None
+      self.drop_tap(sink)
+      t.taps.append(sink)
+      self.taps[sink] = t
+      return {"session": id(t), "snapshot": t.snapshot(), "size": t.size, "done": t.done, "code": t.code, "title": t.title}
+    return await self.call(self.on_tab, uid, view)
+
+  async def login_unview(self, sink):
+    await self.call(self.drop_tap, sink)
+
+  def drop_tap(self, sink):
+    t = self.taps.pop(sink, None)
+    if t is not None and sink in t.taps:
+      t.taps.remove(sink)
+
+  async def login_write(self, uid, data):
+    """The browser's keys to the tab's login (bytes)"""
+    def write(cluster):
+      t = cluster.login_terminal
+      if t is not None and not t.done:
+        t.write(data)
+    await self.call(self.on_tab, uid, write)
+
   def update(self):
     """(on Textual's loop) The tabs and the state of their connections -> whether they changed"""
     rows = []
@@ -56,7 +104,16 @@ class WebCore:
       # (the dot as on the TUI's tabs: ● connected, ◌ connecting or not answering, ○ not connected)
       dot = ("●" if not cluster.destination or c is not None and c.ready and (c.responding() or 0) <= remote.PING_SLOW
              else "○" if c is None or c.state in ("new", "closed") else "◌")
-      rows.append({"id": cluster.uid, "name": cluster.name, "where": where, "connection": f"{dot} {words}", "level": level})
+      t = cluster.login_terminal
+      login = None
+      if t is not None:
+        printed = t.vt is not None and any(line.strip() for line in t.vt.display) # (pyte's screen: read here only)
+        login = {"session": id(t), "done": t.done, "code": t.code, # (may need the user: as the TUI's login_visible)
+                 "may_need_user": bool(c is not None and c.state == "connecting" and printed and time.monotonic() - c.connecting_since > 1)}
+      rows.append({"id": cluster.uid, "name": cluster.name, "where": where, "connection": f"{dot} {words}", "level": level,
+                   "destination": cluster.destination, "state": "local" if not cluster.destination else c.state if c is not None else "new",
+                   "wanted": bool(c is not None and c.wanted), "ready": bool(not cluster.destination or c is not None and c.ready),
+                   "needs_login": self.app.needs_login(cluster), "login": login, "in_tui": cluster is self.app.cluster})
     rows = tuple(rows)
     changed, self.rows = rows != self.rows, rows
     return changed

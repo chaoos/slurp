@@ -4,18 +4,53 @@ import asyncio
 import json
 import re
 
-TABS = [{"id": 0, "name": "Local", "where": "this machine", "connection": "● local", "level": "good"},
-        {"id": 1, "name": "daint", "where": "user@daint.alps.cscs.ch", "connection": "● healthy · 12 ms", "level": "good"},
-        {"id": 2, "name": "jureca", "where": "jureca", "connection": "○ not connected", "level": "warn"}]
+def tab(uid, name, where, connection, level, destination=None, state="local", ready=True, needs_login=False, in_tui=False):
+  return {"id": uid, "name": name, "where": where, "connection": connection, "level": level, "destination": destination,
+          "state": state, "wanted": state not in ("local", "new", "closed"), "ready": ready, "needs_login": needs_login,
+          "login": None, "in_tui": in_tui}
+
+TABS = [tab(10, "Local", "this machine", "● local", "good"),
+        tab(11, "daint", "user@daint.alps.cscs.ch", "● healthy · 12 ms", "good", "daint", "ready", in_tui=True),
+        tab(12, "jureca", "jureca", "○ not connected", "warn", "jureca", "new", ready=False, needs_login=True)]
 
 
 class FakeCore:
-  """What the app gives the web UI (ui/webui.py's WebCore): the tabs, as plain data"""
+  """What the app gives the web UI (ui/webui.py's WebCore): the tabs as plain data, the commands (recorded), a login
+  (login_view's answer: login; its sink: sinks)"""
   def __init__(self, rows=()):
     self.rows = [dict(r) for r in rows]
+    self.calls = []
+    self.sinks = []
+    self.login = None # what login_view answers (None: no login)
 
   def tabs(self):
     return list(self.rows)
+
+  def cluster(self, uid):
+    return None
+
+  async def connect(self, uid):
+    self.calls.append(("connect", uid))
+    return True
+
+  async def login_again(self, uid):
+    self.calls.append(("login_again", uid))
+
+  async def login_close(self, uid):
+    self.calls.append(("login_close", uid))
+
+  async def login_view(self, uid, sink):
+    self.calls.append(("login_view", uid))
+    if self.login is None:
+      return None
+    self.sinks.append(sink)
+    return dict(self.login)
+
+  async def login_unview(self, sink):
+    self.calls.append(("login_unview",))
+
+  async def login_write(self, uid, data):
+    self.calls.append(("login_write", uid, data))
 
 
 class Front:
