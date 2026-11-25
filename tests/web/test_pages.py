@@ -37,12 +37,13 @@ def test_the_tabs_and_their_connections(check, core):
                    ("jureca", "jureca", "○ not connected", "text-warning")], rows)
     core.rows[2] = dict(core.rows[2], connection="◌ connecting", level="warn")
     core.rows.append({"id": 3, "name": "new", "where": "new", "connection": "○ not connected", "level": "warn"})
+    server.push(None, "tabs", core.tabs()) # (as the app publishes them: from another thread, through NiceGUI's loop)
     for _ in range(30):
-      await asyncio.sleep(0.1)
+      await asyncio.sleep(0.05)
       if tab_rows(user) and len(tab_rows(user)) == 4:
         break
     rows = tab_rows(user)
-    check("it follows the app: a connection's new state, a new tab (within a second)",
+    check("it follows what the app publishes: a connection's new state, a new tab",
           rows and rows[2][2] == "◌ connecting" and rows[3][0] == "new", rows)
     check("the page knows which web link it came through (none here: no holder in front)", list(server.pages.values()) == [""], server.pages)
   simulate(core, scenario)

@@ -153,7 +153,9 @@ class StartFailed(RuntimeError):
 class WebServer:
   """NiceGUI on its thread; the pages open in it and the web link each came through"""
   def __init__(self, core):
+    from .hub import Hub
     self.core = core
+    self.hub = Hub() # the pages' subscriptions to what the app publishes
     self.server = self.thread = self.path = None
     self.inode = None     # (of the socket it bound: a socket file removed meanwhile is found)
     self.own_dir = False  # (its directory was made for it: removed with it)
@@ -290,6 +292,17 @@ class WebServer:
     """Run a coroutine on NiceGUI's loop, from another thread; its result"""
     from nicegui import core
     return asyncio.run_coroutine_threadsafe(coro, core.loop).result(timeout)
+
+  def push(self, uid, topic, data=None):
+    """(any thread; it does not wait) What the app published, to the pages that show it (web/hub.py)"""
+    from nicegui import core
+    loop = core.loop
+    if loop is None or loop.is_closed():
+      return
+    try:
+      loop.call_soon_threadsafe(self.hub.dispatch, uid, topic, data)
+    except RuntimeError: # (its loop ended meanwhile)
+      pass
 
   async def _end_pages(self, link, message, delete=False):
     from nicegui import Client

@@ -67,11 +67,7 @@ def build(server):
     table = ui.table(columns=TAB_COLUMNS, rows=[], row_key="id").classes("w-full").props("flat bordered")
     table.add_slot("body-cell-connection",
                    '<q-td :props="props"><span :class="props.row.level_class">{{ props.value }}</span></q-td>')
-    shown = []
-    def refresh():
-      rows = [dict(row, level_class=LEVEL_CLASS.get(row.get("level"), "")) for row in server.core.tabs()]
-      if rows != shown:
-        shown[:] = rows
-        table.rows = rows
-    refresh()
-    ui.timer(1.0, refresh)
+    def show(rows):
+      table.rows = [dict(row, level_class=LEVEL_CLASS.get(row.get("level"), "")) for row in rows]
+    show(server.core.tabs())
+    server.hub.subscribe(client, None, "tabs", show) # (the app pushes them when they change)

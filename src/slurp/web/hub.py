@@ -1,0 +1,47 @@
+"""What the app pushes, to the pages that show it: on NiceGUI's loop, each page subscribes to a tab's topics (or to a
+topic of every tab), and gets what the app publishes there, in its own client's context (its notifications, its
+elements), as long as the page is there. The app publishes on Textual's loop; WebServer.push hands it over.
+
+Topics (data):
+  tabs        the tabs and the state of their connections (None: every tab)
+  jobs        the job list of the tab changed (listed, loaded, checked, its categories, its load started or ended)
+  login       the tab's login: ("data", bytes) its output, ("new", None) a new login (start again from its snapshot)
+  notice      a notification nobody caused (an automatic reconnect, "connected to", a link event): (title, message,
+              severity)
+Subscribers must be quick: they run on NiceGUI's loop, which serves every browser."""
+
+import logging
+
+log = logging.getLogger("slurp")
+
+ANY = None # (the tab of a subscription to a topic of every tab)
+
+
+class Hub:
+  def __init__(self):
+    self.subscribers = {} # (tab uid or ANY, topic) -> [(client, fn)]
+
+  def subscribe(self, client, uid, topic, fn):
+    """fn(data) when the app publishes the topic for the tab (uid ANY: for every tab, fn(uid, data)), in the client's
+    context, until the client is gone or the returned function is called"""
+    entry = (client, fn)
+    self.subscribers.setdefault((uid, topic), []).append(entry)
+    def end():
+      entries = self.subscribers.get((uid, topic), [])
+      if entry in entries:
+        entries.remove(entry)
+    client.on_delete(end)
+    return end
+
+  def dispatch(self, uid, topic, data):
+    """(on NiceGUI's loop) What the app published, to its subscribers"""
+    keys = [((uid, topic), (data,))] + ([((ANY, topic), (uid, data))] if uid is not ANY else [])
+    for key, args in keys:
+      for client, fn in list(self.subscribers.get(key, [])):
+        if client.is_deleted:
+          continue
+        try:
+          with client:
+            fn(*args)
+        except Exception:
+          log.exception(f"the web UI: a page's subscriber of {topic} failed")

@@ -13,18 +13,36 @@ from ..links import holder
 log = logging.getLogger("slurp")
 
 class WebCore:
-  """What the web UI's pages read, from NiceGUI's thread: plain data the app builds on Textual's loop (update)"""
+  """What the web UI gets of the app (web/ imports nothing of slurp.ui: the app hands it this). On NiceGUI's loop it
+  reads plain data the app builds on Textual's loop (update) and the tabs' shared objects (ClusterState: read only), and
+  hears what the app publishes (WebServer.push, web/hub.py). What changes the app's state runs on Textual's loop:
+  call()."""
   def __init__(self, app):
     self.app = app
     self.rows = ()
+    self.loop = None # Textual's loop (taken by WebUI.tick)
 
   def tabs(self):
     return list(self.rows)
 
+  def cluster(self, uid):
+    """The tab with that id (ClusterState: read only), None if it is gone"""
+    return next((c for c in list(self.app.clusters) if c.uid == uid), None)
+
+  async def call(self, fn, *args):
+    """(on NiceGUI's loop) fn(*args) on Textual's loop, where the app's state changes; its result (its error: raised).
+    NiceGUI's loop is not held meanwhile (app.call_from_thread would hold it: every browser would wait)."""
+    loop = self.loop
+    if loop is None or loop.is_closed():
+      raise RuntimeError("slurp is ending")
+    async def run():
+      return fn(*args)
+    return await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(run(), loop))
+
   def update(self):
-    """(on Textual's loop) The tabs and the state of their connections"""
+    """(on Textual's loop) The tabs and the state of their connections -> whether they changed"""
     rows = []
-    for i, cluster in enumerate(self.app.clusters):
+    for cluster in self.app.clusters:
       c = cluster.connection
       if not cluster.destination:
         where, level, words = "this machine", "good", "local"
@@ -38,8 +56,10 @@ class WebCore:
       # (the dot as on the TUI's tabs: ● connected, ◌ connecting or not answering, ○ not connected)
       dot = ("●" if not cluster.destination or c is not None and c.ready and (c.responding() or 0) <= remote.PING_SLOW
              else "○" if c is None or c.state in ("new", "closed") else "◌")
-      rows.append({"id": i, "name": cluster.name, "where": where, "connection": f"{dot} {words}", "level": level})
-    self.rows = tuple(rows)
+      rows.append({"id": cluster.uid, "name": cluster.name, "where": where, "connection": f"{dot} {words}", "level": level})
+    rows = tuple(rows)
+    changed, self.rows = rows != self.rows, rows
+    return changed
 
 class WebUI:
   """The web UI of this slurp: started with the web view (W), stopped with it. The web commands go to the holder over
@@ -172,10 +192,19 @@ class WebUI:
     """The pages of the web UI open now (blocking: a second at most)"""
     return self.server.browsers() if self.running else 0
 
+  def publish(self, cluster, topic, data=None):
+    """(on Textual's loop) What changed of a tab (cluster None: of every tab), to the pages that show it (web/hub.py's
+    topics); nothing without the web UI"""
+    if self.running:
+      self.server.push(cluster.uid if cluster is not None else None, topic, data)
+
   def tick(self):
     """(each second, on Textual's loop) What the pages show; a socket file that was removed"""
+    if self.core.loop is None:
+      self.core.loop = asyncio.get_running_loop()
     if self.running:
-      self.core.update()
+      if self.core.update():
+        self.publish(None, "tabs", self.core.tabs())
       self.server.keep_fresh()
       if not self.healing and not self.server.socket_ok():
         self.healing = True
