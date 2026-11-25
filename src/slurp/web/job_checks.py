@@ -12,45 +12,12 @@ from ..checks import placement
 from ..cluster import remote
 from ..cluster.jobs import FAILED_JOB_STATES
 from ..state import log
-from .joblist import STYLE_CLASS
+from .findings_list import MONO, FindingsList, fix_preview, keyless, mark_lines, show_parts # (also the script view's)
 from .jobview import SECTION
-
-# the styles of the texts of the checks (Rich's names), as the page's classes: the job list's, and the colours of
-# Placement's tasks
-STYLES = {**STYLE_CLASS, "cyan": "text-cyan-8", "magenta": "text-purple-7", "bright_cyan": "text-cyan-5",
-          "bright_magenta": "text-purple-4", "bright_green": "text-green-5", "bright_yellow": "text-amber-6",
-          "bright_blue": "text-blue-5", "bright_red": "text-red-5"}
-LINK = "text-primary cursor-pointer underline"
-TITLE = {checks.ERROR: "text-red-8", checks.WARNING: "text-amber-9", checks.INFO: ""} # (an entry: the TUI's $error, $warning)
-MARK = {checks.ERROR: "bg-red-1", checks.WARNING: "bg-amber-1", checks.INFO: "bg-cyan-1"} # (a line of the script with findings)
-AT_LINE = "outline: 2px solid var(--q-primary); outline-offset: -2px" # (the line a finding went to)
-INLINE = "display: inline; white-space: pre-wrap"
-MONO = "font-family: monospace"
 
 # (the scroll to a part of a dialog, once the dialog shows it)
 SCROLL = ('(function go(n) {{ const e = document.getElementById("{id}"); if (e && e.offsetParent !== null) '
           'e.scrollIntoView({{block: "start"}}); else if (n > 0) setTimeout(() => go(n - 1), 100); }})(50);')
-
-
-def style_class(style):
-  """The page's classes of a style name ("bold red", "dim", a colour)"""
-  return STYLES[style] if style in STYLES else " ".join(STYLES.get(word, "") for word in style.split())
-
-def keyless(text):
-  """A text of the checks without the TUI's key of the guides (F1): the web UI has no keys (and the guides come later)"""
-  return text.replace(" (F1)", "")
-
-def show_parts(parts, on_link=None, mono=False):
-  """Parts (text, style; a link (text, "link", target)) as one text that flows, in the current container"""
-  from nicegui import ui
-  for part in parts:
-    label = ui.label(part[0]).style(INLINE + ("; " + MONO if mono else ""))
-    if len(part) == 3:
-      label.classes(LINK)
-      if on_link is not None:
-        label.on("click", lambda _, target=part[2]: on_link(target))
-    else:
-      label.classes(style_class(part[1]))
 
 
 class ChecksSection:
@@ -61,7 +28,6 @@ class ChecksSection:
     from nicegui import ui
     self.view = view
     self.shown = None    # the check shown (findings.Checked)
-    self.entries = []    # [(a finding's key, its entry)], as shown
     self.live = None     # Placement's result: the next checks see where the tasks run
     self.running = None  # this view's own check while it runs (its results follow: other views' are not shown)
     self.got = False     # …something of it came
@@ -81,8 +47,8 @@ class ChecksSection:
       self.changed_button = ui.button("What changed", on_click=self.what_changed).props("no-caps dense") \
         .tooltip("the script and the command line, compared with the last run of this job that worked")
       ui.button("Rule catalogue", on_click=lambda: self.catalogue()).props("no-caps dense")
-    self.summary = ui.element("div").classes("w-full")
-    self.list = ui.column().classes("w-full gap-0")
+    self.found = FindingsList(self.catalogue, self.copy, self.mute, self.go_to_line)
+    self.summary, self.list = self.found.summary, self.found.list
     self.script_box = ui.column().classes("w-full gap-1")
     self.script_box.visible = False
     self.unsubscribe = view.panel.view.hub.subscribe(view.client, view.uid, "checks", self.shared)
@@ -194,47 +160,21 @@ class ChecksSection:
   def summary_parts(self):
     return findings.summary_parts(self.shown.findings, self.shown.note) if self.shown is not None else []
 
+  @property
+  def entries(self):
+    """[(a finding's key, its entry)], as shown"""
+    return self.found.entries
+
   def show_summary(self, parts):
-    self.summary.clear()
-    with self.summary:
-      show_parts(parts, lambda _: self.catalogue())
+    self.found.show_summary(parts)
 
   def show(self, checked):
     """A check: its summary; its entries (the same findings again, e.g. its second part: they stay as they are, else
     they are made anew, those that were open open again); the script with the lines of the findings"""
-    from nicegui import ui
     self.shown = checked
     self.show_summary(self.summary_parts())
     self.show_script()
-    keys = [findings.finding_key(f) for f in checked.findings]
-    if self.entries and keys == [k for k, _ in self.entries]:
-      return
-    expanded = {k for k, entry in self.entries if entry.value}
-    self.list.clear()
-    self.entries = []
-    with self.list:
-      for f, key in zip(checked.findings, keys):
-        with ui.expansion(findings.finding_title(f), value=key in expanded).classes("w-full") \
-               .props(f'dense header-class="{TITLE[f.severity]}"') as entry:
-          self.entry_body(f)
-        self.entries.append((key, entry))
-
-  def entry_body(self, f):
-    """Why it matters, how to fix it (a snippet to copy), the rule in the catalogue; its line in the script, Mute"""
-    from nicegui import ui
-    with ui.column().classes("w-full gap-1 q-pl-lg q-pb-sm"):
-      for line in findings.finding_parts(f):
-        with ui.element("div").classes("w-full"):
-          show_parts([(keyless(p[0]), *p[1:]) for p in line], lambda target: self.catalogue(target.partition(":")[2]))
-      if f.snippet:
-        with ui.row().classes("items-start gap-2 w-full no-wrap"):
-          ui.label(f.snippet).classes("col q-px-sm bg-grey-2 rounded-borders").style(f"white-space: pre; {MONO}; overflow-x: auto")
-          ui.button("Copy", on_click=lambda: self.copy(f)).props("no-caps dense flat")
-      with ui.row().classes("gap-2"):
-        if f.line and self.shown is not None and self.shown.script is not None:
-          ui.button(f"Go to line {f.line}", on_click=lambda: self.go_to_line(f.line)).props("no-caps dense flat")
-        ui.button(f"Mute {f.rule.id} everywhere", on_click=lambda: self.mute(f)).props("no-caps dense flat") \
-          .tooltip(findings.MUTE_TIP)
+    self.found.show(checked.findings, lines=checked.script is not None)
 
   async def copy(self, f):
     """The fix to this browser's clipboard (where the browser lets the page: else to copy by hand)"""
@@ -272,18 +212,7 @@ class ChecksSection:
   def mark_lines(self):
     """The lines with findings marked (by the most severe; their findings as the line's tooltip), the line gone to
     outlined"""
-    lines = self.script.value.count("\n") + 1
-    worst, tips = {}, {}
-    for f in self.shown.findings:
-      if f.line and 1 <= f.line <= lines:
-        if f.line not in worst or checks.SEVERITY_ORDER[f.severity] < checks.SEVERITY_ORDER[worst[f.line]]:
-          worst[f.line] = f.severity
-        tips.setdefault(f.line, []).append(findings.finding_title(f, with_line=False))
-    marks = [{"kind": "line", "line": n, "class": MARK[severity]} for n, severity in sorted(worst.items())]
-    if self.at_line and 1 <= self.at_line <= lines:
-      marks.append({"kind": "line", "line": self.at_line, "attributes": {"style": AT_LINE}})
-    self.script.decorations = marks
-    self.script.line_tooltips = {n: "\n".join(t) for n, t in tips.items()}
+    mark_lines(self.script, self.shown.findings, self.at_line)
 
   def go_to_line(self, line):
     """A finding's line: the script scrolled there, the line marked"""
@@ -327,17 +256,7 @@ class ChecksSection:
       ui.notify("none of the findings can be fixed automatically: see How to fix in each", timeout=6000, caption=self.caption())
       return
     base, target = fixes.fixed_copy_paths(self.view.job)
-    with ui.dialog() as dialog, ui.card().classes("w-full max-w-5xl"):
-      ui.label(f"Fixed copy of {base}").classes("font-bold")
-      ui.label(fixes.fixes_text(done)).style("white-space: pre-wrap")
-      ui.code(fixes.fixes_diff(base, target, ctx.script.text, new), language="diff").classes("w-full") \
-        .style("max-height: 55vh; overflow: auto")
-      with ui.row().classes("w-full justify-end"):
-        ui.button("Cancel", on_click=lambda: dialog.submit(False)).props("no-caps flat")
-        ui.button(f"Write {target.rsplit('/', 1)[-1]}", on_click=lambda: dialog.submit(True)).props("no-caps")
-    write = await dialog
-    if not dialog.is_deleted:
-      dialog.delete()
+    write = await fix_preview(base, target, ctx.script.text, new, done)
     if write and self.reachable():
       self.write_copy(target, new)
 
