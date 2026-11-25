@@ -304,6 +304,7 @@ class Slurp(TransfersTab, App):
     from ..cluster import jobcache
     for cluster in self.clusters: # (the list of the last load at once: until the cluster answers, or if it does not)
       jobcache.load(cluster)
+      joblist.assign_categories(cluster) # (its jobs' categories: a browser may draw a tab the TUI has not)
     self.shell = None # TerminalSession shown on the right of every window
     self.sort_column, self.sort_reverse = "jobid", True
     self.job_filter = ""
@@ -979,6 +980,7 @@ class Slurp(TransfersTab, App):
       self.clusters[-1].pre_login, self.clusters[-1].pre_login_fallback = pre_login, fallback
     from ..cluster import jobcache
     jobcache.load(self.clusters[-1])
+    joblist.assign_categories(self.clusters[-1])
     self.refresh_cluster_tabs()
     self.activate_cluster(len(self.clusters) - 1) # (logs in right away: the user just asked for it)
     self.save_tabs()
