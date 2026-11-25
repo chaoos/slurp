@@ -1,5 +1,5 @@
 """Transfers: the manager with several views of it (the terminal's, each browser's): what a click causes is said to who
-clicked (tell)"""
+clicked (tell), a transfer is shown until its last view goes"""
 import queue
 import time
 import types
@@ -63,6 +63,35 @@ def between(m, src, dst, name="t", **fields):
 def teller():
   told = []
   return told, lambda message, severity, title, seconds: told.append((message, severity, title, seconds))
+
+
+# ---- shown: by how many views
+def test_shown_until_the_last_view_goes(check, tmp_path, monkeypatch):
+  """Two views of a transfer (the terminal's, a browser's): one goes, it is still shown (and its run looked at as
+  often); a view of another transfer does not count for it"""
+  app, m = manager(tmp_path)
+  here = app.clusters[0]
+  t, other = between(m, here, here, runs_on="detached"), between(m, here, here, name="other")
+  check("not shown", t.id not in m.shown and len(m.shown) == 0)
+  m.shown.add(t.id); m.shown.add(t.id); m.shown.add(other.id)
+  check("two views: shown", t.id in m.shown and sorted(m.shown) == sorted([t.id, other.id]))
+  m.shown.discard(t.id)
+  check("one of them gone: still shown", t.id in m.shown)
+  t.run = {"kind": "detached", "folder": "/x"}
+  m.followed[t.id] = 0
+  monkeypatch.setattr(m, "poll", lambda t: None)
+  before = time.monotonic()
+  m.tick()
+  check("…its run looked at as often as a shown one", before + MG.POLL_SHOWN <= m.followed[t.id] < before + MG.POLL_HIDDEN, m.followed[t.id] - before)
+  m.shown.discard(t.id)
+  check("the last one gone: not shown", t.id not in m.shown and other.id in m.shown)
+  m.shown.discard(t.id)
+  m.shown.add(t.id)
+  check("a view that went twice does not hide the next one", t.id in m.shown)
+  m.polling.discard(t.id); m.shown.discard(t.id); m.followed[t.id] = 0
+  before = time.monotonic()
+  m.tick()
+  check("not shown: looked at less often", m.followed[t.id] >= before + MG.POLL_HIDDEN)
 
 
 # ---- a pause that does not work

@@ -37,6 +37,31 @@ def client_side(route):
   """Which end runs rsync: "source" or "dest" """
   return "dest" if route == "direct-pull" else "source"
 
+class Shown:
+  """The ids of the transfers whose details are shown, counted: several views (the terminal's, each browser's) show
+  the same transfer, and it is shown until the last of them goes. As a set to its users: add, discard, in"""
+  def __init__(self):
+    self.views = {} # id -> how many views show it
+
+  def add(self, tid):
+    self.views[tid] = self.views.get(tid, 0) + 1
+
+  def discard(self, tid):
+    left = self.views.get(tid, 0) - 1
+    if left > 0:
+      self.views[tid] = left
+    else:
+      self.views.pop(tid, None)
+
+  def __contains__(self, tid):
+    return tid in self.views
+
+  def __iter__(self):
+    return iter(list(self.views))
+
+  def __len__(self):
+    return len(self.views)
+
 class Manager:
   def __init__(self, app, store=None, endpoints=None):
     self.app = app
@@ -50,7 +75,7 @@ class Manager:
     self.stopping = set()   # ids of runs on this machine being paused
     self.followed = {}      # id -> next time to look at its run on the cluster
     self.polling = set()    # ids being looked at now
-    self.shown = set()      # ids whose details (or the list) are shown: looked at more often
+    self.shown = Shown()    # ids whose details are shown (counted: by each view of them): looked at more often
     self.listeners = []     # fn(transfer or None) on the UI thread when something changed
     self.checking = set()   # ids being checked again (their details: Check again)
     self.logins = {}        # id -> ((open, login node) or (None, why), when looked): your login of a direct route
