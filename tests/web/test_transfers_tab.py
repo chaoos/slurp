@@ -83,6 +83,46 @@ def test_a_new_browser_while_the_terminal_shows_transfers(check, core):
   simulate(core, scenario)
 
 
+def test_a_new_browser_without_cluster_tabs_while_the_terminal_shows_transfers(check, core):
+  from test_pages import simulate
+  core.rows.clear()
+  core.clusters.clear()
+  core.xfer.in_transfers = True
+  core.pump()
+  async def scenario(user, server):
+    core.server = server
+    await user.open("/")
+    await user.should_see("New transfer")
+    view = view_of(user)
+    check("no cluster tab, the terminal shows Transfers: a new browser starts on Transfers too (not on \"No tabs\")",
+          view.in_transfers and view.tabs.value == "transfers" and not view.no_tabs.visible and view.shown is None, (view.tabs.value, view.no_tabs.visible))
+    core.xfer.in_transfers = False
+    core.pump()
+    server.push(None, "tabs", core.tabs())
+    await until(core, lambda: False, 0.3)
+    check("…it stays there when the terminal leaves its own", view.in_transfers)
+  simulate(core, scenario)
+
+
+def test_a_new_browser_without_cluster_tabs(check, core):
+  from test_pages import simulate
+  core.rows.clear()
+  core.clusters.clear()
+  async def scenario(user, server):
+    core.server = server
+    await user.open("/")
+    await user.should_see("No tabs.")
+    view = view_of(user)
+    check("no cluster tab, the terminal does not show Transfers: \"No tabs\", the Transfers tab in the header", not view.in_transfers
+          and view.no_tabs.visible and view.transfers_panel is None)
+    core.xfer.in_transfers = True # (later: the terminal goes to its Transfers tab)
+    core.pump()
+    server.push(None, "tabs", core.tabs())
+    await until(core, lambda: False, 0.3)
+    check("…the terminal going to Transfers later does not move this browser", not view.in_transfers and view.no_tabs.visible)
+  simulate(core, scenario)
+
+
 def test_what_nobody_caused_shows_in_every_browser(check, core):
   from nicegui import core as ngcore
   from nicegui.testing import User

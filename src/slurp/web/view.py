@@ -215,6 +215,7 @@ class BrowserView:
     self.shown = None # the cluster tab it shows (while it shows Transfers: the one shown before, to go back to)
     self.in_transfers = False # it shows the Transfers tab
     self.transfers_panel = None # web/transfers.py's TransfersPanel (made when first shown)
+    self.begun = False # the tabs were shown once (what it starts on is decided)
 
   def build(self):
     from nicegui import ui
@@ -344,6 +345,9 @@ class BrowserView:
       else:
         self.tabs.value = str(first["id"])
         self.show(str(first["id"]))
+    elif not rows and not self.begun and not self.in_transfers and self.core.transfers().get("in_tui"):
+      self.show_transfers() # (at first, no cluster tab at all: Transfers too while the terminal shows its own)
+    self.begun = True
     for uid, panel in self.panels.items():
       panel.update(self.rows[uid])
     self.no_tabs.visible = not rows and not self.in_transfers
