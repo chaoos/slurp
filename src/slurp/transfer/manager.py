@@ -197,12 +197,16 @@ class Manager:
 
   # ---- the wizard's Add and Save, and Delete: the store's part (a view does its own after: its subtab opened, closed)
   def save_transfer(self, new, tid=None):
-    """The wizard's result into the store: Add (tid None: new, not started: it runs on Run now), or Save of the
+    """The wizard's result into the store: Add (tid None: new, not started: it runs on Run now; a draft whose id is
+    stored already was added before: that one is returned as it is, nothing is added or changed), or Save of the
     transfer tid: its settings become new's (its state, its runs and its log stay). Save looks again, the transfer may
     have changed while the wizard was open (another view's click): one that runs or is being checked (Check again, Run
     now's check: its result is for the settings as they were) is not changed, one deleted not put back; else the last
     Save wins. -> (the stored transfer, "") or (None, why not)"""
     if tid is None:
+      stored = self.get(new.id)
+      if stored is not None: # (added already: Add clicked twice, a page's copy of the same draft sent again)
+        return stored, ""
       new.state, new.message = "new", ""
       new.event("set up")
       self.add(new)

@@ -77,3 +77,23 @@ def test_a_check_always_ends(check, tmp_path, monkeypatch):
   check("Check again", m.recheck(t) is True and t.id in m.checking)
   ok = until(app, lambda: t.id not in m.checking, 5)
   check("its Globus part fails: the check ends all the same, with what it found", ok and t.plan.get("routes") == {"relay": {"ok": True}}, (m.checking, t.plan))
+
+
+def test_add_twice_is_one_transfer(check, tmp_path):
+  """Add of a draft that was added already (a second click, a page's copy of the same draft): the stored one, as it
+  is by now; not a second transfer under the same id"""
+  import copy
+  app, m = manager(tmp_path)
+  here = app.clusters[0]
+  ref = {"endpoint": "local", "name": "Local", "tab": M.tab_ref(here)}
+  draft = M.Transfer(M.new_id(), "run42", {**ref, "paths": ["/data/run42"]}, {**ref, "path": "/scratch/in"})
+  changed = []
+  m.listeners.append(lambda t: changed.append(t.id if t else None))
+  first, why = m.save_transfer(copy.deepcopy(draft))
+  first.state, first.runs = "done", [{"started": 1.0, "ended": 2.0, "result": "done"}] # (it ran meanwhile)
+  again, why = m.save_transfer(copy.deepcopy(draft))
+  check("Add again: the one stored, no reason", again is first and why == "", (again, why))
+  check("…one transfer under its id, also in the file", [t.id for t in m.transfers] == [draft.id]
+        and [t.id for t in M.Store(m.store.path).transfers] == [draft.id], [t.id for t in m.transfers])
+  check("…as it is by now (not started anew, not set up a second time), nobody told of a change", first.state == "done" and len(first.runs) == 1
+        and [e[1] for e in first.log] == ["set up"] and changed == [draft.id], (first.state, first.log, changed))
