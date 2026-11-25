@@ -6,7 +6,8 @@ any number of browsers, each with its own view. How a browser gets there (the li
 [One slurp, several views](web-access.md); the terminal page (this very screen in the browser) stays at `/terminal`.
 
 The web UI needs the Python package `nicegui` 4.1 or newer (`pip install "slurp-ui[web]"`). It has no keys of its
-own: what the job list, the job window and the array window reach by a key is a button, a checkbox or a link there.
+own: what the job list, the job window, the array window and the file windows reach by a key is a button, a checkbox
+or a link there.
 Transfers, the categories window, the guides and the rest of the terminal's windows follow.
 
 A dialog that asks for something (Notes…, Categorize…, Cancel job's why, Restart, Run array, a progress file, where
