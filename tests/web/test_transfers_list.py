@@ -348,6 +348,7 @@ def E_transfer(src, dst):
 
 
 def test_reload_and_the_shared_automatic_reload(check, core):
+  from nicegui import ui
   from test_pages import simulate
   local, daint, jureca = with_tabs(core)
   core.transfer("alpha", daint, local)
@@ -359,6 +360,8 @@ def test_reload_and_the_shared_automatic_reload(check, core):
     lst.tick()
     check("the countdown to the next automatic reload, while the list is shown", lst.timer.active and lst.countdown.text.startswith("⟳ ")
           and ":" in lst.countdown.text, lst.countdown.text)
+    tips = [x.text for x in lst.box.descendants() if isinstance(x, ui.tooltip) and x.props.get("target") == f"#{lst.countdown.html_id}"]
+    check("…its tooltip: the job list's words", tips == ["the next automatic refresh of this view (a click: automatic refreshing off, or on again)"], tips)
     click(next(x for x in lst.box.descendants() if getattr(x, "text", "") == "↻ Reload"))
     ok = await until(core, lambda: core.transfers()["reloaded"] > 0)
     check("Reload: the transfers are asked again (all of them)", ok and core.manager.last_reload() > 0, core.transfers()["reloaded"])

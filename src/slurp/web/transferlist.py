@@ -57,7 +57,7 @@ class TransferList:
         self.summary = ui.label("").classes("text-grey-7").props('data-testid="transfers-summary"')
         ui.space()
         self.countdown = ui.button("⟳", on_click=self.toggle_auto_refresh).props("flat dense no-caps") \
-          .tooltip("the next automatic reload of the transfers (a click: automatic refreshing off, or on again)")
+          .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
       with ui.row().classes("items-center gap-2 w-full") as self.actions: # (what acts on the row chosen)
         self.open_button = ui.button("Open", on_click=lambda: self.open(self.chosen)).props("no-caps dense flat") \
           .tooltip("its details, in a subtab (also: a click on its name)")

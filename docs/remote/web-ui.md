@@ -168,7 +168,9 @@ transfers yet, labelled as the terminal's (`⇅ Transfers · 1 running · 42 %`,
 the header says `Transfers` and what runs (`⇅ 1 · 42 % · 12.0 MiB/s`) in place of a tab's connection. A new browser
 starts on the terminal's cluster tab, or on Transfers while the terminal shows its own. Its subtabs: **All
 transfers**, **Endpoints**, and one for each transfer this browser opened (✕ closes the subtab, the transfer goes on;
-it follows the transfer's name and goes when the transfer is deleted, in any view).
+it follows the transfer's name and goes when the transfer is deleted, in any view). A reload of the page loses the
+subtabs a browser opened there (and a wizard that is open: what was set in it), and the browser starts again as a
+new one.
 
 **All transfers** is the terminal's list: the same columns, rows and texts, the bar or `comparing` in Progress. A
 click on a header sorts by it (again: the other way), for this browser only, starting from the order the terminal
