@@ -257,6 +257,36 @@ def test_the_terminal_page_beside_the_web_ui(check):
   with_front(scenario, web_ui=False)
 
 
+def test_the_terminal_pages_font_comes_from_the_holder(check):
+  async def scenario(front):
+    import re
+    h, base = front.holder, front.base
+    async with browser() as s:
+      async with s.get(base + f"/terminal?token={h.web_token}") as r:
+        page = await r.text()
+    links = re.findall(r'<link\s+rel="stylesheet"\s+href="([^"]+)"', page)
+    check("the terminal page asks no one else for a font (textual-serve's template: Google's Roboto Mono)",
+          "googleapis" not in page and "gstatic" not in page and "/fonts/roboto-mono.css" in links, links)
+    async with browser() as stranger: # (no ticket: the same for everyone, as its scripts)
+      async with stranger.get(base + "/fonts/roboto-mono.css") as r:
+        css = await r.text()
+        check("its CSS: from the holder, cached", r.status == 200 and r.content_type == "text/css" and "max-age" in r.headers.get("Cache-Control", ""),
+              (r.status, r.content_type, r.headers.get("Cache-Control")))
+      files = sorted(set(re.findall(r"url\(([^)]+)\)", css)))
+      check("…Roboto Mono, regular and bold, as woff2", "font-family: 'Roboto Mono'" in css and "font-weight: 700" in css
+            and files and all(f.endswith(".woff2") and "/" not in f for f in files), files)
+      for f in files:
+        async with stranger.get(base + "/fonts/" + f) as r:
+          body = await r.read()
+          check(f"…{f}: from the holder", r.status == 200 and r.content_type == "font/woff2" and body[:4] == b"wOF2", (r.status, r.content_type))
+      for raw in ("/fonts/LICENSE.txt", "/fonts/..%2Fslurp-icons.ttf", "/fonts/../../links/holder.py", "/fonts/nothing.woff2"):
+        status = await raw_get(front.port, raw)
+        check(f"nothing else there ({raw})", status == 404, status)
+      async with stranger.get(base + "/fonts/roboto-mono.css", headers={"Host": "evil.example"}) as r:
+        check("…and only for this slurp's addresses", r.status == 421, r.status)
+  with_front(scenario, web_ui=False)
+
+
 def test_the_apps_web_commands(check):
   """The web commands come only from the holder's own app (its key), over a connection it keeps; the web view it
   started is its own: stopped by it (or when it goes), not by a slurp started in a slurp shell"""

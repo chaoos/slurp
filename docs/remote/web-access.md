@@ -112,7 +112,9 @@ UI's own code, the same for everyone, to anyone who reaches the holder):
   gives it as it starts): a slurp started in a shell of slurp cannot make, end or stop them. When that connection ends
   (the app is gone), the web view stops.
 
-The terminal page (`/terminal`) keeps its own rules: a ticket per page load, good for its one connection.
+The terminal page (`/terminal`) keeps its own rules: a ticket per page load, good for its one connection. Its files
+(its scripts, slurp's icons and its font, Roboto Mono, which comes with slurp) need none, and come from the holder
+only: the page asks no one else for anything.
 
 Whoever has a link's URL (and, for an SSH relay, its password) gets this slurp, with its shells: revoke ends the
 access, and the web UI's own shells of the browsers that came through the link, not what else was started through it.

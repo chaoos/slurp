@@ -76,6 +76,12 @@ def icon_font_path():
   """slurp's icon font (resources/fonts/slurp-icons.ttf)"""
   return icons.FONT
 
+# The terminal page's font: textual-serve's template takes Roboto Mono from Google (every browser that opened the page
+# asked Google; offline it had none). slurp has it (resources/fonts/roboto-mono: regular and bold, a CSS and its woff2
+# files): the holder serves it at /fonts/, and the page's link points there.
+TEXT_FONT_DIR = os.path.join(os.path.dirname(icons.FONT), "roboto-mono")
+TEXT_FONT_CSS = "/fonts/roboto-mono.css"
+
 # The terminal of the web page draws in Roboto Mono; slurp's icons (codepoints of Nerd Fonts' Material Design icons)
 # come from slurp's icon font, one cell wide, under the same name: the browser takes it for those codepoints only.
 # The terminal of the page (xterm.js) draws on a canvas and keeps each glyph as it first drew it. A browser loads a
@@ -933,6 +939,7 @@ class Holder:
         font_size=font_size, app_websocket_url=f"{'wss' if secure else 'ws'}://{host}/ws",
         config={"static": {"url": f"{'https' if secure else 'http'}://{host}/static/"}}, application={"name": "slurp"}, ping_url="")
       page = page.replace("<head>", "<head>" + COPY_SCRIPT + LINK_BANNER + _page_brand() + ICON_FONT_HEAD, 1)
+      page = re.sub(r'https://fonts\.googleapis\.com/css\?[^"]*', TEXT_FONT_CSS, page) # (slurp's Roboto Mono)
       page = re.sub(r'(<div class="intro">\s*)<svg.*?</svg>\s*<div>[^<]*</div>', lambda m: m[1] + _intro_brand(), page, count=1, flags=re.S)
       response = web.Response(text=page, content_type="text/html")
       response.set_cookie("slurp_view", ticket, httponly=True, samesite="Strict", secure=secure)
@@ -1030,6 +1037,15 @@ class Holder:
     async def icon_font(request):
       return web.FileResponse(icon_font_path(), headers={"Content-Type": "font/ttf", "Cache-Control": "max-age=86400"})
 
+    text_font = {name: "text/css" if name.endswith(".css") else "font/woff2" for name in os.listdir(TEXT_FONT_DIR)
+                 if name.endswith((".css", ".woff2"))}
+    async def text_font_file(request):
+      """The terminal page's font (its files only: the same for everyone, as /static)"""
+      name = request.match_info["name"]
+      if name not in text_font:
+        return web.Response(status=404)
+      return web.FileResponse(os.path.join(TEXT_FONT_DIR, name), headers={"Content-Type": text_font[name], "Cache-Control": "max-age=86400"})
+
     favicon_ico = []
     async def favicon(request):
       if not favicon_ico:
@@ -1049,6 +1065,7 @@ class Holder:
     app = web.Application(middlewares=[guard])
     app.add_routes([web.get("/", index), web.get("/terminal", terminal_page), web.get("/ws", websocket),
                     web.get("/download/{key}", download), web.get("/slurp-icons.ttf", icon_font),
+                    web.get("/fonts/{name}", text_font_file),
                     web.get("/favicon.ico", favicon), web.static("/static", os.path.join(serve_dir, "static"))])
     app.router.add_route("*", "/_nicegui_ws/{tail:.*}", self.web_ui_socket)
     app.router.add_route("*", "/_nicegui/{tail:.*}", self.web_ui_files)

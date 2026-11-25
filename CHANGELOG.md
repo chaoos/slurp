@@ -41,6 +41,8 @@ version may need the helper of the same version).
 - A request for the terminal page's socket that is not a websocket, or asks for a size that is not one (or larger than
   any screen), no longer leaves its ticket open for downloads. A font size in its URL that is not a number gives the
   usual size (it gave an error page).
+- The terminal page's font (Roboto Mono) comes with slurp: the page asks no one else for it (it came from Google:
+  every browser that opened the page asked Google, and offline the page had none).
 
 - Transfers, Browse…: a path typed while the start folder was still being
   listed is no longer replaced by that folder when its listing comes later.
