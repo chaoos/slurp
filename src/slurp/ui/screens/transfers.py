@@ -6,7 +6,6 @@ import os
 import time
 from datetime import datetime
 
-import humanize
 from rich.progress_bar import ProgressBar as RichProgressBar
 from rich.style import Style
 from rich.text import Text
@@ -17,8 +16,9 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, ContentSwitcher, DataTable, Input, Label, ProgressBar, RadioButton, RadioSet, Select, Static
 
+from ... import transferview as TV, transferwizard as TW, endpointview as EV # noqa: F401 (the view models, for both frontends: of what the windows here share, of the wizard, of the endpoints)
 from ...cluster.listing import listing
-from ...cluster.remote import HEALTH_STYLES, connection_health, in_background
+from ...cluster.remote import in_background
 from ...transfer import endpoints as E, model as M, plan as P, rsync as R, runner as RN
 from ...transfer.host import Host
 from ...transfer.manager import site_of
@@ -28,39 +28,24 @@ from .base import SplitScreen
 from .dialogs import ConfirmScreen, copy_text
 from .files import expand_path, home_of, with_places
 
-STATE_STYLES = {"running": "bold green", "starting": "green", "queued": "cyan", "waiting": "yellow", "pausing": "yellow",
-                "paused": "yellow", "done": "green", "done-errors": "bold yellow", "failed": "bold red",
-                "checking": "cyan", "new": "dim", "interrupted": "yellow"}
-STATE_ICONS = {"running": "running", "starting": "running", "queued": "pending", "waiting": "pending", "pausing": "suspended",
-               "paused": "suspended", "done": "completed", "done-errors": "completed",
-               "failed": "failed", "new": "pending", "checking": "pending"}
-ROUTE_SHORT = {"local": "on this machine", "same-fs": "same filesystem", "direct-push": "direct", "direct-pull": "direct (pull)",
-               "relay": "relay", "globus": "", "rclone-here": "here", "rclone-cluster": "on the cluster"}
-TOOLS = {"globus": "Globus", "rclone-here": "rclone", "rclone-cluster": "rclone"} # (what moves the data; the others: rsync)
-RUNS_SHORT = {"slurp": "in slurp", "detached": "login node", "job": "transfer job", "globus": "at Globus"}
+# What the windows here share (a transfer's state, its route, its ends, the flow, the check's steps, an endpoint's
+# state) is decided in slurp/transferview.py, for the web UI too. Here: the TUI's names for it, its texts as Rich Text
+# with the icons of the set in use.
+STATE_STYLES, STATE_ICONS, ROUTE_SHORT, TOOLS, RUNS_SHORT = TV.STATE_STYLES, TV.STATE_ICONS, TV.ROUTE_SHORT, TV.TOOLS, TV.RUNS_SHORT
+RUNS_WHERE, STORE_KINDS, DIRECT = TV.RUNS_WHERE, TV.STORE_KINDS, TV.DIRECT
+when_text, shown_percent, human, rate_text, route_text, relayed, how_text = (
+  TV.when_text, TV.shown_percent, TV.human, TV.rate_text, TV.route_text, TV.relayed, TV.how_text)
+if_slurp_closes = TV.if_slurp_closes
 
-def when_text(epoch):
-  """A moment, short: 14:05 today, tomorrow 02:00, else the date"""
-  if not epoch:
-    return "—"
-  from datetime import timedelta
-  moment, today = datetime.fromtimestamp(epoch), datetime.now().date()
-  if moment.date() == today:
-    return moment.strftime("%H:%M")
-  if moment.date() == today - timedelta(days=1):
-    return moment.strftime("yesterday %H:%M")
-  return moment.strftime("%Y-%m-%d %H:%M")
+def text_of(parts, icon=icons.icon):
+  """Parts of a view model ([(text, style)], an icon by its name) as a Rich Text; icon: a name's glyph in the set in use"""
+  return Text.assemble(*TV.with_icons(parts, icon))
+
+def key_icon(name):
+  return icons.icon(name) or "*" # (no icons: a star marks the line of a login)
 
 def state_text(t):
-  return Text(icons.label(STATE_ICONS.get(t.state, ""), M.STATES.get(t.state, t.state)), style=STATE_STYLES.get(t.state, ""))
-
-def shown_percent(t):
-  """How far a transfer is, as shown (None: no bar): done is 100 % (also when its run did not know its total, e.g.
-  nothing was left to copy)"""
-  if t.state == "done":
-    return 100.0
-  p = t.progress.get("percent")
-  return p if p is not None and t.state in ("running", "pausing", "paused", "done-errors", "failed", "waiting") else None
+  return text_of(TV.state_parts(t))
 
 class ListBar(RichProgressBar):
   """The bar of the list: as the job list's (Rich's, 8 wide); its text is its percent, so that the list, refreshed in
@@ -74,170 +59,24 @@ def bar(percent, width=8):
     return ""
   return ListBar(total=100, completed=max(0.0, min(100.0, percent)), width=width)
 
-def human(n):
-  return humanize.naturalsize(n or 0, binary=True)
-
-def rate_text(rate):
-  return f"{human(rate)}/s" if rate else ""
-
-def route_text(t):
-  return how_text(t.route, t.runs_on, relayed(t))
-
-def relayed(t):
-  """rclone here with a cluster tab as an end: it reaches the cluster over slurp's SSH, the data passes this machine"""
-  return t.route == "rclone-here" and any(E.ref_id(ref).startswith("tab:") for ref in (t.source, t.dest))
-
-def how_text(route, runs_on, relay=False):
-  """The tool, the route and where it runs, short: rsync · relay · in slurp, rclone · on the cluster · transfer job;
-  relay: rclone here reaching a cluster over slurp's SSH: rclone · relay · in slurp"""
-  return " · ".join(w for w in (TOOLS.get(route, "rsync"), "relay" if relay else ROUTE_SHORT.get(route, route),
-                                RUNS_SHORT.get(runs_on, runs_on)) if w)
-
 def dot(cluster):
   """● connected, ◌ connecting, ○ not connected (this machine: ⌂; a closed tab: ✕)"""
-  if cluster is None:
-    return Text("✕", style="red")
-  if not cluster.destination:
-    return Text("⌂", style="green")
-  c = cluster.connection
-  if c is not None and c.ready:
-    return Text("●", style=HEALTH_STYLES[connection_health(c)[0]])
-  return Text("◌" if c is not None and c.state == "connecting" else "○", style="dim")
-
-RUNS_WHERE = {"slurp": "", "detached": "on the login node", "job": "as a transfer job"}
-
-STORE_KINDS = {"s3": "S3", "smb": "SMB share", "webdav": "WebDAV"}
-
-DIRECT = ("direct-push", "direct-pull")
+  mark, style = TV.dot_parts(TV.end_data(cluster))
+  return Text(mark, style=style)
 
 def login_line(route, login, src_name, dst_name, scope=None):
   """Under the flow of a direct route: how the one that runs rsync logs in to the other (the key, your login)"""
-  client, server = (src_name, dst_name) if route == "direct-push" else (dst_name, src_name)
-  mark = icons.icon("key") or "*"
-  if login == "key":
-    return Text.assemble((f"{mark} slurp ", "bold"), ("── temporary key ──▶ ", "bold yellow"), (server, "bold"),
-                         f": its public half, for rsync only{' in ' + scope if scope else ''}, until the run ends; "
-                         f"its private half is made on {client} and stays there", style="")
-  if login == "you":
-    return Text.assemble((f"{mark} you ", "bold"), ("── password, code ──▶ ", "bold yellow"), (server, "bold"),
-                         f", typed in a terminal on {client}; its connection stays open there (slurp keeps nothing)")
-  return Text("")
+  return text_of(TV.login_parts(route, login, src_name, dst_name, scope), key_icon)
 
 def flow_diagram(route, runs_on, src, dst, src_name, dst_name, job="", moving=None, rate=None, estimate=None, measuring=False,
                  src_kind="", dst_kind="", login="", scope=None):
-  """How the data flows, as boxes and arrows: the source, slurp (the relay between two clusters), the destination; on
-  each arrow how (push, pull, relay, the same filesystem), under it the bandwidth measured (rate; measuring: not yet),
-  under each box what runs there, and below all the estimate (a line of words). moving: a frame number while it runs
-  (a dot moves along the arrows); src_kind, dst_kind: the kinds of ends that are no tab (s3, smb, webdav)"""
-  import textwrap
-  src_store, dst_store = STORE_KINDS.get(src_kind, "storage"), STORE_KINDS.get(dst_kind, "storage")
-  from rich.cells import cell_len
-  where = f"transfer job {job}" if job and runs_on == "job" else RUNS_WHERE.get(runs_on, "")
-  def rsync(extra=""):
-    return "rsync" + (f" {extra}" if extra else "") + (f" ({where})" if where else "")
-  two_clusters = src is not None and dst is not None and src.destination and dst.destination
-  if route == "globus":
-    boxes = [("collection", src_name, "a Globus collection"), (None, "Globus", "moves the data (not through this machine)"),
-             ("collection", dst_name, "a Globus collection")]
-    arrows = ["Globus", "Globus"]
-  elif route == "rclone-here": # (an end that is no tab: S3, an SMB share, WebDAV; a cluster: over slurp's SSH)
-    def here(c, store):
-      return store if c is None else "sftp over slurp's SSH" if c.destination else "this machine"
-    boxes = [(src if src is not None else "collection", src_name, here(src, src_store)),
-             (None, "rclone", "on this machine: the data passes it"), (dst if dst is not None else "collection", dst_name, here(dst, dst_store))]
-    arrows = ["rclone", "rclone"]
-  elif route == "rclone-cluster":
-    boxes = [(src if src is not None else "collection", src_name, f"rclone{' (' + where + ')' if where else ''}" if src is not None else src_store),
-             (dst if dst is not None else "collection", dst_name, dst_store if dst is None else f"rclone{' (' + where + ')' if where else ''}")]
-    arrows = ["push" if src is not None else "pull"]
-  elif route == "relay" and two_clusters:
-    boxes = [(src, src_name, "rsync (sends)"), (None, "slurp", "passes the bytes"), (dst, dst_name, "rsync server (receives)")]
-    arrows = ["relay", "relay"]
-  elif route == "relay":
-    boxes = [(src, src_name, "rsync (sends)"), (dst, dst_name, "rsync server (receives)")]
-    arrows = ["over slurp's SSH"]
-  elif route == "direct-push":
-    how = {"key": " with the temporary key", "you": " with your login"}.get(login, "")
-    boxes = [(src, src_name, rsync(f"logs in to {dst_name}{how}")), (dst, dst_name, "rsync server (receives)")]
-    arrows = ["push" + {"key": " · key", "you": " · your login"}.get(login, "")]
-  elif route == "direct-pull":
-    how = {"key": " with the temporary key", "you": " with your login"}.get(login, "")
-    boxes = [(src, src_name, "rsync server (sends)"), (dst, dst_name, rsync(f"logs in to {src_name}{how}"))]
-    arrows = ["pull" + {"key": " · key", "you": " · your login"}.get(login, "")]
-  else: # (same-fs)
-    boxes = [(src, src_name, rsync("folder to folder")), (dst, dst_name, "the same filesystem: no network")]
-    arrows = ["same filesystem"]
-  cells = []
-  for cluster, name, caption in boxes:
-    middle = cluster is None and name in ("slurp", "Globus", "rclone")
-    if middle:
-      label = Text({"slurp": "⇄ slurp", "Globus": "☁ Globus", "rclone": "⇄ rclone"}[name], style="bold cyan")
-    elif cluster == "collection":
-      label = Text.assemble(("◆", "cyan"), " ", (name, "bold"))
-    else:
-      label = Text.assemble(dot(cluster), " ", (name, "bold"))
-    inner = cell_len(label.plain) + 2
-    caption = textwrap.wrap(caption, max(22, inner + 2)) # (a few short lines: the boxes stay close)
-    width = max([inner + 2, *map(cell_len, caption)])
-    cells.append((label, inner, width, caption, middle))
-  rows = max(len(c[3]) for c in cells)
-  speed = f"{rate_text(rate)}" if rate else "measuring …" if measuring else ""
-  arrow_widths = [max(cell_len(a) + 4, cell_len(speed) + 4, 10) for a in arrows]
-  lines = [Text() for _ in range(3 + rows)]
-  for i, (label, inner, width, caption, relay_box) in enumerate(cells):
-    pad = width - inner - 2
-    left, right = pad // 2, pad - pad // 2
-    style = "cyan" if relay_box else ""
-    lines[0].append(" " * left + "┌" + "─" * inner + "┐" + " " * right, style=style)
-    lines[1].append(" " * left + "│ ", style=style)
-    lines[1].append_text(label)
-    lines[1].append(" │" + " " * right, style=style)
-    lines[2].append(" " * left + "└" + "─" * inner + "┘" + " " * right, style=style)
-    for r in range(rows):
-      words = caption[r] if r < len(caption) else ""
-      cpad = width - cell_len(words)
-      lines[3 + r].append(" " * (cpad // 2) + words + " " * (cpad - cpad // 2), style="dim")
-    if i < len(arrows):
-      w = arrow_widths[i]
-      name = arrows[i]
-      npad = w - cell_len(name)
-      lines[0].append(" " * (npad // 2) + name + " " * (npad - npad // 2), style="italic")
-      shaft = ["─"] * (w - 3)
-      if moving is not None and shaft:
-        shaft[moving % len(shaft)] = "●"
-      lines[1].append(" " + "".join(shaft) + "▶ ", style="bold green" if moving is not None else "")
-      spad = w - cell_len(speed)
-      lines[2].append(" " * (spad // 2) + speed + " " * (spad - spad // 2), style="bold cyan" if rate else "dim")
-      for line in lines[3:]:
-        line.append(" " * w)
-  for line in lines:
-    line.rstrip()
-  if route in DIRECT and login in ("key", "you"):
-    lines.append(login_line(route, login, src_name, dst_name, scope))
-  if estimate:
-    lines.append(Text.assemble(("⏱ ", "bold"), (estimate, "bold")))
-  return Text("\n").join(lines)
-
-def if_slurp_closes(t, client_name="", host="", pack=None):
-  """What happens to a transfer when slurp ends (the details and the wizard say it)"""
-  pack = pack or {}
-  if t.runs_on == "globus":
-    return ("Globus runs it: it goes on when slurp ends, and slurp shows it again at the next start. Pause cancels the "
-            "task (Globus has no pause); Continue submits a new one, which skips what is there already.")
-  if t.runs_on == "slurp":
-    from ...links import holder
-    terminal = " A closed terminal does not matter: slurp keeps running in its session holder." if holder.under_holder() else ""
-    return ("It runs through slurp: when slurp quits, the run stops and shows paused (slurp ended); Continue at the "
-            "next start picks it up where it stopped." + terminal)
-  if t.runs_on == "detached":
-    limits = f" Note: {pack['login_node_limits']}" if pack.get("login_node_limits") else (
-      " Some sites end long processes on login nodes; a transfer job is safer there.")
-    return (f"It runs on {client_name}{' (' + host + ')' if host else ''}, detached from slurp: it goes on when slurp "
-            "ends, and slurp shows its progress again at the next start." + limits)
-  resubmit = (" When its time limit ends, slurp submits the next job once it sees that (slurp must run then; "
-              "else at its next start)." if t.options.get("resubmit") else
-              " When its time limit ends, the transfer stops (Continue submits a new job).")
-  return f"It runs as a Slurm job on {client_name}: it goes on when slurp ends, and slurp shows it again at the next start." + resubmit
+  """How the data flows, as boxes and arrows (transferview.flow, drawn in characters by flow_lines): the source, slurp
+  (the relay between two clusters), the destination; on each arrow how (push, pull, relay, the same filesystem), under
+  it the bandwidth measured (rate; measuring: not yet), under each box what runs there, and below all the estimate (a
+  line of words). src, dst: the tabs of the ends (None: not open, or no tab); moving: a frame number while it runs (a
+  dot moves along the arrows); src_kind, dst_kind: the kinds of ends that are no tab (s3, smb, webdav)"""
+  flow = TV.flow(route, runs_on, TV.end_data(src), TV.end_data(dst), src_name, dst_name, job, src_kind, dst_kind, login, scope)
+  return Text("\n").join(text_of(line, key_icon) for line in TV.flow_lines(flow, moving, rate, measuring, estimate))
 
 # New folder… on a tab: made, and shown to be writable (a marker written and deleted in it)
 MAKE_FOLDER = 'mkdir -p -- "$1" || exit 1\nf="$1/.slurp-test-$$"\n{ : > "$f"; } 2>/dev/null || { echo "$1 cannot be written" >&2; exit 1; }\nrm -f -- "$f"\n'
@@ -658,24 +497,11 @@ def select(radio_set, button):
       button.value = True
   radio_set._pressed_button = button
 
-STEP_STATE = {"running": ("…", "yellow"), "ok": ("✓", "green"), "bad": ("✗", "red"), "warn": ("!", "yellow"), "info": ("ⓘ", "dim")}
-STEP_ORDER = ["facts", "paths", "same-fs", "remaining", "relay", "direct-push", "direct-pull", "globus", "rclone"]
+STEP_STATE, STEP_ORDER = TV.STEP_STATE, TV.STEP_ORDER
 
 def plan_text(plan, spinner=""):
   """The steps of a check, as they came"""
-  text = Text()
-  for name in [n for n in STEP_ORDER if n in plan.get("steps", {})]:
-    step = plan["steps"][name]
-    mark, style = STEP_STATE.get(step["state"], ("·", ""))
-    if step["state"] == "running" and spinner:
-      mark = spinner
-    text.append(f" {mark} ", style=style)
-    text.append(step["text"] + "\n")
-  if plan.get("error"):
-    text.append(f" ✗ {plan['error']}\n", style="red")
-  for w in plan.get("warnings", []):
-    text.append(f" ⚠ {w}\n", style="yellow")
-  return text
+  return text_of(TV.plan_parts(plan, spinner))
 
 def routes_text(plan):
   """The routes: possible or not, speed, estimate"""
@@ -700,10 +526,7 @@ def routes_text(plan):
   return text
 
 def globus_text(plan):
-  g = plan.get("globus")
-  if not g:
-    return Text("")
-  return Text("ⓘ " + g["text"], style="bold cyan" if g.get("strong") else "cyan")
+  return text_of(TV.globus_parts(plan))
 
 class TransferWizard(ModalScreen):
   """Set up a transfer: 1 source and 2 destination (each an endpoint and its paths), 3 options (checksums,
@@ -2257,33 +2080,11 @@ class TransfersBase(SplitScreen):
                                        "on both sides stay as they are.", "Delete"),
                          lambda ok: self.app.delete_transfer(t) if ok else None)
 
-def short_path(path, width=34):
-  """A long path shortened in its middle, at its slashes: /very/long/…/in/its/path (its start and its end stay)"""
-  from rich.cells import cell_len
-  if cell_len(path) <= width:
-    return path
-  parts = path.split("/")
-  tail, head = [], []
-  room = width - 2 # (the "/…" between)
-  for part in reversed(parts[1:]): # (the end first: the name says most; then as much of the start as fits)
-    if cell_len("/".join([part, *tail])) > room * 0.6 and tail:
-      break
-    tail.insert(0, part)
-  rest = room - cell_len("/".join(tail))
-  for part in parts[:len(parts) - len(tail)]:
-    if cell_len("/".join([*head, part])) > rest:
-      break
-    head.append(part)
-  out = "/".join(head) + "/…/" + "/".join(tail) if head and head != [""] else "…/" + "/".join(tail)
-  if cell_len(out) > width: # (one long name: its end)
-    out = "…" + path[-(width - 1):]
-  return out
+short_path = TV.short_path
 
 def end_text(cluster, name, paths, width=34):
   """A tab with its path (the first of several: +n) for the list"""
-  first = paths[0] if paths else ""
-  more = f" +{len(paths) - 1}" if len(paths) > 1 else ""
-  return Text.assemble(dot(cluster), f" {name}:", (short_path(first, width - len(more)), "cyan"), (more, "dim"))
+  return text_of(TV.end_parts(TV.end_data(cluster), name, paths, width))
 
 COLUMNS = [("name", "Name"), ("from", "From"), ("to", "To"), ("how", "Route"), ("state", "State"), ("progress", "Progress"),
            ("rate", "Rate"), ("left", "Left"), ("when", "Last run")]
@@ -3113,14 +2914,10 @@ def rates(history):
   return out
 
 # ---- the endpoints: the second fixed subtab of the Transfers tab
-STATE_MARKS = {"connected": ("●", "green"), "connecting": ("◌", "yellow"), "needs you": ("◌", "bold yellow"),
-               "not connected": ("○", "dim"), "not set up": ("○", "yellow"), "failed": ("✗", "red"), "expired": ("◌", "yellow"), "needs consent": ("◌", "yellow"),
-               "tab not open": ("✕", "red")}
+STATE_MARKS = TV.STATE_MARKS
 
 def endpoint_state_text(e):
-  mark, style = STATE_MARKS.get(e.state, ("○", "dim"))
-  words = e.state if not e.words or e.words == e.state else f"{e.state} · {e.words}"
-  return Text.assemble((mark, style), " ", (words, style if e.state != "connected" else ""))
+  return text_of(TV.endpoint_state_parts(e.state, e.words))
 
 ENDPOINT_COLUMNS = [("name", "Name"), ("kind", "Kind"), ("where", "Where"), ("state", "Status"), ("used", "Used by")]
 
