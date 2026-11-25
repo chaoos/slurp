@@ -317,6 +317,23 @@ def test_a_transfer_in_its_subtab(check, core, monkeypatch):
     click(next(x for x in lst.box.descendants() if getattr(x, "text", "") == "✚ New transfer"))
     ok = await until(core, lambda: "⇅ added" in labels(panel.subtabs))
     check("New transfer, added: its subtab opens in this browser", ok and panel.subtabs.value.startswith("transfer "), labels(panel.subtabs))
+    # ---- Edit…, saved: opened too (as the terminal does after Save)
+    async def open_wizard(view, source_uid=None, editing=None): # noqa: F811
+      return editing
+    monkeypatch.setattr(wizard, "open_wizard", open_wizard)
+    panel.show("list")
+    emit(lst.table, "rowClick", [{}, {"id": b.id}, 0])
+    panel.close_view(f"transfer {b.id}")
+    click(lst.edit_button)
+    ok = await until(core, lambda: panel.subtabs.value == f"transfer {b.id}")
+    check("Edit…, saved: its subtab opens in this browser", ok and shown(panel.views[f"transfer {b.id}"][1]) and lst.chosen == b.id, panel.subtabs.value)
+    async def open_wizard(view, source_uid=None, editing=None): # noqa: F811
+      return None
+    monkeypatch.setattr(wizard, "open_wizard", open_wizard)
+    panel.show("list")
+    click(lst.edit_button)
+    await until(core, lambda: False, 0.3)
+    check("…cancelled: the list stays", panel.subtabs.value == "list", panel.subtabs.value)
     view_of(user).client.delete()
     ok = await until(core, lambda: len(core.manager.shown) == 0 and core.transfer_viewers == {})
     check("the page gone: the app is told that it shows nothing any more", ok, core.transfer_viewers)

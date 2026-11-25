@@ -242,6 +242,7 @@ class TransferList:
     await self.core.transfer_run(t.id, self.panel.tell)
 
   async def edit(self):
+    """Edit…: the wizard on it; saved: its subtab"""
     from .job_actions import tell
     from .transferwizard import open_wizard
     t = self.current()
@@ -251,7 +252,10 @@ class TransferList:
     if why:
       tell(why, "warning", t.name)
       return
-    await open_wizard(self.panel.view, editing=t.id)
+    tid = await open_wizard(self.panel.view, editing=t.id)
+    if tid is not None: # (saved: opened, as the terminal does)
+      self.chosen = tid
+      self.panel.open_transfer(tid)
 
   async def delete(self):
     from .job_actions import tell
