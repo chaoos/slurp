@@ -1,12 +1,15 @@
 """Files and directories as both frontends show them (the TUI's ui/screens/files.py, the web UI's web/files.py): which
 view a path opens in, reading a large file in parts as a pager does (like less), the places of a tab, a path typed in,
-a directory's columns, a shell started in a directory"""
+a directory's columns, sorting, status line and access marks, the file picker's list and preview, a shell started in a
+directory"""
 
 import os
+from datetime import datetime
 
 from .state import TAIL_BYTES
 from .cluster.remote import fs_isdir, fs_isfile, fs_read, run_cmd
 from .cluster.paths import is_binary, is_core_dump, is_hdf5
+from .cluster.listing import can_read, can_write, matches_name, mode_text, short_acl
 
 def is_markdown(path):
   return os.path.splitext(path)[1].lower() in {".md", ".markdown", ".mdown", ".mdx"}
@@ -37,6 +40,117 @@ DIR_COLUMNS = [("name", "Name"), ("size", "Size"), ("mtime", "Modified"), ("mode
 
 DIR_LIMIT = 20000 # entries listed at most
 SEARCH_LIMIT = 5000 # matches of a search in the subdirectories at most
+
+SORT_KEYS = {"name": lambda e: e["name"].lower(), "size": lambda e: e["size"] or 0, "mtime": lambda e: e["mtime"],
+             "mode": mode_text, "owner": lambda e: (e["owner"], e["group"]),
+             "you": lambda e: (can_read(e), can_write(e)), "acl": lambda e: short_acl(e["acl"])}
+
+def sorted_entries(entries, column, reverse):
+  """Entries sorted by a column (reverse: descending), directories first"""
+  shown = sorted(entries, key=SORT_KEYS[column], reverse=reverse)
+  shown.sort(key=lambda e: not e["dir"])
+  return shown
+
+def next_sort(column, sort_column, sort_reverse):
+  """A click on a column's header: the other direction, or that column (names ascending first, the rest descending)"""
+  if column == sort_column:
+    return column, not sort_reverse
+  return column, column != "name"
+
+def is_hidden(name):
+  return os.path.basename(name).startswith(".")
+
+def shown_entries(entries, show_hidden, text=""):
+  """The entries of a listing shown: hidden ones only with show_hidden, those whose name matches the search text"""
+  return [e for e in entries if (show_hidden or not e["name"].startswith(".")) and (not text.strip() or matches_name(e["name"], text))]
+
+def shown_results(results, show_hidden):
+  """The matches of a search in the subdirectories shown (their names relative to where it searched)"""
+  return [e for e in results if show_hidden or not is_hidden(e["name"])]
+
+def access_marks(entry):
+  """What the user cannot do with an entry: [(text, style)] of "no read" (bold red), "no write" (yellow); [] if both"""
+  marks = []
+  if not can_read(entry):
+    marks.append(("no read", "bold red"))
+  if not can_write(entry):
+    marks.append(("no write", "yellow"))
+  return marks
+
+def entry_name(entry):
+  """Its name in the listing: a directory's with /, a symbolic link's with @"""
+  return entry["name"] + ("/" if entry["dir"] else "") + (" @" if entry["link"] else "")
+
+def entry_style(entry):
+  """The style of its name: a directory bold blue, a hidden one or one the user cannot read dim"""
+  style = "bold blue" if entry["dir"] else ""
+  if is_hidden(entry["name"]) or not can_read(entry):
+    style += " dim"
+  return style.strip()
+
+def size_text(entry):
+  import humanize
+  return humanize.naturalsize(entry["size"]) if entry["size"] is not None else ""
+
+def mtime_text(entry):
+  return datetime.fromtimestamp(entry["mtime"]).strftime("%Y-%m-%d %H:%M:%S") if entry["mtime"] else ""
+
+def dir_status(count, entries, this, text, following, follow_hint=" (f)"):
+  """The status line of a directory's listing as [(text, style)]: how many entries are shown, the directory's
+  permissions, owner and ACL, what the user cannot do there, a listing cut at DIR_LIMIT, the search, following"""
+  parts = [(f"{count} of {len(entries)} entries", "")]
+  if this is not None:
+    parts.append((f" · {mode_text(this)} {this['owner']}:{this['group']}", ""))
+    if this["acl"]:
+      parts.append((f" · ACL {short_acl(this['acl'])}", "cyan"))
+    if not can_read(this):
+      parts.append((" · you cannot list this directory", "bold red"))
+    elif not can_write(this):
+      parts.append((" · read-only for you", "yellow"))
+  if len(entries) >= DIR_LIMIT:
+    parts.append((f" (only the first {DIR_LIMIT} are listed)", ""))
+  if text:
+    parts.append((f" · search '{text}'", ""))
+  if following:
+    parts.append((" · following" + follow_hint, ""))
+  return parts
+
+def search_status(count, text, searching, results, stop_hint=" (Esc stops)"):
+  """The status line of a search in the subdirectories as [(text, style)]: how many found; while it runs how far it is
+  (searching: (directories looked at, still to look at)), else whether it stopped at SEARCH_LIMIT"""
+  parts = [(f"{count} found for '{text}' here and in the subdirectories", "")]
+  if searching is not None:
+    done, left = searching
+    parts.append((f" · searching: {done} directories looked at, {left} to go{stop_hint}", "bold yellow"))
+  elif len(results) >= SEARCH_LIMIT:
+    parts.append((f" · stopped at {SEARCH_LIMIT}: say more precisely what you look for", "yellow"))
+  return parts
+
+
+# the file picker (the TUI's FilePickScreen, the web's pick_file)
+PREVIEW_BYTES = 4096 # (of the end of the file under the cursor: read for its preview)
+
+def pick_shown(entries, text):
+  """The entries the picker shows: the directories (to go on), the files whose name matches the filter (a part of the
+  name, or a pattern: run_12*.log, step_??.out); directories first, by name"""
+  shown = [e for e in entries if not text or e["dir"] or matches_name(e["name"], text)]
+  shown.sort(key=lambda e: (not e["dir"], e["name"].lower()))
+  return shown
+
+def pick_status(path, shown, entries, text, hint=" · Enter or a click: into a directory, or choose the file"):
+  files = sum(not e["dir"] for e in shown)
+  all_files = sum(not e["dir"] for e in entries)
+  return f"{path}: {files} of {all_files} files" + (f" match {text}" if text else "") + hint
+
+def pick_mtime(entry):
+  return datetime.fromtimestamp(entry["mtime"]).strftime("%Y-%m-%d %H:%M")
+
+def preview_lines(tail):
+  """The last lines of a file's end that are not blank, as the picker shows them (escape sequences removed, 200
+  characters each at most)"""
+  from .jobnodes import clean
+  return [line[:200] for line in [line for line in clean(tail).splitlines() if line.strip()][-6:]]
+
 
 def shell_in(path):
   """The command of a shell that starts in a directory: there, then the user's login shell (its $SHELL)"""

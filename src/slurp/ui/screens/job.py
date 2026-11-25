@@ -60,14 +60,9 @@ def parts_text(parts, actions):
   return out
 
 def progress_preview(path, tail):
-  """What the progress of a file would be (the file chooser's preview)"""
-  progress = output_progress(path, tail=tail)
-  if progress is None:
-    return Text("no n/N or M% in its end: no progress from this file", style="yellow")
-  return Text.assemble(("progress found: ", "green"), (f"{progress.current}/{progress.total}" if not progress.percent
-                                                       else f"{progress.current}%", "bold green"),
-                       (f"  ({len(progress.points)} lines with progress in its end"
-                        + (", with timestamps" if any(t for t, _, _ in progress.points) else "") + ")", "dim"))
+  """What the progress of a file would be (the file chooser's preview: jobprogress's, the web UI's too)"""
+  parts = jobprogress.preview_parts(path, tail)
+  return Text(*parts[0]) if len(parts) == 1 else Text.assemble(*parts)
 
 OPEN = weakref.WeakSet() # the job windows open (the app redraws those of a tab when its categories change)
 

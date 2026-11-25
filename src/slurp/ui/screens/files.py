@@ -3,7 +3,6 @@
 import codecs
 import os
 from dataclasses import dataclass
-from datetime import datetime
 
 import humanize
 from rich.text import Text
@@ -24,11 +23,13 @@ from ...cluster.remote import (
 )
 from ...cluster.paths import is_binary, resolve_path
 from ...cluster.storage import drive_dirs
-from ...cluster.listing import can_read, can_write, listing, local_listing, matches_name, mode_text, search, short_acl
+from ...cluster.listing import can_read, listing, local_listing, mode_text, search, short_acl
 from ...resources import icons
 from ...files import ( # noqa: F401 (also the TUI's names: neutral, the web UI's too)
-  CHUNK, DIR_COLUMNS, DIR_LIMIT, PLACE_LABELS, SEARCH_LIMIT, WINDOW, expand_path, grep_offset, home_of, is_markdown,
-  lines_before, offset_of_line, read_part, shell_in
+  CHUNK, DIR_COLUMNS, DIR_LIMIT, PLACE_LABELS, PREVIEW_BYTES, SEARCH_LIMIT, WINDOW, access_marks, dir_status, entry_name,
+  entry_style, expand_path, grep_offset, home_of, is_markdown, lines_before, mtime_text, next_sort, offset_of_line,
+  pick_mtime, pick_shown, pick_status, preview_lines, read_part, search_status, shell_in, shown_entries, shown_results,
+  size_text, sorted_entries
 )
 from ..widgets import clean, ClickTable, crumb_title, PathArea
 from .base import SplitScreen
@@ -241,7 +242,7 @@ class FilePickScreen(ModalScreen[str | None]):
   """
   BINDINGS = [Binding("escape", "cancel", "Cancel"), Binding("backspace", "up", "Up", show=False),
               Binding("r", "reload", "Reload")]
-  PREVIEW_BYTES = 4096
+  PREVIEW_BYTES = PREVIEW_BYTES
 
   def __init__(self, title, start, describe=None, chosen="", local=False, preview=True):
     super().__init__()
@@ -305,17 +306,12 @@ class FilePickScreen(ModalScreen[str | None]):
     if self.path != "/":
       table.add_row(Text("..", style="bold"), "", "", key="..")
     # (the filter is for files: a part of the name, or a pattern, run_12*.log, step_??.out; directories stay, to go on)
-    shown = [e for e in self.entries if not text or e["dir"] or matches_name(e["name"], text)]
-    shown.sort(key=lambda e: (not e["dir"], e["name"].lower()))
+    shown = pick_shown(self.entries, text)
     for e in shown:
       name = Text(e["name"] + ("/" if e["dir"] else ""), style="bold blue" if e["dir"] else "" if can_read(e) else "dim")
       size = "" if e["dir"] else humanize.naturalsize(e["size"] or 0)
-      table.add_row(name, size, datetime.fromtimestamp(e["mtime"]).strftime("%Y-%m-%d %H:%M"), key=e["name"])
-    files = sum(not e["dir"] for e in shown)
-    all_files = sum(not e["dir"] for e in self.entries)
-    self.query_one("#fp-status", Static).update(Text(
-      f"{self.path}: {files} of {all_files} files" + (f" match {text}" if text else "")
-      + " · Enter or a click: into a directory, or choose the file", style="dim"))
+      table.add_row(name, size, pick_mtime(e), key=e["name"])
+    self.query_one("#fp-status", Static).update(Text(pick_status(self.path, shown, self.entries, text), style="dim"))
     if select and select in [e["name"] for e in shown]:
       table.move_cursor(row=table.get_row_index(select))
     elif shown and self.path != "/":
@@ -369,12 +365,12 @@ class FilePickScreen(ModalScreen[str | None]):
       if tail is None:
         box.update(said)
         return
-      lines = [line for line in clean(tail).splitlines() if line.strip()][-6:]
+      lines = preview_lines(tail)
       out = Text()
       if said is not None:
         out.append_text(said if isinstance(said, Text) else Text(str(said)))
         out.append("\n")
-      out.append("\n".join(line[:200] for line in lines) or "(empty)", style="dim")
+      out.append("\n".join(lines) or "(empty)", style="dim")
       box.update(out)
     in_background(self, work, got, group="fp-preview")
 
@@ -443,12 +439,7 @@ class FilePickScreen(ModalScreen[str | None]):
 
 def access_text(entry):
   """What the user cannot do with an entry: "no read" (red), "no write" (yellow); empty if both"""
-  marks = []
-  if not can_read(entry):
-    marks.append(("no read", "bold red"))
-  if not can_write(entry):
-    marks.append(("no write", "yellow"))
-  return Text(" ").join(Text(text, style=style) for text, style in marks)
+  return Text(" ").join(Text(text, style=style) for text, style in access_marks(entry))
 class DirScreen(SplitScreen):
   """Directory browser: click (or Enter) a subdirectory to enter it, a file to open it"""
   SHOW_BACK = True
@@ -581,12 +572,7 @@ class DirScreen(SplitScreen):
     table.clear()
     if self.path != "/" and self.results is None:
       table.add_row(Text(icons.label("folder", "../"), style="bold"), "", "", "", "", "", "", key="..")
-    keys = {"name": lambda e: e["name"].lower(), "size": lambda e: e["size"] or 0, "mtime": lambda e: e["mtime"],
-            "mode": mode_text, "owner": lambda e: (e["owner"], e["group"]),
-            "you": lambda e: (can_read(e), can_write(e)), "acl": lambda e: short_acl(e["acl"])}
-    shown = self.shown()
-    shown.sort(key=keys[self.sort_column], reverse=self.sort_reverse)
-    shown.sort(key=lambda e: not e["dir"]) # directories first
+    shown = sorted_entries(self.shown(), self.sort_column, self.sort_reverse) # (directories first)
     for e in shown:
       self.add_entry(table, e)
     if current is not None:
@@ -599,19 +585,13 @@ class DirScreen(SplitScreen):
   def shown(self):
     """The entries shown: the search's matches in the subdirectories, or the listing (filtered by the search)"""
     if self.results is not None:
-      return [e for e in self.results if self.show_hidden or not os.path.basename(e["name"]).startswith(".")]
+      return shown_results(self.results, self.show_hidden)
     text = self.query_one("#dfilter", Input).value if self.query_one("#dsearch").has_class("visible") else ""
-    return [e for e in self.entries if (self.show_hidden or not e["name"].startswith(".")) and (not text.strip() or matches_name(e["name"], text))]
+    return shown_entries(self.entries, self.show_hidden, text)
 
   def add_entry(self, table, e):
-    style = "bold blue" if e["dir"] else ""
-    if os.path.basename(e["name"]).startswith(".") or not can_read(e):
-      style += " dim"
-    name = Text(icons.label(icons.file_kind(os.path.basename(e["name"]), e["dir"]), e["name"] + ("/" if e["dir"] else "") + (" @" if e["link"] else "")),
-                style=style.strip())
-    size = humanize.naturalsize(e["size"]) if e["size"] is not None else ""
-    mtime = datetime.fromtimestamp(e["mtime"]).strftime("%Y-%m-%d %H:%M:%S") if e["mtime"] else ""
-    table.add_row(name, size, mtime, Text(mode_text(e), style="bold" if e["acl"] else ""),
+    name = Text(icons.label(icons.file_kind(os.path.basename(e["name"]), e["dir"]), entry_name(e)), style=entry_style(e))
+    table.add_row(name, size_text(e), mtime_text(e), Text(mode_text(e), style="bold" if e["acl"] else ""),
                   f"{e['owner']}:{e['group']}", access_text(e), Text(short_acl(e["acl"]), style="cyan"), key=e["name"])
 
   def show_status(self, count=None):
@@ -619,29 +599,9 @@ class DirScreen(SplitScreen):
       count = len(self.shown())
     text = self.query_one("#dfilter", Input).value.strip()
     if self.results is not None:
-      status = Text(f"{count} found for '{text}' here and in the subdirectories")
-      if self.searching is not None:
-        done, left = self.searching
-        status.append(f" · searching: {done} directories looked at, {left} to go (Esc stops)", style="bold yellow")
-      elif len(self.results) >= SEARCH_LIMIT:
-        status.append(f" · stopped at {SEARCH_LIMIT}: say more precisely what you look for", style="yellow")
-      self.query_one("#dstatus", Static).update(status)
+      self.query_one("#dstatus", Static).update(Text.assemble(*search_status(count, text, self.searching, self.results)))
       return
-    status = Text(f"{count} of {len(self.entries)} entries")
-    if self.this is not None:
-      status.append(f" · {mode_text(self.this)} {self.this['owner']}:{self.this['group']}")
-      if self.this["acl"]:
-        status.append(f" · ACL {short_acl(self.this['acl'])}", style="cyan")
-      if not can_read(self.this):
-        status.append(" · you cannot list this directory", style="bold red")
-      elif not can_write(self.this):
-        status.append(" · read-only for you", style="yellow")
-    if len(self.entries) >= DIR_LIMIT:
-      status += f" (only the first {DIR_LIMIT} are listed)"
-    if text:
-      status += f" · search '{text}'"
-    status += " · following (f)" if self.following else ""
-    self.query_one("#dstatus", Static).update(status)
+    self.query_one("#dstatus", Static).update(Text.assemble(*dir_status(count, self.entries, self.this, text, self.following)))
 
   def open(self, name):
     path = os.path.dirname(self.path) if name == ".." else os.path.join(self.path, name)
@@ -657,11 +617,7 @@ class DirScreen(SplitScreen):
   @on(DataTable.HeaderSelected, "#dir")
   def sort_by(self, event):
     event.stop()
-    col = event.column_key.value
-    if col == self.sort_column:
-      self.sort_reverse = not self.sort_reverse
-    else:
-      self.sort_column, self.sort_reverse = col, col != "name"
+    self.sort_column, self.sort_reverse = next_sort(event.column_key.value, self.sort_column, self.sort_reverse)
     self.populate()
 
   def action_back(self):

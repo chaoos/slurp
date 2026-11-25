@@ -59,6 +59,17 @@ def progress_age_text(every, ago, reading):
 
 
 # ---- its file chosen (Progress file…): for a task of an array, the files of the other tasks are guessed from its name
+def preview_parts(path, tail):
+  """What the progress of a file would be (the file chooser's preview of the file under the cursor; tail: its end) as
+  [(text, style)]"""
+  from .cluster.jobs import output_progress
+  progress = output_progress(path, tail=tail)
+  if progress is None:
+    return [("no n/N or M% in its end: no progress from this file", "yellow")]
+  return [("progress found: ", "green"), (f"{progress.current}/{progress.total}" if not progress.percent else f"{progress.current}%", "bold green"),
+          (f"  ({len(progress.points)} lines with progress in its end" + (", with timestamps" if any(t for t, _, _ in progress.points) else "")
+           + ")", "dim")]
+
 def other_tasks(job, jobs):
   """The other tasks of a task's array among jobs (a job list): (all of them, those that run)"""
   array_id = job.jid.partition("_")[0]
