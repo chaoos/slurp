@@ -94,7 +94,6 @@ class ScriptView:
       ui.timer(sv.POLL, self.poll) # (in its box: it ends with the subtab)
     self.show_buttons()
     self.show_status_parts([(path, "bold"), (" · checking …", "dim")])
-    guard_closing(panel)
     self.check()
 
   # ---- the tab (as the job view's: the Catalogue asks these)
@@ -575,23 +574,3 @@ async def submit_dialog(path, problems, script_array="", uses_task_id=True, erro
   array_changed()
   array.on_value_change(lambda _: array_changed())
   return await answer_of(dialog)
-
-
-def guard_closing(panel):
-  """The panel's subtabs ask their view before they close (✕): a view with closing() (a coroutine -> whether it may)
-  decides; the others close at once"""
-  if getattr(panel, "closing_guarded", False):
-    return
-  panel.closing_guarded = True
-  close = panel.close_view # (the panel's own)
-  def close_view(name):
-    from nicegui import background_tasks
-    view = panel.views.get(name, (None, None, None))[2]
-    if getattr(view, "closing", None) is None:
-      close(name)
-      return
-    async def ask():
-      if await view.closing():
-        close(name)
-    background_tasks.create(ask(), name="closing a subtab", context=panel.view.client)
-  panel.close_view = close_view

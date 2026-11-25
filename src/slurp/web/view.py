@@ -136,7 +136,16 @@ class TabPanel:
     self.subtabs.set_value(name)
     self.show_subtab(name)
 
-  def close_view(self, name):
+  def close_view(self, name, asked=False):
+    """✕ of a subtab: it goes; a view with closing() (a coroutine -> whether it may go: unsaved changes) is asked first"""
+    view = self.views.get(name, (None, None, None))[2]
+    if not asked and getattr(view, "closing", None) is not None:
+      from nicegui import background_tasks
+      async def ask():
+        if await view.closing():
+          self.close_view(name, asked=True)
+      background_tasks.create(ask(), name="closing a subtab", context=self.view.client)
+      return
     tab, box, _ = self.views.pop(name, (None, None, None))
     if tab is None:
       return
