@@ -1,6 +1,6 @@
 """The findings of the checks as data for both frontends (slurp/findings.py): the summary line, an entry's title and
-body, what was checked; the Fixed copy's paths, texts and writing (checks/fixes.py); a placement as parts
-(checks/placement.py)."""
+body, what was checked; each job's latest check, kept for its views and handed to those that listen; the Fixed copy's
+paths, texts and writing (checks/fixes.py); a placement as parts (checks/placement.py)."""
 from slurp import findings
 from slurp.checks import engine as checks
 from slurp.checks import fixes, placement
@@ -33,6 +33,32 @@ def test_summary_title_and_body(check):
         findings.checks_note(Ctx, True) == "(the script as submitted) (checking the environment on the login node …)")
   Ctx.script = None
   check("…no script: only the job record", findings.checks_note(Ctx) == "(no batch script known: only the job record is checked)")
+
+
+def test_kept_for_the_views(check, monkeypatch):
+  monkeypatch.setattr(findings, "_kept", {})
+  heard = []
+  end = findings.listen(1, "9001", heard.append)
+  first = findings.Checked([], None, by=7)
+  findings.keep(1, "9001", first)
+  findings.keep(1, "9002", findings.Checked([], None))
+  check("a job's check: kept, its listeners told (only that job's)", findings.kept(1, "9001") is first and heard == [first]
+        and findings.kept(2, "9001") is None, heard)
+  end()
+  findings.keep(1, "9001", findings.Checked([], None))
+  check("…until they end", heard == [first])
+  def failing(_):
+    raise ValueError("no")
+  end = findings.listen(1, "9001", failing)
+  later = findings.listen(1, "9001", heard.append)
+  findings.keep(1, "9001", second := findings.Checked([], None))
+  check("…one that fails does not keep it from the others", heard == [first, second])
+  end(), later()
+  monkeypatch.setattr(findings, "KEEP", 3)
+  for i in range(5):
+    findings.keep(1, f"j{i}", findings.Checked([], None))
+  check("the latest are kept (KEEP)", len(findings._kept) == 3 and findings.kept(1, "j4") is not None and findings.kept(1, "9001") is None,
+        sorted(findings._kept))
 
 
 def test_fixed_copy(check, tmp_path):

@@ -398,9 +398,14 @@ class JobScreen(SplitScreen):
   # ---- checks
   check_context = None
   live = None     # the result of Placement
+  checks_tab = None    # the job's tab (shown when the window opened): its checks are shared there
+  checks_end = None    # ends hearing the checks of the job that other views make
 
   def run_checks(self):
-    from ...findings import CHECKING
+    from ...findings import CHECKING, listen
+    if self.checks_tab is None and self.app.clusters:
+      self.checks_tab = self.app.cluster
+      self.checks_end = listen(self.checks_tab.uid, self.job.jid, self.checks_shared)
     view = self.query_one("#job-checks", FindingsView)
     view.busy(Text(CHECKING, style="dim"))
     self.check_worker(self.job, self.live)
@@ -423,10 +428,30 @@ class JobScreen(SplitScreen):
       self.app.call_from_thread(self.checks_done, findings, ctx)
 
   def checks_done(self, findings, ctx, environment_follows=False):
+    self.show_checks(findings, ctx, environment_follows)
+    if self.checks_tab is not None: # (kept for the job's other views, and shown by those open: the browsers')
+      from ...findings import Checked
+      from ..webcore_checks import share_checks
+      share_checks(self.app, self.checks_tab, self.job.jid, self.job, Checked(findings, ctx, environment_follows, by=id(self)))
+
+  def show_checks(self, findings, ctx, environment_follows=False):
     from ...findings import checks_note
     self.check_context = ctx
     self.job.checks = findings
     self.query_one("#job-checks", FindingsView).show(findings, checks_note(ctx, environment_follows))
+
+  def checks_shared(self, checked):
+    """A check of this job by another view (a browser): shown, unless this window's own check runs (its result
+    follows)"""
+    if checked.by == id(self) or not self.is_attached:
+      return
+    if any(w.node is self and w.group == "checks" and w.is_running for w in self.app.workers):
+      return
+    self.show_checks(checked.findings, checked.ctx, checked.environment_follows)
+
+  def on_unmount(self):
+    if self.checks_end is not None:
+      self.checks_end()
 
   @on(Button.Pressed, "#checks-run")
   def checks_run_pressed(self, event):
