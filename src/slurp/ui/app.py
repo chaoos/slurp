@@ -527,9 +527,12 @@ class Slurp(TransfersTab, App):
       return False
     c.ssh_options += ["-o", "IdentitiesOnly=yes"]
     c.event("too many authentication failures: logging in again with only the configured keys (IdentitiesOnly=yes)")
-    self.notice(cluster, f"{cluster.destination} refused after too many keys (the agent's are offered first): logging in "
-                f"again with only the configured key. To keep it so, add \"IdentitiesOnly yes\" to Host {cluster.destination} "
-                "in ~/.ssh/config", severity="warning", timeout=15)
+    text = (f"{cluster.destination} refused after too many keys (the agent's are offered first): logging in again with "
+            f"only the configured key. To keep it so, add \"IdentitiesOnly yes\" to Host {cluster.destination} in ~/.ssh/config")
+    self.notify(text, title=cluster.name, severity="warning", timeout=15)
+    webui = getattr(self, "webui", None) # (nobody caused it: also to the browsers of the tab)
+    if webui is not None:
+      webui.publish(cluster, "notice", (cluster.name, text, "warning"))
     cluster.broken_at = None
     self.login(cluster, show=cluster.view.show_login)
     return True
