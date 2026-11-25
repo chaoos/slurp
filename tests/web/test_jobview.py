@@ -287,9 +287,10 @@ def test_a_reload_replaces_the_one_that_runs(check, core, monkeypatch):
   simulate(core, scenario)
 
 
-def test_notes_and_links(check, core, monkeypatch):
-  """The notes: their web addresses as links, which open in a new browser tab (slurp's page stays); a link the web does
-  not follow yet (the category's) is plain text, without its tip"""
+def test_notes_and_links(check, core, monkeypatch, tmp_path):
+  """The notes: their web addresses as links, which open in a new browser tab (slurp's page stays); the paths in them
+  that exist (looked up in the background, against the job's directory and variables) as links, which open in slurp; a
+  link the web does not follow yet (the category's) is plain text, without its tip"""
   from slurp.cluster import details
   from slurp.cluster.categories import Store
   from slurp.web.jobview import NEW_TAB
@@ -298,7 +299,10 @@ def test_notes_and_links(check, core, monkeypatch):
   job = a_job()
   cluster.jobs = {job.jid: job}
   cluster.categories = Store(data={"jobs": {"9001": {"category": "proj/prod"}},
-                                   "job_notes": {"9001": "see https://wiki.example.org/run_1 and [the docs](https://d.example.org)"}})
+                                   "job_notes": {"9001": "see https://wiki.example.org/run_1 and [the docs](https://d.example.org)"
+                                                         f", results in {tmp_path}/run1/out.txt, not in {tmp_path}/gone.txt"}})
+  (tmp_path / "run1").mkdir()
+  (tmp_path / "run1" / "out.txt").write_text("42\n")
   cluster.loaded, cluster.updated = True, datetime(2026, 11, 16, 10, 30)
   core.rows[0] = dict(core.rows[0], in_tui=True)
   core.clusters[10] = cluster
@@ -315,6 +319,18 @@ def test_notes_and_links(check, core, monkeypatch):
           and "[the docs](https://d.example.org)" in notes[0].content, notes and notes[0].content)
     check("…a click on one: a new browser tab", notes and any(l.type == "click" and l.js_handler == NEW_TAB
                                                               for l in notes[0]._event_listeners.values()))
+    out = f"{tmp_path}/run1/out.txt"
+    ok = await until(lambda: f"(<{out}>)" in notes[0].content)
+    check("…a path that exists: a link (once looked up), one that does not: plain", ok and f"(<{tmp_path}/gone.txt>)" not in notes[0].content,
+          notes[0].content)
+    from slurp.web.jobview import JobView
+    import gc
+    view = next(o for o in gc.get_objects() if isinstance(o, JobView))
+    emit(notes[0], "click", out) # (the browser sends a link that is not a web address)
+    ok = await until(lambda: f"path {out}" in view.panel.views)
+    check("…a click on it: opened in slurp, in a subtab", ok, list(view.panel.views))
+    view.panel.subtabs.set_value("job 9001")
+    view.panel.show_subtab("job 9001")
     category = [e for e in user.client.elements.values() if isinstance(e, ui.label) and e.text == "proj/prod"]
     tips = [e for e in user.client.elements.values() if isinstance(e, ui.label) and "a click: the category" in e.text]
     check("the category: plain text (its window comes later), no tip", category and "cursor-pointer" not in category[0].classes

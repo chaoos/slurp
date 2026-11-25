@@ -5,19 +5,19 @@ page (web/workers.py); its own countdown to the next automatic reload, as the TU
 import time
 
 from .. import joblist, jobview
-from ..notes import linked
+from ..notes import candidates, linked
 from ..cluster import remote
-from ..cluster.paths import job_vars
+from ..cluster.paths import job_vars, resolve_path
 from .joblist import STYLE_CLASS, with_symbol
 
 SECTION = "text-subtitle1 text-primary text-weight-bold q-mt-sm" # (a section's title: the TUI's .section)
 
 
 LINKS = ("array", "job") # (the links the web follows in M1; the categories' and the guides' come with their windows)
-# a click on a link in notes: a web address in a new browser tab; any other (a path: with the file windows) nowhere.
-# The page itself stays (its subtabs, its dialogs; a relative link would go to the holder, which has no such page)
-NEW_TAB = """(e) => { const a = e.target.closest('a'); if (!a) return; e.preventDefault();
-  if (/^https?:/i.test(a.getAttribute('href') || '')) window.open(a.href, '_blank', 'noopener'); }"""
+# a click on a link in notes: a web address in a new browser tab; any other (a path) to slurp, which opens it. The page
+# itself stays (its subtabs, its dialogs; a relative link would go to the holder, which has no such page)
+NEW_TAB = """(e) => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); const href = a.getAttribute('href') || '';
+  if (/^https?:/i.test(href)) window.open(a.href, '_blank', 'noopener'); else if (href) emit(href); }"""
 
 
 def parts_html(parts):
@@ -69,7 +69,8 @@ class JobView:
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
       self.info = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline")
       self.notes = ui.markdown("").classes("w-full q-pa-sm rounded-borders").style("border: 1px solid #ccc")
-      self.notes.on("click", js_handler=NEW_TAB)
+      self.notes.on("click", self.note_link, js_handler=NEW_TAB)
+      self.notes_shown = None # (the notes shown, their paths looked up for them)
       self.checks = ChecksSection(self)
       self.diagnostics = DiagnosticsSection(self)
       self.progress = ProgressSection(self)
@@ -172,9 +173,7 @@ class JobView:
                 label.on("click", lambda _, t=target: self.link(t))
         else:
           ui.label(value).style("white-space: pre-wrap")
-    notes = store.job_notes_of(job.jid) if store else ""
-    self.notes.content = linked(notes) if notes else "" # (its web addresses as links; paths: with the file windows)
-    self.notes.visible = bool(notes)
+    self.show_notes(store.job_notes_of(job.jid) if store else "")
     self.show_files()
     self.steps.rows = [dict(r, state=with_symbol(r["state"]) if r.get("state") else r.get("state"),
                             state_c=STYLE_CLASS.get(joblist.state_style(r["state"]), "") if r.get("state") else "")
@@ -217,6 +216,40 @@ class JobView:
         self.panel.open_array(arg)
       else:
         self.panel.open_job(found[1].jid)
+
+  # ---- notes (the TUI's ui/notes.py: their web addresses as links at once, then the paths in them that exist)
+  def note_bases(self):
+    """Relative paths in the notes: from the job's directory, else the home directory"""
+    from ..files import home_of
+    cluster = self.cluster()
+    home = home_of(cluster) if cluster is not None else ""
+    return [b for b in (self.job.rec.get("WorkDir"), home) if b and b not in ("(null)", "None")]
+
+  def show_notes(self, text):
+    self.notes.visible = bool(text)
+    if text == self.notes_shown:
+      return
+    self.notes_shown = text
+    self.notes.content = linked(text) if text else ""
+    words = candidates(text) if text else []
+    if not words:
+      return
+    bases, env = self.note_bases(), job_vars(self.job)
+    def work():
+      return {w: p for w in words if (p := resolve_path(w, bases, env))}
+    def looked_up(found):
+      if found and self.notes_shown == text:
+        self.notes.content = linked(text, found)
+    remote.in_background(self.scheduler, work, looked_up, group="notes-paths", name="looking up the paths of the notes",
+                         connection=self.connection())
+
+  def note_link(self, e):
+    """A click on a link of the notes that is not a web address: the path (as written, looked up again) in slurp"""
+    import re
+    from .pager import open_resolved
+    href = (e.args if isinstance(e.args, str) else "").strip().strip("<>")
+    if href and not re.match(r"\w+:", href):
+      open_resolved(self.panel, href, ["Jobs", self.jid], self.note_bases(), job_vars(self.job), quiet=False)
 
   # ---- the texts of the job, in the pager (web/pager.py), each in a subtab of its own
   def context(self):
