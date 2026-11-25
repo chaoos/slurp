@@ -65,7 +65,8 @@ connection; the view counts down to its own next reload (only while it is shown)
   A check is shared by the job's views: the latest one shows wherever the job is open.
 - **Diagnostics**: **Query runtime diagnostics…** (one query, or repeated: the memory watch, shared with the terminal,
   its CPU and GPU memory over time as plots).
-- **Progress**: the bar and its line, **Progress file…** to choose another file (or **Use stdout**).
+- **Progress**: the bar and its line, **Progress file…** to choose another file in the file picker (see below), or
+  **Use stdout**.
 - **Files**: a file opens at its end, read only and plain; a directory lists its entries; a binary file says it is
   one. sacct's fields of the job and its steps open the same way.
 - **Steps**: a click on one shows all its fields.
@@ -78,6 +79,38 @@ As the terminal's array window: the overview (tasks by state, node hours, queue 
 progress (a click on a header sorts), **⊘ Cancel pending tasks** and **⊘ Cancel the whole array** (with why), Reload
 and its countdown, **?** for what it shows. Copying uses the browser's clipboard where the browser lets the page (over
 https and on localhost); elsewhere a dialog shows the ids (or the fix, or the screen) to copy by hand.
+
+## Files and directories
+
+A directory opens in a subtab of this browser's, as the terminal's directory window ([Files](../guide/files.md)),
+listed with the tab's connection: the path (edit it, Enter goes there; `~` is your home, a relative path is in it),
+the tab's places (Home, Scratch, Project, … as set on the cluster), **❯ Shell here** (a shell of this browser's
+started in the directory, in a subtab), the status line (how many entries are shown, the directory's permissions,
+owner and ACL, *read-only for you* or *you cannot list this directory*, the first 20000 entries only, the search,
+*following*), and the entries with their size, time, permissions, owner, what you cannot do (*no read*, *no write*)
+and ACL entries. A click on a header sorts by it (again: the other way round), directories first. **Hidden files**
+shows or hides the names starting with a dot, **Follow** lists it again every 2 seconds while it is shown, **↻
+Reload** at once. The search field keeps the names that match (a part of them, or a pattern: `*.out`, `run_?`; its ✕:
+all again); with **Subdirectories** it also looks below, in the background (a batch of directories per round trip on
+the cluster, 5000 matches at most): what it found comes in as it goes, the status says how far it is, **Stop** stops
+it (a new search, or leaving, too). A click on a directory (or on `../`) enters it in the same subtab, **← Back**
+returns to the one before as you left it; a click on a file opens it in its view, in a subtab of its own.
+
+**Download** (on a file's row) saves the file on the computer of the browser that clicked, from the cluster, of any
+size: it is read in parts with the tab's connection and passed on through slurp as it comes, nothing of it is kept on
+the machine slurp runs on. A download that breaks off (the connection lost) ends as failed in the browser, never as
+a shorter file. Directories are not downloaded. The link the browser fetches works once, for a minute, only for the
+page that asked and through its web link.
+
+**▤ Open a directory…** (next to **Shell on the cluster**; the terminal's `d`) asks which: the tab's places, home
+first (a click opens one), or a path typed (`~/…` and relative paths are in your home); **Open** with nothing typed
+opens home. Each time in a new subtab. A tab that is not logged in says so.
+
+The file picker (**Progress file…** of a job) is a dialog with the directory's listing: a click on a directory goes
+into it, a click on a file puts it under the cursor, and shows its end and what it would give (its progress found, or
+none). **↑ Up**, the path (Enter goes there; a file: its directory, with the file under the cursor), **↻ Reload** (the
+cursor stays on its file), a filter of the file names (a part of the name or a pattern; directories stay), **Choose**
+takes the file under the cursor, **Cancel** none.
 
 ## Shells in the browser
 

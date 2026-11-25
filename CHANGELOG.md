@@ -18,6 +18,11 @@ version may need the helper of the same version).
   window, the guides and the rest follow. See [The web UI](remote/web-ui.md). The terminal page (this very screen in
   the browser, with Take over) is at `/terminal`. It needs `nicegui`, now in the `web` and `all` extras; without it the
   web links open the terminal page, as before.
+- **The web UI**'s files: a directory in a subtab, as the terminal's directory window (the places, Shell here, the
+  listing with permissions and what you cannot do, sorting, hidden files, Follow, the search in the subdirectories, a
+  directory entered in place with Back), **Open a directory…**, the file picker for a job's **Progress file…**, and
+  **Download** of a file to the browser's computer: streamed from the cluster, of any size, nothing of it kept on the
+  machine slurp runs on.
 - Notifications nobody caused (connected to …, a web link's logins and losses, too many keys, B09, the rules of the
   categories, changes to them written later, a drive's own events, slurp's warnings) also go to the browsers showing
   their tab; `connected to …`, a session that broke and one that stopped answering are titled with their own tab (they

@@ -104,7 +104,9 @@ UI's own code, the same for everyone, to anyone who reaches the holder):
 - **The page's socket** (socket.io, a websocket only) needs the ticket and the page's own address (its Origin): a
   page of another site, or on another port of localhost, cannot use it (nor the terminal page's). The web UI's own
   code (NiceGUI's files, of its version) needs no ticket; files of a browser's (downloads, uploads) do. A socket that
-  was still connecting when its link ended is not let through.
+  was still connecting when its link ended is not let through. A file downloaded from a directory (**Download**) is
+  fetched with the ticket too (GET only), by a key made for the page that asked: once, within a minute, through that
+  page's web link. It is streamed from the cluster and kept nowhere on the way.
 - **Only this slurp's addresses**: `localhost` and IP addresses (any port: a tunnel's local end), and the address of
   its Cloudflare links. A page of another site whose name was pointed at `127.0.0.1` after it loaded (DNS rebinding)
   does not reach a web link's tunnel in your browser. This holds for the terminal page too: a name of your own for
