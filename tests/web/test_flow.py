@@ -26,7 +26,7 @@ def test_the_flowchart(check):
   check("…on each arrow what it says, under it the bandwidth measured; moving while it runs",
         lines[4] == "  b0 e0@-- \"<i>relay</i><br/><span class='text-cyan-8 text-weight-bold'>12.0 MiB/s</span>\" --> b1"
         and lines[5] == "  e0@{ animate: true }" and lines[6].startswith("  b1 e1@-- \"<i>relay</i>") and lines[7] == "  e1@{ animate: true }", lines[4:8])
-  check("…what passes the data is marked", lines[-2:] == ["  classDef mover stroke:rgb(0,151,167)", "  class b1 mover"], lines[-2:])
+  check("…what passes the data is marked", lines[-2:] == ["  classDef mover stroke:#0097a7", "  class b1 mover"], lines[-2:])
   text = mermaid_text(TV.flow("direct-push", "job", LAB, None, "lab", "jedi", job="9201", login="key"), measuring=True)
   check("not running: nothing moves; the bandwidth not measured yet: said; a tab that is not open: ✕; what runs where, with its job",
         "animate" not in text and "<span class='text-grey-6'>measuring …</span>" in text and "<span class='text-red-8'>✕</span>" in text

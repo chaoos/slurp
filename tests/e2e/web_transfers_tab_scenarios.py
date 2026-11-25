@@ -15,6 +15,54 @@ from slurp.ui.screens.links import LinkSetupScreen
 
 BROWSER = "chromium"
 
+LAB = {"name": "lab", "mark": "●", "style": "bold green", "remote": True}
+JEDI = {"name": "jedi", "mark": "○", "style": "dim", "remote": True}
+HERE = {"name": "Local", "mark": "⌂", "style": "green", "remote": False}
+
+
+def flow_cases():
+  """Every kind of flow transferview.flow describes -> [(what, the flow, how web/flow.py is to draw it)]: each route
+  with each place it runs in, between two clusters (a relay, Globus and rclone here: with what passes the data between
+  them), from this machine, with an end that is no open tab (a closed tab; of an rclone route: a store), a direct
+  route with each of its logins; running (the arrows move) and not, with a bandwidth measured, being measured, none"""
+  from slurp import transferview as TV
+  from slurp.transfer import model as M
+  cases = []
+  for route in M.ROUTES:
+    for runs_on in M.RUNS_ON:
+      for src, dst in ((LAB, JEDI), (HERE, LAB), (None, LAB), (LAB, None)):
+        for login in (("", "key", "you") if route in TV.DIRECT and src is LAB and dst is JEDI else ("",)):
+          n = len(cases)
+          how = {"moving": 0 if n % 2 else None, "rate": 12 * 2 ** 20 if n % 3 == 0 else None, "measuring": n % 3 == 1}
+          names = [e["name"] if e is not None else "closed" for e in (src, dst)]
+          cases.append((f"{route}, {runs_on}, {names[0]} → {names[1]}" + (f", {login}" if login else ""),
+                        TV.flow(route, runs_on, src, dst, *names, job="9201", src_kind="s3", dst_kind="webdav", login=login, scope="/scratch/in"), how))
+  return cases
+
+
+async def flows_drawn(app, browser, page, cases):
+  """The flows drawn in the page that is open (web/flow.py's pictures, added to it at its end), as the browser's
+  Mermaid made them -> [(what Mermaid says the drawing is: "error" for one it could not read; None: none, its text)],
+  in the order of the cases"""
+  from playwright.async_api import expect
+  async def draw():
+    from nicegui import Client, ui
+    from slurp.web.flow import flow_picture
+    client = next(c for c in Client.instances.values() if c.id in app.webui.server.pages and c.has_socket_connection)
+    with client.content, ui.column().props('data-testid="flow-cases"'):
+      for _, flow, how in cases:
+        flow_picture(flow, **how)
+  await asyncio.to_thread(app.webui.server.call, draw(), 30)
+  async def look():
+    drawn = page.locator('[data-testid="flow-cases"] [data-testid="flow"] svg')
+    try:
+      await expect(drawn).to_have_count(len(cases), timeout=90000)
+    except AssertionError:
+      pass
+    return await page.evaluate("""() => [...document.querySelectorAll('[data-testid="flow-cases"] [data-testid="flow"]')].map(e => {
+      const svg = e.querySelector('svg'); return [svg ? svg.getAttribute('aria-roledescription') : null, svg ? svg.textContent : '']; })""")
+  return await browser.run(look)
+
 
 async def t_web_transfers_tab(app, pilot):
   """M3's foundation: a transfer made in the app (the lab → this machine, the relay) shows in the browser's Transfers
@@ -65,6 +113,12 @@ async def t_web_transfers_tab(app, pilot):
     drawn = await browser.run(lambda: picture().text_content()) if ok else ""
     check("how its data flows, as a picture drawn in the page (Mermaid): the boxes of its ends, what runs there, the arrow's words",
           ok and all(text in drawn for text in ("lab", "Local", "rsync (sends)", "rsync server (receives)", "over slurp's SSH")), drawn[-400:])
+    cases = flow_cases()
+    drawn = await flows_drawn(app, browser, page, cases)
+    bad = [(what, kind, text[:80]) for (what, flow, how), (kind, text) in zip(cases, drawn)
+           if kind in (None, "error") or "Syntax error" in text or not all(box["name"] in text for box in flow["boxes"])]
+    check(f"every kind of flow is a picture Mermaid can read ({len(cases)}: each route where it runs, with and without what passes "
+          "the data, a closed tab, a store, each login, moving or not)", len(drawn) == len(cases) and not bad, (len(drawn), bad[:6]))
     check("…everything the page loaded came through the holder (no other site: Mermaid is NiceGUI's own code)",
           hosts == {f"127.0.0.1:{h.web[1]}"}, hosts)
     await browser.run(lambda: page.screenshot(path=os.path.join(uis.OUT, f"web_transfers_tab-{BROWSER}.png")))

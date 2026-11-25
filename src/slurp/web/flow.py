@@ -38,7 +38,7 @@ def mermaid_text(flow, moving=None, rate=None, measuring=False):
       lines.append(f"  e{i}@{{ animate: true }}")
   movers = [f"b{i}" for i, box in enumerate(flow["boxes"]) if box["kind"] == "mover"]
   if movers:
-    lines += ["  classDef mover stroke:rgb(0,151,167)", f"  class {','.join(movers)} mover"]
+    lines += ["  classDef mover stroke:#0097a7", f"  class {','.join(movers)} mover"]
   return "\n".join(lines)
 
 
