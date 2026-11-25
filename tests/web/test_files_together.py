@@ -48,6 +48,9 @@ def test_each_file_in_its_view(check, core, tmp_path, monkeypatch):
       return {name: type(panel.views[f"path {tmp_path / name}"][2]) for name in wanted if f"path {tmp_path / name}" in panel.views}
     ok = await until(lambda: made() == wanted)
     check("each in its view: a directory, a log, Markdown, a job script, a core dump", ok, made())
+    labels = {name: panel.views[f"path {tmp_path / name}"][0].label for name in ("run", "job.sh")}
+    check("…labelled as the TUI's: a directory by its path with a slash, a file by its name",
+          labels == {"run": (str(tmp_path / "run") + "/")[:40], "job.sh": "job.sh"}, labels)
     for name in ("run", "README.md"):
       panel.close_view(f"path {tmp_path / name}")
     panel.close_view(f"path {tmp_path / 'run/slurm-1.out'}")

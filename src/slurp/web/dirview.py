@@ -12,7 +12,7 @@ import time
 from .. import files
 from ..cluster import listing as lister, remote
 from ..resources.icons import ICONS, file_kind
-from .files import connection, reachable, ready
+from .files import connection, label_of, reachable, ready
 from .joblist import HEADER_CELL, PARTS_CELL, STYLE_CLASS
 
 FOLLOW_EVERY = 2.0 # seconds between listings while following (the TUI's)
@@ -248,6 +248,10 @@ class DirView:
     finally:
       self.quiet = False
     self.show_buttons()
+    for tab, _, view in self.panel.views.values(): # (its subtab's label: the directory shown now, as the TUI's)
+      if view is self and tab.label != label_of(self.path, "dir"):
+        tab.label = label_of(self.path, "dir")
+        tab.update()
     self.table.rows = []
     self.show_status_text("listing …")
     self.list_now()
@@ -481,7 +485,7 @@ async def open_directory(panel):
     if kind == "dir":
       panel.next_dir = getattr(panel, "next_dir", 0) + 1
       panel.open_view(f"dir {panel.next_dir}", lambda box: DirView(panel, box, path, crumbs=[cluster.name], bases=[home]),
-                      label=label_of(path)) # (a key of its own: never an open subtab instead)
+                      label=label_of(path, "dir")) # (a key of its own: never an open subtab instead)
     elif kind is not None:
       ui.notify(f"{path} is not a directory" if kind == "file" else f"{path} does not exist", type="warning")
   remote.in_background(scheduler(panel), work, checked, group="open", name=f"opening {path}", connection=connection(panel))

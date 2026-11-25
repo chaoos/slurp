@@ -78,9 +78,12 @@ def scheduler(panel):
 def key_of(path):
   return f"path {os.path.normpath(path)}"
 
-def label_of(path):
-  name = os.path.basename(os.path.normpath(path)) or path
-  return name
+def label_of(path, kind=None):
+  """A subtab's label, as the TUI's: a file's name; a directory's whole path with its slash (two run1/ apart), 40
+  characters at most"""
+  if kind == "dir":
+    return (os.path.normpath(path).rstrip("/") + "/")[:40]
+  return (os.path.basename(os.path.normpath(path)) or path)[:40]
 
 def open_path(panel, path, then=None, **how):
   """Open the path in its view (a subtab of this browser's on the panel's tab; open already: shown), what it is found
@@ -110,7 +113,7 @@ def open_path(panel, path, then=None, **how):
 def show(panel, kind, path, **how):
   """The view of that kind for the path, in its subtab (made the first time)"""
   cls = view_class(kind)
-  panel.open_view(key_of(path), lambda box: cls(panel, box, path, **how), label=label_of(path))
+  panel.open_view(key_of(path), lambda box: cls(panel, box, path, **how), label=label_of(path, kind))
 
 def open_text(panel, key, title, text, refresher=None, **how):
   """A text that is not a file (sacct's fields, a step's, a command's output: refresher() runs it again) in the pager,
