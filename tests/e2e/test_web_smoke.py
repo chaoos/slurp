@@ -43,6 +43,10 @@ class LabCore:
   def cluster(self, uid):
     return next((c for c in self.hub.clusters if c.uid == uid), None)
 
+  def transfers(self):
+    from slurp import transferlist
+    return transferlist.no_snapshot() # (no transfers here: the Transfers tab is there, empty)
+
   async def reload(self, uid):
     from slurp import headless
     cluster = self.cluster(uid)

@@ -1,0 +1,117 @@
+"""The Transfers tab in the web UI (NiceGUI's simulated browser): always in the header, first, labelled as the
+terminal's (how many run or wait); a browser shows it or a cluster tab (its own choice: a new browser starts on the
+terminal's cluster tab, or on Transfers while the terminal shows its own); the header's words while it is shown; its
+subtabs (the list and the endpoints stay, a transfer's is this browser's); what a transfer says that nobody caused
+shows in every browser, whatever it shows."""
+import asyncio
+
+import pytest
+
+from transferkit import labels, shown, to_transfers, until, view_of, with_tabs
+
+pytest.importorskip("nicegui")
+
+
+def test_the_tab_its_label_and_switching(check, core):
+  from test_pages import simulate, tab_labels
+  local, daint, jureca = with_tabs(core)
+  async def scenario(user, server):
+    core.server = server
+    await user.open("/")
+    await user.should_see("user@daint.alps.cscs.ch · ● healthy · 12 ms")
+    view = view_of(user)
+    check("the Transfers tab is in the header, first, also while there are no transfers; then the app's tabs",
+          tab_labels(user, transfers=True) == ["⇅ Transfers", "Local", "daint ●", "jureca ○"], tab_labels(user, transfers=True))
+    check("a new browser starts on the terminal's cluster tab (daint)", view.shown == 11 and not view.in_transfers and view.tabs.value == "11")
+    t = core.transfer("results", daint, local, state="running", progress={"percent": 42.0, "rate": 12 * 2 ** 20})
+    ok = await until(core, lambda: tab_labels(user, transfers=True)[0] == "⇅ Transfers · 1 running · 42 %")
+    check("its label as the terminal's: how many run, how far the one is", ok, tab_labels(user, transfers=True))
+    check("…on a cluster tab the header's words stay that tab's connection", view.connection.text == "user@daint.alps.cscs.ch · ● healthy · 12 ms",
+          view.connection.text)
+    panel = await to_transfers(user, core)
+    check("a click on it: this browser shows Transfers (its list), not the cluster tab's panel",
+          view.in_transfers and shown(panel.box) and shown(panel.list.box) and not shown(view.panels[11].box) and view.shown == 11)
+    check("…the header's words: Transfers, and what runs (the manager's footer, as the terminal's)",
+          view.connection.text == "Transfers · ⇅ 1 · 42 % · 12.0 MiB/s", view.connection.text)
+    check("its subtabs: the list and the endpoints, which stay (no ✕)", labels(panel.subtabs) == ["≡ All transfers", "⇄ Endpoints"]
+          and panel.subtabs.value == "list", labels(panel.subtabs))
+    t.state, t.progress = "queued", {}
+    core.manager.changed(t)
+    ok = await until(core, lambda: view.transfers_tab.label == "⇅ Transfers · 1 waiting" and view.connection.text == "Transfers · ⇅ waiting")
+    check("…following the transfers: one that waits", ok, (view.transfers_tab.label, view.connection.text))
+    panel.show("endpoints")
+    await user.should_see("The endpoints are not there yet")
+    ok = await until(core, lambda: core.transfers()["endpoints"] is not None)
+    check("the Endpoints subtab: its view, made when first shown; the app is told that the endpoints are shown (they are in the "
+          "snapshot then)", ok and shown(panel.endpoints_box) and not shown(panel.list.box) and core.transfer_viewers == {panel.viewer: ((), True)},
+          core.transfer_viewers)
+    view.tabs.set_value("10") # (the browser clicks the Local tab)
+    ok = await until(core, lambda: core.transfers()["endpoints"] is None)
+    check("back on a cluster tab: its panel, the Transfers panel hidden, its list at rest; the endpoints no longer asked for",
+          ok and not view.in_transfers and view.shown == 10 and not shown(panel.box) and shown(view.panels[10].box)
+          and not panel.list.timer.active and core.transfer_viewers == {}, core.transfer_viewers)
+    await to_transfers(user, core)
+    check("Transfers again: what it showed last (its Endpoints subtab)", panel.subtabs.value == "endpoints" and shown(panel.endpoints_box))
+    del core.rows[1] # (the cluster tab it showed before is closed in the terminal)
+    del core.clusters[11]
+    server.push(None, "tabs", core.tabs())
+    ok = await until(core, lambda: tab_labels(user) == ["Local", "jureca ○"])
+    check("a cluster tab closed in the terminal while Transfers is shown: it stays on Transfers", ok and view.in_transfers and shown(panel.box),
+          (tab_labels(user), view.in_transfers))
+    core.rows.clear()
+    core.clusters.clear()
+    server.push(None, "tabs", core.tabs())
+    ok = await until(core, lambda: tab_labels(user, transfers=True) == ["⇅ Transfers · 1 waiting"])
+    check("no cluster tab at all: the Transfers tab is still there, and shown", ok and view.in_transfers and shown(panel.box) and not view.no_tabs.visible,
+          tab_labels(user, transfers=True))
+  simulate(core, scenario)
+
+
+def test_a_new_browser_while_the_terminal_shows_transfers(check, core):
+  from test_pages import simulate
+  with_tabs(core)
+  core.xfer.in_transfers = True # (the terminal shows its Transfers tab)
+  core.pump()
+  async def scenario(user, server):
+    core.server = server
+    await user.open("/")
+    await user.should_see("New transfer")
+    view = view_of(user)
+    check("a new browser starts on Transfers too", view.in_transfers and view.tabs.value == "transfers" and view.connection.text == "Transfers",
+          (view.tabs.value, view.connection.text))
+    check("…its cluster tab to go to: the terminal's", view.shown == 11, view.shown)
+  simulate(core, scenario)
+
+
+def test_what_nobody_caused_shows_in_every_browser(check, core):
+  from nicegui import core as ngcore
+  from nicegui.testing import User
+  from nicegui.testing.user import httpx2
+  from test_pages import simulate
+  local, daint, jureca = with_tabs(core)
+  t = core.transfer("results", daint, local)
+  async def scenario(user, server):
+    core.server = server
+    await user.open("/")
+    await user.should_see("user@daint.alps.cscs.ch")
+    other = User(httpx2.AsyncClient(transport=httpx2.ASGITransport(ngcore.app), base_url="http://test"))
+    try:
+      await other.open("/")
+      await to_transfers(other, core)
+      core.manager.announce(t, "failed: the connection broke", "error", 10) # (a run's end: nobody clicked)
+      for _ in range(40):
+        await asyncio.sleep(0.05)
+        if user.notify.messages and other.notify.messages:
+          break
+      check("what a transfer says on its own (a run ended): in the browser that shows a cluster tab",
+            user.notify.contains("failed: the connection broke"), user.notify.messages)
+      check("…and in the one that shows Transfers", other.notify.contains("failed: the connection broke"), other.notify.messages)
+      check("…and in the terminal", core.xfer.notes == [("failed: the connection broke", "error", "results", 10)], core.xfer.notes)
+      panel = view_of(other).transfers_panel
+      panel.open_transfer(t.id)
+      ok = await until(core, lambda: t.id in core.manager.shown)
+      check("a transfer opened in one browser: its subtab there only", ok and labels(panel.subtabs) == ["≡ All transfers", "⇄ Endpoints", "⇅ results"]
+            and view_of(user).transfers_panel is None, labels(panel.subtabs))
+    finally:
+      await other.http_client.aclose()
+  simulate(core, scenario)

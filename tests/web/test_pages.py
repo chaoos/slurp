@@ -22,14 +22,12 @@ def simulate(core, scenario):
   asyncio.run(run())
 
 
-def tab_labels(user):
-  """The labels of the tabs in the header, in their order"""
+def tab_labels(user, transfers=False):
+  """The labels of the app's tabs in the header, in their order (transfers: with the Transfers tab, which is always
+  there, first: test_transfers_tab.py)"""
   from nicegui import ui
-  for tabs in user.find(ui.tabs).elements:
-    labels = [t.label for t in tabs.default_slot.children]
-    if "Jobs" not in labels: # (not the subtabs of a tab)
-      return labels
-  return []
+  tabs = min(user.find(ui.tabs).elements, key=lambda e: e.id, default=None) # (the header's: made first)
+  return [t.label for t in tabs.default_slot.children if transfers or t.props.get("name") != "transfers"] if tabs is not None else []
 
 
 async def until(cond, t=3):

@@ -1,9 +1,70 @@
 """One browser tab's view of slurp (the TUI's ViewState, per browser): the app's tabs, the one it shows, and per tab
-its panel: the state of its connection, Connect, its login when this browser is to see it, and (next) its job list.
-The tabs themselves, their connections and logins are the app's, shared by every view."""
+its panel: the state of its connection, Connect, its login when this browser is to see it, its job list and the
+subtabs this browser opened on it. First in the header, always: the Transfers tab (web/transfers.py: its panel).
+The tabs themselves, their connections and logins, and the transfers are the app's, shared by every view."""
+
+TRANSFERS = "transfers" # (the name of the Transfers tab in the header; a cluster tab's: its id)
 
 
-class TabPanel:
+class SubtabPanel:
+  """A panel with subtabs (this browser's): those that stay (fixed: name -> its box; HOME: the one shown when the one
+  shown closes), and what this browser opened beside them (views: one each, with ✕). Its class makes self.view (the
+  BrowserView), self.subtabs (the ui.tabs, with its fixed ui.tab's, its on_change: show_subtab) and self.area (where
+  the boxes of the views go)"""
+  HOME = "jobs"
+  CLOSE_TIP = "close it"
+
+  def init_subtabs(self):
+    self.fixed = {} # subtab name -> the box of a subtab that stays
+    self.views = {} # subtab name ("job <id>", "array <id>", "shell <n>", …) -> (its tab, its box, the view)
+
+  def open_view(self, name, make, label=None):
+    """Show the subtab of that name (its label: the name, unless given), made the first time: make(box) -> its view"""
+    from nicegui import ui
+    if name not in self.views:
+      with self.subtabs:
+        with ui.tab(name=name, label=label or name) as tab:
+          ui.button("✕").props("flat dense size=xs").on("click.stop", lambda: self.close_view(name)) \
+            .tooltip(self.CLOSE_TIP) # (.stop: the click does not choose the tab it closes)
+      with self.area:
+        box = ui.column().classes("w-full")
+      self.views[name] = (tab, box, make(box))
+    self.subtabs.set_value(name)
+    self.show_subtab(name)
+
+  def close_view(self, name, asked=False):
+    """✕ of a subtab: it goes; a view with closing() (a coroutine -> whether it may go: unsaved changes) is asked first"""
+    view = self.views.get(name, (None, None, None))[2]
+    if not asked and getattr(view, "closing", None) is not None:
+      from nicegui import background_tasks
+      async def ask():
+        if await view.closing():
+          self.close_view(name, asked=True)
+      background_tasks.create(ask(), name="closing a subtab", context=self.view.client)
+      return
+    tab, box, view = self.views.pop(name, (None, None, None))
+    if tab is None:
+      return
+    end_view(view)
+    if self.subtabs.value == name:
+      self.subtabs.set_value(self.HOME)
+    self.subtabs.remove(tab)
+    box.delete()
+    self.show_subtab(self.subtabs.value)
+
+  def ended(self):
+    """The panel goes (its tab closed, its page gone): the work of its views stops"""
+    for _, _, view in self.views.values():
+      end_view(view)
+
+  def show_subtab(self, name):
+    for key, box in self.fixed.items():
+      box.visible = key == name
+    for key, (_, box, _) in self.views.items():
+      box.visible = key == name
+
+
+class TabPanel(SubtabPanel):
   """An app tab, as one browser shows it"""
 
   def __init__(self, view, uid):
@@ -15,6 +76,7 @@ class TabPanel:
     self.login_shown_for = None # the login this browser shows (it connected, or the login waited for input): it stays
                                 # shown until the tab is ready (a failed one: its messages can be read)
     self.asked = False          # this browser clicked Connect: the next login is shown at once
+    self.init_subtabs()
     with ui.column().classes("w-full gap-2") as self.box:
       with ui.row().classes("items-center gap-3") as self.connect_bar:
         self.connect_note = ui.markdown("")
@@ -37,7 +99,7 @@ class TabPanel:
       with self.area:
         self.jobs = JobList(self)
       self.jobs.on_open = self.row_opened
-      self.views = {} # subtab name ("job <id>", "array <id>", "shell <n>") -> (its tab, its box, the view)
+      self.fixed["jobs"] = self.jobs.box
       from .shells import panel_made
       panel_made(self) # (this browser's shells of the tab come into their subtabs: once its page knows its browser tab)
 
@@ -122,51 +184,11 @@ class TabPanel:
     from .files import open_path
     open_path(self, path, **how)
 
-  def open_view(self, name, make, label=None):
-    """Show the subtab of that name (its label: the name, unless given), made the first time"""
-    from nicegui import ui
-    if name not in self.views:
-      with self.subtabs:
-        with ui.tab(name=name, label=label or name) as tab:
-          ui.button("✕").props("flat dense size=xs").on("click.stop", lambda: self.close_view(name)) \
-            .tooltip("close it") # (.stop: the click does not choose the tab it closes)
-      with self.area:
-        box = ui.column().classes("w-full")
-      self.views[name] = (tab, box, make(box))
-    self.subtabs.set_value(name)
-    self.show_subtab(name)
-
-  def close_view(self, name, asked=False):
-    """✕ of a subtab: it goes; a view with closing() (a coroutine -> whether it may go: unsaved changes) is asked first"""
-    view = self.views.get(name, (None, None, None))[2]
-    if not asked and getattr(view, "closing", None) is not None:
-      from nicegui import background_tasks
-      async def ask():
-        if await view.closing():
-          self.close_view(name, asked=True)
-      background_tasks.create(ask(), name="closing a subtab", context=self.view.client)
-      return
-    tab, box, view = self.views.pop(name, (None, None, None))
-    if tab is None:
-      return
-    end_view(view)
-    if self.subtabs.value == name:
-      self.subtabs.set_value("jobs")
-    self.subtabs.remove(tab)
-    box.delete()
-    self.show_subtab(self.subtabs.value)
-
   def ended(self):
     """The panel goes (its tab closed, its page gone): the work of its views stops"""
-    for _, _, view in self.views.values():
-      end_view(view)
+    super().ended()
     if getattr(self, "file_scheduler", None) is not None:
       self.file_scheduler.close()
-
-  def show_subtab(self, name):
-    self.jobs.box.visible = name == "jobs"
-    for key, (_, box, _) in self.views.items():
-      box.visible = key == name
 
 
 def end_view(view):
@@ -190,7 +212,9 @@ class BrowserView:
     self.panels = {}  # uid -> TabPanel (made when the tab is first shown; kept while the page is there)
     self.tab_items = {} # uid -> its ui.tab
     self.rows = {}
-    self.shown = None
+    self.shown = None # the cluster tab it shows (while it shows Transfers: the one shown before, to go back to)
+    self.in_transfers = False # it shows the Transfers tab
+    self.transfers_panel = None # web/transfers.py's TransfersPanel (made when first shown)
 
   def build(self):
     from nicegui import ui
@@ -199,6 +223,9 @@ class BrowserView:
       ui.html(logo.svg(size=32, boxed=True), sanitize=False) # (slurp's own drawing)
       ui.label("slurp").classes("text-xl font-bold")
       self.tabs = ui.tabs(on_change=lambda e: self.show(e.value)).props("dense inline-label no-caps")
+      with self.tabs: # (always there, first, as the terminal's: New transfer and the endpoints are in it)
+        with ui.tab(name=TRANSFERS, label=self.transfers_label()).classes("q-mr-md") as self.transfers_tab:
+          ui.tooltip("the transfers of data between the tabs") # (in the tab: beside it, it would be a child of the tabs)
       ui.space()
       self.connection = ui.label("").classes("text-sm").props('data-testid="connection"')
       self.status_page = ui.link("", "#", new_tab=True).classes("text-sm text-white") # (its site's, while the login fails)
@@ -210,7 +237,13 @@ class BrowserView:
     self.update(self.core.tabs())
     self.hub.subscribe(self.client, None, "tabs", self.update) # (the app pushes them when they change)
     self.hub.subscribe(self.client, None, "notice", self.notice, every_tab=True)
-    self.client.on_delete(lambda: [panel.ended() for panel in list(self.panels.values())]) # (the page gone: its work stops)
+    self.hub.subscribe(self.client, None, "transfers", self.transfers_changed)
+    self.hub.subscribe(self.client, None, "transfer-notice", self.transfer_notice)
+    self.client.on_delete(self.ended) # (the page gone: its work stops)
+
+  def ended(self):
+    for panel in [*self.panels.values(), *([self.transfers_panel] if self.transfers_panel is not None else [])]:
+      panel.ended()
 
   SEVERITY = {"warning": "warning", "error": "negative"}
 
@@ -218,10 +251,69 @@ class BrowserView:
     """A notification nobody caused (an automatic reconnect, "connected to", a link event, a warning of slurp's): shown
     while this browser shows its tab"""
     from nicegui import ui
-    if uid != self.shown:
+    if uid != self.shown or self.in_transfers:
       return
     title, message, severity = data
     ui.notify(message, caption=title or None, type=self.SEVERITY.get(severity, "info"), multi_line=True)
+
+  # ---- the Transfers tab
+  def transfers_label(self):
+    """The tab's label as the terminal's (how many run, or wait), with the plain symbol"""
+    from .. import transferview as TV
+    from .joblist import symbol
+    return "".join(text for text, _ in TV.with_icons(self.core.transfers()["label"], symbol))
+
+  def transfers_changed(self, _ids=None):
+    """The app published the transfers: the tab's label, and the header's words while the tab is shown"""
+    label = self.transfers_label()
+    if self.transfers_tab.label != label:
+      self.transfers_tab.label = label
+      self.transfers_tab.update()
+    if self.in_transfers:
+      self.show_connection()
+
+  def transfer_notice(self, data):
+    """What a transfer says that nobody caused (a run ended: done, failed: …, paused): every browser shows it,
+    whatever it shows, titled with the transfer's name"""
+    from .cancel import notify
+    _tid, name, message, severity, seconds = data
+    notify(message, severity, name, seconds)
+
+  def transfers(self):
+    """The panel of the Transfers tab (made the first time; shown or not)"""
+    if self.transfers_panel is None:
+      from .transfers import TransfersPanel
+      with self.area:
+        self.transfers_panel = TransfersPanel(self)
+      self.transfers_panel.box.visible = self.in_transfers
+    return self.transfers_panel
+
+  def show_transfers(self, sub=None):
+    """Show the Transfers tab: what it showed last, or sub: "list", "endpoints", a transfer's id (its subtab) -> its
+    panel"""
+    from nicegui import ui
+    panel = self.transfers()
+    self.in_transfers = True
+    if self.tabs.value != TRANSFERS:
+      self.tabs.value = TRANSFERS
+    for other in self.panels.values():
+      other.box.visible = False
+    panel.box.visible = True
+    self.no_tabs.visible = False
+    if sub is not None:
+      panel.show(sub)
+    panel.shown()
+    self.show_connection()
+    ui.page_title("slurp · Transfers")
+    return panel
+
+  def show_cluster(self, uid):
+    """Show a cluster tab (from the Transfers tab: a transfer's job, a path, its login) -> its panel; None: it is gone"""
+    if uid not in self.rows:
+      return None
+    self.tabs.value = str(uid)
+    self.show(str(uid))
+    return self.panels.get(uid)
 
   def update(self, rows):
     from nicegui import ui
@@ -245,17 +337,26 @@ class BrowserView:
         item.update()
     if self.shown not in self.rows and rows: # (at first the tab the TUI shows; the one shown closed: the first one)
       first = next((r for r in rows if r.get("in_tui")), rows[0]) if self.shown is None else rows[0]
-      self.tabs.value = str(first["id"])
-      self.show(str(first["id"]))
+      if self.in_transfers or self.shown is None and self.tabs.value is None and self.core.transfers().get("in_tui"):
+        self.shown = first["id"] # (it shows Transfers, at first as the terminal does: the tab to go back to)
+        if not self.in_transfers:
+          self.show_transfers()
+      else:
+        self.tabs.value = str(first["id"])
+        self.show(str(first["id"]))
     for uid, panel in self.panels.items():
       panel.update(self.rows[uid])
-    self.no_tabs.visible = not rows
+    self.no_tabs.visible = not rows and not self.in_transfers
     if not rows:
       self.shown = None
     self.show_connection()
 
   def show(self, name):
     from nicegui import ui
+    if name == TRANSFERS:
+      if not self.in_transfers:
+        self.show_transfers()
+      return
     try:
       uid = int(name)
     except (TypeError, ValueError):
@@ -263,6 +364,10 @@ class BrowserView:
     if uid not in self.rows:
       return
     self.shown = uid
+    self.in_transfers = False
+    if self.transfers_panel is not None:
+      self.transfers_panel.box.visible = False
+      self.transfers_panel.hidden()
     if uid not in self.panels:
       with self.area:
         self.panels[uid] = TabPanel(self, uid)
@@ -275,9 +380,12 @@ class BrowserView:
   def show_connection(self):
     """The state of the shown tab's connection, as the TUI's footer says it (the app says it in the tab's row, each
     second while it changes: a reconnect counts down)"""
-    row = self.rows.get(self.shown)
+    row = self.rows.get(self.shown) if not self.in_transfers else None
     panel = self.panels.get(self.shown)
-    if row is None:
+    if self.in_transfers: # (the Transfers tab has no connection of its own: its name, and what runs: the manager's footer)
+      footer = self.core.transfers()["footer"]
+      self.connection.text = "Transfers" + (f" · {footer}" if footer else "")
+    elif row is None:
       self.connection.text = ""
     elif "status" in row:
       self.connection.text = row["status_login"] if panel is not None and panel.login.card.visible else row["status"]

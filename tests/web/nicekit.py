@@ -7,7 +7,10 @@ from fake_actions import FakeActionCommands
 from fake_cancel import FakeCancelCommands
 from fake_checks import FakeCheckCommands
 from fake_diagnostics import FakeDiagnosticCommands
+from fake_endpoints import FakeEndpointCommands
 from fake_shells import FakeShellCommands
+from fake_transfers import FakeTransferCommands
+from fake_transferwizard import FakeTransferWizardCommands
 
 def tab(uid, name, where, connection, level, destination=None, state="local", ready=True, needs_login=False, in_tui=False):
   return {"id": uid, "name": name, "where": where, "connection": connection, "level": level, "destination": destination,
@@ -19,7 +22,8 @@ TABS = [tab(10, "Local", "this machine", "● local", "good"),
         tab(12, "jureca", "jureca", "○ not connected", "warn", "jureca", "new", ready=False, needs_login=True)]
 
 
-class FakeCore(FakeCheckCommands, FakeDiagnosticCommands, FakeActionCommands, FakeCancelCommands, FakeShellCommands):
+class FakeCore(FakeCheckCommands, FakeDiagnosticCommands, FakeActionCommands, FakeCancelCommands, FakeShellCommands,
+               FakeTransferCommands, FakeTransferWizardCommands, FakeEndpointCommands):
   """What the app gives the web UI (ui/webui.py's WebCore): the tabs as plain data, the commands (recorded), a login
   (login_view's answer: login; its sink: sinks)"""
   def __init__(self, rows=()):
@@ -28,6 +32,7 @@ class FakeCore(FakeCheckCommands, FakeDiagnosticCommands, FakeActionCommands, Fa
     self.sinks = []
     self.login = None # what login_view answers (None: no login)
     self.clusters = {} # uid -> ClusterState (the tabs' shared objects, as the app has them)
+    self.setup_transfers() # (fake_transfers.py: the transfers' snapshot, a real manager on first use)
 
   def tabs(self):
     return list(self.rows)

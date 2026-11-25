@@ -28,6 +28,8 @@ def test_web_imports_no_textual(check):
   modules += ["slurp.web.coreview", "slurp.coreview"] # (a core dump)
   modules += ["slurp.web.dirview", "slurp.web.filepick", "slurp.web.download"] # (directories, the file picker, downloads)
   modules += ["slurp.transferview", "slurp.transferlist", "slurp.transferwizard", "slurp.endpointview"] # (transfers: what both frontends show of them)
+  modules += ["slurp.web.transfers", "slurp.web.transferlist", "slurp.web.flow", "slurp.web.transferview", "slurp.web.transfer_login",
+              "slurp.web.transferwizard", "slurp.web.pathpick", "slurp.web.endpoints", "slurp.web.endpoint_forms"] # (the Transfers tab)
   code = BLOCKER + "".join(f"import {m}\n" for m in modules) + """
 import asyncio, importlib.util
 if importlib.util.find_spec("nicegui"): # (the code where the web UI imports things: its start, a page built and served)
@@ -38,6 +40,9 @@ if importlib.util.find_spec("nicegui"): # (the code where the web UI imports thi
     def cluster(self, uid):
       from slurp.state import ClusterState
       return ClusterState("Local")
+    def transfers(self):
+      from slurp import transferlist
+      return transferlist.no_snapshot()
   server = WebServer(Core())
   path = server.start()
   import slurp.web.pagertext # (the pager's text in the page: with nicegui)

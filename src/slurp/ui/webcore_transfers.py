@@ -9,7 +9,7 @@ Textual's loop and in its threads, and their endpoints' states ask the keyring: 
 
   {"wanted": transfers or defined endpoints exist, "label": the tab's label (transferlist.tab_label: parts),
    "footer": the manager's (⇅ 2 · 45 % · 1.2 MB/s), "order": the ids as they were made, "reloaded": when all were last
-   reloaded (epoch; 0: not in this session),
+   reloaded (epoch; 0: not in this session), "in_tui": the terminal shows its Transfers tab (a new browser starts there),
    "transfers": {id: {"t": a copy of the Transfer (to read only), "ends": (source, destination): transferview.end_data
        with "uid" (its tab's; None: no tab of this session), or None (its tab is not open, or the end is no tab),
      "client": {"name", "uid"} of the tab whose cluster runs the mover (None: not open, or none),
@@ -52,10 +52,7 @@ log = logging.getLogger("slurp")
 LOGIN_ASKED_EVERY = 20 # seconds between looks at your login of a shown transfer (as the terminal's view)
 
 
-def empty():
-  """The snapshot before the first one is built (the web UI just started)"""
-  return {"wanted": False, "label": TL.tab_label([]), "footer": "", "order": (), "reloaded": 0.0, "transfers": {},
-          "endpoints": None, "kinds": None}
+empty = TL.no_snapshot # (the snapshot before the first one is built: the web UI just started)
 
 def fingerprint(t):
   """What shows cheaply that a transfer changed (also where the manager does not say so: a line of its log)"""
@@ -159,8 +156,8 @@ class TransferCommands:
     if any(wanted for _, wanted in viewers):
       endpoints, kinds = self.endpoint_rows(for_web), dict(self.endpoint_kinds())
     return {"wanted": TL.tab_wanted(m.transfers, m.endpoint_store.defs), "label": TL.tab_label(m.transfers),
-            "footer": m.footer(), "order": tuple(entries), "reloaded": m.last_reload(), "transfers": entries,
-            "endpoints": endpoints, "kinds": kinds}
+            "footer": m.footer(), "order": tuple(entries), "reloaded": m.last_reload(),
+            "in_tui": bool(self.app.in_transfers), "transfers": entries, "endpoints": endpoints, "kinds": kinds}
 
   def uid_of(self, cluster):
     """The id of a tab of this session (None: no tab: this machine's stand-in while no local tab is open)"""

@@ -116,6 +116,12 @@ def tab_label(transfers):
     parts.append((f" · {waiting} waiting", ""))
   return parts
 
+def no_snapshot():
+  """What a frontend beside the app reads of the transfers (the web UI's pages: one snapshot, ui/webcore_transfers.py
+  says what is in it), before the first one is built: no transfers"""
+  return {"wanted": False, "label": tab_label([]), "footer": "", "order": (), "reloaded": 0.0, "in_tui": False,
+          "transfers": {}, "endpoints": None, "kinds": None}
+
 def tab_wanted(transfers, definitions):
   """The Transfers tab is there while transfers or defined endpoints exist (a view that shows its endpoints keeps it)"""
   return bool(transfers or definitions)

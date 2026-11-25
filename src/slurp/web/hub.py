@@ -8,6 +8,11 @@ Topics (data):
   login       the tab's login: ("data", bytes) its output, ("new", None) a new login (start again from its snapshot)
   notice      a notification nobody caused (an automatic reconnect, "connected to", a link event): (title, message,
               severity)
+Of no tab (published with the tab None, to every page that subscribed with uid ANY), besides tabs:
+  transfers   the transfers' snapshot is a new one (core.transfers(): ui/webcore_transfers.py): the ids of the
+              transfers that changed ([]: only the tab's label or the footer), None: the list itself, the endpoints
+  transfer-notice  what a transfer says that nobody caused (a run ended: done, failed: …, paused): (its id, its name,
+              message, severity, seconds), shown by every page whatever it shows
 Subscribers must be quick: they run on NiceGUI's loop, which serves every browser."""
 
 import logging
