@@ -16,7 +16,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, ContentSwitcher, DataTable, Input, Label, ProgressBar, RadioButton, RadioSet, Select, Static
 
-from ... import transferview as TV, transferwizard as TW, endpointview as EV # noqa: F401 (the view models, for both frontends: of what the windows here share, of the wizard, of the endpoints)
+from ... import transferlist as TL, transferview as TV, transferwizard as TW, endpointview as EV # noqa: F401 (the view models, for both frontends: of the list and the tab, of what the windows here share, of the wizard, of the endpoints)
 from ...cluster.listing import listing
 from ...cluster.remote import in_background
 from ...transfer import endpoints as E, model as M, plan as P, rsync as R, runner as RN
@@ -2031,13 +2031,11 @@ class TransfersBase(SplitScreen):
 
   def confirm_pause(self, t):
     """Pause; a transfer job is cancelled for it: said first"""
-    if t.runs_on == "job" and t.run.get("job") and t.active:
-      client = self.manager.client_cluster(t)
-      self.app.push_screen(ConfirmScreen(
-        "Pause the transfer job?",
-        f"Pausing cancels Slurm job {t.run['job']} on {client.name if client else '?'}. It loses its place in the queue "
-        "and the time it used. Files already copied stay.\n\nContinue submits a new job, which waits in the queue again.",
-        "Pause", variant="warning"), lambda ok: self.manager.pause(t) if ok else None)
+    client = self.manager.client_cluster(t)
+    question = TL.pause_question(t, client.name if client else "")
+    if question is not None:
+      title, message, label = question
+      self.app.push_screen(ConfirmScreen(title, message, label, variant="warning"), lambda ok: self.manager.pause(t) if ok else None)
       return
     self.manager.pause(t)
 
@@ -2045,12 +2043,12 @@ class TransfersBase(SplitScreen):
   def can_continue(t):
     """Only a paused transfer continues (the run goes on where it stopped); one that ended runs
     anew with Run now"""
-    return t.state == "paused"
+    return TL.can_continue(t)
 
   def run_now(self, t):
-    if t.active or t.state == "waiting":
+    if not TL.can_run_now(t):
       return
-    if t.route in DIRECT and M.login_of(t) == "you" and t.runs_on != "job": # (your login: open first, then the run)
+    if TL.needs_login(t): # (your login: open first, then the run)
       self.with_login(t, lambda: self.manager.run_now(t))
       return
     self.manager.run_now(t)
@@ -2067,18 +2065,16 @@ class TransfersBase(SplitScreen):
     self.manager.login_state(t, known)
 
   def edit(self, t):
-    if t.active:
-      self.app.notify("pause it first: a running transfer cannot be changed", title=t.name, severity="warning")
+    if TL.edit_refusal(t):
+      self.app.notify(TL.edit_refusal(t), title=t.name, severity="warning")
       return
     self.app.edit_transfer(t)
 
   def delete(self, t):
-    if t.active:
-      self.app.notify("pause it first", title=t.name, severity="warning")
+    if TL.delete_refusal(t):
+      self.app.notify(TL.delete_refusal(t), title=t.name, severity="warning")
       return
-    self.app.push_screen(ConfirmScreen("Delete the transfer?", f"{t.name}: its settings and its history go away. The files "
-                                       "on both sides stay as they are.", "Delete"),
-                         lambda ok: self.app.delete_transfer(t) if ok else None)
+    self.app.push_screen(ConfirmScreen(*TL.delete_question(t)), lambda ok: self.app.delete_transfer(t) if ok else None)
 
 short_path = TV.short_path
 
@@ -2086,30 +2082,13 @@ def end_text(cluster, name, paths, width=34):
   """A tab with its path (the first of several: +n) for the list"""
   return text_of(TV.end_parts(TV.end_data(cluster), name, paths, width))
 
-COLUMNS = [("name", "Name"), ("from", "From"), ("to", "To"), ("how", "Route"), ("state", "State"), ("progress", "Progress"),
-           ("rate", "Rate"), ("left", "Left"), ("when", "Last run")]
-# (sorting the list by a column: a click on its header; again: the other way. Under way first, then waiting, …)
-STATE_ORDER = ["running", "starting", "pausing", "queued", "checking", "waiting", "paused", "failed", "done-errors", "done", "new"]
-SORT_FIRST_DOWN = ("progress", "rate", "when") # (these first from the most: the fastest, the latest)
+# The list as data (its columns, its sort, its rows, its summary and note, what its actions ask and refuse) is decided in
+# slurp/transferlist.py, for the web UI too; here its table
+COLUMNS, STATE_ORDER, SORT_FIRST_DOWN = TL.COLUMNS, TL.STATE_ORDER, TL.SORT_FIRST_DOWN
 
-def sort_key(column, manager):
+def sort_key(column, manager=None):
   """The key of a transfer for sorting the list by a column"""
-  def percent(t):
-    p = shown_percent(t)
-    return -1 if p is None else p
-  keys = {
-    "name": lambda t: t.name.lower(),
-    "from": lambda t: (t.source_name.lower(), (t.source.get("paths") or [""])[0]),
-    "to": lambda t: (t.dest_name.lower(), t.dest.get("path", "")),
-    "how": lambda t: route_text(t).lower(),
-    "state": lambda t: STATE_ORDER.index(t.state) if t.state in STATE_ORDER else len(STATE_ORDER),
-    "progress": percent,
-    "rate": lambda t: (t.progress.get("rate") or 0) if t.state == "running" else 0,
-    "left": lambda t: t.progress.get("eta") if t.state == "running" and t.progress.get("eta") else float("inf"),
-    "when": lambda t: t.runs[-1]["ended"] if t.runs else 0,
-  }
-  key = keys.get(column, lambda t: t.created)
-  return lambda t: (key(t), t.created) # (equal: in the order they were made)
+  return TL.sort_key(column)
 
 class TransfersScreen(TransfersBase):
   """The list of transfers: the first subtab of the Transfers tab"""
@@ -2146,41 +2125,29 @@ class TransfersScreen(TransfersBase):
     table = self.query_one("#xfer-list", ClickTable)
     transfers = self.manager.transfers
     column, reverse = self.list_order()
-    shown_order = sorted(transfers, key=sort_key(column, self.manager), reverse=reverse) if column else list(transfers)
     self.mark_sort_column(table, column, reverse)
+    ends = lambda t: tuple(TV.end_data(c) for c in self.manager.ends(t))
     rows = []
-    for t in shown_order:
-      src, dst = self.manager.ends(t)
-      p = t.progress
-      shown = shown_percent(t)
-      last = t.runs[-1] if t.runs else None
-      when = f"{when_text(last['ended'])} {M.STATES.get(last['result'], last['result'])}" if last else ""
-      rows.append((t.id, [Text(t.name, style="bold"), end_text(src, t.source_name, t.source.get("paths", [])),
-                          end_text(dst, t.dest_name, [t.dest.get("path", "")]), route_text(t), state_text(t),
-                          Text(f"{self.app.spinner()} comparing", style="yellow") if t.state == "running" and p.get("phase") == "comparing"
-                          else bar(shown) if shown is not None else "",
-                          rate_text(p.get("rate")) if t.state == "running" else "",
-                          P.duration(p.get("eta")) if t.state == "running" and p.get("eta") else "", when]))
+    for row in TL.list_rows(transfers, ends, (column, reverse)):
+      progress = (Text(f"{self.app.spinner()} comparing", style="yellow") if row["comparing"] else
+                  bar(row["progress"]) if row["progress"] is not None else "")
+      rows.append((row["id"], [text_of(row["name"]), text_of(row["from"]), text_of(row["to"]), row["how"], text_of(row["state"]), progress,
+                               row["rate"], row["left"], row["when"]]))
     fill_table(table, rows)
-    running = sum(t.state == "running" for t in transfers)
-    self.query_one("#xfer-summary", Static).update(
-      f"{len(transfers)} transfer{'s' if len(transfers) != 1 else ''}" + (f", {running} running" if running else "")
-      + " · Enter: its details · p pause, c continue, s run now, e edit, Del delete")
+    self.query_one("#xfer-summary", Static).update(TL.summary(transfers))
     self.show_note()
 
   def list_order(self):
     """(column, reverse) the list is sorted by (no column: in the order the transfers were made); kept for the next start"""
     order = getattr(self.app, "transfer_sort", None)
     if order is None:
-      from ...config import load_config
-      saved = load_config().get("transfer_sort") or {}
-      order = self.app.transfer_sort = (saved.get("column") or "", bool(saved.get("reverse")))
+      order = self.app.transfer_sort = TL.kept_sort()
     return order
 
   def mark_sort_column(self, table, column, reverse):
     """▲ (ascending) or ▼ (descending) after the label of the column it is sorted by"""
     for key, col in table.columns.items():
-      label = dict(COLUMNS).get(key.value, str(col.label)) + ((" ▼" if reverse else " ▲") if key.value == column else "")
+      label = TL.header_label(key.value, dict(COLUMNS).get(key.value, str(col.label)), column, reverse)
       if str(col.label) != label:
         col.label = Text(label)
         col.content_width = max(col.content_width, len(label))
@@ -2189,24 +2156,13 @@ class TransfersScreen(TransfersBase):
   def header_clicked(self, event):
     """A click on a column's header: sorted by it; again: the other way"""
     event.stop()
-    column, reverse = self.list_order()
-    key = event.column_key.value
-    self.app.transfer_sort = (key, not reverse) if key == column else (key, key in SORT_FIRST_DOWN)
+    self.app.transfer_sort = TL.next_sort(event.column_key.value, self.list_order())
     from ...config import update_config
     update_config(transfer_sort={"column": self.app.transfer_sort[0], "reverse": self.app.transfer_sort[1]})
     self.refresh_view()
 
   def show_note(self):
-    t = self.current()
-    note = self.query_one("#xfer-note", Static)
-    if t is None:
-      note.update(Text("No transfers. New transfer sets one up: from one tab to another, checked first, with an estimate.", style="dim"))
-      return
-    text = Text.assemble((t.name, "bold"), ": ", state_text(t))
-    if t.message:
-      text.append(f" · {t.message}")
-    text.append(f"\n{t.source_name}:{', '.join(t.source.get('paths', []))}  →  {t.dest_name}:{t.dest.get('path', '')}", style="dim")
-    note.update(text)
+    self.query_one("#xfer-note", Static).update(text_of(TL.note_parts(self.current())))
 
   def current(self):
     table = self.query_one("#xfer-list", ClickTable)
@@ -2393,10 +2349,10 @@ class TransferScreen(TransfersBase):
     q("#xd-route", Static).update(route)
     for side in ("src", "dst"):
       self.show_end(t, side)
-    q("#xd-pause", Button).display = t.active or t.state == "waiting"
+    q("#xd-pause", Button).display = TL.can_pause(t)
     q("#xd-resume", Button).display = self.can_continue(t)
     run = q("#xd-run", Button)
-    run.display = not t.active and t.state != "waiting"
+    run.display = TL.can_run_now(t)
     waits_for = self.waits_for(t)
     run.disabled = bool(waits_for) # (Run now: when every endpoint the mover needs is connected)
     run.tooltip = ("first " + " and ".join(waits_for)) if waits_for else "a run now (s)"
@@ -2466,7 +2422,7 @@ class TransferScreen(TransfersBase):
   def show_login(self, t, route):
     """Your login of a direct route: open or not (asked every 20 s), its buttons; under the flow"""
     q = self.query_one
-    you = t.route in DIRECT and M.login_of(t) == "you" and t.runs_on != "job"
+    you = TL.needs_login(t)
     known = self.manager.logins.get(t.id)
     if you and (known is None or time.monotonic() - known[1] > 20) and not getattr(self, "asking_login", False):
       self.asking_login = True

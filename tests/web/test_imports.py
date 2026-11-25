@@ -27,7 +27,7 @@ def test_web_imports_no_textual(check):
   modules += ["slurp.web.findings_list", "slurp.web.scriptview", "slurp.scriptview"] # (a job script)
   modules += ["slurp.web.coreview", "slurp.coreview"] # (a core dump)
   modules += ["slurp.web.dirview", "slurp.web.filepick", "slurp.web.download"] # (directories, the file picker, downloads)
-  modules += ["slurp.transferview", "slurp.transferwizard", "slurp.endpointview"] # (transfers: what both frontends show of them)
+  modules += ["slurp.transferview", "slurp.transferlist", "slurp.transferwizard", "slurp.endpointview"] # (transfers: what both frontends show of them)
   code = BLOCKER + "".join(f"import {m}\n" for m in modules) + """
 import asyncio, importlib.util
 if importlib.util.find_spec("nicegui"): # (the code where the web UI imports things: its start, a page built and served)

@@ -9,6 +9,7 @@ import re
 
 from rich.text import Text
 
+from .. import transferlist as TL, transferview as TV
 from ..config import load_config
 from ..state import View, log
 from ..transfer.manager import Manager
@@ -49,8 +50,8 @@ class TransfersTab:
 
   def transfers_tab_wanted(self):
     """The Transfers tab is there while transfers or defined endpoints exist (or its endpoints are shown)"""
-    return bool(self.transfers.transfers or self.transfers.endpoint_store.defs or
-                (self.in_transfers and self.transfers_current == ENDPOINTS_MODE))
+    return TL.tab_wanted(self.transfers.transfers, self.transfers.endpoint_store.defs) or (
+      self.in_transfers and self.transfers_current == ENDPOINTS_MODE)
 
   def show_endpoints(self):
     """The Endpoints subtab of the Transfers tab (Menu → Endpoints…)"""
@@ -91,15 +92,8 @@ class TransfersTab:
     self.refresh_status()
 
   def transfers_tab_label(self):
-    running = sum(t.state in ("running", "starting", "pausing") for t in self.transfers.transfers)
-    waiting = sum(t.state in ("queued", "waiting") for t in self.transfers.transfers)
-    label = Text(icons.label("transfer", "Transfers"))
-    if running:
-      pcts = [t.progress.get("percent") for t in self.transfers.transfers if t.state == "running" and t.progress.get("percent") is not None]
-      label.append(f" · {running} running" + (f" · {pcts[0]:.0f} %" if len(pcts) == 1 else ""), style="bold")
-    elif waiting:
-      label.append(f" · {waiting} waiting")
-    return label
+    """The tab's label (transferlist.tab_label: how many run, or wait), with the icon of the set in use"""
+    return Text.assemble(*TV.with_icons(TL.tab_label(self.transfers.transfers), icons.icon))
 
   def refresh_transfers_button(self, tabs):
     """The tab's button in a window's tab bar: there while transfers exist"""
@@ -369,7 +363,7 @@ class TransfersTab:
   def action_transfer_data(self):
     """Menu → Transfer data… (T): the wizard; Go starts the transfer (or schedules it)"""
     if not self.clusters:
-      self.notify("open the tabs of the clusters first (+)", severity="warning")
+      self.notify(TL.no_tabs(), severity="warning")
       return
     from .screens.transfers import TransferWizard
     source = None if self.in_transfers else self.cluster
