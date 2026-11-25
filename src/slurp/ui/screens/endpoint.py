@@ -60,7 +60,7 @@ class EndpointScreen(ModalScreen):
   def __init__(self, eid):
     super().__init__()
     self.eid = eid
-    self.rclone = None # (rclone's version here: asked once, when it opens)
+    self.rclone = None # (rclone's version here: asked once, when it opens; None: being asked, (): none here)
     self.server = None # (what its server says of itself: [(label, value)]; None: being asked)
     self.server_for = None # (the last test it was asked after)
 
@@ -82,9 +82,21 @@ class EndpointScreen(ModalScreen):
   def on_mount(self):
     e = self.endpoint()
     if e is not None and e.kind in RC.KINDS:
-      self.rclone = RC.version() or ()
+      self.ask_rclone()
     self.ask_server()
     self.show()
+
+  def ask_rclone(self):
+    """rclone's version on this machine, in a thread (rclone version: a process, a moment; one that hangs: 20 s)"""
+    def work():
+      found = RC.version() or ()
+      self.app.call_from_thread(self.got_rclone, found)
+    threading.Thread(target=work, daemon=True, name="rclone version").start()
+
+  def got_rclone(self, found):
+    self.rclone = found
+    if self.is_attached:
+      self.show()
 
   def ask_server(self):
     """What its server says of itself (software, version, protocol, space), in a thread; again after each test"""
@@ -189,7 +201,8 @@ class EndpointScreen(ModalScreen):
       g.add_row("Last test", Text("not tested in this session yet (Test, t)", style="dim"))
     if e.kind in RC.KINDS:
       have = self.rclone
-      g.add_row("Reached by", f"rclone {'.'.join(map(str, have))} on this machine" if have else Text("rclone: not installed here", style="red"))
+      g.add_row("Reached by", Text("rclone on this machine (asking for its version …)", style="yellow") if have is None else
+                f"rclone {'.'.join(map(str, have))} on this machine" if have else Text("rclone: not installed here", style="red"))
       g.add_row("", Text(f"as the remote {RC.remote_name(e.id)}: its settings and secrets in rclone's environment, no config file, "
                          "nothing on a command line", style="dim"))
       g.add_row("Keyring", S.available()[1] or "available")
