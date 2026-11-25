@@ -107,12 +107,17 @@ class TabPanel:
     from .shells import open_node_shell
     return background_tasks.create(open_node_shell(self, job), name="node shell", context=self.view.client)
 
-  def open_view(self, name, make):
-    """Show the subtab of that name, made the first time"""
+  def open_path(self, path, **how):
+    """A file or a directory of the tab in its view, in a subtab (web/files.py)"""
+    from .files import open_path
+    open_path(self, path, **how)
+
+  def open_view(self, name, make, label=None):
+    """Show the subtab of that name (its label: the name, unless given), made the first time"""
     from nicegui import ui
     if name not in self.views:
       with self.subtabs:
-        with ui.tab(name=name, label=name) as tab:
+        with ui.tab(name=name, label=label or name) as tab:
           ui.button("✕").props("flat dense size=xs").on("click.stop", lambda: self.close_view(name)) \
             .tooltip("close it") # (.stop: the click does not choose the tab it closes)
       with self.area:

@@ -1,0 +1,101 @@
+"""Files and directories in a browser (the TUI's ui/screens/files.py and its file views): a path opens in the fitting
+view, in a subtab of this browser's on the tab (one per path: open already, its subtab is shown), decided in a worker
+with the tab's connection (slurp/files.py's path_kind: on a cluster that takes round trips); a text that is not a file
+(sacct's fields, a step's, a command's output) opens in the pager too.
+
+The views (each in its module, made in its subtab's box: View(panel, box, path, **how)):
+  dir       web/dirview.py       DirView       the directory window: listing, places, search, Shell here, downloads
+  text      web/pager.py         Pager         the file window: a large file read in parts, follow, search, go to
+  markdown  web/markdownview.py  MarkdownView  a Markdown file, rendered
+  script    web/scriptview.py    ScriptView    a job script: its findings, Explain, Edit, Test, Submit
+  core      web/coreview.py      CoreView      an ELF core dump: what it is from, GDB
+A text: Pager(panel, box, None, text=..., refresher=..., title=...).
+how: crumbs (where it was opened from), bases and env (to resolve relative paths in it: a job's directory and
+variables), follow (a log of a running job), at_end (a log: at its end), search (a directory: its search open)."""
+
+import os
+
+from .. import files
+
+VIEWS = {"dir": ("dirview", "DirView"), "text": ("pager", "Pager"), "markdown": ("markdownview", "MarkdownView"),
+         "script": ("scriptview", "ScriptView"), "core": ("coreview", "CoreView")}
+# (the web UI's words where a view of the TUI's is not here yet: a draft, for Roman's OK)
+NOT_YET = {"hdf5": "{path}: an HDF5 file; its view comes later (slurp's terminal has it)"}
+
+
+def view_class(kind):
+  import importlib
+  module, name = VIEWS[kind]
+  return getattr(importlib.import_module(f"{__package__}.{module}"), name)
+
+def connection(panel):
+  """The connection of the panel's tab (None: this machine); the tab's own, never the TUI's (remote.CURRENT)"""
+  cluster = panel.view.core.cluster(panel.uid)
+  return cluster.connection if cluster is not None and cluster.destination else None
+
+def reachable(panel):
+  """Whether the panel's tab can be reached now (else said so: its work would run on this machine)"""
+  from nicegui import ui
+  cluster = panel.view.core.cluster(panel.uid)
+  if cluster is None:
+    return False
+  if cluster.destination and cluster.connection is None:
+    ui.notify(f"not connected to {cluster.destination}", type="warning", caption=cluster.name)
+    return False
+  return True
+
+def scheduler(panel):
+  """The workers of the panel (one scheduler per panel: they end with its page)"""
+  from .workers import PageScheduler
+  if getattr(panel, "file_scheduler", None) is None:
+    panel.file_scheduler = PageScheduler(panel.view.client, panel.box)
+  return panel.file_scheduler
+
+def key_of(path):
+  return f"path {os.path.normpath(path)}"
+
+def label_of(path):
+  name = os.path.basename(os.path.normpath(path)) or path
+  return name
+
+def open_path(panel, path, then=None, **how):
+  """Open the path in its view (a subtab of this browser's on the panel's tab; open already: shown), what it is found
+  out in a worker; missing or binary: said so. then(): after it opened, or said why not."""
+  from nicegui import ui
+  from ..cluster import remote
+  if not reachable(panel):
+    return
+  def opened(kind):
+    try:
+      if kind is None: # (the worker failed: said so)
+        return
+      if kind == "missing":
+        ui.notify(f"{path} does not exist (yet)", type="warning")
+      elif kind == "binary":
+        ui.notify(f"{path} is a binary file", type="warning")
+      elif kind in NOT_YET:
+        ui.notify(NOT_YET[kind].format(path=path), type="info")
+      else:
+        show(panel, kind, path, **how)
+    finally:
+      if then is not None:
+        then()
+  remote.in_background(scheduler(panel), lambda: files.path_kind(path), opened, group="open", name=f"opening {path}",
+                       connection=connection(panel))
+
+def show(panel, kind, path, **how):
+  """The view of that kind for the path, in its subtab (made the first time)"""
+  cls = view_class(kind)
+  panel.open_view(key_of(path), lambda box: cls(panel, box, path, **how), label=label_of(path))
+
+def open_text(panel, key, title, text, refresher=None, **how):
+  """A text that is not a file (sacct's fields, a step's, a command's output: refresher() runs it again) in the pager,
+  in a subtab of its own (key: one per text)"""
+  cls = view_class("text")
+  panel.open_view(f"text {key}", lambda box: cls(panel, box, None, text=text, refresher=refresher, title=title, **how),
+                  label=title)
+
+def download(panel, path):
+  """The file to this browser's computer (Download): streamed from the cluster with the tab's connection"""
+  from nicegui import ui
+  ui.notify("downloads: next", type="info") # (web/download.py: with the directory window)
