@@ -325,7 +325,12 @@ class WebServer:
   def call(self, coro, timeout):
     """Run a coroutine on NiceGUI's loop, from another thread; its result"""
     from nicegui import core
-    return asyncio.run_coroutine_threadsafe(coro, core.loop).result(timeout)
+    try:
+      future = asyncio.run_coroutine_threadsafe(coro, core.loop)
+    except BaseException: # (its loop closed: "Event loop is closed"; none: not started)
+      coro.close() # (else a RuntimeWarning: never awaited)
+      raise
+    return future.result(timeout)
 
   def push(self, uid, topic, data=None):
     """(any thread; it does not wait) What the app published, to the pages that show it (web/hub.py)"""

@@ -45,7 +45,13 @@ class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands,
       raise RuntimeError("slurp is ending")
     async def run():
       return fn(*args)
-    return await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(run(), loop))
+    coro = run()
+    try:
+      future = asyncio.run_coroutine_threadsafe(coro, loop)
+    except BaseException: # (its loop closed meanwhile: "Event loop is closed")
+      coro.close() # (else a RuntimeWarning: never awaited)
+      raise
+    return await asyncio.wrap_future(future)
 
   # ---- commands (on NiceGUI's loop; each runs on Textual's loop, through the app's own code)
   def on_tab(self, uid, fn, *args):
