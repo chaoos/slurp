@@ -70,7 +70,7 @@ def test_connect_and_the_login(check, core, monkeypatch):
   monkeypatch.setattr(ui.xterm, "run_terminal_method", lambda self, name, *args, **kw: written.append((name, *args)))
   async def scenario(user, server):
     await user.open("/")
-    tabs = list(user.find(ui.tabs).elements)[0]
+    tabs = min(user.find(ui.tabs).elements, key=lambda e: e.id) # (the header's, made first; a set has no order)
     tabs.value = "12" # (the browser shows jureca)
     await user.should_see("Not connected to jureca")
     user.find("Connect").click()
