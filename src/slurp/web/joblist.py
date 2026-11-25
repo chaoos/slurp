@@ -131,7 +131,8 @@ class JobList:
     self.table.on("toggle", lambda e: self.toggle(e.args))
     self.table.on("rowClick", lambda e: self.opened(e.args[1] if len(e.args) > 1 else None))
     panel.view.hub.subscribe(self.client, self.uid, "jobs", lambda _: self.refresh())
-    ui.timer(1.0, self.tick)
+    with self.box:
+      ui.timer(1.0, self.tick)
     self.refresh()
 
   def cluster(self):

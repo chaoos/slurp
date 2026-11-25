@@ -15,13 +15,22 @@ class TabPanel:
     self.login_shown_for = None # the login this browser shows (it connected, or the login waited for input): it stays
                                 # shown until the tab is ready (a failed one: its messages can be read)
     self.asked = False          # this browser clicked Connect: the next login is shown at once
+    self.jobs_shown = True      # the job list is shown (not the Connect in its place)
     with ui.column().classes("w-full gap-2") as self.box:
       with ui.row().classes("items-center gap-3") as self.connect_bar:
         self.connect_note = ui.markdown("")
         self.connect_button = ui.button("Connect", on_click=self.connect).props("no-caps")
       self.login = LoginView(view.core, view.hub, view.client, uid, on_change=self.refresh)
       self.login.card.visible = False
-      self.jobs = JobList(self)
+      # the subtabs: the job list, and what this browser opened on the tab (a job, an array): one each
+      self.subtabs = ui.tabs(value="jobs", on_change=lambda e: self.show_subtab(e.value)).props("dense inline-label no-caps align=left")
+      with self.subtabs:
+        ui.tab(name="jobs", label="Jobs")
+      self.area = ui.column().classes("w-full")
+      with self.area:
+        self.jobs = JobList(self)
+      self.jobs.on_open = self.row_opened
+      self.views = {} # subtab name ("job <id>", "array <id>") -> (its tab, its box, the view)
 
   def update(self, row):
     self.row = row
@@ -54,13 +63,69 @@ class TabPanel:
       self.connect_note.content = f"**Connecting to {where} …**  \nlog in below"
     self.connect_bar.visible = bool(row.get("destination")) and (idle or connecting and shown)
     self.connect_button.visible = idle
-    self.jobs.box.visible = not center
+    self.jobs_shown = not center
+    self.jobs.box.visible = self.jobs_shown and self.subtabs.value == "jobs"
     self.jobs.refresh_status()
 
   async def connect(self):
     self.asked = True
     if not await self.view.core.connect(self.uid):
       self.asked = False
+
+  # ---- subtabs (this browser's)
+  def row_opened(self, row):
+    """A row of the job list opened: its job, or its array"""
+    if row.get("kind") == "array":
+      self.open_array(row["array"])
+    elif row.get("key"):
+      self.open_job(row["key"])
+
+  def open_job(self, jid):
+    from .jobview import JobView
+    self.open_view(f"job {jid}", lambda box: JobView(self, jid, box))
+
+  def open_array(self, array_id):
+    from .arrayview import ArrayView
+    self.open_view(f"array {array_id}", lambda box: ArrayView(self, array_id, box))
+
+  def open_shell(self):
+    """This browser's shell on the tab (its own, not the TUI's)"""
+    from nicegui import ui
+    ui.notify("the shell: next", type="info")
+
+  def open_node_shell(self, job):
+    """This browser's shell on a node of a running job (Shell… of the job view)"""
+    from nicegui import ui
+    ui.notify("the shell on a node: next", type="info")
+
+  def open_view(self, name, make):
+    """Show the subtab of that name, made the first time"""
+    from nicegui import ui
+    if name not in self.views:
+      with self.subtabs:
+        with ui.tab(name=name, label=name) as tab:
+          ui.button("✕").props("flat dense size=xs").on("click.stop", lambda: self.close_view(name)) \
+            .tooltip("close it") # (.stop: the click does not choose the tab it closes)
+      with self.area:
+        box = ui.column().classes("w-full")
+      self.views[name] = (tab, box, make(box))
+    self.subtabs.set_value(name)
+    self.show_subtab(name)
+
+  def close_view(self, name):
+    tab, box, _ = self.views.pop(name, (None, None, None))
+    if tab is None:
+      return
+    if self.subtabs.value == name:
+      self.subtabs.set_value("jobs")
+    self.subtabs.remove(tab)
+    box.delete()
+    self.show_subtab(self.subtabs.value)
+
+  def show_subtab(self, name):
+    self.jobs.box.visible = name == "jobs" and self.jobs_shown
+    for key, (_, box, _) in self.views.items():
+      box.visible = key == name
 
 
 class BrowserView:

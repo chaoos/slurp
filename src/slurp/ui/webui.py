@@ -10,10 +10,16 @@ import time
 
 from ..cluster import remote
 from ..links import holder
+from .webcore_actions import ActionCommands
+from .webcore_cancel import CancelCommands
+from .webcore_checks import CheckCommands
+from .webcore_diagnostics import DiagnosticCommands
+from .webcore_shells import ShellCommands
 
 log = logging.getLogger("slurp")
 
-class WebCore:
+
+class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands, ShellCommands):
   """What the web UI gets of the app (web/ imports nothing of slurp.ui: the app hands it this). On NiceGUI's loop it
   reads plain data the app builds on Textual's loop (update) and the tabs' shared objects (ClusterState: read only), and
   hears what the app publishes (WebServer.push, web/hub.py). What changes the app's state runs on Textual's loop:

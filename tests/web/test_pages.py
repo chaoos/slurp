@@ -25,8 +25,11 @@ def simulate(core, scenario):
 def tab_labels(user):
   """The labels of the tabs in the header, in their order"""
   from nicegui import ui
-  tabs = list(user.find(ui.tabs).elements)
-  return [t.label for t in tabs[0].default_slot.children] if tabs else []
+  for tabs in user.find(ui.tabs).elements:
+    labels = [t.label for t in tabs.default_slot.children]
+    if "Jobs" not in labels: # (not the subtabs of a tab)
+      return labels
+  return []
 
 
 async def until(cond, t=3):

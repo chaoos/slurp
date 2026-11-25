@@ -1,0 +1,90 @@
+"""A job in the web UI (NiceGUI's simulated browser): opened from the job list as a subtab of this browser's, its
+details as the TUI's job window shows them (slurp/jobview.py), its files and steps as they load (load_details, here a
+stand-in: the lab's are tests/e2e), a file's end read only, the subtab closed."""
+import asyncio
+from datetime import datetime
+
+import pytest
+
+from nicekit import emit
+
+pytest.importorskip("nicegui")
+
+from slurp.cluster.details import Entry  # noqa: E402
+from slurp.cluster.jobs import Job  # noqa: E402
+from slurp.state import ClusterState  # noqa: E402
+
+
+def a_job():
+  rec = {"JobID": "9001", "JobIDRaw": "9001", "JobName": "sim", "User": "me", "Account": "acct1", "Partition": "normal",
+         "State": "RUNNING", "NNodes": "2", "NodeList": "nid000001", "NTasks": "8", "Elapsed": "00:30:00", "Timelimit": "01:00:00",
+         "Start": "2026-11-16T10:00:00", "End": "Unknown", "Submit": "2026-11-16T09:59:00", "WorkDir": "/w",
+         "SubmitLine": "sbatch job1.sh", "ExitCode": "0:0"}
+  return Job(rec=rec, queued=True, command="srun ./app --input in9001.dat", err=("file", 0))
+
+
+def subtab_labels(user):
+  """The labels of this browser's subtabs of the tab shown (the tabs that have Jobs)"""
+  from nicegui import ui
+  for tabs in user.find(ui.tabs).elements:
+    labels = [t.label for t in tabs.default_slot.children]
+    if "Jobs" in labels:
+      return labels
+  return []
+
+
+async def until(cond, t=3):
+  for _ in range(int(t / 0.05)):
+    if cond():
+      return True
+    await asyncio.sleep(0.05)
+  return cond()
+
+
+def test_a_job(check, core, monkeypatch, tmp_path):
+  from slurp.cluster import details
+  out = tmp_path / "slurm-9001.out"
+  out.write_text("".join(f"line {i}\n" for i in range(5)) + "step 3/10\n")
+  loads = []
+  def load_details(job):
+    loads.append(job.jid)
+    return {"files": [Entry("stdout", str(out), path=str(out), exists=True, note="61 Bytes"),
+                      Entry("stderr", "goes to the stdout file"), Entry("sacct", "all accounting fields of the job and its steps",
+                      note="sacct -o ALL")], "sstat": {}, "nodes": [], "progress": None}
+  monkeypatch.setattr(details, "load_details", load_details)
+  cluster = ClusterState("Local") # (this machine: its work runs here, no connection)
+  job = a_job()
+  cluster.jobs = {job.jid: job}
+  cluster.loaded, cluster.updated = True, datetime(2026, 11, 16, 10, 30)
+  core.rows[0] = dict(core.rows[0], in_tui=True)
+  core.clusters[10] = cluster
+  async def scenario(user, server):
+    from nicegui import ui
+    await user.open("/")
+    await user.should_see("1 queued")
+    table = [t for t in user.find(ui.table).elements if any(c["name"] == "jobid" for c in t.columns)][0]
+    emit(table, "rowClick", [{}, {"key": "9001", "kind": "job"}, 0]) # (a click on the job's row)
+    await user.should_see("9001  sim")
+    check("the job opens in a subtab of this browser's, beside the job list", subtab_labels(user) == ["Jobs", "job 9001"],
+          subtab_labels(user))
+    for text in ("RUNNING", "acct1", "partition normal", "2  nid000001", "1.00", "so far", "srun ./app --input in9001.dat"):
+      await user.should_see(text)
+    check("its details, as the TUI's job window (state, account and partition, nodes, node hours so far, the command)", True)
+    ok = await until(lambda: loads == ["9001"])
+    await user.should_see("goes to the stdout file")
+    steps = [t for t in user.find(ui.table).elements if any(c["name"] == "maxrss" for c in t.columns)][0]
+    check("its files and steps, as they load (the stderr that goes to stdout cannot be opened)",
+          ok and [r["name"] for r in steps.rows] == ["no steps"], (loads, steps.rows))
+    label = list(user.find(str(out)).elements)[0]
+    emit(label.parent_slot.parent, "click", {}) # (a click on the entry: its row has it, the label's click goes to it)
+    def code():
+      return [c.content for c in user.find(ui.code).elements]
+    ok = await until(lambda: any("step 3/10" in c for c in code()))
+    check("a file: its end, read only", ok, code())
+    for b in user.find(ui.button).elements:
+      if b.props.get("size") == "xs": # (the subtab's ✕)
+        emit(b, "click.stop", {})
+    ok = await until(lambda: subtab_labels(user) == ["Jobs"])
+    check("✕ closes its subtab: the job list again", ok)
+  from test_pages import simulate
+  simulate(core, scenario)

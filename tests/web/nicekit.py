@@ -3,6 +3,11 @@
 import asyncio
 import json
 import re
+from fake_actions import FakeActionCommands
+from fake_cancel import FakeCancelCommands
+from fake_checks import FakeCheckCommands
+from fake_diagnostics import FakeDiagnosticCommands
+from fake_shells import FakeShellCommands
 
 def tab(uid, name, where, connection, level, destination=None, state="local", ready=True, needs_login=False, in_tui=False):
   return {"id": uid, "name": name, "where": where, "connection": connection, "level": level, "destination": destination,
@@ -14,7 +19,7 @@ TABS = [tab(10, "Local", "this machine", "● local", "good"),
         tab(12, "jureca", "jureca", "○ not connected", "warn", "jureca", "new", ready=False, needs_login=True)]
 
 
-class FakeCore:
+class FakeCore(FakeCheckCommands, FakeDiagnosticCommands, FakeActionCommands, FakeCancelCommands, FakeShellCommands):
   """What the app gives the web UI (ui/webui.py's WebCore): the tabs as plain data, the commands (recorded), a login
   (login_view's answer: login; its sink: sinks)"""
   def __init__(self, rows=()):
@@ -161,7 +166,7 @@ async def raw_get(port, path):
 
 def emit(element, kind, args):
   """What the browser sends for an element (an event of its, e.g. a table's custom "sort"), as NiceGUI hands it over"""
-  from nicegui.events import GenericEventArguments
+  from nicegui.events import GenericEventArguments, handle_event
   for listener in list(element._event_listeners.values()):
-    if listener.type == kind:
-      listener.handler(GenericEventArguments(sender=element, client=element.client, args=args))
+    if listener.type == kind: # (as NiceGUI calls a handler: in the sender's slot, with the arguments if it takes them)
+      handle_event(listener.handler, GenericEventArguments(sender=element, client=element.client, args=args))
