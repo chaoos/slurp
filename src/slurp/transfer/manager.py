@@ -210,7 +210,7 @@ class Manager:
     t.event(f"submitted to Globus: task {task_id}")
     self.followed[t.id] = 0
     if t.state == "pausing": # (paused while it was submitted)
-      self.pause_globus(t, "starting")
+      self.pause_globus(t, "queued")
       return
     t.state, t.message = "queued", "submitted to Globus"
     self.changed(t)
@@ -255,16 +255,22 @@ class Manager:
     else:
       self.ended(t, None, f"Globus: {words}")
 
-  def pause_globus(self, t, prev):
+  def pause_globus(self, t, prev, message="submitted to Globus"):
     def work():
       try:
         G.cancel(G.client(), t.run["task"])
       except Exception as e:
-        self.from_thread(self.say, t, f"pausing did not work: {getattr(e, 'words', None) or e}", "error")
-        self.from_thread(self.set_state, t, prev)
+        self.from_thread(self.pause_failed, t, prev, message, getattr(e, "words", None) or e)
         return
       self.followed[t.id] = 0
     threading.Thread(target=work, daemon=True).start()
+
+  def pause_failed(self, t, prev, message, why):
+    """A pause that did not work: said, and the run is what it was (its state and words before the pause)"""
+    self.say(t, f"pausing did not work: {why}", "error")
+    if t.state == "pausing":
+      t.state, t.message = prev, message
+      self.changed(t)
 
   def endpoint_event(self, key, text, state=""):
     """A line of an endpoint's course (its window shows them): a test began or ended"""
@@ -1040,7 +1046,7 @@ class Manager:
     if not t.active:
       return
     prev, t.state = t.state, "pausing"
-    t.message = "pausing …"
+    was, t.message = t.message, "pausing …"
     self.changed(t)
     proc = self.rclones.get(t.id)
     if proc is not None or (t.route == "rclone-here" and prev == "starting"):
@@ -1055,7 +1061,7 @@ class Manager:
     if prev == "starting":
       return # (it starts and is stopped once it has its handles)
     if t.runs_on == "globus" and t.run.get("task"):
-      self.pause_globus(t, prev)
+      self.pause_globus(t, prev, was)
       return
     def work():
       try:
@@ -1069,8 +1075,7 @@ class Manager:
           if not RN.stop(client, lock):
             raise OSError("the run could not be reached (another login node?)")
       except Exception as e:
-        self.from_thread(self.say, t, f"pausing did not work: {e}", "error")
-        self.from_thread(self.set_state, t, prev)
+        self.from_thread(self.pause_failed, t, prev, was, e)
         return
       self.followed[t.id] = 0
     threading.Thread(target=work, daemon=True).start()
