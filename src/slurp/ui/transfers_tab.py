@@ -379,28 +379,30 @@ class TransfersTab:
       return
     new = result["transfer"]
     self.wizard_draft = None
-    if editing is not None:
-      for key in ("name", "source", "dest", "route", "runs_on", "options", "plan", "secrets_to"):
-        setattr(editing, key, getattr(new, key))
-      editing.event("settings changed")
-      t = editing
-      self.transfers.changed(t)
-    else: # (added: it runs when the user clicks Run now)
-      t = new
-      t.state, t.message = "new", ""
-      t.event("set up")
-      self.transfers.add(t)
+    # (the store's part is the manager's, for every view: added, it runs when the user clicks Run now; an edit: saved,
+    # unless the transfer runs by now or was deleted meanwhile, by another view)
+    t, why = self.transfers.save_transfer(new, editing.id if editing is not None else None)
+    if t is None:
+      self.notify(why, title=new.name, severity="warning", timeout=10)
+      return
     self.open_transfer(t)
 
   def delete_transfer(self, t):
     view = self.transfer_view(t)
     if view is not None:
       self.close_transfer_view(view)
-    try:
-      self.transfers.delete(t)
-    except ValueError as e:
-      self.notify(str(e), title=t.name, severity="warning")
+    why = self.transfers.delete_transfer(t.id) # (the store's part: the manager's, for every view)
+    if why:
+      self.notify(why, title=t.name, severity="warning")
       return
+    self.transfer_deleted(t)
+
+  def transfer_deleted(self, t):
+    """This view's part of a transfer deleted (here, or by another view of it: a browser's Delete): its subtab
+    closed, the tab left when it is no longer wanted"""
+    view = self.transfer_view(t)
+    if view is not None:
+      self.close_transfer_view(view)
     if not self.transfers_tab_wanted() and self.in_transfers: # (no transfers, no endpoints: no tab)
       self.leave_transfers()
     self.refresh_status()
