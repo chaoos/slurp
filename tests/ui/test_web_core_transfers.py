@@ -122,6 +122,22 @@ def test_the_snapshot_and_its_topic(check):
         check("a page shows the endpoints: their rows (this machine first) and the kinds that can be made",
               snap["endpoints"] is not None and snap["endpoints"][0]["id"] == "local" and snap["endpoints"][0]["users"] == ("one",)
               and set(snap["kinds"]) == {"ssh", "globus", "s3", "smb", "webdav"}, (snap["endpoints"], snap["kinds"]))
+        from slurp.transfer import endpoints as E
+        dav = E.EndpointDef("d1", "cloud", "webdav", {"url": "https://me:s3cret@cloud.example.org/dav", "vendor": "other"}, ["password"])
+        app.transfers.endpoint_store.add(dav)
+        app.transfers.endpoint_event("d1", "rclone: failed (couldn't list https://me:s3cret@cloud.example.org/dav: 401)", "failed")
+        app.transfers.endpoint_status["d1"] = ("failed", "couldn't list https://me:s3cret@cloud.example.org/dav: 401")
+        app.transfers.changed(None, save=False)
+        await pilot.pause(0.2)
+        row = next(e for e in core.transfers()["endpoints"] if e["id"] == "d1")
+        check("a password written into an endpoint's URL does not go to the browsers: masked in its address, its settings, what its tests said",
+              "s3cret" not in repr(row) and row["where"] == "https://me:***@cloud.example.org/dav"
+              and row["definition"]["settings"] == {"url": "https://me:***@cloud.example.org/dav", "vendor": "other"}
+              and row["words"] == "couldn't list https://me:***@cloud.example.org/dav: 401" and "https://me:***@" in row["events"][-1][1], row)
+        check("…the endpoint itself is as it was", dav.settings["url"] == "https://me:s3cret@cloud.example.org/dav")
+        app.transfers.endpoint_store.remove("d1", app.transfers.transfers)
+        app.transfers.endpoint_status.pop("d1", None)
+        app.transfers.changed(None, save=False)
         ok = await until(pilot, lambda: t.id not in app.transfers.shown, 4) # (p2 is no page of the web UI: its page went)
         check("a page that went without saying so: what it showed is no longer shown", ok
               and core.transfers()["transfers"][t.id]["details"] is None and ("p1", "endpoints") in core.transfer_viewers, core.transfer_viewers)

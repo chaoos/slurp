@@ -27,7 +27,8 @@ Textual's loop and in its threads, and their endpoints' states ask the keyring: 
 
 endpoint_data: {"id", "name", "kind", "where", "state", "words", "connected", "is_tab", "uid" (its tab's, or None),
 "definition": None or {"id", "name", "kind", "settings", "secrets": {name: is it in the keyring}, "created"} (never a
-secret's value), "link": a tab's Globus collection ({…} or None)}. An endpoint "needs you" by the web's rule: its tab's
+secret's value; a password written into a URL of its address, its settings or its tests' words is masked:
+https://me:***@host), "link": a tab's Globus collection ({…} or None)}. An endpoint "needs you" by the web's rule: its tab's
 login printed something and takes more than a moment (the tab row's may_need_user), not by the terminal's own pane.
 
 The pages hear of a new snapshot by the topic "transfers" (web/hub.py): the ids of the transfers that changed ([]:
@@ -48,7 +49,7 @@ import logging
 import threading
 import time
 
-from .. import transferlist as TL, transferview as TV, transferwizard as TW
+from .. import endpointview as EV, transferlist as TL, transferview as TV, transferwizard as TW
 from ..transfer import endpoints as E, model as M
 
 log = logging.getLogger("slurp")
@@ -184,12 +185,14 @@ class TransferCommands:
     return None if data is None else {**data, "uid": self.uid_of(cluster)}
 
   def endpoint_data(self, e):
-    """An endpoint of the moment as plain data (never a secret's value)"""
+    """An endpoint of the moment as plain data (never a secret's value: also not a password written into a URL,
+    https://me:secret@host, of its address, its settings or what a test said: endpointview.without_password)"""
     m = self.app.transfers
     d = e.definition
-    return {"id": e.id, "name": e.name, "kind": e.kind, "where": e.where, "state": e.state, "words": e.words,
+    return {"id": e.id, "name": e.name, "kind": e.kind, "where": EV.without_password(e.where), "state": e.state,
+            "words": EV.without_password(e.words),
             "connected": e.connected, "is_tab": e.is_tab, "uid": self.uid_of(e.cluster) if e.cluster is not None else None,
-            "definition": None if d is None else {"id": d.id, "name": d.name, "kind": d.kind, "settings": copy.deepcopy(d.settings),
+            "definition": None if d is None else {"id": d.id, "name": d.name, "kind": d.kind, "settings": EV.public(d.settings),
                                                    "secrets": dict(E.secrets_there(d)), "created": d.created},
             "link": copy.deepcopy(m.endpoint_store.links.get(e.id)) if e.is_tab else None}
 
@@ -228,7 +231,7 @@ class TransferCommands:
       for eid in dict.fromkeys((E.ref_id(t.source), E.ref_id(t.dest))):
         users.setdefault(eid, []).append(t.name)
     return tuple({**self.endpoint_data(e), "users": tuple(users.get(e.id, ())), "tested": m.endpoint_tested.get(e.id),
-                  "events": tuple(tuple(event) for event in m.endpoint_events.get(e.id, ()))}
+                  "events": tuple((when, EV.without_password(text), state) for when, text, state in m.endpoint_events.get(e.id, ()))}
                  for e in E.listing(for_web, m.endpoint_store, m.endpoint_status))
 
   def endpoint_kinds(self):
