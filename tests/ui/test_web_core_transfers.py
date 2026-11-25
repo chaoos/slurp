@@ -357,3 +357,43 @@ def test_your_login_asks_nothing_of_a_tab_that_is_not_connected(check, monkeypat
         app.webui.server = None
       await pilot.press("q")
   asyncio.run(main())
+
+
+def test_the_snapshot_is_built_on_textuals_loop(check):
+  """Whoever says that a transfer changed (the manager's listener is called on Textual's loop; a thread, another loop
+  must not matter): the snapshot is built on Textual's loop, once"""
+  import threading
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(160, 45)) as pilot:
+      try:
+        await pilot.pause(0.5)
+        core, pushed, server = web_runs(app)
+        t = make(app, "one")
+        await until(pilot, lambda: core.transfers()["order"] == (t.id,))
+        built = []
+        snapshot = core.transfers_snapshot
+        core.transfers_snapshot = lambda: built.append(threading.get_ident()) or snapshot()
+        here = threading.get_ident()
+        def elsewhere():
+          t.name = "renamed in a thread"
+          core.transfers_changed(t)
+          core.transfers_changed(t)
+        thread = threading.Thread(target=elsewhere)
+        thread.start(); thread.join()
+        ok = await until(pilot, lambda: core.transfers()["transfers"][t.id]["t"].name == "renamed in a thread", 0.8) # (before the next second's)
+        check("said from a thread: the snapshot is built on Textual's loop, once", ok and built == [here], (built, here))
+        async def on_another_loop():
+          t.name = "renamed on another loop"
+          core.transfers_changed(t)
+          await asyncio.sleep(0.05)
+        thread = threading.Thread(target=lambda: asyncio.run(on_another_loop()))
+        built.clear()
+        thread.start(); thread.join()
+        ok = await until(pilot, lambda: core.transfers()["transfers"][t.id]["t"].name == "renamed on another loop", 0.8)
+        check("said on another loop (NiceGUI's): the same", ok and built == [here], (built, here))
+      finally: # (the stand-in server goes before the app ends: it cannot be stopped)
+        core.transfers_snapshot = snapshot
+        app.webui.server = None
+      await pilot.press("q")
+  asyncio.run(main())

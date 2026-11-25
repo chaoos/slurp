@@ -97,7 +97,7 @@ class TransferCommands:
     return self.transfer_data
 
   def transfers_changed(self, t=None):
-    """(the manager's listener, on Textual's loop) A transfer changed (None: something else): the snapshot is built
+    """(the manager's listener, on Textual's loop; from elsewhere the snapshot is still built there) A transfer changed (None: something else): the snapshot is built
     again once for all that changed in this turn of the loop. While the web UI does not run only which ones changed
     is kept (no snapshot is built): when it runs again, they are copied anew"""
     try:
@@ -108,9 +108,19 @@ class TransferCommands:
         return
       self.transfer_flush = True
       try:
-        asyncio.get_running_loop().call_soon(self.flush_transfers)
-      except RuntimeError: # (no loop: at once)
+        here = asyncio.get_running_loop()
+      except RuntimeError:
+        here = None
+      loop = getattr(self, "loop", None) or here # (Textual's: the snapshot is built there, wherever this was called)
+      if loop is None: # (no loop at all: at once)
         self.flush_transfers()
+      elif loop is here:
+        loop.call_soon(self.flush_transfers)
+      else:
+        try:
+          loop.call_soon_threadsafe(self.flush_transfers)
+        except RuntimeError: # (Textual's loop ended)
+          self.transfer_flush = False
     except Exception: # (the manager only logs a listener's error at debug: the browsers would just stop following)
       log.exception("the web UI: a change of the transfers")
 
