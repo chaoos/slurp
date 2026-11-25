@@ -1,5 +1,6 @@
 """Logging, settings shared by the modules, and the data of the tabs and subtabs"""
 
+import itertools
 import logging
 import re
 from dataclasses import dataclass, field
@@ -51,6 +52,8 @@ class Collector(logging.Handler):
 
 collector = Collector()
 
+TAB_IDS = itertools.count(1)
+
 @dataclass
 class ClusterState:
   """A tab, as any frontend needs it: the local machine or an SSH destination, with its own connection, shell and job
@@ -87,6 +90,8 @@ class ClusterState:
   no_slurm: bool = False               # the last load found no Slurm there: the job list says so
   pending_categories: list = field(default_factory=list) # changes to the categories made while the cluster could not
                                                          # be reached: [op, args...], written to it with the next load
+  uid: int = field(default_factory=lambda: next(TAB_IDS), compare=False, repr=False) # names the tab for a frontend
+                                                         # (its place in the list changes when another one closes)
 
 @dataclass
 class ViewState:
