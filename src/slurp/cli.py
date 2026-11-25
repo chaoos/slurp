@@ -132,7 +132,7 @@ def main():
     from .links import holder
     app_args = [a for a in sys.argv[1:] if a not in ("--new", "--no-holder")]
     path = holder.socket_path(f"s{os.getpid()}" if args.new else "default")
-    if holder.alive(path):
+    if holder.alive(path) or holder.wake(path): # (wake: its socket file may be gone, see there)
       status = holder.control("status", path=path) or {}
       running = status.get("version") or "older than 0.8.0"
       if running != __version__: # (the running slurp keeps its code: this one's changes need a restart of it)

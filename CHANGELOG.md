@@ -44,8 +44,9 @@ version may need the helper of the same version).
 - The terminal page's font (Roboto Mono) comes with slurp: the page asks no one else for it (it came from Google:
   every browser that opened the page asked Google, and offline the page had none).
 - `slurp` attaches to the running slurp also after your last logout: systemd removes `$XDG_RUNTIME_DIR`, where it
-  listens, and the running slurp now makes its socket there again within seconds (a new `slurp` found none and started
-  a second one). Another slurp that took its place meanwhile keeps it.
+  listens, and the running slurp now makes its socket there again within seconds, at once when a new `slurp` asks for
+  it (on Linux: also `ssh -t host slurp` right after the login). A new `slurp` found none and started a second one.
+  Another slurp that took its place meanwhile keeps it.
 
 - Transfers, Browse…: a path typed while the start folder was still being
   listed is no longer replaced by that folder when its listing comes later.

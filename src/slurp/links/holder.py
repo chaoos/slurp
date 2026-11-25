@@ -294,6 +294,7 @@ def private_socket(path):
 
 SOCKET_PATH_MAX = 100 # (a Unix socket path may have about 108 bytes)
 SOCKET_CHECK = 2      # seconds: how often the holder looks whether its socket file is still there (Holder.keep_socket)
+WAKE_WAIT = 3         # seconds a new slurp waits for a holder it woke (wake)
 
 def runtime_dir():
   """$XDG_RUNTIME_DIR/slurp; a short directory in /tmp, unique for the runtime directory, where that is too long"""
@@ -341,6 +342,53 @@ def alive(path):
     return False
   finally:
     s.close()
+
+def holder_pids(path):
+  """This user's holders for path that a new slurp may wake (they take SIGUSR1: one of an older slurp, or one starting,
+  would end by it), from /proc: Linux only (elsewhere none: the holder's own check remains, keep_socket).
+  (/proc, not a pid file: one outside $XDG_RUNTIME_DIR would be in the home directory, shared by the login nodes of a
+  cluster, and stay behind a holder that was killed; /proc tells what runs now, here, with which signals caught.)"""
+  me, want = os.getuid(), os.fsencode(path)
+  try:
+    names = os.listdir("/proc")
+  except OSError:
+    return []
+  found = []
+  for name in names:
+    if not name.isdigit() or int(name) == os.getpid():
+      continue
+    try:
+      if os.stat(f"/proc/{name}").st_uid != me:
+        continue
+      with open(f"/proc/{name}/cmdline", "rb") as f:
+        argv = f.read().split(b"\0")
+      if not any(a == b"--holder" and b == want for a, b in zip(argv, argv[1:])): # (slurp_command("--holder", path, ...))
+        continue
+      with open(f"/proc/{name}/status") as f:
+        caught = next((line.split()[1] for line in f if line.startswith("SigCgt:")), "0")
+    except (OSError, IndexError):
+      continue
+    if int(caught, 16) >> (signal.SIGUSR1 - 1) & 1:
+      found.append(int(name))
+  return found
+
+def wake(path, wait=WAKE_WAIT):
+  """No socket at path, but a holder of this user's for it may run on: right after a login its socket file is gone
+  (systemd removed $XDG_RUNTIME_DIR at the last logout), and the holder notices only within SOCKET_CHECK seconds. Asked
+  to make it now (SIGUSR1, Holder.woken) -> True once it answers there (a second holder there would leave the user's
+  session unreachable: each takes the path from the other)."""
+  pids = holder_pids(path)
+  for pid in pids:
+    try:
+      os.kill(pid, signal.SIGUSR1)
+    except OSError:
+      pass
+  deadline = time.monotonic() + wait
+  while pids and time.monotonic() < deadline:
+    if alive(path):
+      return True
+    time.sleep(0.05)
+  return False
 
 # ---------------------------------------------------------------------------
 # the copy of the screen
@@ -507,6 +555,8 @@ class Holder:
     self.bound = None     # (the socket file it bound, file_id: one removed meanwhile is found)
     self.foreign = None   # ... another holder's socket file now at path (it stays; said once), see keep_socket
     self.not_private = False # ... its directory now another user's, or no directory (no socket there; said once)
+    self.socket_lock = asyncio.Lock() # (keep_socket from the ticker and from SIGUSR1, one at a time)
+    self.waking = None
     self.socket_checked = 0.0
     self.cols, self.rows = cols, rows
     self.views = []
@@ -771,7 +821,7 @@ class Holder:
       await asyncio.sleep(1)
       if time.monotonic() - self.socket_checked >= SOCKET_CHECK:
         self.socket_checked = time.monotonic()
-        await self.keep_socket()
+        await self.check_socket()
       self.purge_web_tickets()
       await self.end_expired_links()
       dirty, self.dirty = self.dirty, False
@@ -1548,13 +1598,23 @@ class Holder:
     self.servers = self.servers[len(old):]
     log.warning(f"the socket {self.path} was gone: a new one")
 
+  async def check_socket(self):
+    async with self.socket_lock:
+      await self.keep_socket()
+
+  def woken(self):
+    """SIGUSR1: a new slurp found no socket at its path (wake): it looks now, not within SOCKET_CHECK seconds"""
+    self.waking = asyncio.ensure_future(self.check_socket())
+
   # ---- the holder's life
   async def run(self):
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGHUP, signal.SIGINT):
       loop.add_signal_handler(sig, lambda: None) # (it outlives the terminal it was started from)
     loop.add_signal_handler(signal.SIGTERM, lambda: self.proc and self.proc.terminate())
-    await self.listen()
+    loop.add_signal_handler(signal.SIGUSR1, self.woken)
+    async with self.socket_lock:
+      await self.listen()
     self.start_app()
     ticker = asyncio.create_task(self.ticker())
     await self.wait_app()

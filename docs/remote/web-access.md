@@ -7,7 +7,8 @@ first one was closed or its SSH connection dropped) attaches to the same
 slurp instead of starting another one; slurp keeps running until you quit it
 (`q`). This holds after your last logout too: systemd removes the runtime
 directory where slurp listens (`$XDG_RUNTIME_DIR`), and the running slurp makes
-its socket there again within seconds of your next login. `--new` starts a
+its socket there again within seconds of your next login (on Linux at once, when
+a new `slurp` looks for it). `--new` starts a
 separate one, `--no-holder` runs directly in the terminal as before (ending
 with it).
 

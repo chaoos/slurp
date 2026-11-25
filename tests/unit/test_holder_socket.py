@@ -169,3 +169,68 @@ def test_a_socket_it_cannot_keep_is_closed(check, tmp_path, monkeypatch):
           return False
     check("…and nothing listens there", not await asyncio.to_thread(connects))
   asyncio.run(run())
+
+
+# a holder process (slurp --holder PATH), its app a sleep
+HOLDER = """import sys, time
+from slurp.links import holder
+holder.slurp_command = lambda *a: [sys.executable, "-c", "import time; time.sleep(60)"]
+sys.exit(holder.run_holder(sys.argv[2], []))"""
+
+
+def test_a_new_slurp_right_after_login_finds_the_holder(check, tmp_path, monkeypatch):
+  """Right after the next login (ssh -t host slurp, a login script: before the holder noticed its socket file is gone):
+  the new slurp wakes the holder, which makes its socket now, and attaches to it; no second holder (each would take
+  the path from the other: the user's session unreachable)"""
+  import subprocess
+  from slurp import cli
+  monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "run"))
+  (tmp_path / "run").mkdir(mode=0o700)
+  path = hd.socket_path("default")
+  proc = subprocess.Popen([sys.executable, "-c", HOLDER, "--holder", path], start_new_session=True)
+  try:
+    end = time.monotonic() + 10
+    while not hd.alive(path) and time.monotonic() < end:
+      time.sleep(0.05)
+    since = (hd.control("status", path=path) or {}).get("since")
+    check("the holder listens", since is not None)
+    check("…found among this user's processes", hd.holder_pids(path) == [proc.pid], hd.holder_pids(path))
+    shutil.rmtree(os.path.dirname(path)) # (the last logout)
+    os.mkdir(tmp_path / "run" / "slurp", 0o700) # (as a new slurp's socket_path makes it)
+    started, attached = [], []
+    with monkeypatch.context() as m: # (a terminal's slurp: its holder's start and attach recorded)
+      m.setattr(hd, "start_holder", lambda *a: started.append(a) or True)
+      m.setattr(hd, "attach", lambda p: attached.append(p) or 0)
+      m.setattr(sys, "argv", ["slurp"])
+      m.setattr(sys, "stdin", type("Tty", (), {"isatty": lambda self: True})())
+      m.setattr(sys, "stdout", sys.stdin)
+      m.delenv("SLURP_INNER", raising=False)
+      at = time.monotonic()
+      try:
+        cli.main()
+      except SystemExit:
+        pass
+      took = time.monotonic() - at
+    check("a new slurp at once: no second holder", not started, started)
+    check("…it attaches to the one of before", attached == [path] and (hd.control("status", path=path) or {}).get("since") == since,
+          (attached, hd.control("status", path=path)))
+    check("…without waiting for the holder's own check", took < hd.SOCKET_CHECK, took)
+  finally:
+    proc.terminate()
+    proc.wait(10)
+
+
+def test_no_holder_to_wake(check, tmp_path, monkeypatch):
+  """No holder for the path (or only processes that would end by SIGUSR1): nothing woken, no waiting"""
+  import subprocess
+  path = str(tmp_path / "default.sock")
+  other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "--holder", path])
+  try:
+    time.sleep(0.2)
+    check("a process with the holder's arguments that does not take SIGUSR1: not woken (it would end)",
+          hd.holder_pids(path) == [], hd.holder_pids(path))
+    at = time.monotonic()
+    check("…no holder: no waiting", not hd.wake(path) and time.monotonic() - at < 0.5 and other.poll() is None)
+  finally:
+    other.terminate()
+    other.wait(10)
