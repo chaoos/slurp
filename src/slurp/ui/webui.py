@@ -14,12 +14,16 @@ from .webcore_actions import ActionCommands
 from .webcore_cancel import CancelCommands
 from .webcore_checks import CheckCommands
 from .webcore_diagnostics import DiagnosticCommands
+from .webcore_endpoints import EndpointCommands
 from .webcore_shells import ShellCommands
+from .webcore_transfers import TransferCommands, empty as no_transfers
+from .webcore_transferwizard import TransferWizardCommands
 
 log = logging.getLogger("slurp")
 
 
-class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands, ShellCommands):
+class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands, ShellCommands, TransferCommands,
+              TransferWizardCommands, EndpointCommands):
   """What the web UI gets of the app (web/ imports nothing of slurp.ui: the app hands it this). On NiceGUI's loop it
   reads plain data the app builds on Textual's loop (update) and the tabs' shared objects (ClusterState: read only), and
   hears what the app publishes (WebServer.push, web/hub.py). What changes the app's state runs on Textual's loop:
@@ -29,6 +33,14 @@ class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands,
     self.rows = ()
     self.loop = None # Textual's loop (taken by WebUI.tick)
     self.taps = {} # a browser's sink of a login -> the login (TerminalSession) it taps
+    # the transfers (webcore_transfers.py)
+    self.transfer_data = no_transfers() # the last snapshot: replaced as a whole on Textual's loop, only read elsewhere
+    self.transfer_viewers = {}  # (a page's client id, a view's name) -> (the transfers it shows, whether the endpoints)
+    self.transfer_copies = {}   # id -> (its fingerprint, its copy): a transfer is copied again only when it changed
+    self.transfer_dirty = set() # ids the manager said changed (None: something else) since the last snapshot
+    self.transfer_flush = False # a snapshot is due in this turn of the loop
+    self.transfer_asking = set() # ids whose login is being looked at
+    self.transfer_kept = {}     # what was asked of the keyring, kept (the kinds of endpoints)
 
   def tabs(self):
     return list(self.rows)
@@ -344,6 +356,7 @@ class WebUI:
     if self.running:
       if self.core.update():
         self.publish(None, "tabs", self.core.tabs())
+      self.core.transfers_update(tuple(self.server.pages)) # (after the tabs: an endpoint's state reads its tab's row)
       self.app.show_warnings() # (also those of a browser's work: to the views showing their tab)
       self.server.keep_fresh()
       if not self.healing and not self.server.socket_ok():

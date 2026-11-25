@@ -960,11 +960,12 @@ class Slurp(TransfersTab, App):
       except Exception as e:
         give_up(self, cluster, repr(e))
 
-  def add_cluster(self, destination):
+  def add_cluster(self, destination, activate=True):
     """A new tab: a destination (a Host of ~/.ssh/config, user@host; empty: this machine), or {"ssh": full settings}
-    (the add dialog's); it logs in right away"""
+    (the add dialog's); it logs in right away. activate False (another view opened it: a browser's Open its tab): the
+    tab is added, the terminal keeps showing what it shows, and nothing logs in here -> the tab"""
     if destination is None:
-      return
+      return None
     settings = sshsetup.clean(destination.get("ssh")) if isinstance(destination, dict) else None
     pre_login = str(destination.get("pre_login") or "").strip() if isinstance(destination, dict) else ""
     fallback = bool(destination.get("pre_login_fallback")) and bool(pre_login) if isinstance(destination, dict) else False
@@ -986,8 +987,12 @@ class Slurp(TransfersTab, App):
     jobcache.load(self.clusters[-1])
     joblist.assign_categories(self.clusters[-1])
     self.refresh_cluster_tabs()
-    self.activate_cluster(len(self.clusters) - 1) # (logs in right away: the user just asked for it)
+    if activate or len(self.clusters) == 1 and not self.in_transfers: # (the only tab is the one shown)
+      self.activate_cluster(len(self.clusters) - 1, connect=activate) # (logs in right away: the user just asked for it)
+    else:
+      self.refresh_status()
     self.save_tabs()
+    return self.clusters[-1]
 
   def edit_ssh_settings(self, cluster):
     """The SSH settings of a tab, to see and change: its destination, or its full settings (the add dialog)"""

@@ -30,6 +30,11 @@ class TransfersTab:
     self.transfers_current = TRANSFERS_MODE # the mode it shows
     self.wizard_draft = None    # what a wizard that stepped aside for a login had (T brings it back)
     self.transfers = Manager(self)
+    # the web UI's pages (ui/webcore_transfers.py): told what changed, and what a transfer says that nobody caused
+    # (every browser shows it); nothing while the web UI does not run
+    self.transfers.listeners.append(self.webui.core.transfers_changed)
+    self.transfers.notices.append(lambda t, message, severity, seconds:
+                                  self.webui.publish(None, "transfer-notice", (t.id, t.name, message, severity, seconds)))
     gone = [t.name for t in self.transfers.transfers if t.unscheduled]
     if gone: # (transfers of an older slurp with a schedule: said once, the store written without it)
       self.transfers.store.save()

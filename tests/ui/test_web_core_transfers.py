@@ -1,0 +1,217 @@
+"""The app's side of the transfers in a browser (ui/webcore_transfers.py): what the pages read is one snapshot of copies
+(a transfer changed in place by the manager does not change it), in depths (a transfer's details only while a page
+shows it, the endpoints only while one shows them); the manager's changes are published as the topic "transfers", once
+per turn; what a browser's command says goes to that browser, not to the terminal; what a transfer says that nobody
+caused goes to every browser (the topic "transfer-notice"); Delete from a browser closes the terminal's subtab of it;
+Open its tab adds the tab without moving the terminal; the views' automatic reloads are shared"""
+import asyncio
+import types
+
+from slurp.transfer import model as M
+from slurp.ui.app import Slurp
+
+
+def make(app, name, dest=None):
+  ref = M.tab_ref(app.clusters[0])
+  t = M.Transfer(M.new_id(), name, {"endpoint": "local", "tab": ref, "paths": ["/x"]}, dest or {"endpoint": "local", "tab": ref, "path": "/y"})
+  app.transfers.add(t)
+  return t
+
+
+def web_runs(app, pages=("p1",)):
+  """The web UI as running, without NiceGUI: what the app publishes is recorded -> (its core, what was pushed, its server)"""
+  pushed = []
+  server = types.SimpleNamespace(running=True, pages={p: "" for p in pages}, keep_fresh=lambda: None, socket_ok=lambda: True,
+                                 push=lambda uid, topic, data=None: pushed.append((uid, topic, data)))
+  app.webui.server = server
+  core = app.webui.core
+  core.loop = asyncio.get_running_loop()
+  return core, pushed, server
+
+
+def teller():
+  told = []
+  return told, lambda *a: told.append(a)
+
+
+async def until(pilot, cond, t=10):
+  for _ in range(int(t / 0.05)):
+    if cond():
+      return True
+    await pilot.pause(0.05)
+  return cond()
+
+
+def test_the_snapshot_and_its_topic(check):
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(160, 45)) as pilot:
+      try:
+        await pilot.pause(0.5)
+        core = app.webui.core
+        check("before the web UI runs: an empty snapshot, and a change costs nothing (no snapshot is built)",
+              core.transfers()["order"] == () and core.transfers()["label"] == [("transfer", "icon"), ("Transfers", "")])
+        t = make(app, "one")
+        check("…also after a transfer was added", core.transfers()["order"] == () and not core.transfer_dirty, core.transfers())
+        core, pushed, server = web_runs(app)
+        ok = await until(pilot, lambda: core.transfers()["order"] == (t.id,))
+        snap = core.transfers()
+        entry = snap["transfers"].get(t.id) or {}
+        check("the web UI runs: the snapshot with the transfer, the list as the topic says (None: the list itself)",
+              ok and (None, "transfers", None) in pushed and snap["wanted"] and snap["footer"] == "", (pushed, snap))
+        check("…a copy of the transfer, its ends as plain data (this machine: its tab), nothing checked or verified",
+              entry["t"] is not t and entry["t"].id == t.id and entry["t"].name == "one"
+              and entry["ends"][0] == {"name": "Local", "mark": "⌂", "style": "green", "remote": False, "uid": app.clusters[0].uid}
+              and entry["client"] == {"name": "Local", "uid": app.clusters[0].uid} and not entry["checking"] and not entry["verifying"], entry)
+        check("…no details while no page shows it, no endpoints while none shows them",
+              entry["details"] is None and snap["endpoints"] is None and snap["kinds"] is None, snap)
+        t.progress.update(percent=40.0, bytes=4) # (the manager changes a transfer in place)
+        t.state = "running"
+        pushed.clear()
+        app.transfers.changed(t, save=False)
+        app.transfers.changed(t, save=False)
+        await pilot.pause(0.1)
+        new = core.transfers()
+        check("a change of the manager: published once for the turn, with the transfer's id", pushed == [(None, "transfers", [t.id])], pushed)
+        check("…a new snapshot with a new copy; the one a page kept is as it was", new is not snap and new["transfers"][t.id]["t"].state == "running"
+              and entry["t"].state == "new" and "percent" not in entry["t"].progress and snap["label"] == [("transfer", "icon"), ("Transfers", "")],
+              (entry["t"].state, entry["t"].progress))
+        check("…the tab's label and the footer with it", new["label"][-1] == (" · 1 running · 40 %", "bold") and new["footer"] == "⇅ 1 · 40 %",
+              (new["label"], new["footer"]))
+        t.event("temporary key removed from jedi") # (a line of its log: the manager does not say so)
+        ok = await until(pilot, lambda: [e[1] for e in core.transfers()["transfers"][t.id]["t"].log] == ["temporary key removed from jedi"], 4)
+        check("what the manager does not announce (a log line) is found each second", ok, core.transfers()["transfers"][t.id]["t"].log)
+        same = core.transfers()
+        pushed.clear()
+        await pilot.pause(2.2)
+        check("nothing changed: the snapshot stays, nothing is published", core.transfers()["transfers"][t.id]["t"] is same["transfers"][t.id]["t"]
+              and not [p for p in pushed if p[1] == "transfers"], pushed)
+        # ---- the depths
+        snap = await core.transfers_shown(("p1", "transfer"), [t.id])
+        details = snap["transfers"][t.id]["details"]
+        check("a page shows it: its details (its endpoints as they are now, what its run waits for)", details is not None
+              and [e["id"] for e in details["endpoints"]] == ["local", "local"] and details["endpoints"][0]["state"] == "connected"
+              and details["endpoints"][0]["uid"] == app.clusters[0].uid and details["not_ready"] == () and details["login"] is None
+              and details["route_passed"] is False, details)
+        check("…and its run is looked at more often", t.id in app.transfers.shown)
+        await core.transfers_shown(("p2", "transfer"), [t.id])
+        await core.transfers_shown(("p1", "transfer"))
+        check("a second page shows it too, the first no longer: still shown", t.id in app.transfers.shown
+              and core.transfers()["transfers"][t.id]["details"] is not None)
+        snap = await core.transfers_shown(("p1", "endpoints"), endpoints=True)
+        check("a page shows the endpoints: their rows (this machine first) and the kinds that can be made",
+              snap["endpoints"] is not None and snap["endpoints"][0]["id"] == "local" and snap["endpoints"][0]["users"] == ("one",)
+              and set(snap["kinds"]) == {"ssh", "globus", "s3", "smb", "webdav"}, (snap["endpoints"], snap["kinds"]))
+        ok = await until(pilot, lambda: t.id not in app.transfers.shown, 4) # (p2 is no page of the web UI: its page went)
+        check("a page that went without saying so: what it showed is no longer shown", ok
+              and core.transfers()["transfers"][t.id]["details"] is None and ("p1", "endpoints") in core.transfer_viewers, core.transfer_viewers)
+        server.pages.clear()
+        ok = await until(pilot, lambda: core.transfers()["endpoints"] is None, 4)
+        check("…the endpoints too", ok and not core.transfer_viewers, core.transfer_viewers)
+      finally: # (the stand-in server goes before the app ends: it cannot be stopped)
+        app.webui.server = None
+      await pilot.press("q")
+  asyncio.run(main())
+
+
+def test_commands_tell_the_browser(check, monkeypatch):
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(160, 45)) as pilot:
+      try:
+        await pilot.pause(0.5)
+        core, pushed, server = web_runs(app)
+        said = []
+        monkeypatch.setattr(app, "notify", lambda message, **kw: said.append((message, kw.get("title"), kw.get("severity"))))
+        closed = {"endpoint": "tab:jedi", "name": "jedi", "tab": {"destination": "jedi", "name": "jedi"}, "path": "/scratch/in"}
+        t = make(app, "to jedi", closed)
+        told, tell = teller()
+        got = await core.transfer_recheck(t.id, tell)
+        check("Check again while its tab is closed: refused, said to the browser that clicked (titled with the transfer)",
+              got is False and told == [("connect its closed tab first", "warning", "to jedi", 8)], (got, told))
+        check("…not to the terminal", said == [], said)
+        t.state = "running"
+        told.clear()
+        got = await core.transfer_delete(t.id, tell)
+        check("Delete of one that runs: refused, said to the browser", got is False and told == [("pause it first", "warning", "to jedi", None)]
+              and app.transfers.get(t.id) is t and said == [], (got, told, said))
+        edited = M.Transfer(t.id, "renamed", dict(t.source), dict(t.dest))
+        told.clear()
+        got = await core.transfer_save(edited, t.id, tell)
+        check("Save of one that runs by now: (None, why), said to the browser, nothing changed",
+              got == (None, "pause it first: a running transfer cannot be changed") and t.name == "to jedi"
+              and told == [("pause it first: a running transfer cannot be changed", "warning", "renamed", 10)] and said == [], (got, told, said))
+        t.state = "new"
+        got = await core.transfer_save(edited, t.id)
+        check("Save: its settings, by its id (the page's own Transfer stays the page's)", got == (t.id, "") and t.name == "renamed"
+              and app.transfers.get(t.id) is t, (got, t.name))
+        new = M.Transfer(M.new_id(), "added", dict(t.source), {"endpoint": "local", "tab": M.tab_ref(app.clusters[0]), "path": "/y"}, state="done")
+        mode = app.current_mode
+        got = await core.transfer_save(new)
+        stored = app.transfers.get(new.id)
+        check("Add: stored as a copy, not started; the terminal does not move (a browser opens its own subtab)",
+              got == (new.id, "") and stored is not None and stored is not new and stored.state == "new" and new.state == "done"
+              and app.current_mode == mode and not app.in_transfers, (got, app.current_mode))
+        check("a command on a transfer that is gone: nothing", await core.transfer_run("nope", tell) is False
+              and await core.transfer_pause("nope", tell) is False and await core.transfer_resume("nope") is False
+              and await core.transfer_recheck("nope", tell) is False and await core.transfer_verify("nope", tell) is False
+              and await core.transfer_delete("nope", tell) is True and await core.transfer_command("nope") == (None, "this transfer was deleted"))
+        # ---- what nobody caused: every browser
+        pushed.clear()
+        app.transfers.announce(t, "done", "information", 6)
+        check("what a transfer says that nobody caused (a run's end): the terminal, and every browser (the topic transfer-notice)",
+              said == [("done", "renamed", "information")] and (None, "transfer-notice", (t.id, "renamed", "done", "information", 6)) in pushed,
+              (said, pushed))
+        # ---- Delete: also the terminal's subtab
+        said.clear()
+        app.open_transfer(t); await pilot.pause(0.4)
+        check("the terminal shows the transfer in its subtab", app.in_transfers and len(app.transfer_views) == 1)
+        got = await core.transfer_delete(t.id, tell)
+        await pilot.pause(0.4)
+        check("Delete from a browser: gone, the terminal's subtab of it closed", got is True and app.transfers.get(t.id) is None
+              and app.transfer_views == [] and said == [], (got, app.transfer_views, said))
+        # ---- the automatic reloads
+        first, again = await core.transfers_refresh_due(), await core.transfers_refresh_due()
+        await pilot.pause(0.1)
+        check("a view's automatic reload: once for all the views (another's within the time: skipped); when is in the snapshot",
+              first is True and again is False and core.transfers()["reloaded"] > 0, (first, again, core.transfers()["reloaded"]))
+      finally: # (the stand-in server goes before the app ends: it cannot be stopped)
+        app.webui.server = None
+      await pilot.press("q")
+  asyncio.run(main())
+
+
+def test_open_its_tab_does_not_move_the_terminal(check, monkeypatch):
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(160, 45)) as pilot:
+      try:
+        await pilot.pause(0.5)
+        core, pushed, server = web_runs(app)
+        logins = []
+        monkeypatch.setattr(app, "login", lambda cluster, show=True: logins.append((cluster.name, show)))
+        closed = {"endpoint": "tab:jedi", "name": "jedi", "tab": {"destination": "jedi", "name": "jedi", "pre_login": "sign-key"},
+                  "path": "/scratch/in"}
+        t = make(app, "to jedi", closed)
+        app.open_transfer(t); await pilot.pause(0.4)
+        shown, index, mode = app.cluster, app.cluster_index, app.current_mode
+        pushed.clear()
+        uid = await core.transfer_open_tab(t.id, "dst")
+        await pilot.pause(0.4)
+        tab = next((c for c in app.clusters if c.destination == "jedi"), None)
+        check("Open its tab from a browser: the tab is there again, as the transfer kept it (its command before the login)",
+              tab is not None and uid == tab.uid and tab.pre_login == "sign-key" and len(app.clusters) == 2, [c.name for c in app.clusters])
+        check("…it logs in, not in the terminal's pane", logins == [("jedi", False)], logins)
+        check("…the terminal keeps showing what it showed (the transfer's subtab; its cluster tab is the one before)",
+              app.cluster is shown and app.cluster_index == index and app.current_mode == mode and app.in_transfers,
+              (app.cluster.name, app.cluster_index, app.current_mode, app.in_transfers))
+        check("…the browsers hear of the tab at once", any(p[1] == "tabs" and [r["name"] for r in p[2]] == ["Local", "jedi"] for p in pushed), pushed)
+        ok = await until(pilot, lambda: (core.transfers()["transfers"][t.id]["ends"][1] or {}).get("uid") == uid, 4)
+        check("…and the transfer's end is that tab", ok, core.transfers()["transfers"][t.id]["ends"])
+        check("open already: that tab, no second one", await core.transfer_open_tab(t.id, "dst") == uid and len(app.clusters) == 2)
+        check("an end that is this machine, a transfer that is gone: nothing", await core.transfer_open_tab(t.id, "src") is None
+              and await core.transfer_open_tab("nope", "dst") is None and len(app.clusters) == 2)
+      finally: # (the stand-in server goes before the app ends: it cannot be stopped)
+        app.webui.server = None
+      await pilot.press("q")
+  asyncio.run(main())
