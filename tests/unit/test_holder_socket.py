@@ -23,13 +23,23 @@ def test_the_holder_makes_its_socket_again(check, tmp_path, monkeypatch):
   folder = os.path.dirname(path)
 
   def reaches(listener):
-    """A new slurp connecting at path reaches listener"""
+    """A new slurp connecting at path reaches listener (its connection, not one of the holder's probes, alive, waiting
+    there before it: the one that sends this test's bytes)"""
     listener.settimeout(2)
+    mark = os.urandom(8)
     with socket.socket(socket.AF_UNIX) as c:
       try:
         c.connect(path)
-        listener.accept()[0].close()
-        return True
+        c.sendall(mark)
+        while True:
+          conn = listener.accept()[0]
+          with conn:
+            conn.settimeout(0.5)
+            try:
+              if conn.recv(len(mark), socket.MSG_WAITALL) == mark:
+                return True
+            except socket.timeout: # (another's, open: the next)
+              pass
       except OSError:
         return False
 
