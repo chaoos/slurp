@@ -60,14 +60,7 @@ def vt_style(fg, bg, bold, italics, underscore, strikethrough, reverse):
   return Style(color=vt_color(fg), bgcolor=vt_color(bg), bold=bold, italic=italics, underline=underscore,
                strike=strikethrough, reverse=reverse)
 
-SCROLLBACK = 10000 # lines kept above the screen ("terminal_scrollback" in the config)
-
-def scrollback_lines():
-  from ..config import load_config
-  try:
-    return max(int(load_config().get("terminal_scrollback", SCROLLBACK)), 0)
-  except (TypeError, ValueError):
-    return SCROLLBACK
+from ..shells import SCROLLBACK, scrollback_lines # noqa: E402,F401 (the lines kept above the screen: also the web UI's)
 
 def make_vt_screen(cols, rows, reply):
   """pyte screen that answers terminal queries through reply, supports the alternate screen of vim, less, htop, and

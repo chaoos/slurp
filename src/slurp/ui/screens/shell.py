@@ -15,16 +15,11 @@ from textual.widgets import Markdown
 from ..terminal import TerminalSession, TerminalView
 from .base import SplitScreen
 
+from ...shells import shell_kind as kind_of # noqa: E402 (what a terminal runs: also the web UI's)
+
 def shell_kind(session):
   """What a terminal runs: login (the SSH login of a tab), node (a step in a job), gdb, cluster or local"""
-  args = list(session.args or [])
-  if session.login is not None:
-    return "login"
-  if args[:1] == ["srun"] and any(a.startswith("--jobid=") for a in args):
-    return "node"
-  if args[:1] == ["gdb"]:
-    return "gdb"
-  return "cluster" if session.via is not None else "local"
+  return kind_of(session.args, session.via, session.login is not None)
 
 def screen_text(session):
   """The visible screen of a terminal as plain text (trailing blanks and empty lines cut)"""
@@ -69,40 +64,7 @@ full-screen programs (less, vim, htop) the wheel sends arrow keys to them instea
 | `Ctrl+D` or `exit` | ends the shell; then `Enter` starts a new one (the old one's state is gone) |
 """
 
-TERMINAL_HELP_KIND = {
-  "login": """
-## This terminal: the login of the tab
-
-The SSH login of this tab runs here: password, passphrase or one-time code prompts appear and are typed here. Once
-logged in, slurp sends all its commands, shells and drives through this one connection.
-
-**Closing it** (`✕` or `Ctrl+X`) **gives up the connection**: the job list of the tab stops updating, its shells and
-drives end, and the connection window offers to log in again.
-""",
-  "cluster": """
-## This terminal: a shell on the login node
-
-A login shell on the cluster of the tab, as a new channel of the tab's SSH connection (no new login).
-Login nodes are shared by everyone: edit, compile and submit here, but run heavy computations in jobs
-(Interactive job, or a shell on the node of a running job).
-""",
-  "node": """
-## This terminal: a shell on the node of a job
-
-The shell runs as an extra step of the job (`srun --overlap`), with the job's resources. It ends at the job's
-time limit or when the job ends. Closing it ends only this step, never the job.
-""",
-  "gdb": """
-## This terminal: GDB
-
-GDB runs on the cluster of the tab. `quit` (or `Ctrl+D`) ends it; `Ctrl+C` interrupts the program being debugged.
-""",
-  "local": """
-## This terminal: a shell on this machine
-
-A login shell on the machine slurp runs on, as the user running slurp.
-""",
-}
+from ...shells import TERMINAL_HELP_KIND # noqa: E402 (what each kind of terminal is: also the web UI's help)
 
 TERMINAL_HELP_CLOSE = """
 ## Closing

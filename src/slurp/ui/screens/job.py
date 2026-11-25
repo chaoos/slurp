@@ -16,7 +16,7 @@ from textual.widgets.option_list import Option
 from textual.worker import get_current_worker
 
 
-from ...state import PRESETS, STEP_NAME
+from ...state import PRESETS
 from ...cluster.remote import cluster_work, in_background, run, run_cmd, SLURM_ENV, start_worker, tab_name
 from ...cluster.jobs import (
   annotate, array_ids_not_running_or_completed, array_task_id, array_task_states, compress_array_ids, expand_array_spec, FAILED_JOB_STATES, guess_array_progress, load_jobs, original_array_spec, original_submission, output_progress, PROGRESS, progress_path, progress_pattern, progress_state, record_progress, restart_args, set_array_pattern, set_progress_file, with_array_spec
@@ -777,10 +777,9 @@ class JobScreen(SplitScreen):
     def chosen(result): # (where, node)
       if not result:
         return
+      from ...shells import node_shell
       where, node = result
-      args = ["srun", f"--jobid={job.rec['JobIDRaw']}", "--overlap", "--pty", "--nodes=1", "--ntasks=1", "-w", node,
-              f"--job-name={STEP_NAME}", "bash", "-l"]
-      title = f"shell on {node} · job {job.jid}"
+      args, title = node_shell(job, node)
       if where == "slurp":
         self.app.open_shell(args, title)
       elif where == "own": # (a node: only a shell from the own terminal, never a drive)

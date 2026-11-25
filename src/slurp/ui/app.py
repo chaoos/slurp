@@ -1323,25 +1323,24 @@ class Slurp(TransfersTab, App):
 
   def open_shell(self, args, title, focus=True, via=CURRENT):
     """A shell in a subtab of its own. It runs on the cluster of the active tab, over its SSH connection."""
+    from ..shells import numbered
     via = self.ssh if via is CURRENT else via
     if via is not None and not via.ready:
       self.notify("log in first", severity="warning")
       return
-    same = sum(v.kind == "shell" and v.title.split(" (")[0] == title for v in self.cluster.view.views)
-    title = f"{title} ({same + 1})" if same else title
+    title = numbered(title, [v.title for v in self.cluster.view.views if v.kind == "shell"])
     session = TerminalSession(self, args, title, via=via)
     self.open_view(title, lambda: TerminalScreen(session), kind="shell", session=session, icon="shell")
 
   def action_cluster_shell(self):
     """A shell on the cluster of the tab: in slurp, or from the user's own terminal (asked every time)"""
+    from ..shells import shell_place, tab_shell
     cluster = self.cluster
-    name = cluster.connection.identity if cluster.destination and cluster.connection else cluster.destination or "this machine"
+    name = shell_place(cluster)
+    args, title = tab_shell(cluster)
     def chosen(where):
       if where == "slurp":
-        if cluster.destination:
-          self.open_shell([], f"shell on {name}", focus=True)
-        else:
-          self.open_shell([os.environ.get("SHELL") or "bash", "-l"], "local shell", focus=True)
+        self.open_shell(args, title, focus=True)
       elif where == "own":
         self.open_link_setup("shell", f"shell on {name}", cluster, self.link_argv(cluster))
     self.push_screen(ShellChoiceScreen(f"Shell on {name}"), chosen)
