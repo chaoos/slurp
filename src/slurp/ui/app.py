@@ -54,6 +54,7 @@ from ..links.share import ShareManager, SFTP_SERVERS, MAX_FAILURES, available as
 from .screens.links import ShellChoiceScreen, LinkSetupScreen, LinkScreen, DriveScreen
 from .screens.script import ScriptScreen # (registers the view of batch scripts)
 from .transfers_tab import CLUSTER_ACTIONS, TransfersTab
+from .workers import call_from_thread
 from ..links import mounts
 from ..checks.engine import check_jobs
 from .. import joblist
@@ -1953,6 +1954,11 @@ class Slurp(TransfersTab, App):
     """Every notification names its tab (the active one unless the caller says which)"""
     kwargs = {} if timeout is None else {"timeout": timeout}
     super().notify(message, title=title or self.cluster.name, severity=severity, markup=markup, **kwargs)
+
+  def call_from_thread(self, callback, *args, **kwargs):
+    """Textual's, but a call once the app's loop no longer runs (slurp ends) is dropped (ui/workers.py): Textual's left
+    its coroutine never awaited (a RuntimeWarning: the transfers' threads), or waited for that loop forever"""
+    return call_from_thread(self, callback, *args, **kwargs)
 
   def action_reload(self):
     self.reload_cluster(self.cluster)

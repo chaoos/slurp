@@ -14,8 +14,8 @@ from ..cluster.workers import Scheduler
 def loop_runs(app, loop):
   return app._loop is loop and loop is not None and loop.is_running() and not loop.is_closed()
 
-def call_from_thread(app, fn, *args):
-  """From a thread: fn(*args) on the app's loop, its result, as app.call_from_thread; but only while that loop runs:
+def call_from_thread(app, fn, *args, **kwargs):
+  """From a thread: fn(*args, **kwargs) on the app's loop, its result, as app.call_from_thread; but only while that loop runs:
   once it stopped or closed (the app ended; a test's app that quit) fn is dropped, None (Textual's waits for a loop
   that does not run any more forever, and leaves its coroutine never awaited when the loop is closed)"""
   loop = app._loop
@@ -27,7 +27,7 @@ def call_from_thread(app, fn, *args):
   async def call():
     try:
       with app._context():
-        result = fn(*args)
+        result = fn(*args, **kwargs)
         future.set_result(await result if inspect.isawaitable(result) else result)
     except BaseException as e:
       future.set_exception(e)
