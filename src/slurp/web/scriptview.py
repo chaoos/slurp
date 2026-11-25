@@ -381,14 +381,16 @@ class ScriptView:
 
   def write(self, text):
     path = self.path
-    def written(mtime):
+    def written(result):
+      if result is None: # (it failed: said on the page; the edits stay unsaved)
+        return
       self.saved_text = self.text = text
-      self.mtime = mtime
+      self.mtime = result[0]
       self.told_changed = False
       tell(f"saved {os.path.basename(path)}", caption=self.caption(), timeout=3)
       self.show_status()
       self.check() # (the full check: files on the cluster, quota)
-    remote.in_background(self.scheduler, lambda: sv.write_script(path, text), written, group="save",
+    remote.in_background(self.scheduler, lambda: (sv.write_script(path, text),), written, group="save",
                          connection=self.connection())
 
   def work(self, work, group, name):

@@ -312,10 +312,12 @@ class ScriptScreen(SplitScreen):
 
   def write(self, text):
     def work():
-      return scriptview.write_script(self.path, text)
-    def written(mtime):
+      return (scriptview.write_script(self.path, text),) # (None: it failed, said; the edits stay unsaved)
+    def written(result):
+      if result is None:
+        return
       self.saved_text = self.text = text
-      self.mtime = mtime
+      self.mtime = result[0]
       self.told_changed = False
       self.notify(f"saved {os.path.basename(self.path)}", timeout=3)
       self.show_status()

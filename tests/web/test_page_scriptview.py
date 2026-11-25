@@ -270,3 +270,30 @@ def test_on_a_remote_tab_the_tabs_connection(check, core, fast, monkeypatch, tmp
     check("not connected: said so, nothing runs", len(fast) == n and v.ctx is not None)
   from test_pages import simulate
   simulate(core, scenario)
+
+
+def test_a_save_that_fails(check, core, fast, monkeypatch, tmp_path):
+  """Save that cannot write (over quota, the connection lost): said, and the edits stay unsaved (it said "saved", and
+  Done, ✕ and leaving the page no longer asked: the edits were lost)"""
+  local_tab(core)
+  path = tmp_path / "job.sh"
+  path.write_text(SCRIPT)
+  def write_script(p, text):
+    raise OSError(122, "Disk quota exceeded")
+  monkeypatch.setattr(sv, "write_script", write_script)
+  async def scenario(user, server):
+    await user.open("/")
+    await see(user, "Jobs")
+    panel = the_panel()
+    panel.open_path(str(path))
+    ok = await until(lambda: view_of(panel, path) is not None and view_of(panel, path).ctx is not None)
+    v = view_of(panel, path)
+    click(user, "✎ Edit")
+    v.editor.value = SCRIPT.replace("--mem=64", "--mem=8G")
+    click(user, "Save")
+    await see(user, "Disk quota exceeded")
+    await asyncio.sleep(0.3)
+    check("not written: said, not \"saved\"; the edits still unsaved", ok and v.unsaved() and "modified" in status(v)
+          and not any(m.startswith("saved") for m in user.notify.messages), (user.notify.messages, status(v)))
+  from test_pages import simulate
+  simulate(core, scenario)
