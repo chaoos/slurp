@@ -81,7 +81,7 @@ def icon_font_path():
 # files): the holder serves it at /fonts/, and the page's link points there.
 TEXT_FONT_DIR = os.path.join(os.path.dirname(icons.FONT), "roboto-mono")
 TEXT_FONT_CSS = "/fonts/roboto-mono.css"
-GOOGLE_FONTS = r"""https?://fonts\.(?:googleapis|gstatic)\.com(?:[/?][^"'\s)>]*)?"""
+GOOGLE_FONTS = r"""(?:https?:)?//fonts\.(?:googleapis|gstatic)\.com(?:[/?][^"'\s)>]*)?"""
 
 def own_fonts(page):
   """The page without Google's fonts, with slurp's Roboto Mono: each link to them goes (a stylesheet, css or css2, a

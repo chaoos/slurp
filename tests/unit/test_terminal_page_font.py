@@ -22,6 +22,11 @@ TEMPLATES = {
     <link rel='preload' href='https://fonts.gstatic.com/s/robotomono/v23/x.woff2' as='font' crossorigin>
     <link rel="stylesheet" href="/static/css/xterm.css" />
   </head>""",
+  "protocol-relative": """<html><head>
+    <link rel="stylesheet" href="//fonts.googleapis.com/css2?family=Roboto+Mono">
+    <style>@import url(//fonts.gstatic.com/x.css);</style>
+    <link rel="stylesheet" href="/static/css/xterm.css" />
+  </head>""",
   "an @import": """<html><head><style>@import url("https://fonts.googleapis.com/css2?family=Roboto+Mono");
     @import 'https://fonts.googleapis.com/css?family=Roboto+Mono'; body { background: #000; }</style></head>""",
 }
@@ -36,4 +41,5 @@ def test_the_terminal_page_asks_no_one_else_for_its_font(check):
     check("…slurp's Roboto Mono as a stylesheet, once", len(ours) == 1 and 'rel="stylesheet"' in ours[0], ours)
     check("…the page's other links stay", '<link rel="stylesheet" href="/static/css/xterm.css" />' in page or "xterm" not in template, links)
     if "@import" in template:
-      check("…the imports point at it", page.count(f'@import url("{hd.TEXT_FONT_CSS}")') == 2 and "body { background: #000; }" in page, page)
+      check("…the imports point at it", page.count(f'@import url("{hd.TEXT_FONT_CSS}")') == template.count("@import")
+            and ("body { background: #000; }" in page or "body {" not in template), page)
