@@ -52,7 +52,7 @@ async def t_web_cancel(app, pilot):
     ctx = await browser.context()
     page, status = await open_page(browser, ctx, f"http://127.0.0.1:{h.web[1]}/?token={h.web_token}") # (the web view's token)
     check("the browser opens the web UI", status == 200 and await shows(browser, page, "Local"), status)
-    check("…the lab's tab in it (logged in)", "healthy" in await row(browser, page, "lab", "healthy"))
+    check("…the lab's tab in it (logged in)", "● SSH" in await row(browser, page, "lab", "● SSH"))
     ok = await shows(browser, page, "9600_[1-150] 150 tasks")
     await browser.run(lambda: page.get_by_role("row").filter(has_text="9600_[1-150]").get_by_text("9600-arr").first.click())
     ok = ok and await shows(browser, page, "150: 1-150")

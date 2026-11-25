@@ -63,7 +63,7 @@ async def t_web_shell(app, pilot):
     base = f"http://127.0.0.1:{holder.holder.web[1]}"
     ctx = await browser.context()
     page, status = await open_page(browser, ctx, f"{base}/?token={link.web_token}")
-    check("the browser opens the web UI with the link's token", status == 200 and "healthy" in await row(browser, page, "lab", "healthy"), status)
+    check("the browser opens the web UI with the link's token", status == 200 and "● SSH" in await row(browser, page, "lab", "● SSH"), status)
     async def open_shell():
       from playwright.async_api import expect
       await page.get_by_role("button", name="Shell on the cluster").filter(visible=True).click()
