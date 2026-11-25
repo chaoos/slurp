@@ -300,8 +300,11 @@ def test_placement_what_changed_and_no_script(check, core, monkeypatch, tmp_path
     check("a job that failed: What changed shown, Placement not", ok and s9.changed_button.visible and not s9.placement_button.visible)
     emit(s9.changed_button, "click", {})
     ok = await until(lambda: lab.changed)
-    await user.should_see("What changed: job 9009 (run09, FAILED) against the last run that worked")
-    check("What changed: its text read only, with the tab's connection", ok and lab.changed == [("9009", "daint")], lab.changed)
+    changes = lambda: s9.view.panel.views.get("text 9009 what changed")
+    ok = await until(lambda: changes() is not None) and ok
+    check("What changed: its text in the pager (a subtab), with the tab's connection", ok and lab.changed == [("9009", "daint")]
+          and changes()[2].lines[0] == "What changed: job 9009 (run09, FAILED) against the last run that worked"
+          and changes()[0].label == "9009 · what changed", lab.changed)
     # no script known
     open_job(user, "9008")
     ok = await until(lambda: len(made) == 3 and "only the job record" in summary(made[2]))

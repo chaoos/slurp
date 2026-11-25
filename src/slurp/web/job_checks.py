@@ -13,7 +13,7 @@ from ..cluster import remote
 from ..cluster.jobs import FAILED_JOB_STATES
 from ..state import log
 from .joblist import STYLE_CLASS
-from .jobview import SECTION, TextView
+from .jobview import SECTION
 
 # the styles of the texts of the checks (Rich's names), as the page's classes: the job list's, and the colours of
 # Placement's tasks
@@ -68,8 +68,7 @@ class ChecksSection:
     self.opened = False  # the checks ran when the job opened
     self.at_line = None  # the line of the script a finding went to (marked)
     self.script = None   # the checked script, read only (made with the first one)
-    self.rules = None    # the rule catalogue (made when it is first asked for), What changed: their dialogs
-    self.changes = None
+    self.rules = None    # the rule catalogue (made when it is first asked for): its dialog
     with ui.row().classes("items-center gap-2 w-full") as self.bar: # (also the place of the dialogs: they stay while it does)
       ui.label("Checks").classes(SECTION)
       ui.button("☑ Check", on_click=lambda: self.run(asked=True)).props("no-caps dense") \
@@ -353,23 +352,16 @@ class ChecksSection:
                          connection=self.view.connection())
 
   def what_changed(self):
-    """What changed (a job that failed): its script and command line against the last run that worked, read only"""
+    """What changed (a job that failed): its script and command line against the last run that worked, in the pager
+    (a subtab of its own)"""
+    from .files import open_text
     if not self.reachable():
       return
-    job = self.view.job
-    if self.changes is None or self.changes.dialog.is_deleted:
-      with self.bar:
-        self.changes = TextView(f"job {job.jid} › what changed")
-    view = self.changes
-    view.dialog.open()
-    view.show("", "loading …")
+    view, job = self.view, self.view.job
     def done(text):
       if text:
-        view.show(text, "")
-      else:
-        view.dialog.close()
-    remote.in_background(self.view.scheduler, lambda: checks.what_changed(job), done, group="changed",
-                         connection=self.view.connection())
+        open_text(view.panel, f"{job.jid} what changed", f"{job.jid} · what changed", text, crumbs=["Jobs", job.jid])
+    remote.in_background(view.scheduler, lambda: checks.what_changed(job), done, group="changed", connection=view.connection())
 
   def catalogue(self, rule_id=""):
     """The rule catalogue (at a rule): its dialog, made once"""

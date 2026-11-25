@@ -1,6 +1,7 @@
 """Run on the nodes in the web UI (NiceGUI's simulated browser), as the TUI's job window has it: the command, the node,
-Run, the presets; the output read only, in this browser, with Run again and Watch (the TUI's keys as buttons); with
-the job's tab's connection, not the TUI's tab."""
+Run, the presets; the output read only, in this browser, in the pager (a subtab), with Run again and Watch (the TUI's
+keys as buttons); with the job's tab's connection, not the TUI's tab."""
+import asyncio
 from datetime import datetime
 
 import pytest
@@ -9,7 +10,7 @@ pytest.importorskip("nicegui")
 
 from slurp.cluster import details, remote  # noqa: E402
 from slurp.state import ClusterState  # noqa: E402
-from test_diagnostics import (a_job, buttons, dialogs, everything, forget, labels, open_job, press, shown,  # noqa: E402
+from test_diagnostics import (a_job, buttons, everything, forget, labels, open_job, press, shown,  # noqa: E402
                               stand_in_details, until)
 
 
@@ -43,13 +44,21 @@ def test_run_on_the_nodes(check, core, monkeypatch):
     cmd = [i for i in user.find(ui.input).elements if i.props.get("placeholder") == "command, e.g. nvidia-smi"][0]
     cmd.set_value("echo hi")
     press(user, "Run")
-    ok = await until(lambda: any(t.startswith("$ echo hi") for t in labels(user)))
-    text = next((t for t in labels(user) if t.startswith("$ echo hi")), "")
-    check("Run: on all nodes, with the tab's connection (not the TUI's tab); said; its output read only, without the "
-          "terminal's codes", ok and runs == [("9001", "echo hi", None, "daint")] and user.notify.contains("running 'echo hi' on all nodes ...")
-          and "\nhi 1\nnew\n" in text and "\x1b" not in text and "9001 · echo hi @ all nodes" in labels(user), (runs, text))
+    import gc
+    from slurp.web.pager import Pager
+    from slurp.web.view import TabPanel
+    panel = next(o for o in gc.get_objects() if isinstance(o, TabPanel) and o.uid == 11)
+    def output(key):
+      entry = panel.views.get(f"text 9001 nodes {key}")
+      return "\n".join(entry[2].lines) if entry and isinstance(entry[2], Pager) else ""
+    ok = await until(lambda: output("None echo hi").startswith("$ echo hi"))
+    text = output("None echo hi")
+    check("Run: on all nodes, with the tab's connection (not the TUI's tab); said; its output read only in the pager, "
+          "without the terminal's codes", ok and runs == [("9001", "echo hi", None, "daint")] and user.notify.contains("running 'echo hi' on all nodes ...")
+          and "\nhi 1\nnew\n" in text and "\x1b" not in text and panel.views["text 9001 nodes None echo hi"][0].label == "9001 · echo hi @ all nodes",
+          (runs, text))
     press(user, "↻ Run again")
-    ok = await until(lambda: any(t.startswith("$ echo hi") and "hi 2" in t for t in labels(user)))
+    ok = await until(lambda: "hi 2" in output("None echo hi"))
     check("Run again: the same command again", ok and runs[-1] == ("9001", "echo hi", None, "daint"))
     press(user, "Watch")
     check("Watch: again every 5 s, said", "watching every 5 s" in labels(user) and buttons(user, "Stop watching"))
@@ -57,15 +66,20 @@ def test_run_on_the_nodes(check, core, monkeypatch):
     check("…it runs again by itself", ok, runs)
     press(user, "Stop watching")
     check("…until it is stopped", "watching every 5 s" not in labels(user) and buttons(user, "Watch"))
-    dialogs(user)[-1].set_value(False) # (closed)
-    ok = await until(lambda: not any(t.startswith("$ echo hi") for t in labels(user)))
-    check("closed: gone", ok)
+    press(user, "Watch")
+    panel.subtabs.set_value("job 9001")
+    panel.show_subtab("job 9001")
+    n = len(runs)
+    await asyncio.sleep(6)
+    check("…not while its subtab is not shown", len(runs) == n, runs[n:])
+    panel.close_view("text 9001 nodes None echo hi")
+    check("closed: gone", output("None echo hi") == "")
     node = [s for s in user.find(ui.select).elements if "nid002" in s.options][0]
     node.set_value("nid002")
     press(user, "free")
-    ok = await until(lambda: any(t.startswith("$ free -h") for t in labels(user)))
+    ok = await until(lambda: output("nid002 free -h").startswith("$ free -h"))
     check("a preset: its command in the field, run on the node chosen", ok and cmd.value == "free -h" and runs[-1] == ("9001", "free -h", "nid002", "daint")
-          and "9001 · free -h @ nid002" in labels(user), runs)
+          and panel.views["text 9001 nodes nid002 free -h"][0].label == "9001 · free -h @ nid002", runs)
     await open_job(user, "9002", page=False)
     sections = lambda: [e for e in everything(user, ui.label) if e.text == "Run on the nodes of the job"]
     ok = await until(lambda: len(sections()) == 2)

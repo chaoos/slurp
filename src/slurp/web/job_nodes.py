@@ -1,72 +1,13 @@
 """Run on the nodes of a running job (the TUI's #nodes): the command, the node, Run, the presets; the output read only.
 
 A run is a step of the job on its nodes (cluster/details.py's run_on_nodes), with the tab's connection; its output
-shows in this browser only (the TUI's text window, with its keys as buttons: Run again, Watch)."""
+shows in this browser only, in the pager (the TUI's text window: Run again, Watch), a subtab of its own."""
 
 from .. import jobnodes
 from ..cluster import remote
 from ..state import PRESETS
 from .job_diagnostics import not_connected, notify, work_connection
 from .jobview import SECTION
-
-WATCH_EVERY = 5 # seconds between the runs of a watched command (the TUI's text window: w)
-
-
-class NodesOutput:
-  """The output of a command on the nodes, read only, in a dialog over the job: Run again; Watch (again every 5 s)"""
-
-  def __init__(self, section, cmd, node, text):
-    from nicegui import ui
-    from .workers import PageScheduler
-    view = section.view
-    self.view, self.job, self.cmd, self.node = view, view.job, cmd, node
-    with section.box: # (the dialog goes with the job's view)
-      with ui.dialog() as self.dialog, ui.card().classes("w-full max-w-5xl"):
-        with ui.row().classes("items-center w-full no-wrap gap-2"):
-          ui.label(f"{self.job.jid} · {jobnodes.output_title(cmd, node)}").classes("font-bold")
-          ui.space()
-          ui.button("↻ Run again", on_click=self.run_again).props("no-caps dense flat").tooltip("run the command again")
-          self.watch_button = ui.button("Watch", on_click=self.toggle_watch).props("no-caps dense flat") \
-            .tooltip(f"run the command again every {WATCH_EVERY} s")
-          ui.button("✕", on_click=self.dialog.close).props("flat dense")
-        self.status = ui.label(f"watching every {WATCH_EVERY} s").classes("text-grey-6")
-        self.text = ui.label("").classes("w-full font-mono").style("white-space: pre; overflow: auto; max-height: 70vh")
-        self.timer = ui.timer(WATCH_EVERY, self.watched, active=False)
-    self.status.visible = False
-    self.scheduler = PageScheduler(view.client, self.dialog)
-    self.dialog.on_value_change(lambda e: None if e.value else self.closed())
-    self.show(text)
-    self.dialog.open()
-
-  def show(self, text):
-    if text is not None:
-      self.text.text = jobnodes.clean(text)
-
-  def run_again(self):
-    """Run the command again (a run that has not ended is given up)"""
-    from ..cluster.details import run_on_nodes
-    ok, connection = work_connection(self.view)
-    if not ok:
-      not_connected(self.view)
-      return
-    self.scheduler.cancel_group("rerun")
-    job, cmd, node = self.job, self.cmd, self.node
-    remote.in_background(self.scheduler, lambda: run_on_nodes(job, cmd, node), self.show, group="rerun", connection=connection)
-
-  def toggle_watch(self):
-    self.timer.active = not self.timer.active
-    self.watch_button.text = "Stop watching" if self.timer.active else "Watch"
-    self.status.visible = self.timer.active
-
-  def watched(self):
-    if not self.scheduler.running("rerun"): # (a run that takes longer: the next one after it)
-      self.run_again()
-
-  def closed(self):
-    """Closed: gone (its runs are dropped)"""
-    self.timer.active = False
-    self.scheduler.close()
-    self.dialog.delete()
 
 
 class NodesSection:
@@ -110,6 +51,22 @@ class NodesSection:
     self.cmd.value = cmd
     self.run_command(cmd)
 
+  def show_output(self, job, cmd, node, text):
+    """The output in the pager, run again by Run again and Watch (a subtab for each command and node: run again, it
+    shows the new output there)"""
+    from .files import open_text
+    from ..cluster.details import run_on_nodes
+    view = self.view
+    bases, env = view.context()
+    title = f"{job.jid} · {jobnodes.output_title(cmd, node)}"
+    key = f"{job.jid} nodes {node} {cmd}"
+    pager = view.panel.views.get(f"text {key}")
+    if pager is not None: # (open already: the new output in it)
+      pager[2].text = text
+      pager[2].load(rerun=True)
+    open_text(view.panel, key, title, text, refresher=lambda: run_on_nodes(job, cmd, node), crumbs=["Jobs", job.jid],
+              bases=bases, env=env)
+
   def run_command(self, cmd):
     from ..cluster.details import run_on_nodes
     view, job = self.view, self.view.job
@@ -127,5 +84,5 @@ class NodesSection:
     notify(view, jobnodes.running_text(cmd, node))
     def done(text):
       if text is not None and not self.box.is_deleted:
-        NodesOutput(self, cmd, node, text)
+        self.show_output(job, cmd, node, text)
     remote.in_background(view.scheduler, lambda: run_on_nodes(job, cmd, node), done, group="nodes", connection=connection)

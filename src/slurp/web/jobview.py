@@ -7,11 +7,9 @@ import time
 from .. import joblist, jobview
 from ..notes import linked
 from ..cluster import remote
-from ..cluster.paths import is_binary
-from ..state import TAIL_BYTES
+from ..cluster.paths import job_vars
 from .joblist import STYLE_CLASS, with_symbol
 
-TEXT_TAIL = TAIL_BYTES # (the end of a file shown: as the TUI's file window shows a large one)
 SECTION = "text-subtitle1 text-primary text-weight-bold q-mt-sm" # (a section's title: the TUI's .section)
 
 
@@ -36,33 +34,6 @@ def parts_html(parts):
     else:
       out.append((p[0], "" if len(p) == 3 else STYLE_CLASS.get(p[1], ""), None))
   return out
-
-
-class TextView:
-  """A text of the job (a file's end, a step's fields, sacct's): read only, in a dialog over the job; made in parent
-  (a box no reload of the view clears: else the dialog goes with it), gone when it is closed. Plain text: a file's end
-  through Markdown and Pygments would hold every browser for seconds (on NiceGUI's loop)"""
-
-  def __init__(self, title, parent=None):
-    from nicegui import ui
-    from contextlib import nullcontext
-    with parent if parent is not None else nullcontext():
-      with ui.dialog() as self.dialog, ui.card().classes("w-full max-w-5xl"):
-        with ui.row().classes("items-center w-full no-wrap"):
-          ui.label(title).classes("font-bold")
-          ui.space()
-          ui.button("✕", on_click=self.dialog.close).props("flat dense")
-        self.note = ui.label("").classes("text-grey-7")
-        self.text = ui.label("").classes("w-full q-pa-sm bg-grey-2 rounded-borders") \
-          .style("white-space: pre; font-family: monospace; max-height: 70vh; overflow: auto")
-    self.dialog.on_value_change(lambda e: e.value or self.dialog.is_deleted or self.dialog.delete())
-    self.dialog.open()
-
-  def show(self, text, note=""):
-    if self.dialog.is_deleted: # (closed before its text came)
-      return
-    self.text.text = text
-    self.note.text = note
 
 
 class JobView:
@@ -247,45 +218,37 @@ class JobView:
       else:
         self.panel.open_job(found[1].jid)
 
-  # ---- the texts of the job (read only; the file windows are M2's)
+  # ---- the texts of the job, in the pager (web/pager.py), each in a subtab of its own
+  def context(self):
+    """Base directories and variables to resolve paths in texts of this job"""
+    return [self.job.rec.get("WorkDir")], job_vars(self.job)
+
   def open_entry(self, e):
+    """A file of the job in its view (a log at its end, followed while the job runs; other files at their top), sacct's
+    fields (run again by Run again, Watch), a text"""
     from ..cluster.details import sacct_all
-    job = self.job
-    view = TextView(f"{job.jid} · {e.label}", self.box)
+    from .files import open_text, reachable
+    job, panel = self.job, self.panel
+    bases, env = self.context()
+    crumbs = ["Jobs", job.jid]
+    key, title = f"{job.jid} {e.kind} {e.label}", f"{job.jid} · {e.label}"
     if e.kind == "sacct":
-      view.show("", "loading …")
-      remote.in_background(self.scheduler, lambda: sacct_all(job), lambda text: view.show(text or "", ""), group="sacct",
-                           name="sacct", connection=self.connection())
+      if not reachable(panel):
+        return
+      def got(text):
+        if text is not None:
+          open_text(panel, key, title, text, refresher=lambda: sacct_all(job), crumbs=crumbs, bases=bases, env=env)
+      remote.in_background(self.scheduler, lambda: sacct_all(job), got, group="sacct", name="sacct", connection=self.connection())
     elif e.path:
-      path = e.path
-      def work():
-        if remote.fs_isdir(path): # (its window comes with Files: its entries, as text)
-          from ..cluster.listing import listing
-          _, entries = listing(path)
-          names = sorted(x["name"] + ("/" if x["dir"] else "") for x in entries)
-          return "dir", 0, len(names), "\n".join(names)
-        if is_binary(path):
-          return "binary", 0, 0, ""
-        size = remote.fs_getsize(path)
-        start = max(0, size - TEXT_TAIL)
-        return "file", start, size, remote.fs_read(path, start, TEXT_TAIL).decode("utf-8", errors="replace")
-      def done(result):
-        if result is None:
-          view.show("", "cannot be read")
-          return
-        what, start, size, text = result
-        if what == "binary":
-          view.show("", f"{path} is a binary file")
-        elif what == "dir":
-          view.show(text, f"{path} · {size} entries (its window, with sizes and opening them, comes with Files)")
-        else:
-          view.show(text, f"{path} · its end: the last {size - start} of {size} bytes" if start else path)
-      view.show("", "reading …")
-      remote.in_background(self.scheduler, work, done, group="file", name="reading the file", connection=self.connection())
+      log = e.kind in ("stdout", "stderr", "progress")
+      panel.open_path(e.path, crumbs=crumbs, bases=bases, env=env, follow=log and job.running, at_end=log)
     elif e.text is not None:
-      view.show(e.text, e.note)
+      open_text(panel, key, title, e.text, crumbs=crumbs, bases=bases, env=env)
 
   def step_opened(self, row):
+    from .files import open_text
     step = next((s for s in self.job.steps if row and s["JobID"] == row.get("key")), None)
     if step:
-      TextView(f"{self.job.jid} · step {step['JobID']}", self.box).show(jobview.step_text(step))
+      bases, env = self.context()
+      open_text(self.panel, f"{self.job.jid} step {step['JobID']}", f"{self.job.jid} · step {step['JobID']}",
+                jobview.step_text(step), crumbs=["Jobs", self.job.jid], bases=bases, env=env)

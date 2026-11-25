@@ -19,7 +19,6 @@ def test_dialogs_that_ask_stay_open_on_a_click_beside(check):
   from slurp.web import cancel, filepick, job_actions, shells
   from slurp.web.arrayview import ArrayView
   from slurp.web.job_diagnostics import DiagnosticsSection
-  from slurp.web.jobview import TextView
   job = SimpleNamespace(jid="9001", stdout_path=lambda: "/w/slurm-9001.out")
   box = {}
   asks = { # (each opens its dialog)
@@ -34,7 +33,7 @@ def test_dialogs_that_ask_stay_open_on_a_click_beside(check):
     "Runtime diagnostics…": lambda: DiagnosticsSection.choose_node(SimpleNamespace(box=box["it"]), job, ["nid001", "nid002"]),
   }
   shows = { # (read only)
-    "a text": lambda: TextView("job 9001 › stdout"),
+    "Copy the screen (by hand)": lambda: shells.text_dialog("Copy the screen of the terminal", "$ ls", "select it", box["it"]),
     "Array help": lambda: ArrayView.help(None),
   }
   def root():

@@ -374,6 +374,25 @@ class BrowserShells:
     self.tabs.clear()
     self.pages.clear()
 
+
+def text_dialog(title, text, note, parent):
+  """A text to copy by hand (the screen of a terminal), read only, in a dialog made in parent (a box no reload clears);
+  gone when it is closed. Plain text"""
+  from nicegui import ui
+  with parent:
+    with ui.dialog() as dialog, ui.card().classes("w-full max-w-5xl"):
+      with ui.row().classes("items-center w-full no-wrap"):
+        ui.label(title).classes("font-bold")
+        ui.space()
+        ui.button("✕", on_click=dialog.close).props("flat dense")
+      ui.label(note).classes("text-grey-7")
+      ui.label(text).classes("w-full q-pa-sm bg-grey-2 rounded-borders") \
+        .style("white-space: pre; font-family: monospace; max-height: 70vh; overflow: auto")
+  dialog.on_value_change(lambda e: e.value or dialog.is_deleted or dialog.delete())
+  dialog.open()
+  return dialog
+
+
 class ShellView:
   """A shell's subtab in a page: its state, Start again, Help, and its terminal"""
   def __init__(self, page, shell, panel):
@@ -601,9 +620,8 @@ class ShellView:
     if not dialog.is_deleted:
       dialog.delete()
     if by_hand is not None and not self.box.is_deleted: # (after the help's dialog is gone: not in it)
-      from .jobview import TextView
-      TextView("Copy the screen of the terminal", self.box).show(by_hand, "your browser did not let slurp copy it: "
-                                                                          "select it here and copy it")
+      text_dialog("Copy the screen of the terminal", by_hand, "your browser did not let slurp copy it: select it here and copy it",
+                  self.box)
 
   def screen_copied(self, e, dialog):
     """Copy the screen: the browser copied it, or the screen is empty, or it could not (the text to copy by hand)"""

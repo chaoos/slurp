@@ -1,6 +1,7 @@
 """A job in the web UI (NiceGUI's simulated browser): opened from the job list as a subtab of this browser's, its
 details as the TUI's job window shows them (slurp/jobview.py), its files and steps as they load (load_details, here a
-stand-in: the lab's are tests/e2e), a file's end read only, the subtab closed."""
+stand-in: the lab's are tests/e2e), a log in the pager (at its end, followed while the job runs), sacct's fields and a
+step's in the pager, the subtab closed."""
 import asyncio
 from datetime import datetime
 
@@ -77,20 +78,41 @@ def test_a_job(check, core, monkeypatch, tmp_path):
           ok and [r["name"] for r in steps.rows] == ["no steps"], (loads, steps.rows))
     label = list(user.find(str(out)).elements)[0]
     emit(label.parent_slot.parent, "click", {}) # (a click on the entry: its row has it, the label's click goes to it)
-    def code():
-      return [e.text for e in user.client.elements.values() if isinstance(e, ui.label) and "monospace" in e._style.get("font-family", "")]
-    ok = await until(lambda: any("step 3/10" in c for c in code()))
-    check("a file: its end, read only", ok, code())
     import gc
     from slurp.web.jobview import JobView
+    from slurp.web.pager import Pager
     view = next(o for o in gc.get_objects() if isinstance(o, JobView))
+    def pager(key):
+      entry = view.panel.views.get(key)
+      return entry[2] if entry and isinstance(entry[2], Pager) else None
+    key = f"path {out}"
+    ok = await until(lambda: pager(key) is not None and any("step 3/10" in line for line in pager(key).lines))
+    p = pager(key)
+    check("stdout: in the pager, in a subtab of its own named by the file", ok and subtab_labels(user) == ["Jobs", "job 9001", "slurm-9001.out"],
+          subtab_labels(user))
+    check("…at its end, followed (the job runs)", p is not None and p.where == "end" and p.following, p and (p.where, p.following))
     view.show_job() # (as its automatic reload draws it again)
-    dialogs = [d for d in user.client.elements.values() if isinstance(d, ui.dialog)]
-    check("…the view drawn again under it (its reload): the file stays open", any("step 3/10" in c for c in code())
-          and len(dialogs) == 1 and dialogs[0].value, code())
-    dialogs[0].close()
-    ok = await until(lambda: not [d for d in user.client.elements.values() if isinstance(d, ui.dialog)])
-    check("…closed: gone (not kept hidden)", ok)
+    check("…the job view drawn again (its reload): the file's subtab stays", pager(key) is p and subtab_labels(user)[-1] == "slurm-9001.out")
+    from slurp.cluster import details as d
+    monkeypatch.setattr(d, "sacct_all", lambda job: f"JobID|State\n{job.jid}|RUNNING\n")
+    view.panel.subtabs.set_value("job 9001")
+    view.panel.show_subtab("job 9001")
+    emit(list(user.find("all accounting fields of the job and its steps").elements)[0].parent_slot.parent, "click", {})
+    key = "text 9001 sacct all accounting fields of the job and its steps"
+    ok = await until(lambda: pager(key) is not None)
+    check("sacct's fields: in the pager, Run again and Watch (its refresher)", ok and pager(key).lines[:2] == ["JobID|State", "9001|RUNNING"]
+          and pager(key).refresher is not None and "9001 · all accounting fields of the job and its steps" in subtab_labels(user),
+          subtab_labels(user))
+    view.job.steps = [{"JobID": "9001.0", "JobName": "app", "State": "COMPLETED", "MaxRSS": ""}]
+    view.step_opened({"key": "9001.0"}) # (a click on its row)
+    p = pager("text 9001 step 9001.0")
+    check("a step: all its fields in the pager", p is not None and p.lines[:3] == ["JobID    9001.0", "JobName  app", "State    COMPLETED"]
+          and p.refresher is None and "9001 · step 9001.0" in subtab_labels(user), p and p.lines)
+    for b in user.find(ui.button).elements:
+      if b.props.get("size") == "xs" and b.parent_slot.parent.label != "job 9001": # (the texts' ✕: the job's stays)
+        emit(b, "click.stop", {})
+    ok = await until(lambda: subtab_labels(user) == ["Jobs", "job 9001"])
+    check("✕ closes a file's subtab", ok, subtab_labels(user))
     for b in user.find(ui.button).elements:
       if b.props.get("size") == "xs": # (the subtab's ✕)
         emit(b, "click.stop", {})
@@ -135,15 +157,26 @@ def test_the_link_of_a_kept_reason(check, core, monkeypatch, related, opens):
 
 
 def test_a_directory_and_a_binary_file(check, core, monkeypatch, tmp_path):
-  """A directory (the job's workdir) lists its entries; a binary file is said to be one, not read as text"""
+  """A directory (the job's workdir) opens in its view (the directory window); a binary file is said to be one, not read
+  as text"""
   from slurp.cluster import details
+  from slurp.web import files
   (tmp_path / "out").mkdir()
-  (tmp_path / "a.txt").write_text("a")
   core_file = tmp_path / "core.123"
   core_file.write_bytes(b"\x7fELF\0\0\0binary")
   monkeypatch.setattr(details, "load_details", lambda job: {
     "files": [Entry("workdir", str(tmp_path), path=str(tmp_path), exists=True),
               Entry("core", str(core_file), path=str(core_file), exists=True)], "sstat": {}, "nodes": [], "progress": None})
+  made = []
+  real = files.view_class
+  def view_class(kind): # (the directory window: another module's, a stand-in here)
+    if kind != "dir":
+      return real(kind)
+    class Dir:
+      def __init__(self, panel, box, path, **how):
+        made.append((path, how))
+    return Dir
+  monkeypatch.setattr(files, "view_class", view_class)
   cluster = ClusterState("Local")
   job = a_job()
   cluster.jobs = {job.jid: job}
@@ -157,15 +190,20 @@ def test_a_directory_and_a_binary_file(check, core, monkeypatch, tmp_path):
     table = [t for t in user.find(ui.table).elements if any(c["name"] == "jobid" for c in t.columns)][0]
     emit(table, "rowClick", [{}, {"key": "9001", "kind": "job"}, 0])
     await user.should_see(str(core_file))
-    def code():
-      return [e.text for e in user.client.elements.values() if isinstance(e, ui.label) and "monospace" in e._style.get("font-family", "")]
     workdir = [e for e in user.find(str(tmp_path)).elements if getattr(e, "text", None) == str(tmp_path)][0]
     emit(workdir.parent_slot.parent, "click", {}) # (its label exactly: the core file's has its path in it)
-    ok = await until(lambda: any(c.split("\n") == ["a.txt", "core.123", "out/"] for c in code()))
-    check("the workdir: its entries (directories with /)", ok, code())
+    ok = await until(lambda: made)
+    check("the workdir: in the directory window, with the job's directory and variables for the paths in it",
+          ok and made[0][0] == str(tmp_path) and made[0][1]["bases"] == ["/w"] and made[0][1]["env"].get("SLURM_JOB_ID") == "9001",
+          made)
+    check("…in a subtab of its own", subtab_labels(user) == ["Jobs", "job 9001", tmp_path.name], subtab_labels(user))
+    for tabs in user.find(ui.tabs).elements:
+      if any(t.label == "Jobs" for t in tabs.default_slot.children):
+        tabs.set_value("job 9001")
+    await user.should_see(str(core_file))
     emit(list(user.find(str(core_file)).elements)[0].parent_slot.parent, "click", {})
     await user.should_see(f"{core_file} is a binary file")
-    check("a binary file: said so, not read as text", not any("ELF" in c for c in code()), code())
+    check("a binary file: said so, no subtab", subtab_labels(user) == ["Jobs", "job 9001", tmp_path.name], subtab_labels(user))
   from test_pages import simulate
   simulate(core, scenario)
 
