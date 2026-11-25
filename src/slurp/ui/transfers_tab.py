@@ -11,7 +11,7 @@ from rich.text import Text
 
 from ..config import load_config
 from ..state import View, log
-from ..transfer.manager import Manager, client_side
+from ..transfer.manager import Manager
 from ..resources import icons
 
 TRANSFERS_MODE = "transfers"
@@ -425,8 +425,7 @@ class TransfersTab:
   def open_transfer_job(self, t, jid=""):
     """The job window of a transfer's job (of its run under way or its last one, or jid), in the tab of its cluster"""
     jid = jid or t.run.get("job") or next((r.get("job") for r in reversed(t.runs) if r.get("job")), "")
-    src, dst = self.transfers.ends(t)
-    cluster = dst if client_side(t.route) == "dest" else src
+    cluster = self.transfers.client_cluster(t)
     if not jid or cluster is None:
       if cluster is None:
         self.notify(f"job {jid}: its tab is not open", title=t.name, severity="warning")

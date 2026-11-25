@@ -21,7 +21,7 @@ from ...cluster.listing import listing
 from ...cluster.remote import HEALTH_STYLES, connection_health, in_background
 from ...transfer import endpoints as E, model as M, plan as P, rsync as R, runner as RN
 from ...transfer.host import Host
-from ...transfer.manager import client_side, site_of
+from ...transfer.manager import site_of
 from ...resources import icons
 from ..widgets import ClickTable, TimePlot
 from .base import SplitScreen
@@ -2209,8 +2209,7 @@ class TransfersBase(SplitScreen):
   def confirm_pause(self, t):
     """Pause; a transfer job is cancelled for it: said first"""
     if t.runs_on == "job" and t.run.get("job") and t.active:
-      ends = self.manager.ends(t)
-      client = ends[1] if client_side(t.route) == "dest" else ends[0]
+      client = self.manager.client_cluster(t)
       self.app.push_screen(ConfirmScreen(
         "Pause the transfer job?",
         f"Pausing cancels Slurm job {t.run['job']} on {client.name if client else '?'}. It loses its place in the queue "
@@ -2642,7 +2641,7 @@ class TransferScreen(TransfersBase):
     else:
       q("#xd-current", Static).update(Text(f"now: {p['current']}", style="dim") if t.state == "running" and p.get("current") else "")
     q("#xd-rate", TimePlot).set_data(rates(p.get("history") or []))
-    client = dst if client_side(t.route) == "dest" else src
+    client = self.manager.client_cluster(t)
     q("#xd-closes", Static).update(if_slurp_closes(t, client.name if client else "", t.run.get("host", ""), site_of(client)))
     errors = t.errors or []
     q("#xd-errors-title", Static).display = q("#xd-errors", Static).display = bool(errors)

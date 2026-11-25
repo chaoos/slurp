@@ -735,9 +735,17 @@ class Manager:
     plan["done"] = True
     return plan
 
+  def client_cluster(self, t):
+    """The tab whose cluster runs the mover (rsync: the source's, a pull: the destination's; rclone on the cluster: the
+    end that is a tab, whichever it is); None: that tab is not open (or the end is no tab)"""
+    if t.route == "rclone-cluster":
+      return self.end_cluster(self.tab_end(t))
+    src, dst = self.ends(t)
+    return dst if client_side(t.route) == "dest" else src
+
   def client(self, t):
     if t.route == "rclone-cluster":
-      cluster = self.end_cluster(self.tab_end(t))
+      cluster = self.client_cluster(t)
       if cluster is None:
         raise NotConnected("its tab is not open")
       return Host(cluster)
