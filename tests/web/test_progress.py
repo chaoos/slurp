@@ -1,5 +1,6 @@
 """A job's Progress in the web UI (NiceGUI's simulated browser), as the TUI's job window has it: its bar, its line
-with the estimates, its age, read again while the job runs; Progress file… (a path), Use stdout, ?; where a job that
+with the estimates, its age, read again while the job runs; Progress file… (the file picker, which says what the file
+clicked would give), Use stdout, ?; where a job that
 ended got to; for an array task, the other tasks' files guessed. The reads run with the job's tab's connection, the
 file chosen is kept for the job of the tab through the core (fake_diagnostics: as the app's commands)."""
 import re
@@ -9,7 +10,22 @@ import pytest
 pytest.importorskip("nicegui")
 
 from slurp.cluster import jobs  # noqa: E402
+from nicekit import emit  # noqa: E402
 from test_diagnostics import a_job, a_tab, buttons, dialogs, forget, labels, open_job, press, shown, stand_in_details, until  # noqa: E402
+
+
+def picker(user):
+  """The file picker's table (the one open)"""
+  from nicegui import ui
+  return [t for d in dialogs(user) for t in d.descendants() if isinstance(t, ui.table)][-1]
+
+
+async def pick(user, name):
+  """In the file picker: a click on the file (under the cursor: its end, what it would give), then Choose"""
+  table = picker(user)
+  await until(lambda: name in [r["key"] for r in table.rows])
+  emit(table, "rowClick", [{}, {"key": name}, 0])
+  press(user, "Choose")
 
 
 def test_the_progress(check, core, monkeypatch, tmp_path):
@@ -40,9 +56,14 @@ def test_the_progress(check, core, monkeypatch, tmp_path):
     log.write_text("".join(f"iteration {k}/100\n" for k in (10, 20, 40)))
     press(user, "Progress file…")
     await user.should_see("The progress file of job 9001: the file its progress (n/N or M%) is read from")
-    path = [i for i in user.find(ui.input).elements if i.props.get("label") == "path (~: your home)"][0]
-    check("Progress file…: its path, the output's to start with", path.value == str(out), path.value)
-    path.set_value(str(log))
+    table = picker(user)
+    ok = await until(lambda: sorted(r["key"] for r in table.rows) == ["..", "progress.log", "slurm-9001.out"])
+    check("Progress file…: the file picker, in the directory of the output", ok, table.rows)
+    emit(table, "rowClick", [{}, {"key": "progress.log"}, 0])
+    ok = await until(lambda: any(t.startswith("progress found: ") for t in labels(user)))
+    said = [t for t in ("progress found: ", "40/100", "  (3 lines with progress in its end)") if t in labels(user)]
+    check("…a file clicked: what it would give (the TUI's preview), its end", ok and len(said) == 3
+          and "iteration 10/100\niteration 20/100\niteration 40/100" in labels(user), labels(user))
     press(user, "Choose")
     ok = await until(lambda: "40/100" in line())
     check("chosen: kept for the job of the tab (the app's command), read at once (loaded again), said so",
@@ -56,7 +77,7 @@ def test_the_progress(check, core, monkeypatch, tmp_path):
     help_text = [m.content for m in user.find(ui.markdown).elements if "# Progress of a job" in m.content]
     check("?: what the progress is, what it needs, how the estimates are made; the web's controls, no keys",
           help_text and "What it needs" in help_text[0] and "the last 64 KiB" in help_text[0] and "On current pace" in help_text[0]
-          and "by its path on the cluster" in help_text[0] and "**Options** (*Progress*)" in help_text[0] and "F3" not in help_text[0], help_text)
+          and "which shows the end of the file clicked" in help_text[0] and "**Options** (*Progress*)" in help_text[0] and "F3" not in help_text[0], help_text)
   from test_pages import simulate
   simulate(core, scenario)
 
@@ -84,17 +105,13 @@ def test_the_progress_of_an_ended_job_and_an_array(check, core, monkeypatch, tmp
     await open_job(user, "100_1", page=False)
     press(user, "Progress file…")
     await user.should_see("The progress file of job 100_1: the file its progress (n/N or M%) is read from")
-    path = [i for i in user.find(ui.input).elements if i.props.get("label") == "path (~: your home)"][-1]
-    path.set_value("/nowhere/other.log") # (its path has neither: no digits)
-    press(user, "Choose")
+    await pick(user, "other.log") # (its name has neither: no digits)
     ok = await until(lambda: user.notify.contains("neither the array index 1 nor the job id"))
     check("an array task's file whose name has not its index: the others cannot be guessed", ok and user.notify.contains(
       "the name of other.log has neither the array index 1 nor the job id: the progress files of the other tasks cannot be guessed"))
     press(user, "Progress file…")
     await until(lambda: len(dialogs(user)) == 1)
-    path = [i for i in user.find(ui.input).elements if i.props.get("label") == "path (~: your home)"][-1]
-    path.set_value(str(tmp_path / "train_task1.log"))
-    press(user, "Choose")
+    await pick(user, "train_task1.log")
     ok = await until(lambda: user.notify.contains("array 100:"))
     check("…whose name has it: the pattern kept for the array (the app's command), the files of the other running tasks found",
           ok and any(c[0] == "set_array_pattern" and c[1:3] == (10, "100") for c in core.calls)

@@ -1,5 +1,5 @@
 """The Progress of a job (the TUI's #job-progress): the bar, the progress line with its estimates, its age, Progress
-file… (a path in M1) and Use stdout.
+file… (the file picker: web/filepick.py, with what the file under its cursor would give) and Use stdout.
 
 Its file is chosen for the job of the tab (shared: the TUI's and every browser's, kept in the config): through the
 core's commands, on Textual's loop. Its reads run with the tab's connection (where cluster/jobs.py keeps what it saw of
@@ -14,7 +14,8 @@ from .job_diagnostics import not_connected, notify, work_connection
 from .jobview import SECTION
 
 # where the TUI's help names its file chooser and a key, the web's names its controls (drafts, for Roman's OK)
-CHOOSER = " by its path on the cluster"
+CHOOSER = (" in a dialog with the\n  directory listing, which shows the end of the file clicked and whether it has progress "
+           "in it")
 OPTIONS = "**Options** (*Progress*)"
 
 
@@ -114,40 +115,22 @@ class ProgressSection:
 
   # ---- the file it is read from
   async def choose_file(self):
-    """Progress file…: the path of another file for this job (the TUI's file chooser is M2's)"""
-    from nicegui import ui
-    from .job_actions import asking
+    """Progress file…: another file for this job, chosen in the file picker (from the directory of the file it has, or
+    of its output), which says whether the file under its cursor has progress in it"""
+    from .filepick import pick_file
     job = self.view.job
     if job is None:
       return
-    with self.box: # (the dialog goes with the job's view)
-      with asking() as dialog, ui.card().classes("w-full max-w-3xl"):
-        ui.label(f"The progress file of job {job.jid}: the file its progress (n/N or M%) is read from").classes("font-bold")
-        path = ui.input("path (~: your home)", value=self.chosen() or job.stdout_path() or "").classes("w-full").props("dense autofocus")
-        path.on("keydown.enter", lambda: dialog.submit(path.value))
-        with ui.row().classes("w-full justify-end"):
-          ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
-          ui.button("Choose", on_click=lambda: dialog.submit(path.value)).props("no-caps")
-    typed = await dialog
-    if not dialog.is_deleted:
-      dialog.delete()
-    typed = (typed or "").strip()
-    if not typed or self.box.is_deleted:
-      return
-    if typed.startswith("/"):
-      await self.picked(os.path.normpath(typed))
-      return
-    ok, connection = work_connection(self.view)
+    ok, _ = work_connection(self.view)
     if not ok:
       not_connected(self.view)
       return
-    def home():
-      return os.path.normpath(remote.fs_expanduser(typed if typed.startswith("~") else "~/" + typed))
-    def found(path):
-      if path:
-        from nicegui import background_tasks
-        background_tasks.create(self.picked(path), name="progress file", context=self.box)
-    remote.in_background(self.view.scheduler, home, found, group="progress-file", name="the progress file", connection=connection)
+    chosen = self.chosen()
+    start = os.path.dirname(chosen or job.stdout_path() or "") or job.rec.get("WorkDir") or "/"
+    path = await pick_file(self.view.panel, f"The progress file of job {job.jid}: the file its progress (n/N or M%) is read from",
+                           start, describe=jobprogress.preview_parts, chosen=chosen or "", parent=self.box) # (it goes with the view)
+    if path and not self.box.is_deleted and self.view.job is job:
+      await self.picked(path)
 
   async def picked(self, path):
     """The file chosen: kept for the job (for an array task: the other tasks' files guessed), read at once"""
