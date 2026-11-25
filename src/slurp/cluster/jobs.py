@@ -72,9 +72,10 @@ PROGRESS = {} # (tab, job id) -> {"file": progress file chosen for the job or No
 
 _saved_progress_files = None # from the config: "tab|job id" -> file
 
-def progress_state(jid):
+def progress_state(jid, tab=None):
+  """What is kept of the progress of a job of the current tab (or of the tab of that name): its file, the values seen"""
   global _saved_progress_files
-  key = (tab_name(), jid)
+  key = (tab or tab_name(), jid)
   if key not in PROGRESS:
     if _saved_progress_files is None:
       from ..config import load_config
@@ -82,17 +83,19 @@ def progress_state(jid):
     PROGRESS[key] = {"file": _saved_progress_files.get(f"{key[0]}|{jid}"), "points": []}
   return PROGRESS[key]
 
-def set_progress_file(jid, path):
-  """Choose the progress file of a job (None: its output); kept in the config"""
+def set_progress_file(jid, path, tab=None):
+  """Choose the progress file of a job (None: its output) of the current tab (or of the tab of that name); kept in
+  the config"""
   global _saved_progress_files
   from ..config import load_config, update_config
-  state = progress_state(jid)
+  tab = tab or tab_name()
+  state = progress_state(jid, tab)
   state["file"] = path
   state["points"].clear() # another file, other points …
   state.pop("shape", None) # … and other lines
   state.pop("total", None)
   files = dict(load_config().get("progress_files") or {})
-  key = f"{tab_name()}|{jid}"
+  key = f"{tab}|{jid}"
   if path:
     files[key] = path
   else:
@@ -166,12 +169,15 @@ def array_pattern(array_id):
       ARRAY_PATTERNS[key] = saved
   return ARRAY_PATTERNS.get(key)
 
-def set_array_pattern(array_id, pattern):
+def set_array_pattern(array_id, pattern, tab=None):
+  """The pattern of the progress files of an array of the current tab (or of the tab of that name); kept in the
+  config"""
   global _saved_array_patterns
   from ..config import load_config, update_config
-  ARRAY_PATTERNS[(tab_name(), array_id)] = pattern
+  tab = tab or tab_name()
+  ARRAY_PATTERNS[(tab, array_id)] = pattern
   saved = dict(load_config().get("array_progress_patterns") or {})
-  saved[f"{tab_name()}|{array_id}"] = pattern
+  saved[f"{tab}|{array_id}"] = pattern
   _saved_array_patterns = saved
   update_config(array_progress_patterns=saved)
 
