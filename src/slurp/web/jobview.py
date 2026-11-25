@@ -39,20 +39,26 @@ def parts_html(parts):
 
 
 class TextView:
-  """A text of the job (a file's end, a step's fields, sacct's): read only, in a dialog over the job"""
+  """A text of the job (a file's end, a step's fields, sacct's): read only, in a dialog over the job; made in parent
+  (a box no reload of the view clears: else the dialog goes with it), gone when it is closed"""
 
-  def __init__(self, title):
+  def __init__(self, title, parent=None):
     from nicegui import ui
-    with ui.dialog() as self.dialog, ui.card().classes("w-full max-w-5xl"):
-      with ui.row().classes("items-center w-full no-wrap"):
-        ui.label(title).classes("font-bold")
-        ui.space()
-        ui.button("✕", on_click=self.dialog.close).props("flat dense")
-      self.note = ui.label("").classes("text-grey-7")
-      self.text = ui.code("").classes("w-full").style("max-height: 70vh; overflow: auto")
+    from contextlib import nullcontext
+    with parent if parent is not None else nullcontext():
+      with ui.dialog() as self.dialog, ui.card().classes("w-full max-w-5xl"):
+        with ui.row().classes("items-center w-full no-wrap"):
+          ui.label(title).classes("font-bold")
+          ui.space()
+          ui.button("✕", on_click=self.dialog.close).props("flat dense")
+        self.note = ui.label("").classes("text-grey-7")
+        self.text = ui.code("").classes("w-full").style("max-height: 70vh; overflow: auto")
+    self.dialog.on_value_change(lambda e: e.value or self.dialog.is_deleted or self.dialog.delete())
     self.dialog.open()
 
   def show(self, text, note=""):
+    if self.dialog.is_deleted: # (closed before its text came)
+      return
     self.text.content = text
     self.note.text = note
 
@@ -238,7 +244,7 @@ class JobView:
   def open_entry(self, e):
     from ..cluster.details import sacct_all
     job = self.job
-    view = TextView(f"{job.jid} · {e.label}")
+    view = TextView(f"{job.jid} · {e.label}", self.box)
     if e.kind == "sacct":
       view.show("", "loading …")
       remote.in_background(self.scheduler, lambda: sacct_all(job), lambda text: view.show(text or "", ""), group="sacct",
@@ -275,4 +281,4 @@ class JobView:
   def step_opened(self, row):
     step = next((s for s in self.job.steps if row and s["JobID"] == row.get("key")), None)
     if step:
-      TextView(f"{self.job.jid} · step {step['JobID']}").show(jobview.step_text(step))
+      TextView(f"{self.job.jid} · step {step['JobID']}", self.box).show(jobview.step_text(step))

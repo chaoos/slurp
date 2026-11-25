@@ -81,6 +81,16 @@ def test_a_job(check, core, monkeypatch, tmp_path):
       return [c.content for c in user.find(ui.code).elements]
     ok = await until(lambda: any("step 3/10" in c for c in code()))
     check("a file: its end, read only", ok, code())
+    import gc
+    from slurp.web.jobview import JobView
+    view = next(o for o in gc.get_objects() if isinstance(o, JobView))
+    view.show_job() # (as its automatic reload draws it again)
+    dialogs = [d for d in user.client.elements.values() if isinstance(d, ui.dialog)]
+    check("…the view drawn again under it (its reload): the file stays open", any("step 3/10" in c for c in code())
+          and len(dialogs) == 1 and dialogs[0].value, code())
+    dialogs[0].close()
+    ok = await until(lambda: not [d for d in user.client.elements.values() if isinstance(d, ui.dialog)])
+    check("…closed: gone (not kept hidden)", ok)
     for b in user.find(ui.button).elements:
       if b.props.get("size") == "xs": # (the subtab's ✕)
         emit(b, "click.stop", {})
