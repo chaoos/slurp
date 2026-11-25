@@ -5,7 +5,10 @@ Each is under the service "slurp", as "endpoint:<id>:<name>"; the Globus login (
 "globus:refresh_token". Without a working keyring the kinds that need secrets cannot be made (available() says why).
 
 What the views show of it every second (is a secret there? is there a Globus login?) is read once and kept (kept):
-each read is a round trip to the keyring's service, and a locked keyring may block."""
+each read is a round trip to the keyring's service, and a locked keyring may block. An answer made while the keyring
+refused a read (a locked one) is kept only for a few seconds: unlocked, it is seen without a Reload."""
+
+import time
 
 SERVICE = "slurp"
 NO_KEYRING = "needs a keyring (Secret Service, Keychain or Windows Credential Manager): there is none here"
@@ -34,6 +37,8 @@ def available():
 # ---- what was read of it, kept until it may no longer hold
 changes = 0  # counts when it may no longer hold: slurp wrote to the keyring (put, delete), a Reload (forget), another keyring
 _seen = None # (the keyring it was read from)
+refused = 0  # counts the reads the keyring refused (get: locked, broken): an answer made of one is no "not there"
+REFUSED_FOR = 5 # seconds such an answer is kept (not every second: a locked keyring may ask the user, or block)
 
 def forget():
   """What was read from the keyring is read again when it is asked for next (Reload; slurp wrote to it: before the
@@ -53,13 +58,15 @@ def generation():
   return changes
 
 def kept(holder, name, ask):
-  """ask()'s answer (what the keyring has), kept in holder (a dict) under name until it may no longer hold"""
+  """ask()'s answer (what the keyring has), kept in holder (a dict) under name until it may no longer hold (one made
+  while the keyring refused a read: for a few seconds)"""
   now = generation()
   found = holder.get(name)
-  if found is not None and found[0] == now:
+  if found is not None and found[0] == now and (found[2] is None or time.monotonic() < found[2]):
     return found[1]
+  before = refused
   value = ask()
-  holder[name] = (now, value)
+  holder[name] = (now, value, None if refused == before else time.monotonic() + REFUSED_FOR)
   return value
 
 def user(eid, name):
@@ -73,6 +80,8 @@ def get(username):
   try:
     return keyring.get_password(SERVICE, username)
   except Exception: # (a locked or broken keyring: as if it were not there; the reason is not the secret's business)
+    global refused
+    refused += 1
     return None
 
 def put(username, value):

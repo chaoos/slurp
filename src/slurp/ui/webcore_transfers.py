@@ -225,8 +225,9 @@ class TransferCommands:
   async def transfers_shown(self, viewer, tids=(), endpoints=False):
     """A view of a page says what it shows now: these transfers in full (their details in the snapshot, their runs on
     the clusters looked at more often: counted into manager.shown), endpoints: the endpoints (the Endpoints subtab, a
-    wizard). viewer: (the page's client id, a name of the view): what it said before is replaced; nothing: it shows
-    none any more (its subtab closed, its page gone). -> the snapshot with it"""
+    wizard: the keyring is read again when a view begins to show them). viewer: (the page's client id, a name of the
+    view): what it said before is replaced; nothing: it shows none any more (its subtab closed, its page gone). -> the
+    snapshot with it"""
     def show():
       self.show_for(viewer, tuple(tids), bool(endpoints))
       self.transfers_update()
@@ -235,7 +236,10 @@ class TransferCommands:
 
   def show_for(self, viewer, tids, endpoints):
     shown = self.app.transfers.shown
-    before = self.transfer_viewers.pop(viewer, ((), False))[0]
+    before, had = self.transfer_viewers.pop(viewer, ((), False))
+    if endpoints and not had: # (its Endpoints subtab shown, a wizard opened: what the keyring has is read again, as
+      from ..transfer import secrets as S # when the terminal's wizard or an endpoint's window opens)
+      S.forget()
     if tids or endpoints:
       self.transfer_viewers[viewer] = (tids, endpoints)
     for tid in tids:

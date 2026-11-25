@@ -306,9 +306,12 @@ class TransfersTab:
 
   def connect_endpoint(self, endpoint, quiet=True):
     """Connect (Log in) of an endpoint that is no tab: Globus: the login if there is none, then a test"""
-    from ..transfer import globus as G
+    from ..transfer import globus as G, secrets as S
     if endpoint is None:
       return
+    S.forget() # (what the keyring has is read again: unlocked meanwhile, changed outside slurp)
+    if endpoint.definition is not None:
+      endpoint = self.endpoint_named(endpoint.id)
     if endpoint.kind in ("s3", "smb", "webdav"):
       if endpoint.state == "not set up":
         self.edit_endpoint(endpoint, endpoint.kind) # (its secrets: in the form, to the keyring)
@@ -340,6 +343,8 @@ class TransfersTab:
     self.transfers.test_globus(endpoint, tested)
 
   def test_endpoint(self, endpoint):
+    from ..transfer import secrets as S
+    S.forget() # (as connect_endpoint: the keyring read again)
     if endpoint is not None and endpoint.kind == "tab":
       link = self.transfers.endpoint_store.links.get(endpoint.id)
       if link:

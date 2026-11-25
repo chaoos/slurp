@@ -576,6 +576,8 @@ class TransferWizard(ModalScreen):
 
   def __init__(self, app, editing=None, source_cluster=None, draft=None):
     super().__init__()
+    from ...transfer import secrets as S
+    S.forget() # (it opens: what the keyring has is read again, for the endpoints it offers)
     self.editing = editing
     self.step = 0
     self.plan = dict(editing.plan) if editing else {}

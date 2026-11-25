@@ -80,6 +80,7 @@ class EndpointScreen(ModalScreen):
         yield Button("Close", id="epd-close", compact=True)
 
   def on_mount(self):
+    S.forget() # (it opens: what the keyring has is read again)
     e = self.endpoint()
     if e is not None and e.kind in RC.KINDS:
       self.ask_rclone()
