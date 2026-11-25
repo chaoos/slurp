@@ -5,8 +5,11 @@
 terminal shows it. Running `slurp` again (in another terminal, or after the
 first one was closed or its SSH connection dropped) attaches to the same
 slurp instead of starting another one; slurp keeps running until you quit it
-(`q`). `--new` starts a separate one, `--no-holder` runs directly in the
-terminal as before (ending with it).
+(`q`). This holds after your last logout too: systemd removes the runtime
+directory where slurp listens (`$XDG_RUNTIME_DIR`), and the running slurp makes
+its socket there again within seconds of your next login. `--new` starts a
+separate one, `--no-holder` runs directly in the terminal as before (ending
+with it).
 
 **This slurp in your browser** (in the menu, `W`) shows this same slurp in a browser, from
 anywhere: it starts a web view on `127.0.0.1` (a random port; nothing listens before you ask) and makes a *web

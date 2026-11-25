@@ -293,6 +293,7 @@ def private_socket(path):
 # where the holder listens
 
 SOCKET_PATH_MAX = 100 # (a Unix socket path may have about 108 bytes)
+SOCKET_CHECK = 2      # seconds: how often the holder looks whether its socket file is still there (Holder.keep_socket)
 
 def runtime_dir():
   """$XDG_RUNTIME_DIR/slurp; a short directory in /tmp, unique for the runtime directory, where that is too long"""
@@ -489,6 +490,10 @@ class View:
 class Holder:
   def __init__(self, path, args, cols=100, rows=30):
     self.path, self.args = path, args
+    self.servers = []     # its Unix servers: the one at path, and those whose socket file went (see keep_socket)
+    self.inode = None     # (of the socket file it bound: one removed meanwhile is found)
+    self.foreign = None   # ... another holder's socket file now at path (it stays; said once), see keep_socket
+    self.socket_checked = 0.0
     self.cols, self.rows = cols, rows
     self.views = []
     self.active = None
@@ -746,9 +751,13 @@ class Holder:
       self.draw_lock(view)
 
   async def ticker(self):
-    """Once a second: the lock screens (idle times), the watching views (when the screen changed)"""
+    """Once a second: the lock screens (idle times), the watching views (when the screen changed); its socket file
+    every SOCKET_CHECK seconds"""
     while not self.done.is_set():
       await asyncio.sleep(1)
+      if time.monotonic() - self.socket_checked >= SOCKET_CHECK:
+        self.socket_checked = time.monotonic()
+        await self.keep_socket()
       self.purge_web_tickets()
       await self.end_expired_links()
       dirty, self.dirty = self.dirty, False
@@ -1461,23 +1470,75 @@ class Holder:
     finally:
       self.web_requests.discard(record)
 
+  # ---- its socket
+  async def listen(self):
+    """Its socket at its path, in a directory only this user enters (made again if it is gone, as runtime_dir)"""
+    folder = os.path.dirname(self.path)
+    try:
+      os.mkdir(folder, 0o700) # (not its parents: $XDG_RUNTIME_DIR is systemd's, made again at the next login)
+    except FileExistsError:
+      pass
+    os.chmod(folder, 0o700)
+    server = await asyncio.start_unix_server(self.serve_socket, path=self.path)
+    os.chmod(self.path, 0o600)
+    self.servers.append(server)
+    self.inode = os.lstat(self.path).st_ino
+
+  def socket_ok(self):
+    """Its socket file is still the one it bound"""
+    try:
+      st = os.lstat(self.path)
+    except OSError:
+      return False
+    return stat.S_ISSOCK(st.st_mode) and st.st_ino == self.inode
+
+  async def keep_socket(self):
+    """Its socket file gone (systemd removes $XDG_RUNTIME_DIR at the user's last logout, while slurp runs on; a cleaner
+    of /tmp): a new one at the same path, so that slurp attaches to this one again (it started a second one). Another
+    holder's at the path (a slurp started before this one noticed) stays."""
+    if self.socket_ok():
+      return
+    try:
+      st = os.lstat(self.path)
+    except FileNotFoundError:
+      st = None
+    except OSError:
+      return
+    if st is not None and alive(self.path): # (alive removes a socket nobody listens on)
+      if st.st_ino != self.foreign:
+        self.foreign = st.st_ino
+        log.warning(f"another session holder listens at {self.path} now: this one is reached no more by its path")
+      return
+    try:
+      old = list(self.servers)
+      await self.listen()
+    except OSError as e: # (its directory cannot be made: $XDG_RUNTIME_DIR is gone until the next login)
+      log.debug(f"the socket {self.path} is gone, a new one not yet: {e!r}")
+      return
+    for server in old:
+      server.close() # (it listens on a file that is gone; its connections stay)
+    self.servers = self.servers[len(old):]
+    log.warning(f"the socket {self.path} was gone: a new one")
+
   # ---- the holder's life
   async def run(self):
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGHUP, signal.SIGINT):
       loop.add_signal_handler(sig, lambda: None) # (it outlives the terminal it was started from)
     loop.add_signal_handler(signal.SIGTERM, lambda: self.proc and self.proc.terminate())
-    server = await asyncio.start_unix_server(self.serve_socket, path=self.path)
-    os.chmod(self.path, 0o600)
+    await self.listen()
     self.start_app()
     ticker = asyncio.create_task(self.ticker())
     await self.wait_app()
     ticker.cancel()
-    server.close()
-    try:
-      os.unlink(self.path)
-    except OSError:
-      pass
+    ours = self.socket_ok() # (not another holder's, which took the path meanwhile)
+    for server in self.servers:
+      server.close()
+    if ours:
+      try:
+        os.unlink(self.path)
+      except OSError:
+        pass
     return self.code or 0
 
 def run_holder(path, args):

@@ -1,0 +1,92 @@
+"""The session holder's socket file gone while it runs (systemd removes $XDG_RUNTIME_DIR at the user's last logout, a
+cleaner of /tmp): it makes it again, so that a new slurp attaches to it (it started a second one); another holder's at
+its path stays. A holder in this process, its app a sleep."""
+import asyncio
+import os
+import shutil
+import socket
+import stat
+import sys
+import time
+
+from slurp.links import holder as hd
+
+CHECK = getattr(hd, "SOCKET_CHECK", 2) # (how often the holder looks)
+
+
+def test_the_holder_makes_its_socket_again(check, tmp_path, monkeypatch):
+  monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "run"))
+  (tmp_path / "run").mkdir(mode=0o700)
+  monkeypatch.setattr(hd, "slurp_command", lambda *a: [sys.executable, "-c", "import time; time.sleep(60)"])
+  path = hd.socket_path("default")
+  left = [] # (another holder's socket, its inode)
+  folder = os.path.dirname(path)
+
+  def reaches(listener):
+    """A new slurp connecting at path reaches listener"""
+    listener.settimeout(2)
+    with socket.socket(socket.AF_UNIX) as c:
+      try:
+        c.connect(path)
+        listener.accept()[0].close()
+        return True
+      except OSError:
+        return False
+
+  async def until(cond, seconds=CHECK + 4):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+      if await asyncio.to_thread(cond):
+        return True
+      await asyncio.sleep(0.1)
+    return False
+
+  async def scenario(h):
+    check("the holder listens", await until(lambda: hd.alive(path), 5))
+    reader, writer = await asyncio.open_unix_connection(path) # (a connection of before: the app's, as it subscribes)
+    writer.write(hd.frame(b"M", {"type": "subscribe"}))
+    await hd.read_frame(reader)
+    shutil.rmtree(folder) # (as at the last logout: the runtime directory and all in it)
+    check("its socket and directory gone: a new slurp finds no holder", not hd.alive(path))
+    if not check("…a few seconds later both are there again", await until(lambda: os.path.exists(path)), os.listdir(tmp_path / "run")):
+      h.proc.terminate()
+      return
+    check("…the directory only for this user, the socket too", stat.S_IMODE(os.lstat(folder).st_mode) == 0o700
+          and stat.S_IMODE(os.lstat(path).st_mode) == 0o600, (oct(os.lstat(folder).st_mode), oct(os.lstat(path).st_mode)))
+    status = await asyncio.to_thread(lambda: hd.control("status", path=hd.socket_path("default")))
+    check("…and a new slurp attaches to this one (it finds it at its path, the holder answers)",
+          hd.socket_path("default") == path and await asyncio.to_thread(hd.alive, path) and (status or {}).get("version") == hd.__version__, status)
+    check("…the connections of before stay", len(h.subscribers) == 1 and not reader.at_eof(), h.subscribers)
+    writer.close()
+    # another holder took the path before this one noticed: it stays
+    os.unlink(path)
+    other = socket.socket(socket.AF_UNIX)
+    other.bind(path)
+    other.listen()
+    inode = os.lstat(path).st_ino
+    await asyncio.sleep(CHECK + 1.5)
+    check("another holder's socket at the path: left as it is", os.lstat(path).st_ino == inode and reaches(other))
+    other.close()
+    os.unlink(path)
+    check("…once it is gone: this one's again", await until(lambda: hd.alive(path)))
+    last = socket.socket(socket.AF_UNIX) # (and holds the path as this one ends)
+    os.unlink(path)
+    last.bind(path)
+    last.listen()
+    left.append((last, os.lstat(path).st_ino))
+    h.proc.terminate()
+
+  async def run():
+    h = hd.Holder(path, [])
+    task = asyncio.create_task(h.run())
+    try:
+      await scenario(h)
+    finally:
+      if h.proc is not None and h.proc.poll() is None:
+        h.proc.terminate()
+      await asyncio.wait_for(task, 10)
+  asyncio.run(run())
+  check("the holder ended: another holder's socket at its path is not removed", left and os.path.exists(path)
+        and os.lstat(path).st_ino == left[0][1] and reaches(left[0][0]))
+  for sock, _ in left:
+    sock.close()
