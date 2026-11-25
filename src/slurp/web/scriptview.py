@@ -204,7 +204,7 @@ class ScriptView:
       if self.editing:
         dirty = self.current_text() != self.saved_text
         parts.append((" · editing" + (" · modified" if dirty else ""), "bold yellow" if dirty else "bold"))
-        parts.append((" · Save writes it, Done stops editing, Ctrl+Z undoes", "dim"))
+        parts.append((" · Save writes it, Done stops editing", "dim")) # (the TUI's Ctrl+Z: the browser's own undo, its key not the same everywhere)
     self.show_status_parts(parts)
     self.say_unsaved()
 
