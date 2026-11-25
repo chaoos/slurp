@@ -86,6 +86,12 @@ def buttons(dialog, label, on_click):
     ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
     return ui.button(label, on_click=on_click).props("no-caps")
 
+def asking():
+  """A dialog that asks (something typed or picked in it): only its buttons and Esc (the TUI's) close it, not a click
+  beside it (what was typed would be lost)"""
+  from nicegui import ui
+  return ui.dialog().props("no-backdrop-dismiss") # (QDialog's persistent would take Esc too)
+
 
 # ---- the dialogs (each the TUI's, with its texts)
 async def restart_dialog(jid, default_args, retry_args, retry_label, original):
@@ -111,7 +117,7 @@ async def restart_dialog(jid, default_args, retry_args, retry_label, original):
       tell(*why)
       return
     dialog.submit(answer)
-  with ui.dialog() as dialog, ui.card().classes("w-full max-w-4xl"):
+  with asking() as dialog, ui.card().classes("w-full max-w-4xl"):
     ui.label(f"Restart job {jid}").classes("text-weight-bold")
     choice = choices({0: jobactions.RESTART_CURRENT, 1: retry_label, 2: jobactions.RESTART_CUSTOM}, 0,
                      () if retry_args else (1,))
@@ -145,7 +151,7 @@ async def run_array_dialog(parent, args, states, ids):
       tell(why, "error")
       return
     dialog.submit(argv)
-  with ui.dialog() as dialog, ui.card().classes("w-full max-w-4xl"):
+  with asking() as dialog, ui.card().classes("w-full max-w-4xl"):
     ui.label(f"Run the array of job {parent} with another range").classes("text-weight-bold")
     with ui.row().classes("items-center gap-4"):
       fields = [ui.input(label, value=str(value), on_change=update).props("dense autofocus" if label == "start" else "dense")
@@ -159,7 +165,7 @@ async def run_array_dialog(parent, args, states, ids):
 async def notes_dialog(jid, text):
   """Notes' dialog (the TUI's NotesScreen): the job's notes in Markdown -> the text ("": none), or None"""
   from nicegui import ui
-  with ui.dialog() as dialog, ui.card().classes("w-full max-w-4xl"):
+  with asking() as dialog, ui.card().classes("w-full max-w-4xl"):
     ui.label(f"Notes of job {jid}").classes("text-weight-bold")
     ui.label(NOTES_NOTE).classes("text-grey-7")
     editor = ui.textarea(value=text).props('outlined autofocus input-style="min-height: 18rem"').classes("w-full")
@@ -187,7 +193,7 @@ async def categorize_dialog(store, jids, describe):
       error.text = str(e)
       return
     dialog.submit(("assign", chosen))
-  with ui.dialog() as dialog, ui.card().classes("w-full max-w-3xl"):
+  with asking() as dialog, ui.card().classes("w-full max-w-3xl"):
     ui.label(f"Categorize {describe}").classes("text-weight-bold")
     ui.label(now).classes("text-grey-7")
     tree = ui.tree(tree_nodes(jobactions.category_nodes(store)), on_select=picked).classes("w-full") \

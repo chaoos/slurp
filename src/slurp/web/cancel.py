@@ -43,15 +43,16 @@ def on_page(client, fn):
 
 class CancelDialog:
   """The TUI's cancel dialog (CancelScreen) as a NiceGUI dialog: cancel? and why. ask() -> {"reason": {…} or None}
-  (cancel it, with the reason or none) or None (do not cancel: also Esc, a click beside it, its view closed)."""
+  (cancel it, with the reason or none) or None (do not cancel: also Esc, its view closed; a click beside it keeps it)."""
 
   def __init__(self, title, message, ok_label, choices=()):
     from nicegui import ui
+    from .job_actions import asking
     # (the jobs to choose from for a reason that names one: [(job, alike)], cancel.job_choices: taken once, when it opens)
     self.choices = list(choices)
     self.reason = None # (the key chosen; None: not said)
     self.related_jid = "" # (the job chosen)
-    with ui.dialog() as self.dialog, ui.card().classes("gap-2").style("width: min(110ch, 95vw); max-width: 95vw"):
+    with asking() as self.dialog, ui.card().classes("gap-2").style("width: min(110ch, 95vw); max-width: 95vw"):
       ui.label(title).classes("text-weight-bold")
       ui.label(message).style("white-space: pre-wrap")
       with ui.column().classes("w-full gap-1 no-wrap").style("max-height: 60vh; overflow-y: auto"):

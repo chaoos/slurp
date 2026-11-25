@@ -736,9 +736,10 @@ async def ask_where(title, nodes=None, node=None):
   """Where a shell opens (the TUI's ShellChoiceScreen; From your own terminal is a later step): with nodes (a job's),
   also on which one -> "slurp" (with nodes: ("slurp", node)), None: cancelled"""
   from nicegui import ui
+  from .job_actions import asking
   nodes = list(nodes) if nodes else None
   chosen = {"node": node if node in (nodes or []) else (nodes or [None])[0]}
-  with ui.dialog() as dialog, ui.card().classes("q-pa-md"):
+  with asking() as dialog, ui.card().classes("q-pa-md"):
     ui.label(title).classes("text-weight-bold")
     if nodes:
       ui.label(f"The node ({len(nodes)} of the job):")

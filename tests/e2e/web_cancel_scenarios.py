@@ -77,6 +77,14 @@ async def t_web_cancel(app, pilot):
           and await visible(browser, lambda: dialog().get_by_text("scancel --state=PENDING 9600", exact=False)))
     await browser.run(lambda: dialog().get_by_text("Wrong resources asked for", exact=False).first.click())
     await browser.run(lambda: dialog().get_by_placeholder("details (optional)").fill("array too small"))
+    async def beside():
+      await page.mouse.click(5, 5) # (on the backdrop, beside the dialog)
+      await page.wait_for_timeout(800) # (a dialog that closes is gone by then)
+      shown = await dialog().is_visible()
+      return shown and await dialog().get_by_placeholder("details (optional)").input_value()
+    typed = await browser.run(beside)
+    check("a click beside the dialog leaves it open (only its buttons and Esc close it), what was typed kept",
+          typed == "array too small", typed)
     await browser.run(lambda: dialog().get_by_role("button", name="Cancel pending").click())
     check("…cancelled: the browser is told", await shows(browser, page, "cancelled the pending tasks of job 9600"))
     ok = await until(pilot, lambda: os.path.exists(calls), 10)

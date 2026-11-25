@@ -116,11 +116,12 @@ class ProgressSection:
   async def choose_file(self):
     """Progress file…: the path of another file for this job (the TUI's file chooser is M2's)"""
     from nicegui import ui
+    from .job_actions import asking
     job = self.view.job
     if job is None:
       return
     with self.box: # (the dialog goes with the job's view)
-      with ui.dialog() as dialog, ui.card().classes("w-full max-w-3xl"):
+      with asking() as dialog, ui.card().classes("w-full max-w-3xl"):
         ui.label(f"The progress file of job {job.jid}: the file its progress (n/N or M%) is read from").classes("font-bold")
         path = ui.input("path (~: your home)", value=self.chosen() or job.stdout_path() or "").classes("w-full").props("dense autofocus")
         path.on("keydown.enter", lambda: dialog.submit(path.value))

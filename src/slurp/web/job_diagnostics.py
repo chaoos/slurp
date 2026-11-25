@@ -248,8 +248,9 @@ class DiagnosticsSection:
   async def choose_node(self, job, nodes):
     """All nodes (the default) or one -> the node, ALL, None (cancelled)"""
     from nicegui import ui
+    from .job_actions import asking
     with self.box:
-      with ui.dialog() as dialog, ui.card():
+      with asking() as dialog, ui.card():
         ui.label(f"Runtime diagnostics of job {job.jid}: on which node?").classes("font-bold")
         choice = ui.radio({diagnostics.ALL: f"All nodes ({len(nodes)})", **{n: n for n in nodes}}, value=diagnostics.ALL)
         with ui.row().classes("w-full justify-end"):

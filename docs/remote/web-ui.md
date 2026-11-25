@@ -10,6 +10,11 @@ own: what the job list, the job window and the array window reach by a key is a 
 The file windows, transfers, the categories window, the guides and the rest of the terminal's windows follow; until
 then a file of a job opens as plain text.
 
+A dialog that asks for something (Notes…, Categorize…, Cancel job's why, Restart, Run array, a progress file, where
+a shell opens, which node) closes only by its buttons or Esc, as the terminal's windows: a click beside it leaves it
+open, with what you typed. One that only shows something (a file's end, a help, ids to copy) closes also by a click
+beside it.
+
 ## Shared, and each browser's own
 
 The tabs, their connections and logins, the job lists (one load per tab, for every view), the categories, notes and
