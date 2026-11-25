@@ -88,3 +88,42 @@ def test_a_job(check, core, monkeypatch, tmp_path):
     check("✕ closes its subtab: the job list again", ok)
   from test_pages import simulate
   simulate(core, scenario)
+
+
+
+def test_no_reload_while_hidden(check, core, monkeypatch):
+  """A job view reloads by itself only while it is shown: not while the browser shows the job list"""
+  from slurp import joblist
+  from slurp.cluster import details
+  loads = []
+  def load_details(job):
+    loads.append(job.jid)
+    return {"files": [], "sstat": {}, "nodes": [], "progress": None}
+  monkeypatch.setattr(details, "load_details", load_details)
+  monkeypatch.setattr(joblist, "refresh_seconds", lambda: 1)
+  monkeypatch.setattr(joblist, "auto_refresh", lambda: True)
+  from slurp.cluster import jobs
+  monkeypatch.setattr(jobs, "load_jobs", lambda *a, **kw: [])
+  cluster = ClusterState("Local")
+  job = a_job()
+  cluster.jobs = {job.jid: job}
+  cluster.loaded, cluster.updated = True, datetime(2026, 11, 16, 10, 30)
+  core.rows[0] = dict(core.rows[0], in_tui=True)
+  core.clusters[10] = cluster
+  async def scenario(user, server):
+    from nicegui import ui
+    await user.open("/")
+    await user.should_see("1 queued")
+    table = [t for t in user.find(ui.table).elements if any(c["name"] == "jobid" for c in t.columns)][0]
+    emit(table, "rowClick", [{}, {"key": "9001", "kind": "job"}, 0])
+    ok = await until(lambda: len(loads) >= 2, t=4)
+    check("shown: it reloads each refresh_seconds", ok, loads)
+    for tabs in user.find(ui.tabs).elements:
+      if any(t.label == "Jobs" for t in tabs.default_slot.children):
+        tabs.set_value("jobs")
+    await asyncio.sleep(0.5)
+    before = len(loads)
+    await asyncio.sleep(2.5)
+    check("hidden (the job list shown): no reload", len(loads) == before, (before, loads))
+  from test_pages import simulate
+  simulate(core, scenario)

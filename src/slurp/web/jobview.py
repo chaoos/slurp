@@ -51,6 +51,7 @@ class JobView:
     self.details = {"files": [], "sstat": {}, "nodes": []}
     self.loading = False
     self.last_refresh = time.time()
+    self.outer = box # (its subtab's box: hidden while another subtab, or another tab, is shown)
     with box:
       self.box = ui.column().classes("w-full gap-2")
     self.scheduler = PageScheduler(self.client, self.box)
@@ -129,7 +130,7 @@ class JobView:
   def tick(self):
     """Each second: the countdown to the automatic reload (counted from this view's last reload), the reload when due;
     the sections' own (the progress' age, the memory watch)"""
-    if not self.box.visible:
+    if not (self.outer.visible and self.panel.box.visible):
       return
     for section in self.sections:
       section.tick()
