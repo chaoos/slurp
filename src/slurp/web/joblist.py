@@ -15,6 +15,7 @@ STYLE_CLASS = {"": "", "bold": "text-weight-bold", "dim": "text-grey-6", "green"
                "bold magenta": "text-purple-7 text-weight-bold"}
 
 # where the TUI's texts name its keys, the web names its controls (drafts, for Roman's OK)
+PRESETS = [v for _, v in joblist.SINCE_CHOICES if v != "custom"] # (the values of finished since's choices)
 HINTS = {"problems": "Only problems: all", "marked": "Categorize…", "hidden": "", "reload": " (Reload)", "abort": ""}
 
 PARTS_CELL = ('<q-td :props="props"><q-spinner v-if="props.row[props.col.name + \'_spin\']" size="1em" color="grey-6"/>'
@@ -82,6 +83,8 @@ class JobList:
     self.filter = ""
     self.problems = False
     self.marked = set()
+    self.custom_chosen = False # ("custom …" chosen in this browser, nothing typed yet: kept until the tab's value changes)
+    self.since_shown = None
     self.expanded = set()
     self.collapse = bool(getattr(getattr(cluster, "view", None), "collapse_arrays", True)) # (from the tab's saved value)
     self.keys = []
@@ -190,11 +193,13 @@ class JobList:
     self.reload_button.text = "⊘ Abort" if loading else "↻ Reload"
     self.reload_button.props("color=negative" if loading else "color=primary")
     since = cluster.since_value
-    presets = [v for _, v in joblist.SINCE_CHOICES if v != "custom"]
-    self.since.set_value(since if since in presets else "custom")
-    self.since_custom.visible = since not in presets
-    if since not in presets and self.since_custom.value != since:
-      self.since_custom.value = since
+    if since != self.since_shown: # (changed, by any view: shown as it is now; "custom …" chosen here goes)
+      self.since_shown, self.custom_chosen = since, False
+      if since not in PRESETS:
+        self.since_custom.value = since
+    custom = self.custom_chosen or since not in PRESETS
+    self.since.set_value("custom" if custom else since)
+    self.since_custom.visible = custom
     options = {"me": "my jobs", **{a: f"account {a}" for a in cluster.accounts or ()}, "all": "all my accounts"}
     if cluster.scope not in options:
       options = {**{k: v for k, v in options.items() if k != "all"}, cluster.scope: f"account {cluster.scope}", "all": "all my accounts"}
@@ -275,15 +280,21 @@ class JobList:
              "list": "loading aborted: the list is the one loaded before"}
 
   async def since_chosen(self, e):
+    """A choice of 'finished since': a preset loads at once; "custom …" shows the field (with the value now: off
+    empty, as the TUI's), kept in this browser until a value is typed or the tab's changes"""
     cluster = self.cluster()
-    if cluster is None or e.value in (None, cluster.since_value) or e.value == "custom" and cluster.since_value not in \
-       [v for _, v in joblist.SINCE_CHOICES]:
-      self.since_custom.visible = e.value == "custom" or self.since_custom.visible
+    if cluster is None or e.value is None:
       return
     if e.value == "custom":
+      if not self.custom_chosen and cluster.since_value in PRESETS:
+        self.custom_chosen = True
+        self.since_custom.value = "" if cluster.since_value == "off" else cluster.since_value
       self.since_custom.visible = True
       return
-    await self.core.set_since(self.uid, e.value)
+    self.custom_chosen = False
+    self.since_custom.visible = False
+    if e.value != cluster.since_value:
+      await self.core.set_since(self.uid, e.value)
 
   async def since_typed(self):
     from nicegui import ui
@@ -295,7 +306,11 @@ class JobList:
       except Exception as e:
         ui.notify(str(e), type="negative")
         return
+    self.custom_chosen = False # (shown as the tab's value once it is set: a preset's value as that preset)
     await self.core.set_since(self.uid, value or "off")
+    cluster = self.cluster()
+    if cluster is not None:
+      self.show_controls(cluster)
 
   async def scope_chosen(self, e):
     cluster = self.cluster()

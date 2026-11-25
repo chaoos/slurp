@@ -110,3 +110,34 @@ def test_the_list_and_this_browsers_view(check, core):
     ok = await until(lambda: ("reload", 11) in core.calls)
     check("Reload: the tab's one list loads again", ok, core.calls)
   simulate(core, scenario)
+
+
+def test_custom_since(check, core):
+  """'custom …' chosen stays chosen while the list refreshes (its field filled with the value now) until a value is
+  typed"""
+  from nicegui import ui
+  cluster = lab_tab()
+  core.rows[1] = dict(core.rows[1], in_tui=True)
+  core.clusters[11] = cluster
+  async def scenario(user, server):
+    await user.open("/")
+    await user.should_see("4 queued")
+    since = [e for e in user.find(ui.select).elements if e.value == "1d"][0]
+    field = [e for e in user.client.elements.values() if isinstance(e, ui.input) and e.props.get("placeholder") == "e.g. 3d12h"]
+    field = field[0] if field else None
+    since.set_value("custom")
+    await until(lambda: field.visible)
+    check("custom …: the field, with the value now", field.visible and field.value == "1d", (field.visible, field.value))
+    server.push(11, "jobs")
+    await asyncio.sleep(0.3)
+    check("…kept while the list refreshes, before anything is typed", since.value == "custom" and field.visible,
+          (since.value, field.visible))
+    field.set_value("3d12h")
+    emit(field, "keydown.enter", {})
+    ok = await until(lambda: ("set_since", 11, "3d12h") in core.calls)
+    check("…typed: the tab's value, still shown as custom", ok and since.value == "custom" and field.value == "3d12h",
+          (core.calls, since.value, field.value))
+    since.set_value("1w")
+    ok = await until(lambda: ("set_since", 11, "1w") in core.calls)
+    check("a preset: loaded, the field hidden", ok and not field.visible, (core.calls, field.visible))
+  simulate(core, scenario)
