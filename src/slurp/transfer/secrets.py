@@ -36,7 +36,8 @@ changes = 0  # counts when it may no longer hold: slurp wrote to the keyring (pu
 _seen = None # (the keyring it was read from)
 
 def forget():
-  """What was read from the keyring is read again when it is asked for next (Reload; slurp wrote to it)"""
+  """What was read from the keyring is read again when it is asked for next (Reload; slurp wrote to it: before the
+  write and after it, a write from a thread takes a while and the views read meanwhile)"""
   global changes
   changes += 1
 
@@ -84,6 +85,8 @@ def put(username, value):
     _keyring().set_password(SERVICE, username, value)
   except Exception as e:
     raise RuntimeError(f"the keyring refused it: {type(e).__name__}") from None
+  finally:
+    forget() # (also after: what a view read while it was written is of before)
 
 def delete(username):
   keyring = _keyring()
@@ -94,6 +97,8 @@ def delete(username):
     keyring.delete_password(SERVICE, username)
   except Exception: # (not there)
     pass
+  finally:
+    forget() # (also after: as put)
 
 def missing(definition):
   """The names of the secrets an endpoint needs that the keyring does not have"""
