@@ -159,6 +159,9 @@ class BrowserView:
       self.status_page = ui.link("", "#", new_tab=True).classes("text-sm text-white") # (its site's, while the login fails)
       self.status_page.visible = False
     self.area = ui.column().classes("w-full")
+    with self.area: # (the TUI's words; a browser adds no tabs: a draft, for Roman's OK)
+      self.no_tabs = ui.label("No tabs. The + button in slurp's terminal adds a connection (blank for this machine, or an "
+                              "SSH destination).").classes("q-pa-lg text-grey-7")
     self.update(self.core.tabs())
     self.hub.subscribe(self.client, None, "tabs", self.update) # (the app pushes them when they change)
     self.hub.subscribe(self.client, None, "notice", self.notice, every_tab=True)
@@ -199,6 +202,9 @@ class BrowserView:
       self.show(str(first["id"]))
     for uid, panel in self.panels.items():
       panel.update(self.rows[uid])
+    self.no_tabs.visible = not rows
+    if not rows:
+      self.shown = None
     self.show_connection()
 
   def show(self, name):

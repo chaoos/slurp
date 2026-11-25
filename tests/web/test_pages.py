@@ -67,6 +67,10 @@ def test_the_tabs_and_their_connections(check, core):
     ok = await until(lambda: len(tab_labels(user)) == 3)
     check("a tab closed in the TUI: gone; the browser shows another one", ok and tab_labels(user) == ["Local", "jureca ◌", "new ○"],
           tab_labels(user))
+    core.rows.clear()
+    server.push(None, "tabs", core.tabs())
+    await user.should_see("No tabs. The + button in slurp's terminal adds a connection")
+    check("every tab closed in the TUI: none, and how to add one", tab_labels(user) == [], tab_labels(user))
     check("the page knows which web link it came through (none here: no holder in front)", list(server.pages.values()) == [""], server.pages)
   simulate(core, scenario)
 
