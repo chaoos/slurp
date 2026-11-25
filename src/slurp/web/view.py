@@ -28,6 +28,9 @@ class TabPanel:
         from .shells import SHELL_ICON
         ui.button(f"{SHELL_ICON} Shell on the cluster", on_click=self.open_shell).props("no-caps dense flat") \
           .tooltip("a shell of this browser's on the tab (on this machine for a local tab), in a subtab")
+        from ..resources.icons import ICONS
+        ui.button(f"{ICONS['folder'][0]} Open a directory…", on_click=self.open_directory).props("no-caps dense flat") \
+          .tooltip("your home, $SCRATCH, $PROJECT, … or a path: in a new subtab")
       with self.subtabs:
         ui.tab(name="jobs", label="Jobs")
       self.area = ui.column().classes("w-full")
@@ -106,6 +109,13 @@ class TabPanel:
     from nicegui import background_tasks
     from .shells import open_node_shell
     return background_tasks.create(open_node_shell(self, job), name="node shell", context=self.view.client)
+
+  def open_directory(self):
+    """Open a directory… (the TUI's d): a place of the tab or a path, asked -> the task that opens it, in a new subtab
+    each time"""
+    from nicegui import background_tasks
+    from .dirview import open_directory
+    return background_tasks.create(open_directory(self), name="open a directory", context=self.view.client)
 
   def open_path(self, path, **how):
     """A file or a directory of the tab in its view, in a subtab (web/files.py)"""
