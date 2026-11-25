@@ -40,7 +40,8 @@ def parts_html(parts):
 
 class TextView:
   """A text of the job (a file's end, a step's fields, sacct's): read only, in a dialog over the job; made in parent
-  (a box no reload of the view clears: else the dialog goes with it), gone when it is closed"""
+  (a box no reload of the view clears: else the dialog goes with it), gone when it is closed. Plain text: a file's end
+  through Markdown and Pygments would hold every browser for seconds (on NiceGUI's loop)"""
 
   def __init__(self, title, parent=None):
     from nicegui import ui
@@ -52,14 +53,15 @@ class TextView:
           ui.space()
           ui.button("✕", on_click=self.dialog.close).props("flat dense")
         self.note = ui.label("").classes("text-grey-7")
-        self.text = ui.code("").classes("w-full").style("max-height: 70vh; overflow: auto")
+        self.text = ui.label("").classes("w-full q-pa-sm bg-grey-2 rounded-borders") \
+          .style("white-space: pre; font-family: monospace; max-height: 70vh; overflow: auto")
     self.dialog.on_value_change(lambda e: e.value or self.dialog.is_deleted or self.dialog.delete())
     self.dialog.open()
 
   def show(self, text, note=""):
     if self.dialog.is_deleted: # (closed before its text came)
       return
-    self.text.content = text
+    self.text.text = text
     self.note.text = note
 
 

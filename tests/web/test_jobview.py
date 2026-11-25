@@ -78,7 +78,7 @@ def test_a_job(check, core, monkeypatch, tmp_path):
     label = list(user.find(str(out)).elements)[0]
     emit(label.parent_slot.parent, "click", {}) # (a click on the entry: its row has it, the label's click goes to it)
     def code():
-      return [c.content for c in user.find(ui.code).elements]
+      return [e.text for e in user.client.elements.values() if isinstance(e, ui.label) and "monospace" in e._style.get("font-family", "")]
     ok = await until(lambda: any("step 3/10" in c for c in code()))
     check("a file: its end, read only", ok, code())
     import gc
@@ -158,7 +158,7 @@ def test_a_directory_and_a_binary_file(check, core, monkeypatch, tmp_path):
     emit(table, "rowClick", [{}, {"key": "9001", "kind": "job"}, 0])
     await user.should_see(str(core_file))
     def code():
-      return [c.content for c in user.find(ui.code).elements]
+      return [e.text for e in user.client.elements.values() if isinstance(e, ui.label) and "monospace" in e._style.get("font-family", "")]
     workdir = [e for e in user.find(str(tmp_path)).elements if getattr(e, "text", None) == str(tmp_path)][0]
     emit(workdir.parent_slot.parent, "click", {}) # (its label exactly: the core file's has its path in it)
     ok = await until(lambda: any(c.split("\n") == ["a.txt", "core.123", "out/"] for c in code()))
