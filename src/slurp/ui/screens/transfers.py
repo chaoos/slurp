@@ -1987,20 +1987,34 @@ class TransfersBase(SplitScreen):
   asks again now: the runs on clusters and at Globus, and the S3 and Globus endpoints"""
   TRANSFERS = True
   AUTO_REFRESH = True
-  last_refresh = 0.0
+  shown_since = 0.0 # (when it was first shown, or its automatic reload was last due)
   BINDINGS = [Binding("r", "reload", "Reload")]
 
   def reloaded_transfers(self):
     """The transfers a reload asks about (None: all)"""
     return None
 
+  @property
+  def last_refresh(self):
+    """What the countdown counts from (app.show_refresh_timer): the last reload of what it shows by any view (the
+    manager's: a browser's Reload and automatic reload too), or since it is shown"""
+    if not self.shown_since:
+      self.shown_since = time.time()
+    shown = self.reloaded_transfers()
+    last = self.manager.last_reload() if shown is None else min((self.manager.last_reload(t.id) for t in shown), default=0.0)
+    return max(self.shown_since, last)
+
   def action_reload(self):
-    self.last_refresh = time.time()
     self.manager.reload(self.reloaded_transfers())
     self.refresh_view()
 
   def auto_reload(self):
-    self.action_reload()
+    """The automatic reload: shared by the views (manager.reload_due): what another view reloaded within the time is
+    not asked again"""
+    shown = self.reloaded_transfers()
+    self.shown_since = time.time()
+    if self.manager.reload_due(self.app.refresh_seconds(), None if shown is None else [t.id for t in shown]):
+      self.refresh_view()
 
   @on(Button.Pressed, ".xfer-reload")
   def reload_pressed(self, event):
