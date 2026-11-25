@@ -98,11 +98,12 @@ class TransferCommands:
 
   def transfers_changed(self, t=None):
     """(the manager's listener, on Textual's loop) A transfer changed (None: something else): the snapshot is built
-    again once for all that changed in this turn of the loop; nothing while the web UI does not run"""
+    again once for all that changed in this turn of the loop. While the web UI does not run only which ones changed
+    is kept (no snapshot is built): when it runs again, they are copied anew"""
     try:
+      self.transfer_dirty.add(t.id if t is not None else None)
       if not self.app.webui.running:
         return
-      self.transfer_dirty.add(t.id if t is not None else None)
       if self.transfer_flush:
         return
       self.transfer_flush = True

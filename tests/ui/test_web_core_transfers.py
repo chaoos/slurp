@@ -52,7 +52,8 @@ def test_the_snapshot_and_its_topic(check):
         check("before the web UI runs: an empty snapshot, and a change costs nothing (no snapshot is built)",
               core.transfers()["order"] == () and core.transfers()["label"] == [("transfer", "icon"), ("Transfers", "")])
         t = make(app, "one")
-        check("…also after a transfer was added", core.transfers()["order"] == () and not core.transfer_dirty, core.transfers())
+        check("…also after a transfer was added (only that it changed is kept)", core.transfers()["order"] == ()
+              and core.transfer_dirty == {t.id} and not core.transfer_flush and core.transfer_copies == {}, (core.transfers(), core.transfer_dirty))
         core, pushed, server = web_runs(app)
         ok = await until(pilot, lambda: core.transfers()["order"] == (t.id,))
         snap = core.transfers()
@@ -108,6 +109,17 @@ def test_the_snapshot_and_its_topic(check):
         server.pages.clear()
         ok = await until(pilot, lambda: core.transfers()["endpoints"] is None, 4)
         check("…the endpoints too", ok and not core.transfer_viewers, core.transfer_viewers)
+        # ---- the web UI stops, and runs again
+        before = core.transfers()["transfers"][t.id]["t"]
+        server.running = False
+        await pilot.pause(1.3)
+        t.plan = {"done": True, "routes": {"relay": {"ok": True}}} # (a check's result: nothing of it shows in what is compared cheaply)
+        app.transfers.changed(t, save=False)
+        await pilot.pause(1.3)
+        check("the web UI does not run: no snapshot is built", core.transfers()["transfers"][t.id]["t"] is before and before.plan == {}, before.plan)
+        server.running = True
+        ok = await until(pilot, lambda: core.transfers()["transfers"][t.id]["t"].plan.get("done"), 4)
+        check("…it runs again: what changed meanwhile is in the snapshot (copied anew)", ok, core.transfers()["transfers"][t.id]["t"].plan)
       finally: # (the stand-in server goes before the app ends: it cannot be stopped)
         app.webui.server = None
       await pilot.press("q")
