@@ -1,14 +1,54 @@
 """The workers of cluster/remote.py in the Textual app: a widget, a screen or the app is the receiver of a worker
 (start_worker(self, ...)); TextualScheduler is the scheduler of cluster/workers.py for it"""
+import asyncio
+import concurrent.futures
+import inspect
+import threading
+
 from textual.dom import DOMNode
 
 from ..cluster.remote import register_scheduler
 from ..cluster.workers import Scheduler
 
 
+def loop_runs(app, loop):
+  return app._loop is loop and loop is not None and loop.is_running() and not loop.is_closed()
+
+def call_from_thread(app, fn, *args):
+  """From a thread: fn(*args) on the app's loop, its result, as app.call_from_thread; but only while that loop runs:
+  once it stopped or closed (the app ended; a test's app that quit) fn is dropped, None (Textual's waits for a loop
+  that does not run any more forever, and leaves its coroutine never awaited when the loop is closed)"""
+  loop = app._loop
+  if not loop_runs(app, loop):
+    return None
+  if app._thread_id == threading.get_ident():
+    raise RuntimeError("call_from_thread must run in a different thread from the app")
+  future = concurrent.futures.Future()
+  async def call():
+    try:
+      with app._context():
+        result = fn(*args)
+        future.set_result(await result if inspect.isawaitable(result) else result)
+    except BaseException as e:
+      future.set_exception(e)
+  def start(): # (on the loop: the coroutine is made here, only to run)
+    if future.set_running_or_notify_cancel():
+      asyncio.ensure_future(call())
+  try:
+    loop.call_soon_threadsafe(start)
+  except RuntimeError: # (closed meanwhile)
+    return None
+  while True:
+    try:
+      return future.result(timeout=0.1)
+    except concurrent.futures.TimeoutError:
+      if not loop_runs(app, loop) and (future.cancel() or not future.done()): # (not started: it never will)
+        return None
+
+
 class TextualScheduler(Scheduler):
   """Workers of a Textual node: Textual's thread workers of the node (its group; exclusive: Textual cancels the
-  others), results through app.call_from_thread, only while the node is attached, errors as notifications"""
+  others), results through call_from_thread above, only while the node is attached, errors as notifications"""
 
   def __init__(self, node):
     self.node, self.app = node, node.app
@@ -17,7 +57,7 @@ class TextualScheduler(Scheduler):
     return self.node.run_worker(body, thread=True, group=group, exclusive=exclusive, exit_on_error=False, name=name)
 
   def call_soon(self, fn):
-    self.app.call_from_thread(fn)
+    call_from_thread(self.app, fn) # (an app whose loop ended: dropped)
 
   def alive(self):
     return self.node is self.app or self.node.is_attached
