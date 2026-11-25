@@ -91,6 +91,40 @@ def test_a_job(check, core, monkeypatch, tmp_path):
 
 
 
+@pytest.mark.parametrize("related, opens", [("77", "array 77"), ("78", None), ("79", "job 79")])
+def test_the_link_of_a_kept_reason(check, core, monkeypatch, related, opens):
+  """The "job N" of a kept reason opens that job, the array when N is one (not an empty job), says so when not listed"""
+  from slurp.cluster import details
+  monkeypatch.setattr(details, "load_details", lambda job: {"files": [], "sstat": {}, "nodes": [], "progress": None})
+  cluster = ClusterState("Local")
+  job = a_job()
+  task, other = a_job(), a_job()
+  task.rec = dict(task.rec, JobID="77_1", JobIDRaw="77_1")
+  other.rec = dict(other.rec, JobID="79", JobIDRaw="79")
+  cluster.jobs = {j.jid: j for j in (job, task, other)}
+  from slurp.cluster.categories import Store
+  cluster.categories = Store(data={"cancelled": {"9001": {"reason": "duplicate", "related": related}}})
+  cluster.loaded, cluster.updated = True, datetime(2026, 11, 16, 10, 30)
+  core.rows[0] = dict(core.rows[0], in_tui=True)
+  core.clusters[10] = cluster
+  async def scenario(user, server):
+    from nicegui import ui
+    await user.open("/")
+    await user.should_see("3 queued")
+    table = [t for t in user.find(ui.table).elements if any(c["name"] == "jobid" for c in t.columns)][0]
+    emit(table, "rowClick", [{}, {"key": "9001", "kind": "job"}, 0])
+    await user.should_see(f"job {related}")
+    emit(list(user.find(f"job {related}").elements)[0], "click", {})
+    if opens:
+      ok = await until(lambda: subtab_labels(user) == ["Jobs", "job 9001", opens])
+      check(f"job {related}: {opens}", ok, subtab_labels(user))
+    else:
+      await user.should_see("job 78 is not in the job list")
+      check("a job not listed: said, no subtab", subtab_labels(user) == ["Jobs", "job 9001"], subtab_labels(user))
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_no_reload_while_hidden(check, core, monkeypatch):
   """A job view reloads by itself only while it is shown: not while the browser shows the job list"""
   from slurp import joblist

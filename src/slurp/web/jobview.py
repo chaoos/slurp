@@ -188,12 +188,22 @@ class JobView:
           row.on("click", lambda _, e=e: self.open_entry(e))
 
   def link(self, target):
-    """A click on a link of the details: the array, another job (the categories and the guides are later milestones)"""
+    """A click on a link of the details: the array, the job a kept reason names (its view; an array's: the array's)"""
+    from nicegui import ui
+    from ..cancel import find_job
     kind, _, arg = target.partition(":")
     if kind == "array":
       self.panel.open_array(self.jid.partition("_")[0])
     elif kind == "job":
-      self.panel.open_job(arg)
+      cluster = self.cluster()
+      found = find_job(cluster.jobs, arg) if cluster is not None else None
+      if found is None:
+        ui.notify(f"job {arg} is not in the job list (any more: its 'finished since' may be too short)", type="warning",
+                  caption=cluster.name if cluster is not None else None)
+      elif found[0] == "array":
+        self.panel.open_array(arg)
+      else:
+        self.panel.open_job(found[1].jid)
 
   # ---- the texts of the job (read only; the file windows are M2's)
   def open_entry(self, e):
