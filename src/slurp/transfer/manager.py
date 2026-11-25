@@ -42,6 +42,9 @@ def client_side(route):
 
 SETTINGS = ("name", "source", "dest", "route", "runs_on", "options", "plan", "secrets_to") # (what the wizard sets of a transfer)
 RUNNING = "pause it first: a running transfer cannot be changed" # (why its settings are not saved; Edit… says it too)
+CHECKED = "wait for its check to end: a transfer that is being checked cannot be changed" # (a check of it under way: Check
+                                                              # again, Run now's check first; Edit… says it too)
+CHECKED_DELETE = "wait for its check to end" # (why it is not deleted now)
 GONE = "it was deleted meanwhile: its settings are not saved"
 
 class Shown:
@@ -184,6 +187,8 @@ class Manager:
   def delete(self, t):
     if t.active:
       raise ValueError("pause it first")
+    if t.id in self.checking: # (its check ends with a run, after Run now: of a transfer that is gone)
+      raise ValueError(CHECKED_DELETE)
     if M.login_of(t) == "you" and t.route in ("direct-push", "direct-pull"):
       self.close_login(t) # (your login: not left open)
     self.store.remove(t)
@@ -194,8 +199,9 @@ class Manager:
   def save_transfer(self, new, tid=None):
     """The wizard's result into the store: Add (tid None: new, not started: it runs on Run now), or Save of the
     transfer tid: its settings become new's (its state, its runs and its log stay). Save looks again, the transfer may
-    have changed while the wizard was open (another view's click): one that runs is not changed, one deleted not put
-    back; else the last Save wins. -> (the stored transfer, "") or (None, why not)"""
+    have changed while the wizard was open (another view's click): one that runs or is being checked (Check again, Run
+    now's check: its result is for the settings as they were) is not changed, one deleted not put back; else the last
+    Save wins. -> (the stored transfer, "") or (None, why not)"""
     if tid is None:
       new.state, new.message = "new", ""
       new.event("set up")
@@ -206,6 +212,8 @@ class Manager:
       return None, GONE
     if t.active:
       return None, RUNNING
+    if t.id in self.checking:
+      return None, CHECKED
     for key in SETTINGS:
       setattr(t, key, getattr(new, key))
     t.event("settings changed")
@@ -213,7 +221,8 @@ class Manager:
     return t, ""
 
   def delete_transfer(self, tid):
-    """Delete of the transfer tid from the store -> "" (it is gone: also one deleted before), or why not"""
+    """Delete of the transfer tid from the store -> "" (it is gone: also one deleted before), or why not (it runs: pause
+    it first; it is being checked)"""
     t = self.get(tid)
     if t is None:
       return ""
@@ -1303,6 +1312,8 @@ class Manager:
       self.start(t)
       return
     def then():
+      if self.get(t.id) is not t: # (gone meanwhile: no run of a transfer that is not stored)
+        return
       if self.route_passed(t):
         self.start(t)
         return
@@ -1335,11 +1346,14 @@ class Manager:
     self.checking.add(t.id)
     t.event("checking …")
     def report(plan):
-      t.plan = plan
-      self.changed(t, save=False)
+      if self.get(t.id) is t:
+        t.plan = plan
+        self.changed(t, save=False)
     def done(plan):
-      t.plan = plan
       self.checking.discard(t.id)
+      if self.get(t.id) is not t: # (gone meanwhile, whichever way: its check is nobody's, and nothing follows it)
+        return
+      t.plan = plan
       remaining = plan.get("remaining_bytes")
       t.event("checked: " + ("in sync" if remaining == 0 and not plan.get("remaining_files") else
                               f"{P.human(remaining)} in {plan.get('remaining_files', '?')} file{'' if plan.get('remaining_files') == 1 else 's'} to copy"
@@ -1369,13 +1383,16 @@ class Manager:
       except Exception as e:
         log.debug(f"check of {t.name}: {e!r}")
         plan = {"done": True, "error": str(e), "steps": {}, "routes": {}}
-      if E.globus_possible(self.endpoint_store, t.source, t.dest) and not stop.is_set(): # (two linked tabs: Globus too)
-        extra = self.globus_check(t, lambda p: None)
-        plan["routes"]["globus"] = extra["routes"]["globus"]
-        for key in ("globus_items", "collections"):
-          if key in extra:
-            plan[key] = extra[key]
-        plan.setdefault("steps", {})["globus"] = extra["steps"]["globus"]
+      try:
+        if E.globus_possible(self.endpoint_store, t.source, t.dest) and not stop.is_set(): # (two linked tabs: Globus too)
+          extra = self.globus_check(t, lambda p: None)
+          plan.setdefault("routes", {})["globus"] = extra["routes"]["globus"]
+          for key in ("globus_items", "collections"):
+            if key in extra:
+              plan[key] = extra[key]
+          plan.setdefault("steps", {})["globus"] = extra["steps"]["globus"]
+      except Exception as e: # (a check always ends: a transfer stays "being checked" until done is called)
+        log.debug(f"check of {t.name} (Globus): {e!r}")
       self.from_thread(done, _copy(plan))
     threading.Thread(target=work, daemon=True, name=f"check {t.name}").start()
     return stop

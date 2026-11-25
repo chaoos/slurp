@@ -103,6 +103,10 @@ class TransferList:
     entry = self.panel.entry(self.chosen) if self.chosen is not None else None
     return entry["t"] if entry is not None else None
 
+  def checking(self, t):
+    """Is a check of it under way (any view's: Check again, Run now's check first)"""
+    return bool((self.panel.entry(t.id) or {}).get("checking"))
+
   def refresh(self):
     """The list drawn again from the snapshot (it is a new one, or this browser's sort or choice changed)"""
     if self.box.is_deleted:
@@ -243,7 +247,7 @@ class TransferList:
     t = self.current()
     if t is None:
       return
-    why = TL.edit_refusal(t)
+    why = TL.edit_refusal(t, self.checking(t))
     if why:
       tell(why, "warning", t.name)
       return
@@ -255,7 +259,7 @@ class TransferList:
     t = self.current()
     if t is None:
       return
-    why = TL.delete_refusal(t)
+    why = TL.delete_refusal(t, self.checking(t))
     if why:
       tell(why, "warning", t.name)
       return

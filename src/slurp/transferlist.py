@@ -9,7 +9,7 @@ controls)."""
 
 from . import transferview as TV
 from .transfer import model as M, plan as P
-from .transfer.manager import RUNNING
+from .transfer.manager import CHECKED, CHECKED_DELETE, RUNNING
 
 COLUMNS = [("name", "Name"), ("from", "From"), ("to", "To"), ("how", "Route"), ("state", "State"), ("progress", "Progress"),
            ("rate", "Rate"), ("left", "Left"), ("when", "Last run")]
@@ -159,13 +159,15 @@ def needs_login(t):
   without you)"""
   return t.route in TV.DIRECT and M.login_of(t) == "you" and t.runs_on != "job"
 
-def edit_refusal(t):
-  """Why Edit… cannot be now ("": it can)"""
-  return RUNNING if t.active else ""
+def edit_refusal(t, checking=False):
+  """Why Edit… cannot be now ("": it can). checking: a check of it is under way (the manager's checking; a snapshot's
+  entry says it): its result is for the settings as they are"""
+  return RUNNING if t.active else CHECKED if checking else ""
 
-def delete_refusal(t):
-  """Why Delete cannot be now ("": it can, after its question)"""
-  return "pause it first" if t.active else ""
+def delete_refusal(t, checking=False):
+  """Why Delete cannot be now ("": it can, after its question). checking: as edit_refusal's (Run now's check ends
+  with a run)"""
+  return "pause it first" if t.active else CHECKED_DELETE if checking else ""
 
 def delete_question(t):
   """(title, message, the button's label) of Delete"""

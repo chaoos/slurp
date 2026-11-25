@@ -2067,14 +2067,16 @@ class TransfersBase(SplitScreen):
     self.manager.login_state(t, known)
 
   def edit(self, t):
-    if TL.edit_refusal(t):
-      self.app.notify(TL.edit_refusal(t), title=t.name, severity="warning")
+    why = TL.edit_refusal(t, t.id in self.manager.checking)
+    if why:
+      self.app.notify(why, title=t.name, severity="warning")
       return
     self.app.edit_transfer(t)
 
   def delete(self, t):
-    if TL.delete_refusal(t):
-      self.app.notify(TL.delete_refusal(t), title=t.name, severity="warning")
+    why = TL.delete_refusal(t, t.id in self.manager.checking)
+    if why:
+      self.app.notify(why, title=t.name, severity="warning")
       return
     self.app.push_screen(ConfirmScreen(*TL.delete_question(t)), lambda ok: self.app.delete_transfer(t) if ok else None)
 
