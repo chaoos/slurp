@@ -240,15 +240,13 @@ class TransfersTab:
     store = self.transfers.endpoint_store
     if kind in ("s3", "smb", "webdav"):
       from .screens.rclone_form import RcloneEndpointScreen
-      from ..transfer import secrets as S
+      from ..transfer import endpoints as E
       def saved_s3(result):
         if not result:
           return
         d = result["definition"]
         try:
-          for name, value in result["keys"].items(): # (the keys: to the keyring only)
-            S.put(S.user(d.id, name), value)
-          store.add(d)
+          E.save_with_secrets(store, d, result["keys"]) # (checked first; the keys: to the keyring only)
         except (ValueError, RuntimeError) as e:
           self.notify(str(e), title="Endpoints", severity="warning", timeout=10)
           return

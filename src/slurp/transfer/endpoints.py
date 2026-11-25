@@ -115,9 +115,13 @@ class EndpointStore:
   def get(self, eid):
     return next((d for d in self.defs if d.id == eid), None)
 
-  def add(self, definition):
+  def check(self, definition):
+    """ValueError (why) if the definition cannot be saved: another endpoint has its name"""
     if any(d.name == definition.name and d.id != definition.id for d in self.defs):
       raise ValueError(f"an endpoint is called {definition.name} already")
+
+  def add(self, definition):
+    self.check(definition)
     old = self.get(definition.id)
     if old is not None:
       self.defs[self.defs.index(old)] = definition
@@ -135,6 +139,35 @@ class EndpointStore:
       self.defs.remove(d)
       self.save()
     return d
+
+def save_with_secrets(store, definition, keys):
+  """Save a defined endpoint with the secrets typed for it ({name: value}: to the keyring only). Checked first (its
+  name, the keyring: ValueError or RuntimeError with why, nothing written), then its secrets, then its definition; a
+  secret the keyring refuses: those written before it are put back as they were (none of an endpoint that is not saved
+  stays in the keyring, none of a saved one is replaced), and nothing is saved"""
+  from . import secrets as S
+  store.check(definition)
+  if keys:
+    ok, why = S.available()
+    if not ok:
+      raise RuntimeError(why)
+  before = {name: S.get(S.user(definition.id, name)) for name in keys}
+  written = []
+  try:
+    for name, value in keys.items():
+      written.append(name) # (before it is written: a refusal may come after the keyring took it)
+      S.put(S.user(definition.id, name), value)
+  except RuntimeError:
+    for name in written:
+      try:
+        if before[name] is None:
+          S.delete(S.user(definition.id, name))
+        else:
+          S.put(S.user(definition.id, name), before[name])
+      except RuntimeError as e:
+        log.debug(f"putting back a secret of {definition.name}: {e}")
+    raise
+  store.add(definition)
 
 # ---- the endpoints of the moment: tabs, this machine, the defined ones, with their status
 @dataclass
