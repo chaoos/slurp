@@ -1979,6 +1979,8 @@ class Slurp(TransfersTab, App):
     that show it, each of which draws its own rows (web/joblist.py); the categories of the jobs first, here"""
     joblist.assign_categories(cluster)
     self.webui.publish(cluster, "jobs")
+    from .screens.job import categories_changed
+    categories_changed(cluster) # (the TUI's job windows of the tab)
 
   def load_worker(self, cluster, since, scope):
     worker = get_current_worker()

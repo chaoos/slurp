@@ -4,6 +4,7 @@ import os
 import shlex
 import subprocess
 import time
+import weakref
 
 from rich.style import Style
 from rich.table import Table
@@ -67,6 +68,17 @@ def progress_preview(path, tail):
                                                        else f"{progress.current}%", "bold green"),
                        (f"  ({len(progress.points)} lines with progress in its end"
                         + (", with timestamps" if any(t for t, _, _ in progress.points) else "") + ")", "dim"))
+
+OPEN = weakref.WeakSet() # the job windows open (the app redraws those of a tab when its categories change)
+
+def categories_changed(cluster):
+  """A tab's categories changed (a job's notes, category, why it was cancelled: also from a browser): its job windows
+  show them at once, not with their next reload"""
+  for screen in list(OPEN):
+    if screen.checks_tab is cluster and screen.is_attached:
+      screen.show_job()
+      screen.show_notes()
+
 
 class JobScreen(SplitScreen):
   """Details, files and steps of one job, commands on its nodes"""
@@ -163,6 +175,7 @@ class JobScreen(SplitScreen):
                        ("tasks", "Tasks"), ("nodes", "Nodes"), ("maxrss", "MaxRSS"), ("total", "~Total RSS"), ("cmd", "Command")]:
       table.add_column(label, key=key)
     self.memory = memory_watch(self.job.jid, self.job)
+    OPEN.add(self)
     self.show_job()
     self.query_one("#files").focus()
     self.load()
@@ -413,6 +426,7 @@ class JobScreen(SplitScreen):
     self.show_checks(checked.findings, checked.ctx, checked.environment_follows)
 
   def on_unmount(self):
+    OPEN.discard(self)
     if self.checks_end is not None:
       self.checks_end()
 
@@ -533,6 +547,9 @@ class JobScreen(SplitScreen):
   def show_memory_watch(self):
     """Status of the watch (samples, next query, the file) and the plots of CPU and GPU memory over time"""
     w = self.memory
+    every = self.query_one("#memory-every", Select)
+    if every.value != w["every"]: # (the watch is shared: a browser changed it, or it stopped; its Changed returns at once)
+      every.value = w["every"]
     self.query_one("#memory-watch").display = self.job.running or bool(w["samples"])
     self.show_diagnostics_title()
     samples = w["samples"]
