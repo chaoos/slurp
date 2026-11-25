@@ -15,15 +15,26 @@ TEXT_TAIL = TAIL_BYTES # (the end of a file shown: as the TUI's file window show
 SECTION = "text-subtitle1 text-primary text-weight-bold q-mt-sm" # (a section's title: the TUI's .section)
 
 
+LINKS = ("array", "job") # (the links the web follows in M1; the categories' and the guides' come with their windows)
 # a click on a web address in notes: a new browser tab (the page itself stays: its subtabs, its dialogs)
 NEW_TAB = """(e) => { const a = e.target.closest('a'); const href = a && a.getAttribute('href') || '';
   if (/^https?:/i.test(href)) { e.preventDefault(); window.open(a.href, '_blank', 'noopener'); } }"""
 
 
 def parts_html(parts):
-  """jobview's parts as (text, classes, link target) for the page"""
-  return [(p[0], "text-primary cursor-pointer underline" if len(p) == 3 else STYLE_CLASS.get(p[1], ""), p[2] if len(p) == 3 else None)
-          for p in parts]
+  """jobview's parts as (text, classes, link target) for the page; a link the web does not follow yet: plain text,
+  without its tip ("→ a click: …")"""
+  out, plain = [], False
+  for p in parts:
+    if plain and len(p) == 2 and p[0].lstrip().startswith("→ a click"):
+      plain = False
+      continue
+    plain = len(p) == 3 and p[2].partition(":")[0] not in LINKS
+    if len(p) == 3 and not plain:
+      out.append((p[0], "text-primary cursor-pointer underline", p[2]))
+    else:
+      out.append((p[0], "" if len(p) == 3 else STYLE_CLASS.get(p[1], ""), None))
+  return out
 
 
 class TextView:

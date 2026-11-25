@@ -240,7 +240,8 @@ def test_a_reload_replaces_the_one_that_runs(check, core, monkeypatch):
 
 
 def test_notes_and_links(check, core, monkeypatch):
-  """The notes: their web addresses as links, which open in a new browser tab (slurp's page stays)"""
+  """The notes: their web addresses as links, which open in a new browser tab (slurp's page stays); a link the web does
+  not follow yet (the category's) is plain text, without its tip"""
   from slurp.cluster import details
   from slurp.cluster.categories import Store
   from slurp.web.jobview import NEW_TAB
@@ -266,5 +267,9 @@ def test_notes_and_links(check, core, monkeypatch):
           and "[the docs](https://d.example.org)" in notes[0].content, notes and notes[0].content)
     check("…a click on one: a new browser tab", notes and any(l.type == "click" and l.js_handler == NEW_TAB
                                                               for l in notes[0]._event_listeners.values()))
+    category = [e for e in user.client.elements.values() if isinstance(e, ui.label) and e.text == "proj/prod"]
+    tips = [e for e in user.client.elements.values() if isinstance(e, ui.label) and "a click: the category" in e.text]
+    check("the category: plain text (its window comes later), no tip", category and "cursor-pointer" not in category[0].classes
+          and not tips, (category and category[0].classes, [t.text for t in tips]))
   from test_pages import simulate
   simulate(core, scenario)
