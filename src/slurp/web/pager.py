@@ -217,7 +217,11 @@ class Pager:
     """The number of the first line shown, counted on the cluster (in the background) when it is not known"""
     start, path = self.start_pos, self.path
     def counted(n):
-      if n is None or start != self.start_pos:
+      if n is None:
+        return
+      if start != self.start_pos: # (read on meanwhile: counted again for the start now, unless it is known by then)
+        if self.first_line is None and self.start_pos > 0:
+          self.count_lines()
         return
       self.first_line = n + 1
       self.area.number(self.first_line)
