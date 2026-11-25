@@ -47,7 +47,8 @@ def array_task_count(spec):
   parts = array_parts(spec)
   if parts is None:
     return None
-  if sum((stop - start) // step + 1 for start, stop, step, _ in parts) > 2_000_000: # (no set of millions: as if apart)
+  if len(parts) == 1 or sum((stop - start) // step + 1 for start, stop, step, _ in parts) > 2_000_000: # (one range: no
+    # overlaps; no set of millions: as if apart)
     return sum((stop - start) // step + 1 for start, stop, step, _ in parts)
   ids = set()
   for start, stop, step, _ in parts:
@@ -231,9 +232,9 @@ def run_array_check(states, start, stop, step):
     return [("start, stop and step must be numbers with 0 ≤ start ≤ stop and step ≥ 1", "red")], None
   start, stop, step = r
   ids = range(start, stop + 1, step)
-  busy = {}
-  for i in ids:
-    state = states.get(str(i), "").split()
+  busy = {} # (the array's known tasks in the range, not every id of it: a range may be huge, typed in a field)
+  for i, state in sorted((int(k), v) for k, v in states.items() if k.isdigit() and int(k) in ids):
+    state = state.split()
     state = state[0].rstrip("+") if state else ""
     if state in RUN_ARRAY_BUSY:
       busy.setdefault(state.lower(), []).append(i)

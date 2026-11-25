@@ -131,3 +131,14 @@ def test_categorize(check):
   check("…without the counts", [n["parts"] for n in jobactions.category_nodes(store, counts=False)] == [[("old", "dim")], [("proj X", "")]])
   check("what it says when done", jobactions.categorized_text(1, "assign", "a/b") == "1 job put in a/b"
         and jobactions.categorized_text(2, "remove", None) == "2 jobs taken out of their category")
+
+
+def test_run_array_check_of_a_huge_range(check):
+  """A range typed in Run array's fields may be huge (a stop of 10^9): checked against the array's known tasks, at once"""
+  import time
+  states = {"5": "RUNNING", "7": "COMPLETED", "8": "FAILED"}
+  started = time.monotonic()
+  parts, spec = jobactions.run_array_check(states, "0", "1000000000", "1")
+  took = time.monotonic() - started
+  check("at once (not a loop over 10^9 ids)", took < 0.5, took)
+  check("…the busy tasks in it said", spec == "0-1000000000" and "running (5); completed (7)" in parts[0][0], parts)
