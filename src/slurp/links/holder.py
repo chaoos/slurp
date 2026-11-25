@@ -51,6 +51,7 @@ import time
 from .. import __version__
 from ..cluster.ctty import CTTY
 from ..launch import slurp_command
+from ..private import make_state_dir, private_file, private_log
 from ..resources import icons, logo
 
 log = logging.getLogger("slurp.holder")
@@ -1647,10 +1648,14 @@ class Holder:
 
 def run_holder(path, args):
   """The holder process (started by start_holder, detached from the terminal)"""
-  logdir = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "slurp")
-  os.makedirs(logdir, exist_ok=True)
-  logging.basicConfig(filename=os.path.join(logdir, "holder.log"), level=logging.INFO,
-                      format="%(asctime)s %(levelname)s %(message)s")
+  logfile = os.path.join(make_state_dir(), "holder.log")
+  try:
+    why = private_file(logfile) # (only for the user: an earlier one was made with the umask)
+  except OSError: # (basicConfig says so)
+    why = None
+  logging.basicConfig(filename=logfile, level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+  if why:
+    log.warning(f"{logfile} is not only for you ({why})")
   size = os.environ.get("SLURP_HOLDER_SIZE", "100x30")
   try:
     cols, rows = (int(v) for v in size.split("x"))
@@ -1673,9 +1678,12 @@ def start_holder(path, args):
     cols, rows = os.get_terminal_size()
   except OSError:
     cols, rows = 100, 30
-  logdir = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "slurp")
-  os.makedirs(logdir, exist_ok=True)
-  with open(os.path.join(logdir, "holder.err"), "ab") as err:
+  errfile = os.path.join(make_state_dir(), "holder.err")
+  try:
+    private_log(errfile) # (the holder's own errors: only for the user, as its log)
+  except OSError: # (open says so)
+    pass
+  with open(errfile, "ab") as err:
     subprocess.Popen(slurp_command("--holder", path, *args), stdin=subprocess.DEVNULL, stdout=err,
                      stderr=err, start_new_session=True, env=os.environ | {"SLURP_HOLDER_SIZE": f"{cols}x{rows}"})
   deadline = time.time() + 10

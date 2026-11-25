@@ -1,6 +1,10 @@
-"""slurp's own files only for the user (its logs have hostnames, commands, paths, job ids): a log 0600"""
+"""slurp's own files only for the user (its logs have hostnames, commands, paths, job ids): a log 0600, its state
+directory ($XDG_STATE_HOME/slurp: holder.log, holder.err, links.log, transfers.json) 0700"""
+import logging
 import os
 import stat
+
+log = logging.getLogger("slurp")
 
 
 def private_file(path):
@@ -22,3 +26,40 @@ def private_file(path):
     return None
   finally:
     os.close(fd)
+
+_said = set() # the logs said to be readable by others (once each)
+
+def private_log(path):
+  """private_file(path); if it cannot be made only for the user: a warning in slurp's log, once. OSError: as there."""
+  why = private_file(path)
+  if why and path not in _said:
+    _said.add(path)
+    log.warning(f"{path} is not only for you ({why})")
+
+def state_dir():
+  return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "slurp")
+
+def make_dirs(path):
+  """os.makedirs(path, exist_ok=True), but each folder it makes only for the user (0700, as XDG asks for what is made in
+  its directories); one that exists is left as it is, except slurp's state directory: slurp's, set to 0700 (an earlier
+  run made it with the umask, usually 0755) -> path. OSError: as makedirs."""
+  if not os.path.isdir(path):
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent != os.path.abspath(path):
+      make_dirs(parent)
+    try:
+      os.mkdir(path, 0o700)
+    except FileExistsError:
+      if not os.path.isdir(path):
+        raise
+  if os.name == "posix" and os.path.abspath(path) == os.path.abspath(state_dir()):
+    try:
+      st = os.stat(path)
+      if st.st_uid == os.getuid() and stat.S_IMODE(st.st_mode) & 0o077:
+        os.chmod(path, 0o700)
+    except OSError as e:
+      log.warning(f"{path} is not only for you: {e}")
+  return path
+
+def make_state_dir():
+  return make_dirs(state_dir())

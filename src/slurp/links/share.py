@@ -53,6 +53,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from ..state import log
+from ..private import make_state_dir, private_log, state_dir # noqa: F401 (state_dir: share.state_dir(), as before)
 from ..cluster.ctty import CTTY
 
 try:
@@ -82,14 +83,12 @@ def available():
 def config_dir():
   return os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "slurp")
 
-def state_dir():
-  return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "slurp")
-
 def audit(message):
-  """A line in the log of links and sessions (never a password)"""
+  """A line in the log of links and sessions (never a password; only for the user)"""
   try:
-    os.makedirs(state_dir(), exist_ok=True)
-    with open(os.path.join(state_dir(), "links.log"), "a") as f:
+    path = os.path.join(make_state_dir(), "links.log")
+    private_log(path)
+    with open(path, "a") as f:
       f.write(f"{datetime.now().isoformat(timespec='seconds')} {message}\n")
   except OSError as e:
     log.warning(f"cannot write the log of links: {e}")

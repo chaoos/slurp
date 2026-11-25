@@ -9,6 +9,7 @@ import threading
 import time
 from dataclasses import asdict, dataclass, field
 
+from ..private import make_dirs, state_dir
 from ..state import log
 
 # the states of a transfer (what the list shows)
@@ -156,7 +157,7 @@ def default_name(source_paths, source, dest):
   return f"{first}{more} {tab_name(source)} → {tab_name(dest)}"
 
 def store_path():
-  return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "slurp", "transfers.json")
+  return os.path.join(state_dir(), "transfers.json")
 
 Transfer.unscheduled = False # (read from an older store with a schedule: said once at the start)
 
@@ -208,7 +209,7 @@ class Store:
     with self.lock:
       data = {"transfers": [t.to_json() for t in self.transfers]}
       try:
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        make_dirs(os.path.dirname(self.path)) # (slurp's state directory: only for the user)
         fd, tmp = tempfile.mkstemp(dir=os.path.dirname(self.path), prefix=".transfers.")
         with os.fdopen(fd, "w") as f:
           json.dump(data, f, indent=1)

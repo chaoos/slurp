@@ -49,7 +49,8 @@ version may need the helper of the same version).
   Another slurp that took its place meanwhile keeps it.
 - The log file (`--log FILE`) is only for you (0600), also one an earlier run made: it was readable by every user of a
   shared login node (hostnames, commands, paths, job ids). If it cannot be made so (a file of another user), slurp
-  says so.
+  says so. So are its other logs (`holder.log`, `holder.err`, `links.log`) and their directory `~/.local/state/slurp`
+  (0700; the folders above it that slurp makes too).
 
 - Transfers, Browse…: a path typed while the start folder was still being
   listed is no longer replaced by that folder when its listing comes later.
