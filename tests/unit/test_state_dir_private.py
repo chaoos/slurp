@@ -120,5 +120,23 @@ def test_a_log_of_another_user_is_said(check, monkeypatch, caplog):
   with caplog.at_level(logging.WARNING, logger="slurp"):
     share.audit("second")
     share.audit("third")
+  said = [r.getMessage() for r in caplog.records if "not only for you" in r.getMessage() and "links.log" in r.getMessage()]
+  check("said once", len(said) == 1, said)
+
+def test_the_endpoints_store_and_the_web_ui(check, monkeypatch):
+  """What else makes slurp's state directory makes it only for the user: the transfers' endpoints, the web UI (NiceGUI
+  keeps its folder there)"""
+  from slurp.transfer.endpoints import EndpointStore
+  EndpointStore(os.path.join(state_dir(), "endpoints.json")).save()
+  check("the endpoints: the state directory 0700", mode(state_dir()) == 0o700, oct(mode(state_dir())))
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
+def test_a_state_directory_not_only_for_the_user_is_said_once(check, monkeypatch, caplog):
+  os.makedirs(state_dir(), mode=0o755)
+  monkeypatch.setattr(os, "chmod", lambda *a, **kw: (_ for _ in ()).throw(PermissionError(1, "Operation not permitted")))
+  monkeypatch.setattr(logging.getLogger("slurp"), "propagate", True)
+  with caplog.at_level(logging.WARNING, logger="slurp"):
+    for _ in range(3):
+      make_dirs(state_dir())
   said = [r.getMessage() for r in caplog.records if "not only for you" in r.getMessage()]
-  check("said once", len(said) == 1 and "links.log" in said[0], said)
+  check("said once, not at every save", len(said) == 1 and state_dir() in said[0], said)

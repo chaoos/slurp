@@ -53,12 +53,18 @@ def make_dirs(path):
       if not os.path.isdir(path):
         raise
   if os.name == "posix" and os.path.abspath(path) == os.path.abspath(state_dir()):
+    why = None
     try:
       st = os.stat(path)
-      if st.st_uid == os.getuid() and stat.S_IMODE(st.st_mode) & 0o077:
+      if st.st_uid != os.getuid():
+        why = "it belongs to another user"
+      elif stat.S_IMODE(st.st_mode) & 0o077:
         os.chmod(path, 0o700)
     except OSError as e:
-      log.warning(f"{path} is not only for you: {e}")
+      why = e.strerror or str(e)
+    if why and path not in _said: # (once: it is made at every save of the links' log, the transfers)
+      _said.add(path)
+      log.warning(f"{path} is not only for you ({why})")
   return path
 
 def make_state_dir():

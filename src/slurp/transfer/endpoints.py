@@ -103,7 +103,8 @@ class EndpointStore:
     with self.lock:
       data = {"endpoints": [asdict(d) for d in self.defs], "links": self.links}
       try:
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        from ..private import make_dirs
+        make_dirs(os.path.dirname(self.path)) # (slurp's state directory only for the user)
         fd, tmp = tempfile.mkstemp(dir=os.path.dirname(self.path), prefix=".endpoints.")
         with os.fdopen(fd, "w") as f:
           json.dump(data, f, indent=1)

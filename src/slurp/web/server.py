@@ -66,6 +66,11 @@ def import_nicegui():
   otherwise; slurp keeps nothing in it), matplotlib (NiceGUI imports it when it is there), its loggers"""
   import sys
   if "nicegui" not in sys.modules:
+    from ..private import make_state_dir
+    try:
+      make_state_dir() # (NiceGUI makes its folder in it: slurp's state directory only for the user, first)
+    except OSError:
+      pass
     state = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "slurp", "nicegui")
     saved = {k: os.environ.get(k) for k in ("NICEGUI_STORAGE_PATH", "MATPLOTLIB")}
     os.environ["NICEGUI_STORAGE_PATH"], os.environ["MATPLOTLIB"] = state, "false"
