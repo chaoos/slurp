@@ -20,7 +20,8 @@ def progress_view(job, chosen):
     return None
   view = {"file": not job.state.startswith("PENDING"), "stdout": bool(chosen)} # (Progress file…: running or ended)
   if progress is None:
-    return {**view, "bar": None, "line": f"no n/N or M% line in the end of {chosen or job.stdout_path() or 'the output file'}"
+    output = job.stdout_path() if job.rec.get("StdOut") else None # (a record without it: none)
+    return {**view, "bar": None, "line": f"no n/N or M% line in the end of {chosen or output or 'the output file'}"
                                           + (" (yet)" if job.running else "")}
   return {**view, "bar": (max(progress.total, 1), progress.current), "line": progress_text(job, progress, chosen)}
 
