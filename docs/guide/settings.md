@@ -11,7 +11,7 @@ its overview. The dot after the name of an SSH tab is coloured by the health
 of its session (green, yellow, red; grey when not connected).
 
 **Options** (`F3`) shows the settings and changes them: the two themes, the
-icons, the scrollback of shells, what Copy does without a clipboard tool (for a terminal
+icons, the scrollback of shells, how long a shell of the web UI outlives its page, what Copy does without a clipboard tool (for a terminal
 and for a browser), the relay of
 links, the rules the checks do not report, how the progress of jobs is read
 (how much of the end of a file, of it how many lines, and over how many
@@ -20,7 +20,9 @@ smooths the pace, but makes the job list and the job window slower; the window
 warns about high values), and what slurp remembers (drives on
 this machine, progress files and patterns, the tabs of the next start), with
 Forget. Save writes `config.json`; the settings below are the same, by hand: `"terminal_scrollback"` (lines a shell keeps
-above its screen, default 10000, 0 for none), `"checks_muted"` (rule ids the
+above its screen, default 10000, 0 for none; also a browser's), `"web_shell_minutes"` (how long a shell of the web UI
+keeps running after its page went, a reload or a closed browser tab, so that the same browser tab gets it back:
+default 5, 0: it ends with its page), `"checks_muted"` (rule ids the
 checks do not report), `"link_relay"` (the relay of links), `"copy"`,
 `"progress_tail_kib"` (default 64), `"progress_tail_lines"` (600),
 `"progress_pace_points"` (6).

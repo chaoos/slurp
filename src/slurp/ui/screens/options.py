@@ -9,7 +9,7 @@ from textual.widgets import Button, Input, Label, Select, SelectionList, Static
 from textual.widgets.selection_list import Selection
 
 from ...checks import engine as checks
-from ...config import config_path, load_config, update_config
+from ...config import config_path, load_config, update_config, WEB_SHELL_MINUTES
 from ...state import PROGRESS_SETTINGS
 from ...resources import icons
 
@@ -83,6 +83,14 @@ class OptionsScreen(ModalScreen):
           scrollback = c.get("terminal_scrollback")
           yield Input(str(scrollback if isinstance(scrollback, int) else 10000), type="integer", id="op-scrollback")
         yield Static("Lines a shell keeps above its screen (0: none), for shells opened from now on.", classes="op-note")
+        with Horizontal(classes="op-row"):
+          yield Label("Browser shells: kept after their page goes (minutes)")
+          kept, (usual, fewest, most) = c.get("web_shell_minutes"), WEB_SHELL_MINUTES
+          yield Input(str(kept if isinstance(kept, int) else usual), type="integer", id="op-web-shell",
+                      tooltip=f"{fewest} to {most} minutes; default {usual}")
+        yield Static("A shell of the web UI keeps running after its page went (a reload, a closed browser tab, the "
+                     "network gone): the same browser tab gets it back meanwhile, with what it wrote; then it ends "
+                     "(0: with its page). It also ends with its tab, its web link and slurp.", classes="op-note")
         yield Static("Progress of jobs", classes="op-section")
         for key, label, unit in PROGRESS_FIELDS:
           default, low, high, _slow = PROGRESS_SETTINGS[key]
@@ -193,6 +201,14 @@ class OptionsScreen(ModalScreen):
     except ValueError:
       self.notify("the scrollback is a number of lines", severity="error")
       return
+    usual, fewest, most = WEB_SHELL_MINUTES
+    try:
+      kept = int(self.query_one("#op-web-shell", Input).value)
+    except ValueError:
+      kept = None
+    if kept is None or not fewest <= kept <= most:
+      self.notify(f"Browser shells: {fewest} to {most} minutes", severity="error")
+      return
     values = self.progress_values()
     for key, label, unit in PROGRESS_FIELDS:
       default, low, high, _slow = PROGRESS_SETTINGS[key]
@@ -201,6 +217,7 @@ class OptionsScreen(ModalScreen):
         return
     changes = {**{key: (None if values[key] == PROGRESS_SETTINGS[key][0] else values[key]) for key in values},
                "theme": theme, "theme_web": web or None, "terminal_scrollback": scrollback,
+               "web_shell_minutes": None if kept == usual else kept,
                "copy": self.query_one("#op-copy", Select).value or None,
                "copy_web": self.query_one("#op-copy-web", Select).value or None,
                "link_relay": self.query_one("#op-relay", Input).value.strip() or None,

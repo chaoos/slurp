@@ -39,3 +39,21 @@ def update_config(**changes):
       os.replace(tmp, path)
     except OSError as e:
       log.warning(f"cannot write {path}: {e}")
+
+# How long a shell of a browser (the web UI) keeps running after its page went, so that the same browser tab gets it
+# back: "web_shell_minutes" (default, smallest, largest; 0: it ends with its page)
+WEB_SHELL_MINUTES = (5, 0, 1440)
+
+def web_shell_seconds():
+  """How long a browser's shell is kept after its page went, in seconds ("web_shell_minutes" of the config;
+  SLURP_WEB_SHELL_SECONDS overrides it: the tests wait seconds, not minutes)"""
+  default, low, high = WEB_SHELL_MINUTES
+  try:
+    return max(float(os.environ["SLURP_WEB_SHELL_SECONDS"]), 0.0)
+  except (KeyError, ValueError):
+    pass
+  try:
+    minutes = int(load_config().get("web_shell_minutes", default))
+  except (TypeError, ValueError):
+    minutes = default
+  return min(max(minutes, low), high) * 60.0
