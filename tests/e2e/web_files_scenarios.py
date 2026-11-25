@@ -5,6 +5,7 @@ of a file (the browser saves it: its name, its bytes). Run in the logged-in app 
 import asyncio
 import os
 import shutil
+import tempfile
 
 import ui_scenarios as uis
 from ui_scenarios import check, until
@@ -21,8 +22,8 @@ async def t_web_files(app, pilot):
   """M2: Open a directory… of the lab's tab (a path typed: in its home), the listing of the lab's directory in a subtab,
   a directory clicked entered there and Back; Download of a file: the browser saves it, whole, under its name"""
   home = app.cluster.connection.home
-  d = os.path.join(home, "webfiles")
-  shutil.rmtree(d, ignore_errors=True)
+  d = tempfile.mkdtemp(dir=home, prefix="wf-") # (the lab's home is the user's own: a folder of the test's, new, its
+  name = os.path.basename(d)                    # name its own; only it is removed after)
   os.makedirs(os.path.join(d, "sub"))
   with open(os.path.join(d, "result ü.bin"), "wb") as f:
     f.write(DATA)
@@ -46,11 +47,11 @@ async def t_web_files(app, pilot):
     dialog = lambda: page.get_by_role("dialog")
     check("Open a directory…: asks, the lab's places (home first)", await visible(browser, lambda: dialog().get_by_text("Open a directory on lab"))
           and await visible(browser, lambda: dialog().get_by_text(home, exact=True)))
-    await browser.run(lambda: dialog().get_by_placeholder("or a path", exact=False).fill("webfiles"))
+    await browser.run(lambda: dialog().get_by_placeholder("or a path", exact=False).fill(name))
     await browser.run(lambda: dialog().get_by_role("button", name="Open", exact=True).click())
     entry = lambda name: page.get_by_role("row").filter(has_text=name).filter(visible=True)
     check("a relative path: in the lab's home, listed in a subtab of its own", await visible(browser, lambda: entry("result ü.bin"))
-          and await visible(browser, lambda: page.get_by_role("tab", name="webfiles")))
+          and await visible(browser, lambda: page.get_by_role("tab", name=name)))
     check("…its status line: n of m entries", await shows(browser, page, "2 of 2 entries"))
     await browser.run(lambda: entry("sub/").first.click())
     check("a directory clicked: entered in the same subtab", await visible(browser, lambda: entry("deep.out")))
