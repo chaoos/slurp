@@ -315,6 +315,9 @@ def file_id(st):
   holder's socket may get the number of the one this holder bound."""
   return st.st_dev, st.st_ino, st.st_ctime_ns
 
+class NotPrivate(OSError):
+  """The directory of the holder's socket is another user's, or no directory (a symlink): no socket there"""
+
 # The holder's Unix servers leave the socket file to it (it removes it only while it is its own, socket_ok). asyncio
 # removes it at close() from Python 3.13 on if its inode is the one bound: another holder's may have that number.
 KEEP_SOCKET_FILE = {"cleanup_socket": False} if sys.version_info >= (3, 13) else {}
@@ -503,6 +506,7 @@ class Holder:
     self.servers = []     # its Unix servers: the one at path, and those whose socket file went (see keep_socket)
     self.bound = None     # (the socket file it bound, file_id: one removed meanwhile is found)
     self.foreign = None   # ... another holder's socket file now at path (it stays; said once), see keep_socket
+    self.not_private = False # ... its directory now another user's, or no directory (no socket there; said once)
     self.socket_checked = 0.0
     self.cols, self.rows = cols, rows
     self.views = []
@@ -1488,6 +1492,9 @@ class Holder:
       os.mkdir(folder, 0o700) # (not its parents: $XDG_RUNTIME_DIR is systemd's, made again at the next login)
     except FileExistsError:
       pass
+    st = os.lstat(folder)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid(): # (/tmp/slurp-<uid>: anyone may have made it first)
+      raise NotPrivate(f"{folder} is not a directory of this user's own")
     os.chmod(folder, 0o700)
     server = await asyncio.start_unix_server(self.serve_socket, path=self.path, **KEEP_SOCKET_FILE)
     os.chmod(self.path, 0o600)
@@ -1522,9 +1529,15 @@ class Holder:
     try:
       old = list(self.servers)
       await self.listen()
+    except NotPrivate as e:
+      if not self.not_private:
+        self.not_private = True
+        log.warning(f"the socket {self.path} is gone, and no new one there: {e}")
+      return
     except OSError as e: # (its directory cannot be made: $XDG_RUNTIME_DIR is gone until the next login)
       log.debug(f"the socket {self.path} is gone, a new one not yet: {e!r}")
       return
+    self.not_private = False
     for server in old:
       server.close() # (it listens on a file that is gone; its connections stay)
     self.servers = self.servers[len(old):]

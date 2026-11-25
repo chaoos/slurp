@@ -114,3 +114,31 @@ def test_its_socket_is_the_file_it_bound(check, tmp_path, monkeypatch):
   sock.close()
   check("asyncio leaves the socket file to the holder (Python 3.13: close() removed it by its inode number)",
         hd.KEEP_SOCKET_FILE == ({"cleanup_socket": False} if sys.version_info >= (3, 13) else {}))
+
+
+def test_its_socket_only_in_a_directory_of_its_users_own(check, tmp_path, monkeypatch, caplog):
+  """Made again (keep_socket): its directory a symlink, or another user's (/tmp/slurp-<uid>, anyone may make it
+  first): no socket there, said once"""
+  elsewhere = tmp_path / "elsewhere"
+  elsewhere.mkdir(mode=0o700)
+  (tmp_path / "run").symlink_to(elsewhere)
+  h = hd.Holder(str(tmp_path / "run" / "default.sock"), [])
+
+  async def run():
+    with caplog.at_level("WARNING", logger="slurp.holder"):
+      await h.keep_socket()
+      await h.keep_socket()
+    check("its directory a symlink: no socket made", not h.servers and not os.listdir(elsewhere), os.listdir(elsewhere))
+    check("…said once", len([r for r in caplog.records if "no new one" in r.message]) == 1, caplog.text)
+    os.unlink(tmp_path / "run")
+    os.mkdir(tmp_path / "run", 0o700)
+    me = os.getuid()
+    monkeypatch.setattr(hd.os, "getuid", lambda: me + 1)
+    await h.keep_socket()
+    check("another user's: none either", not h.servers and not os.path.exists(h.path))
+    monkeypatch.setattr(hd.os, "getuid", lambda: me)
+    await h.keep_socket()
+    check("its own: there", len(h.servers) == 1 and h.socket_ok())
+    for server in h.servers:
+      server.close()
+  asyncio.run(run())
