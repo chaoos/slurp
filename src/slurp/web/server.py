@@ -210,11 +210,14 @@ class WebServer:
       server = uvicorn.Server(config)
       failed = []
       def serve():
+        from ..cluster import remote
+        remote.ui_threads.add(threading.get_ident()) # (no remote command on NiceGUI's loop: it would hold every browser)
         try:
           server.run(sockets=[sock])
         except BaseException as e: # (uvicorn ends with sys.exit when its start fails)
           failed.append(e)
         finally:
+          remote.ui_threads.discard(threading.get_ident())
           sock.close()
       thread = threading.Thread(target=serve, name="slurp-web", daemon=True)
       thread.start()

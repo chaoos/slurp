@@ -64,3 +64,20 @@ def test_its_socket_file_removed(check):
     check("a start makes a new one (W, or the app each second)", server.running and server.socket_ok() and os.path.exists(again), again)
   finally:
     server.stop()
+
+
+def test_no_remote_command_on_its_loop(check):
+  """A remote command on NiceGUI's loop would hold every browser: its thread is one the commands' guard knows (as
+  Textual's), while it runs"""
+  import threading
+  from slurp.cluster import remote
+  from slurp.web.server import WebServer
+  server = WebServer(FakeCore(TABS))
+  try:
+    server.start()
+    async def where():
+      return threading.get_ident() in remote.ui_threads
+    check("its loop's thread: a UI thread to the guard of remote commands", server.call(where(), 5))
+  finally:
+    server.stop()
+  check("…no longer once it stopped", not remote.ui_threads, remote.ui_threads)

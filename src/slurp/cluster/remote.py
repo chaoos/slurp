@@ -192,6 +192,7 @@ class RemoteScandir(list):
   def __exit__(self, *exc): return False
 
 ui_thread_remote_calls = [] # remote commands run on the UI thread (they block it): must stay empty
+ui_threads = set() # threads of other UI loops (the web UI's, NiceGUI: a command there would hold every browser)
 
 # stderr of the ssh process is the terminal of the login pane, which becomes its controlling terminal (/dev/tty, where
 # ssh asks for passwords); stdin and stdout are the command channel of the app
@@ -465,7 +466,7 @@ class RemoteSSH:
     """[(argv, env, cwd)] -> [(exit code, stdout bytes, stderr bytes)], all sent in one go. Waits for the session
     while it (re)connects; with retry, commands lost with a broken session are sent again after the reconnect (only
     for commands that may run twice). Raises TimeoutError, EOFError (session lost) or Cancelled (worker aborted)."""
-    if threading.current_thread() is threading.main_thread():
+    if threading.current_thread() is threading.main_thread() or threading.get_ident() in ui_threads:
       ui_thread_remote_calls.append(requests[0][0])
       log.warning(f"remote command on the UI thread (blocks it): {shlex.join(map(str, requests[0][0][:4]))}")
     wait_until = time.monotonic() + max(timeout, 300) # for a reconnect (it may need a password)
