@@ -117,8 +117,13 @@ class Manager:
     except RuntimeError: # (the app is gone)
       pass
 
-  def say(self, t, message, severity="information", timeout=8):
-    self.app.notify(message, title=t.name, severity=severity, timeout=timeout)
+  def say(self, t, message, severity="information", timeout=8, tell=None):
+    """What a transfer says to who caused it (a click): tell(message, severity, title, seconds), called on the UI
+    thread (a browser's click: that browser, which hands it over); None: the app's notification (the terminal's)"""
+    if tell is not None:
+      tell(message, severity, t.name, timeout)
+    else:
+      self.app.notify(message, title=t.name, severity=severity, timeout=timeout)
 
   def add(self, t):
     self.store.add(t)
@@ -255,19 +260,20 @@ class Manager:
     else:
       self.ended(t, None, f"Globus: {words}")
 
-  def pause_globus(self, t, prev, message="submitted to Globus"):
+  def pause_globus(self, t, prev, message="submitted to Globus", tell=None):
     def work():
       try:
         G.cancel(G.client(), t.run["task"])
       except Exception as e:
-        self.from_thread(self.pause_failed, t, prev, message, getattr(e, "words", None) or e)
+        self.from_thread(self.pause_failed, t, prev, message, getattr(e, "words", None) or e, tell)
         return
       self.followed[t.id] = 0
     threading.Thread(target=work, daemon=True).start()
 
-  def pause_failed(self, t, prev, message, why):
-    """A pause that did not work: said, and the run is what it was (its state and words before the pause)"""
-    self.say(t, f"pausing did not work: {why}", "error")
+  def pause_failed(self, t, prev, message, why, tell=None):
+    """A pause that did not work: said (to who asked for it), and the run is what it was (its state and words before
+    the pause)"""
+    self.say(t, f"pausing did not work: {why}", "error", tell=tell)
     if t.state == "pausing":
       t.state, t.message = prev, message
       self.changed(t)
@@ -1036,9 +1042,9 @@ class Manager:
     return entry
 
   # ---- pause, continue
-  def pause(self, t):
+  def pause(self, t, tell=None):
     """Stop the run as a pause (a transfer job is cancelled: the UI warns first); one that waits for its tabs: it no
-    longer waits"""
+    longer waits. A pause that does not work is said to who asked for it (tell: as say's)"""
     if t.state == "waiting" and not t.run:
       t.state, t.message, t.pending = "new", "it no longer waits", None
       self.changed(t)
@@ -1061,7 +1067,7 @@ class Manager:
     if prev == "starting":
       return # (it starts and is stopped once it has its handles)
     if t.runs_on == "globus" and t.run.get("task"):
-      self.pause_globus(t, prev, was)
+      self.pause_globus(t, prev, was, tell)
       return
     def work():
       try:
@@ -1075,7 +1081,7 @@ class Manager:
           if not RN.stop(client, lock):
             raise OSError("the run could not be reached (another login node?)")
       except Exception as e:
-        self.from_thread(self.pause_failed, t, prev, was, e)
+        self.from_thread(self.pause_failed, t, prev, was, e, tell)
         return
       self.followed[t.id] = 0
     threading.Thread(target=work, daemon=True).start()
@@ -1164,9 +1170,9 @@ class Manager:
     login = M.login_of(t)
     return bool(info.get("ok") or (info.get("keyable") and login == "key") or (info.get("askable") and login == "you"))
 
-  def run_now(self, t):
+  def run_now(self, t, tell=None):
     """Run now (the user's): a route that did not pass its last check (a manual transfer may be added so) is checked
-    first, and the run starts only if it passes"""
+    first, and the run starts only if it passes; why it does not is said to who clicked (tell: as say's)"""
     if t.active:
       return
     if self.route_passed(t):
@@ -1188,18 +1194,19 @@ class Manager:
                      + (f" ({info.get('why')})" if info.get("why") else "") + ": choose another route (Edit…), or Check again later")
       t.event(t.message)
       self.changed(t)
-      self.say(t, t.message, "error", 12)
-    if self.recheck(t, then=then):
+      self.say(t, t.message, "error", 12, tell)
+    if self.recheck(t, then=then, tell=tell):
       t.event("Run now: the route is checked first")
 
-  def recheck(self, t, then=None):
+  def recheck(self, t, then=None, tell=None):
     """Check a transfer again as it is set up (its paths, its options): its plan as the check goes (what remains, the
-    routes), then() after it (on the UI thread); False if it cannot be now (a run under way, a tab not connected)"""
+    routes), then() after it (on the UI thread); False if it cannot be now (a run under way; a tab not connected: said
+    to who clicked, tell: as say's)"""
     if t.id in self.checking or t.active:
       return False
     missing = self.not_ready(t)
     if missing:
-      self.say(t, "connect " + ", ".join(c.name if c else "its closed tab" for c in missing) + " first", "warning")
+      self.say(t, "connect " + ", ".join(c.name if c else "its closed tab" for c in missing) + " first", "warning", tell=tell)
       return False
     self.checking.add(t.id)
     t.event("checking …")

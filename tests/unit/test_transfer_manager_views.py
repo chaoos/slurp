@@ -1,4 +1,5 @@
-"""Transfers: the manager with several views of it (the terminal's, each browser's)"""
+"""Transfers: the manager with several views of it (the terminal's, each browser's): what a click causes is said to who
+clicked (tell)"""
 import queue
 import time
 import types
@@ -59,6 +60,11 @@ def between(m, src, dst, name="t", **fields):
   return t
 
 
+def teller():
+  told = []
+  return told, lambda message, severity, title, seconds: told.append((message, severity, title, seconds))
+
+
 # ---- a pause that does not work
 def test_pause_that_fails(check, tmp_path, monkeypatch):
   """Said, and the run is what it was: running (it stayed "pausing …", and its end counted as a pause)"""
@@ -87,3 +93,59 @@ def test_pause_that_fails(check, tmp_path, monkeypatch):
   m.globus_submitted(g, "task-2")
   check("…one paused while it was submitted: it waits at Globus", until(app, lambda: bool(app.notes))
         and (g.state, g.message) == ("queued", "submitted to Globus"), (app.notes, g.state, g.message))
+
+
+# ---- what a click causes: said to who clicked
+def test_recheck_tells_who_clicked(check, tmp_path):
+  jedi = tab("jedi", "jedi")
+  app, m = manager(tmp_path, jedi)
+  t = between(m, app.clusters[0], jedi)
+  told, tell = teller()
+  check("a tab not connected: no check", m.recheck(t, tell=tell) is False and t.id not in m.checking)
+  check("…said to who clicked, titled with the transfer", told == [("connect jedi first", "warning", "t", 8)], told)
+  check("…not by the app", app.notes == [], app.notes)
+  m.recheck(t)
+  check("nobody named (the terminal's click): the app's notification, as before", app.notes == [("connect jedi first", "warning", "t", 8)]
+        and len(told) == 1, app.notes)
+
+
+def test_run_now_tells_who_clicked(check, tmp_path):
+  app, m = manager(tmp_path)
+  here = app.clusters[0]
+  t = between(m, here, here, route="relay")
+  m.check = lambda t, report, done: done({"done": True, "steps": {}, "routes": {"relay": {"ok": False, "why": "no rsync there"}}})
+  told, tell = teller()
+  m.run_now(t, tell=tell)
+  why = "relay through slurp did not pass the check before the run (no rsync there): choose another route (Edit…), or Check again later"
+  check("a route that does not pass its check: no run", t.state == "failed" and t.message == why, (t.state, t.message))
+  check("…said to who clicked, after the check", told == [(why, "error", "t", 12)] and app.notes == [], (told, app.notes))
+  t.state = "new"
+  m.run_now(t)
+  check("nobody named: the app's notification", app.notes == [(why, "error", "t", 12)] and len(told) == 1, app.notes)
+
+
+def test_pause_tells_who_clicked(check, tmp_path, monkeypatch):
+  jedi = tab("jedi", "jedi", ready=True)
+  app, m = manager(tmp_path, jedi)
+  t = between(m, jedi, jedi, route="same-fs", runs_on="detached")
+  t.state, t.message, t.run = "running", "on login02", {"kind": "detached", "folder": "/x", "started": 1.0}
+  app.clusters.remove(jedi) # (its tab closed: the run cannot be reached)
+  told, tell = teller()
+  m.pause(t, tell=tell)
+  check("pausing", t.state == "pausing")
+  check("a pause that does not work: said to who clicked, from its thread", until(app, lambda: bool(told))
+        and told[0][0].startswith("pausing did not work: ") and told[0][1:] == ("error", "t", 8) and app.notes == [], (told, app.notes))
+  check("…and it runs as before", (t.state, t.message) == ("running", "on login02"), (t.state, t.message))
+  m.pause(t)
+  check("nobody named: the app's notification", until(app, lambda: bool(app.notes)) and app.notes[0][0].startswith("pausing did not work: ")
+        and len(told) == 1, app.notes)
+  # a Globus task: cancelled at Globus
+  g = between(m, app.clusters[0], app.clusters[0], name="g", route="globus", runs_on="globus")
+  g.state, g.run = "running", {"kind": "globus", "task": "task-1", "started": 1.0}
+  def no_client():
+    raise MG.G.GlobusError("expired", "log in to Globus again")
+  monkeypatch.setattr(MG.G, "client", no_client)
+  told.clear(); app.notes.clear()
+  m.pause(g, tell=tell)
+  check("Globus: the same", until(app, lambda: bool(told)) and told == [("pausing did not work: log in to Globus again", "error", "g", 8)]
+        and app.notes == [] and g.state == "running", (told, app.notes, g.state))
