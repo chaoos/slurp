@@ -1,0 +1,503 @@
+"""The file window in a browser (the TUI's FileScreen, ui/screens/files.py), in a subtab of the tab's: a file, or a text
+that is not one (sacct's fields, a step's, a command's output: run again by its refresher), read only.
+
+A large file is never read whole (slurp/files.py): a window of it (WINDOW at most) is shown, read on in parts (CHUNK)
+when one scrolls near its ends, the far end trimmed, numbered from its first line (counted on the cluster when it
+starts mid-file). Top, Bottom, Go to (a line, a %), Search with Next and Previous (in the text shown, then in the rest
+of the file on the cluster), Follow (each second what was written), Reload, Download; a text: Run again, Watch. A click
+on a path in it opens it (web/files.py). Its remote work runs in workers with the tab's connection, following and
+watching only while it is shown (its subtab and its tab).
+
+The text in the page: web/pagertext.py (only the lines in sight are drawn; the text goes in pieces, as this copy of it
+changes: self.lines is what the browser has)."""
+
+import codecs
+import os
+
+from .. import files
+from ..cluster import remote
+from ..cluster.paths import resolve_path, word_at
+from ..jobnodes import clean
+from ..resources.icons import ICONS
+from ..state import TAIL_BYTES
+from . import files as web_files
+
+WATCH_EVERY = 5 # seconds between the runs of a watched text (the TUI's w)
+# the status' words where the TUI names its keys (a draft, for Roman's OK)
+HINTS = {"window": "scrolling reads on; Top / Bottom: start / end, Go to: a line or %", "not following": "not following",
+         "rerun": ""}
+RELOAD = ICONS["reload"][0]
+
+
+class Pager:
+  """A file or a text, as one browser shows it"""
+
+  def __init__(self, panel, box, path, text=None, refresher=None, title=None, crumbs=(), bases=(), env=None, follow=False,
+               at_end=None):
+    from nicegui import ui
+    from .pagertext import PagerText
+    from .workers import PageScheduler
+    self.panel, self.outer, self.path, self.text, self.refresher = panel, box, path, text, refresher
+    self.crumbs = [*crumbs, title or (os.path.basename(path) if path else "")]
+    # (relative paths in it: from the given bases, a file's also from its directory, as the TUI's)
+    self.bases = list(dict.fromkeys([*bases, os.path.dirname(path)])) if path else list(bases)
+    self.env = env
+    self.following = follow and path is not None
+    self.from_top = not (self.following or at_end) # (a file opens at its top; a log (at_end) and a followed one at its end)
+    self.watching = False
+    self.chunks = []       # the parts of the file shown: [start, end, lines], in order, each but the last up to a line end
+    self.first_line = 1    # the number of the first line shown (None: not known yet, being counted)
+    self.reading = False   # a part is being read
+    self.polling = False
+    self.decoder = None    # (for what follows the end shown: a character may be split between two reads)
+    self.file_size = None  # as last read
+    self.lines = [""]      # the text shown, as the browser has it
+    self.seq = 0           # (the pieces sent: where one reads counts only from a browser that has them all)
+    self.where = "top"     # where the browser was last told to show (for a browser that asks for the text again)
+    self.mark = None       # (row, col, len) of the match shown (len 0: the line gone to)
+    self.view = (0, 0)     # the rows in sight
+    with box:
+      with ui.column().classes("w-full gap-1") as self.box:
+        self.head = ui.label("").classes("text-weight-bold").style("word-break: break-all")
+        self.state = ui.label("").classes("text-grey-7")
+        with ui.row().classes("items-center gap-2 w-full"):
+          ui.button("Top", on_click=self.top).props("no-caps dense flat").tooltip("the start (of the file: read when it is not shown)")
+          ui.button("Bottom", on_click=self.bottom).props("no-caps dense flat").tooltip("the end (of the file: read when it is not shown)")
+          if path is not None:
+            self.goto_field = ui.input(placeholder="a line (12000) or a place (50%)").props("dense clearable").classes("w-56")
+            self.goto_field.on("keydown.enter", self.goto)
+            ui.button("Go to", on_click=self.goto).props("no-caps dense flat") \
+              .tooltip("go to a line number (12000), or a place in the file (50%)")
+          self.search_field = ui.input(placeholder="search").props("dense clearable").classes("w-56")
+          self.search_field.on("keydown.enter", lambda: self.find(True))
+          ui.button("Next", on_click=lambda: self.find(True)).props("no-caps dense flat") \
+            .tooltip("the next match: in the text shown, then in the rest of the file")
+          ui.button("Previous", on_click=lambda: self.find(False)).props("no-caps dense flat") \
+            .tooltip("the match before: in the text shown, then in the rest of the file")
+          ui.space()
+          if path is not None:
+            self.follow_button = ui.button("", on_click=self.toggle_follow).props("no-caps dense flat") \
+              .tooltip("show what is written to the file as it comes (each second)")
+            ui.button(f"{RELOAD} Reload", on_click=self.reload).props("no-caps dense flat").tooltip("read the file again")
+            ui.button("Download", on_click=lambda: web_files.download(self.panel, self.path)).props("no-caps dense flat") \
+              .tooltip("the file to this computer")
+          elif refresher is not None:
+            ui.button(f"{RELOAD} Run again", on_click=self.reload).props("no-caps dense flat").tooltip("run it again")
+            self.watch_button = ui.button("Watch", on_click=self.toggle_watch).props("no-caps dense flat") \
+              .tooltip(f"run it again every {WATCH_EVERY} s")
+        self.area = PagerText().classes("w-full").style("height: 70vh; border: 1px solid #ddd; border-radius: 4px")
+        self.area.on("ready", self.ready)
+        self.area.on("view", self.viewed)
+        self.area.on("word", self.word_clicked)
+        ui.timer(1.0, self.poll) # (in its box: they end with the subtab)
+        self.watch_timer = ui.timer(WATCH_EVERY, self.watched, active=False)
+    self.scheduler = PageScheduler(panel.view.client, self.box)
+    self.show_follow()
+    self.load()
+
+  # (where the text shown is in the file)
+  @property
+  def start_pos(self):
+    return self.chunks[0][0] if self.chunks else 0
+
+  @property
+  def file_pos(self):
+    return self.chunks[-1][1] if self.chunks else 0
+
+  @property
+  def truncated(self): # (not from the file's start)
+    return self.start_pos > 0
+
+  @property
+  def head_only(self): # (not up to the file's end)
+    return bool(self.chunks) and self.file_size is not None and self.file_pos < self.file_size
+
+  @property
+  def whole(self):
+    return not self.truncated and not self.head_only
+
+  def shown(self):
+    """Its subtab and its tab are shown in this browser"""
+    return not self.box.is_deleted and self.outer.visible and self.panel.box.visible
+
+  def connection(self):
+    return web_files.connection(self.panel)
+
+  def connected(self):
+    """The tab can be reached now (quietly: for what runs by itself)"""
+    cluster = self.panel.view.core.cluster(self.panel.uid)
+    return cluster is not None and not (cluster.destination and cluster.connection is None)
+
+  def work(self, work, done, group, name=""):
+    remote.in_background(self.scheduler, work, done, group=group, name=name or group, connection=self.connection())
+
+  def update_status(self):
+    head, parts = files.pager_status(self.path, self.file_size, self.decoder is not None, self.first_line, len(self.lines),
+                                     self.start_pos, self.file_pos, self.whole, self.reading, self.following, self.refresher,
+                                     self.watching, HINTS)
+    self.head.text = head
+    self.head.visible = bool(head)
+    self.state.text = " · ".join(parts)
+    self.state.visible = bool(parts)
+
+  # ---- the text in the browser (each change of self.lines goes as a piece)
+  def ready(self):
+    """The browser made the text's element (or made it again): all of it"""
+    self.seq += 1
+    self.area.load("\n".join(self.lines), self.first_line, self.seq, self.where)
+
+  def send_all(self, where):
+    self.where = where
+    self.seq += 1
+    self.area.load("\n".join(self.lines), self.first_line, self.seq, where)
+
+  def show(self, where):
+    self.where = where
+    self.area.show(where)
+
+  def at(self, row, col=0, length=0):
+    """Where to show a row (centred; a match marked, len 0: the line)"""
+    self.mark = (row, col, length)
+    return {"row": row, "col": col, "len": length}
+
+  # ---- loading
+  def load(self, rerun=False):
+    """Show the text, or read the file (its start or its end, as it opens) in the background"""
+    if self.path is None:
+      self.lines = clean(self.text or "").split("\n")
+      self.mark = None
+      self.send_all("keep" if rerun else "top")
+      self.update_status()
+      return
+    self.jump("top" if self.from_top else "end")
+
+  def jump(self, where, value=None, select=""):
+    """Show the part of the file at: "top", "end", "offset" (a byte), "line" (a number), "percent"; the line there
+    centred (select: a term to mark in it)"""
+    path = self.path
+    def read():
+      try:
+        return files.part_at(path, where, value)
+      except OSError as e:
+        return None, 0, 0, f"cannot read {path}: {e}\n".encode(), None
+    def got(result):
+      self.reading = False
+      if result is not None:
+        self.show_part(where, *result, select=select)
+      else:
+        self.update_status()
+    self.reading = True
+    self.work(read, got, "load", f"reading {path}")
+    self.update_status()
+
+  def show_part(self, where, size, start, end, data, at, select=""):
+    self.file_size = size
+    self.decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    self.mark = None
+    if size is None: # (unreadable: what went wrong)
+      self.chunks = []
+      self.lines = data.decode().split("\n")
+      self.send_all("top")
+      self.update_status()
+      return
+    self.chunks = [[start, end, data.count(b"\n")]]
+    self.first_line = 1 if start == 0 else None
+    self.lines = clean(self.decoder.decode(data)).split("\n")
+    if start > 0:
+      self.count_lines()
+    if where == "top":
+      shown = "top"
+    elif where == "end" and at is None:
+      shown = "end"
+    else:
+      row = min(data[:max(0, (at or 0) - start)].count(b"\n"), len(self.lines) - 1)
+      col = self.lines[row].lower().find(select.lower()) if select else -1
+      shown = self.at(row, col, len(select)) if col >= 0 else self.at(row)
+    self.send_all(shown)
+    self.update_status()
+
+  def count_lines(self):
+    """The number of the first line shown, counted on the cluster (in the background) when it is not known"""
+    start, path = self.start_pos, self.path
+    def counted(n):
+      if n is None or start != self.start_pos:
+        return
+      self.first_line = n + 1
+      self.area.number(self.first_line)
+      self.update_status()
+    self.work(lambda: files.lines_before(path, start), counted, "count-lines", "counting the lines")
+
+  # ---- reading on: past the ends of the part shown
+  def viewed(self, e):
+    """Where one reads (the browser says so as one scrolls): near the top of what is shown, the part before it; near
+    its end, the part after it"""
+    args = e.args if isinstance(e.args, dict) else {}
+    top, bottom = args.get("top"), args.get("bottom")
+    if isinstance(top, int) and isinstance(bottom, int):
+      self.view = (top, bottom)
+    if args.get("gen") != self.seq or self.path is None or self.reading or not self.chunks or self.file_size is None:
+      return # (a browser that does not have the latest piece yet: it says again)
+    if self.start_pos > 0 and args.get("at_top"):
+      self.read_before()
+    elif self.head_only and args.get("at_end"):
+      self.read_after()
+
+  def read_before(self):
+    end, path, size = self.start_pos, self.path, self.file_size
+    def got(result):
+      self.reading = False
+      if result is None or end != self.start_pos:
+        self.update_status()
+        return
+      start, _end, data = result
+      text = clean(data.decode("utf-8", errors="replace"))
+      parts = text.split("\n")
+      added = len(parts) - 1
+      self.lines = parts[:-1] + [parts[-1] + self.lines[0]] + self.lines[1:]
+      self.chunks.insert(0, [start, end, data.count(b"\n")])
+      if start == 0:
+        self.first_line = 1
+      elif self.first_line is not None:
+        self.first_line -= added
+      self.moved(added)
+      self.seq += 1
+      self.area.prepend(text, self.first_line, self.seq)
+      self.trim(keep="top")
+      self.update_status()
+    self.reading = True
+    self.work(lambda: files.read_part(path, max(0, end - files.CHUNK), end, size), got, "read-on", "reading on")
+    self.update_status()
+
+  def read_after(self):
+    start, path, size = self.file_pos, self.path, self.file_size
+    partial = self.lines[-1] != "" # (the last line is not whole)
+    def got(result):
+      self.reading = False
+      if result is None or start != self.file_pos:
+        self.update_status()
+        return
+      _start, end, data = result
+      self.append_text(clean(self.decoder.decode(data)))
+      self.chunks.append([start, end, data.count(b"\n")])
+      self.trim(keep="bottom")
+      self.update_status()
+    self.reading = True
+    self.work(lambda: files.read_part(path, start, min(size, start + files.CHUNK), size, align=not partial), got, "read-on",
+              "reading on")
+    self.update_status()
+
+  def append_text(self, text, follow=False):
+    parts = text.split("\n")
+    self.lines[-1] += parts[0]
+    self.lines.extend(parts[1:])
+    self.seq += 1
+    self.area.append(text, self.seq, follow)
+
+  def moved(self, rows):
+    """The rows shown moved by rows (lines came before them, or went): the match and the view with them"""
+    if self.mark is not None:
+      self.mark = (self.mark[0] + rows, *self.mark[1:]) if self.mark[0] + rows >= 0 else None
+    self.view = (max(0, self.view[0] + rows), max(0, self.view[1] + rows))
+
+  def trim(self, keep):
+    """More than WINDOW shown: the parts farthest from where one reads go (keep: "top" or "bottom", the end read)"""
+    while len(self.chunks) > 1 and self.file_pos - self.start_pos > files.WINDOW:
+      if keep == "bottom": # (the first part goes; the view stays on the same text)
+        rows = self.chunks.pop(0)[2]
+        self.lines = self.lines[rows:]
+        if self.first_line is not None:
+          self.first_line += rows
+        self.moved(-rows)
+        self.seq += 1
+        self.area.drop_top(rows, self.first_line, self.seq)
+      else: # (the last part goes: what follows the end shown is read again when needed)
+        self.chunks.pop()
+        rows = sum(c[2] for c in self.chunks)
+        self.lines = self.lines[:rows] + [""]
+        if self.mark is not None and self.mark[0] > rows:
+          self.mark = None
+        self.decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        self.seq += 1
+        self.area.keep_rows(rows, self.seq)
+
+  # ---- following
+  def poll(self):
+    """Each second, while followed and shown: what was written to the file since (when its end is shown)"""
+    if not self.following or not self.shown() or not self.connected():
+      return
+    if self.polling or self.reading or self.decoder is None or self.head_only:
+      return
+    self.polling, pos, path = True, self.file_pos, self.path
+    def read():
+      size, data = None, b""
+      try:
+        size = remote.fs_getsize(path)
+        if size > pos:
+          data = remote.fs_read(path, pos, TAIL_BYTES)
+      except OSError:
+        pass
+      return pos, size, data
+    def got(result):
+      self.polling = False
+      if result is not None:
+        self.append(*result)
+    self.work(read, got, "poll", f"following {path}")
+
+  def append(self, pos, size, data):
+    if size is None or pos != self.file_pos or self.decoder is None or not self.chunks: # (unreadable, read again meanwhile)
+      return
+    self.file_size = size
+    if size < pos: # (truncated or replaced)
+      self.load()
+      return
+    if not data:
+      self.update_status()
+      return
+    whole = self.lines[-1] == "" # (the text shown ends with a whole line)
+    self.append_text(clean(self.decoder.decode(data)), follow=True)
+    last = self.chunks[-1]
+    if whole and last[1] - last[0] >= files.CHUNK: # (a new part: the parts before can go when it all gets too long)
+      self.chunks.append([pos, pos + len(data), data.count(b"\n")])
+    else:
+      last[1] += len(data)
+      last[2] += data.count(b"\n")
+    self.trim(keep="bottom")
+    self.update_status()
+
+  def toggle_follow(self):
+    self.following = not self.following
+    self.show_follow()
+    if self.following and self.head_only: # (the end is read, then followed)
+      self.from_top = False
+      self.jump("end")
+    elif self.following:
+      self.poll()
+      self.bottom()
+    self.update_status()
+
+  def show_follow(self):
+    if self.path is not None:
+      self.follow_button.text = "Stop following" if self.following else "Follow"
+
+  # ---- moving in it
+  def top(self):
+    if self.path and self.truncated: # (the file's start is not shown: read it)
+      self.jump("top")
+      return
+    self.mark = None
+    self.show("top")
+
+  def bottom(self):
+    if self.path and self.head_only: # (the file's end is not shown: read it)
+      self.from_top = False
+      self.jump("end")
+      return
+    self.mark = None
+    self.show("end")
+
+  def goto(self):
+    from nicegui import ui
+    text = (self.goto_field.value or "").strip().replace(",", "").replace("_", "")
+    try:
+      if text.endswith("%"):
+        self.jump("percent", float(text[:-1]))
+        return
+      line = int(text)
+    except ValueError:
+      ui.notify("a line number (12000) or a place in the file (50%)", type="warning")
+      return
+    first = self.first_line
+    if first is not None and first <= line < first + len(self.lines): # (shown already)
+      self.show(self.at(line - first))
+    else:
+      self.jump("line", max(1, line))
+
+  def reload(self):
+    if self.refresher:
+      self.rerun()
+    elif web_files.reachable(self.panel):
+      self.load()
+
+  # ---- searching
+  def find(self, forward):
+    """The next (previous) match: in the text shown, then (a large file) in the rest of the file, searched on the
+    cluster; the whole file shown: around"""
+    from nicegui import ui
+    raw = self.search_field.value or ""
+    if not raw:
+      return
+    term = raw.lower()
+    top, bottom = self.view
+    if self.mark is not None and top <= self.mark[0] <= bottom: # (from the match shown)
+      row, col = (self.mark[0], self.mark[1] + self.mark[2]) if forward else self.mark[:2]
+    else: # (from what is in sight)
+      row = min(top if forward else bottom, len(self.lines) - 1)
+      col = 0 if forward else len(self.lines[row])
+    around = self.path is None or self.whole
+    found = files.find_in(self.lines.__getitem__, len(self.lines), row, col, term, forward, around)
+    if found is not None:
+      self.show(self.at(found[0], found[1], len(term)))
+      return
+    if around or (forward and not self.head_only) or (not forward and not self.truncated):
+      ui.notify(f"'{raw}' not found" + ("" if around else " " + ("below" if forward else "above")), type="warning")
+      return
+    if not web_files.reachable(self.panel):
+      return
+    path, offset = self.path, (self.file_pos if forward else self.start_pos)
+    def found_in_file(at):
+      self.reading = False
+      if at is None:
+        ui.notify(f"'{raw}' not found {'below' if forward else 'above'} (in the rest of the file)", type="warning")
+        self.update_status()
+        return
+      self.jump("offset", at, select=raw)
+    self.reading = True
+    ui.notify(f"searching the rest of the file for '{raw}' …", timeout=3000)
+    self.work(lambda: files.grep_offset(path, raw, offset, forward), found_in_file, "search-file", "searching the file")
+    self.update_status()
+
+  # ---- a text run again
+  def toggle_watch(self):
+    self.watching = not self.watching
+    self.watch_timer.active = self.watching
+    self.watch_button.text = "Stop watching" if self.watching else "Watch"
+    self.update_status()
+
+  def watched(self):
+    if self.shown() and not self.scheduler.running("rerun"): # (a run that takes longer: the next one after it)
+      self.rerun()
+
+  def rerun(self):
+    refresher = self.refresher
+    def done(result):
+      if result is not None:
+        self.text = result[0]
+        self.load(rerun=True)
+    self.scheduler.cancel_group("rerun")
+    self.work(lambda: (refresher(),), done, "rerun", "running it again")
+
+  # ---- a click on a path in it
+  def word_clicked(self, e):
+    """A click on a word that names an existing file or directory: it opens (looked up in the background)"""
+    args = e.args if isinstance(e.args, dict) else {}
+    row, col = args.get("row"), args.get("col")
+    if not isinstance(row, int) or not isinstance(col, int) or not 0 <= row < len(self.lines):
+      return
+    line = self.lines[row]
+    word = word_at(line, col) or word_at(line, col - 1) # (also just behind the end of a word)
+    if word:
+      open_resolved(self.panel, word, self.crumbs, self.bases, self.env)
+
+
+def open_resolved(panel, word, crumbs, bases, env, quiet=True):
+  """Open the file or directory a word of a text names (looked up in the background, with the tab's connection)"""
+  from nicegui import ui
+  if not web_files.reachable(panel):
+    return
+  def opened(path):
+    if path:
+      web_files.open_path(panel, path, crumbs=crumbs, bases=bases, env=env)
+    elif path is not None and not quiet:
+      ui.notify(f"no existing file or directory named {word}", type="warning")
+  remote.in_background(web_files.scheduler(panel), lambda: resolve_path(word, bases, env) or "", opened, group="resolve",
+                       name=f"looking up {word}", connection=web_files.connection(panel))
