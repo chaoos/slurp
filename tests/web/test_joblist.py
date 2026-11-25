@@ -112,9 +112,9 @@ def test_the_list_and_this_browsers_view(check, core):
   simulate(core, scenario)
 
 
-def test_custom_since(check, core):
+def test_custom_since_and_marks_the_filter_hides(check, core):
   """'custom …' chosen stays chosen while the list refreshes (its field filled with the value now) until a value is
-  typed"""
+  typed; marks of rows the filter hides stay marked when other marks change"""
   from nicegui import ui
   cluster = lab_tab()
   core.rows[1] = dict(core.rows[1], in_tui=True)
@@ -140,4 +140,14 @@ def test_custom_since(check, core):
     since.set_value("1w")
     ok = await until(lambda: ("set_since", 11, "1w") in core.calls)
     check("a preset: loaded, the field hidden", ok and not field.visible, (core.calls, field.visible))
+    table = the_table(user)
+    picked = [r for r in table.rows if r["key"] in ("9001", "8000")]
+    emit(table, "selection", {"added": True, "rows": picked, "keys": [r["key"] for r in picked]})
+    inputs = [e for e in user.find(ui.input).elements if e.props.get("placeholder") == "filter …"]
+    inputs[0].set_value("sim")
+    shown = [r for r in table.rows if r["key"] == "9001"]
+    emit(table, "selection", {"added": False, "rows": shown, "keys": ["9001"]}) # (9001 unmarked; 8000 is hidden)
+    inputs[0].set_value("")
+    marked = sorted(r["key"] for r in table.selected)
+    check("a mark the filter hid stays marked", marked == ["8000"], marked)
   simulate(core, scenario)

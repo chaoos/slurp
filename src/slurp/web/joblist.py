@@ -256,7 +256,8 @@ class JobList:
     self.refresh()
 
   def marks_changed(self):
-    self.marked = {r["key"] for r in self.table.selected}
+    shown = {r["key"] for r in self.table.rows}
+    self.marked = {r["key"] for r in self.table.selected} | (self.marked - shown) # (those the filter hides stay marked)
     self.refresh_status()
 
   def opened(self, row):
