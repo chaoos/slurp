@@ -105,7 +105,7 @@ def test_the_list_and_this_browsers_view(check, core):
     picked = [r for r in table.rows if r["key"] in ("9001", "group|100")]
     emit(table, "selection", {"added": True, "rows": picked, "keys": [r["key"] for r in picked]}) # (two checkboxes ticked)
     status = [e.text for e in user.find(marker=None).elements if getattr(e, "_props", {}).get("data-testid") == "status"]
-    check("marks (this browser's): counted in the status line, which names the control", status and "2 marked (Categorize…)" in status[0], status)
+    check("marks (this browser's): counted in the status line, which names the control", status and "2 marked (Categorize…; the header's checkbox: none)" in status[0], status)
     user.find("↻ Reload").click()
     ok = await until(lambda: ("reload", 11) in core.calls)
     check("Reload: the tab's one list loads again", ok, core.calls)

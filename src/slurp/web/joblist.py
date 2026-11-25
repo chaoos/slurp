@@ -17,7 +17,8 @@ STYLE_CLASS = {"": "", "bold": "text-weight-bold", "dim": "text-grey-6", "green"
 
 # where the TUI's texts name its keys, the web names its controls (drafts, for Roman's OK)
 PRESETS = [v for _, v in joblist.SINCE_CHOICES if v != "custom"] # (the values of finished since's choices)
-HINTS = {"problems": "Only problems: all", "marked": "Categorize…", "hidden": "", "reload": " (Reload)", "abort": ""}
+HINTS = {"problems": "Only problems: all", "marked": "Categorize…; the header's checkbox: none", "hidden": "", "reload": " (Reload)",
+         "abort": " · Abort"}
 
 PARTS_CELL = ('<q-td :props="props"><q-spinner v-if="props.row[props.col.name + \'_spin\']" size="1em" color="grey-6"/>'
               '<template v-else><span v-for="p in props.value" :class="p.c">{{ p.t }}</span></template></q-td>')
