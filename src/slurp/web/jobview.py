@@ -16,9 +16,10 @@ SECTION = "text-subtitle1 text-primary text-weight-bold q-mt-sm" # (a section's 
 
 
 LINKS = ("array", "job") # (the links the web follows in M1; the categories' and the guides' come with their windows)
-# a click on a web address in notes: a new browser tab (the page itself stays: its subtabs, its dialogs)
-NEW_TAB = """(e) => { const a = e.target.closest('a'); const href = a && a.getAttribute('href') || '';
-  if (/^https?:/i.test(href)) { e.preventDefault(); window.open(a.href, '_blank', 'noopener'); } }"""
+# a click on a link in notes: a web address in a new browser tab; any other (a path: with the file windows) nowhere.
+# The page itself stays (its subtabs, its dialogs; a relative link would go to the holder, which has no such page)
+NEW_TAB = """(e) => { const a = e.target.closest('a'); if (!a) return; e.preventDefault();
+  if (/^https?:/i.test(a.getAttribute('href') || '')) window.open(a.href, '_blank', 'noopener'); }"""
 
 
 def parts_html(parts):
