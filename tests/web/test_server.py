@@ -58,10 +58,22 @@ def test_its_socket_file_removed(check):
   try:
     path = server.start()
     check("its socket is the one it bound", server.socket_ok())
+    thread = server.thread
     os.unlink(path)
     check("removed: noticed", not server.socket_ok())
     again = server.start()
-    check("a start makes a new one (W, or the app each second)", server.running and server.socket_ok() and os.path.exists(again), again)
+    check("a start makes a new one (W, or the app each second)", server.running and server.socket_ok() and os.path.exists(again)
+          and stat.S_IMODE(os.stat(again).st_mode) == 0o600, again)
+    async def page():
+      reader, writer = await asyncio.open_unix_connection(again)
+      writer.write(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+      await writer.drain()
+      data = await reader.read()
+      writer.close()
+      return data
+    answer = asyncio.run(page())
+    check("…served by the web UI as it runs (not started again: its pages and their shells stay)", server.thread is thread
+          and answer.startswith(b"HTTP/1.1 200"), answer[:100])
   finally:
     server.stop()
 

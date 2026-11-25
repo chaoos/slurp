@@ -185,9 +185,15 @@ class WebServer:
     with self.lock:
       if self.running and self.socket_ok():
         return self.path
-      if self.running: # (its socket file is gone: nothing reaches it any more; a new one)
-        log.warning(f"the web UI's socket {self.path} is gone: it starts again")
-        self._stop(None)
+      if self.running: # (its socket file is gone: nothing reaches it any more; a new one, served as it runs)
+        try:
+          self.rebind()
+          log.warning(f"the web UI's socket {self.path} was gone: a new one")
+          return self.path
+        except Exception as e:
+          log.warning(f"the web UI's socket {self.path} is gone, and a new one could not be added ({e!r}): it starts "
+                      "again (the browsers' shells end)")
+          self._stop(None)
       import_nicegui()
       import nicegui
       import uvicorn
@@ -233,6 +239,28 @@ class WebServer:
       self.server, self.thread, self.path, self.touched = server, thread, path, time.time()
       log.info(f"web UI on {path}")
       return path
+
+  def rebind(self):
+    """(its lock held) A new socket at its path, served by the running server: its pages, their shells and the state
+    of each stay (a restart would end them); uvicorn's own way to serve a socket, on NiceGUI's loop"""
+    server, path = self.server, self.path
+    async def listen():
+      config = server.config
+      def protocol(_loop=None):
+        return config.http_protocol_class(config=config, server_state=server.server_state, app_state=server.lifespan.state,
+                                          _loop=_loop)
+      _remove(path)
+      sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+      try:
+        sock.bind(path)
+        os.chmod(path, 0o600)
+        listener = await asyncio.get_running_loop().create_server(protocol, sock=sock, backlog=config.backlog)
+      except BaseException:
+        sock.close()
+        raise
+      server.servers.append(listener) # (closed with the others when it stops)
+      return os.lstat(path).st_ino
+    self.inode = self.call(listen(), 10)
 
   def stop(self, message=SESSION_ENDED):
     """Every page says the message and stops reconnecting (message None: they are not told, they come back), then
