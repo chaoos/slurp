@@ -14,11 +14,14 @@ from ..cluster.workers import Scheduler
 def loop_runs(app, loop):
   return app._loop is loop and loop is not None and loop.is_running() and not loop.is_closed()
 
+_calls = set() # the tasks of call_from_thread under way
+
 def call_from_thread(app, fn, *args, **kwargs):
   """From a thread: fn(*args, **kwargs) on the app's loop, its result, as app.call_from_thread; but only while that loop runs:
   once it stopped or closed (the app ended; a test's app that quit) fn is dropped, None (Textual's waits for a loop
-  that does not run any more forever, and leaves its coroutine never awaited when the loop is closed). fn's error is
-  raised here, as by Textual's."""
+  that does not run any more forever, and leaves its coroutine never awaited when the loop is closed); so is a call
+  cancelled on the loop (the app ends: asyncio cancels its tasks; Textual's raised CancelledError). fn's error is raised
+  here, as by Textual's."""
   loop = app._loop
   if not loop_runs(app, loop):
     return None
@@ -30,11 +33,19 @@ def call_from_thread(app, fn, *args, **kwargs):
       with app._context():
         result = fn(*args, **kwargs)
         future.set_result(await result if inspect.isawaitable(result) else result)
+    except asyncio.CancelledError: # (finished(): dropped)
+      raise
     except BaseException as e:
       future.set_exception(e)
+  def finished(task):
+    _calls.discard(task)
+    if not future.done(): # (cancelled, maybe before it began: the app ends, asyncio cancels its tasks; dropped, None)
+      future.set_result(None)
   def start(): # (on the loop: the coroutine is made here, only to run)
     if future.set_running_or_notify_cancel():
-      asyncio.ensure_future(call())
+      task = asyncio.ensure_future(call())
+      _calls.add(task) # (the loop keeps only a weak reference to a task)
+      task.add_done_callback(finished)
   try:
     loop.call_soon_threadsafe(start)
   except RuntimeError: # (closed meanwhile)
