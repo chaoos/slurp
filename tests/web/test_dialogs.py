@@ -1,6 +1,6 @@
 """Which dialogs a click beside them closes (NiceGUI's simulated browser: the props Quasar's QDialog gets): those that
 ask (something typed or picked in them) close only by their buttons and Esc, as the TUI's windows, and what was typed
-stays; read-only ones close also by a click beside them. (The browser's side: tests/e2e/web_scenarios.py.)"""
+stays; read-only ones close also by a click beside them. (The browser's side: tests/e2e/web_cancel_scenarios.py.)"""
 import asyncio
 from types import SimpleNamespace
 
