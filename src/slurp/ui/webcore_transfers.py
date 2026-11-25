@@ -448,13 +448,23 @@ class TransferCommands:
   async def transfer_login_parts(self, t):
     """What the login terminal runs, asked in a thread (a command on the cluster) -> {"uid": the tab whose cluster
     runs rsync (the terminal is on it, with its connection), "cluster": its name, "command": the argv to run there,
-    "other": the name of the cluster it logs in to}, or {"error": why not, "severity"} (the terminal's texts)"""
+    "other": the name of the cluster it logs in to}, or {"error": why not, "severity"} (the terminal's texts; the tab
+    of the cluster that runs rsync not connected: "connect X first", said before anything is asked of it)"""
     t, why = self.taken(t)
     if t is None:
       return {"error": why, "severity": "warning"}
-    found = await self.call(self.find_transfer, t)
+    def first():
+      found = self.find_transfer(t)
+      if found is None:
+        return None, {"error": "this transfer was deleted", "severity": "warning"}
+      # (before anything is asked of the cluster: a command on a tab that is not ready waits while it connects)
+      cluster = self.app.transfers.client_cluster(found)
+      if cluster is not None and cluster.destination and (cluster.connection is None or not cluster.connection.ready):
+        return None, {"error": f"connect {cluster.name} first", "severity": "warning"}
+      return found, None
+    found, refused = await self.call(first)
     if found is None:
-      return {"error": "this transfer was deleted", "severity": "warning"}
+      return refused
     def parts():
       try:
         cluster, script, args = self.app.transfers.login_parts(found)

@@ -313,3 +313,35 @@ def test_a_pages_draft_is_checked_and_copied(check, monkeypatch):
         app.webui.server = None
       await pilot.press("q")
   asyncio.run(main())
+
+
+def test_your_login_asks_nothing_of_a_tab_that_is_not_connected(check, monkeypatch):
+  """What the login terminal runs is asked of the cluster that runs rsync (a command there: its folder): not of a tab
+  that is not ready (the command would wait while it connects, up to minutes): "connect X first" at once"""
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(160, 45)) as pilot:
+      try:
+        await pilot.pause(0.5)
+        core, pushed, server = web_runs(app)
+        m = app.transfers
+        t = make(app, "to jedi")
+        t.route, t.options = "direct-push", {"login": "you"}
+        asked = []
+        jedi = types.SimpleNamespace(name="jedi", destination="jedi", uid=77, connection=types.SimpleNamespace(ready=False, state="connecting"))
+        monkeypatch.setattr(m, "client_cluster", lambda t: jedi)
+        monkeypatch.setattr(m, "login_parts", lambda t: asked.append(t.id) or (jedi, "the script", ["an", "argument"]))
+        got = await core.transfer_login_parts(t.id)
+        check("its tab connects: connect it first (the terminal's words, a warning)", got == {"error": "connect jedi first", "severity": "warning"}, got)
+        check("…and nothing was asked of the cluster", asked == [], asked)
+        jedi.connection = None
+        check("…not connected at all: the same", await core.transfer_login_parts(t.id) == {"error": "connect jedi first", "severity": "warning"} and asked == [])
+        jedi.connection = types.SimpleNamespace(ready=True, state="ready")
+        got = await core.transfer_login_parts(t.id)
+        check("ready: what the terminal runs there", asked == [t.id] and got == {"uid": 77, "cluster": "jedi", "command": ["sh", "-c", "the script", "sh", "an", "argument"],
+                                                                               "other": t.dest_name}, got)
+        check("a transfer that is gone", await core.transfer_login_parts("nope") == {"error": "this transfer was deleted", "severity": "warning"})
+      finally: # (the stand-in server goes before the app ends: it cannot be stopped)
+        app.webui.server = None
+      await pilot.press("q")
+  asyncio.run(main())
