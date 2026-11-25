@@ -304,7 +304,7 @@ def test_a_transfer_in_its_subtab(check, core, monkeypatch):
           ["≡ All transfers", "⇄ Endpoints"] and shown(lst.box) and core.manager.get(a.id) is a and core.transfer_viewers == {}, labels(panel.subtabs))
     lst.open(a.id)
     lst.open(b.id)
-    await until(core, lambda: len(core.manager.shown) == 2)
+    await until(core, lambda: list(core.manager.shown) == [b.id])
     a.state = "new"
     core.manager.delete_transfer(a.id) # (deleted, in any view)
     ok = await until(core, lambda: f"transfer {a.id}" not in panel.views)

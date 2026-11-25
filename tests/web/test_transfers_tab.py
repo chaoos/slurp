@@ -214,3 +214,36 @@ def test_who_needs_the_endpoints_gets_them(check, core, monkeypatch):
     ok = await until(core, lambda: core.transfers()["endpoints"] is None)
     check("…both: no longer asked for", ok and said[-1] == ((), False), said)
   simulate(core, scenario)
+
+
+def test_a_transfer_is_shown_while_its_subtab_is(check, core):
+  from test_pages import simulate
+  local, daint, jureca = with_tabs(core)
+  a, b = core.transfer("alpha", daint, local), core.transfer("beta", local, daint)
+  async def scenario(user, server):
+    core.server = server
+    await user.open("/")
+    panel = await to_transfers(user, core)
+    view = view_of(user)
+    details = lambda: [t.name for t in (a, b) if core.transfers()["transfers"][t.id]["details"] is not None]
+    panel.open_transfer(a.id)
+    panel.open_transfer(b.id)
+    ok = await until(core, lambda: list(core.manager.shown) == [b.id])
+    check("two transfers opened: the one whose subtab is shown is the one the app looks at (its details, its run more often)",
+          ok and details() == ["beta"] and core.transfer_viewers == {panel.viewer: ((b.id,), False)}, (list(core.manager.shown), details()))
+    panel.subtabs.set_value(f"transfer {a.id}")
+    ok = await until(core, lambda: list(core.manager.shown) == [a.id] and details() == ["alpha"])
+    check("the other's subtab shown: that one", ok, (list(core.manager.shown), details()))
+    panel.show("list")
+    ok = await until(core, lambda: not core.manager.shown and details() == [])
+    check("the list shown: none (both subtabs are still there)", ok and len(panel.views) == 2 and core.transfer_viewers == {},
+          (list(core.manager.shown), details()))
+    panel.subtabs.set_value(f"transfer {a.id}")
+    await until(core, lambda: list(core.manager.shown) == [a.id])
+    view.tabs.set_value("11") # (the browser goes to a cluster tab)
+    ok = await until(core, lambda: not core.manager.shown and details() == [])
+    check("a cluster tab shown: none", ok and core.transfer_viewers == {}, (list(core.manager.shown), details()))
+    view.tabs.set_value("transfers")
+    ok = await until(core, lambda: list(core.manager.shown) == [a.id] and details() == ["alpha"])
+    check("Transfers again (its subtab as it was left): shown again", ok, (list(core.manager.shown), details()))
+  simulate(core, scenario)

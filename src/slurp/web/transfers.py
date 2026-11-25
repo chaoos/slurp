@@ -4,8 +4,8 @@ name (it follows a rename), closed when its transfer is gone. It has no connecti
 goes to that cluster's tab (view.show_cluster).
 
 What it shows is the app's snapshot of the transfers (core.transfers(): ui/webcore_transfers.py), heard of by the topic
-"transfers"; the panel says to the app what this page shows (the transfers opened: their details; the endpoints while
-their subtab or a wizard is shown)."""
+"transfers"; the panel says to the app what this page shows (the transfer whose subtab is the one shown, while the
+browser shows Transfers: its details; the endpoints while their subtab or a wizard is shown)."""
 
 import asyncio
 
@@ -67,8 +67,8 @@ class TransfersPanel(SubtabPanel):
     return self.core.transfers()
 
   def entry(self, tid):
-    """A transfer in the snapshot ({"t": its copy, "ends", "client", "checking", "verifying", "reloaded", "details"});
-    None: it is gone"""
+    """A transfer in the snapshot ({"t": its copy, "ends", "client", "checking", "verifying", "reloaded", "details":
+    None while its subtab is not the one shown, and until the app heard that it is}); None: it is gone"""
     return self.snapshot()["transfers"].get(tid)
 
   def subscribe(self, fn):
@@ -91,11 +91,17 @@ class TransfersPanel(SubtabPanel):
     self.say_soon()
 
   # ---- what this page shows, said to the app
+  def transfers_shown(self):
+    """The transfers this browser shows now: the one whose subtab is the one shown, while it shows the Transfers tab
+    (not every one it has a subtab of: the app looks at a shown one's run every few seconds, at its login)"""
+    name = self.subtabs.value or ""
+    return (name.split(" ", 1)[1],) if self.view.in_transfers and name.startswith("transfer ") and name in self.views else ()
+
   async def say_shown(self):
-    """What this page shows now (the transfers in its subtabs, whether the endpoints) to the app, if it changed ->
-    the snapshot"""
+    """What this page shows now (the transfer of the subtab shown, whether the endpoints) to the app, if it changed
+    -> the snapshot"""
     async with self.saying: # (one at a time: who comes while it is being said waits for the answer, then has it)
-      now = (tuple(name.split(" ", 1)[1] for name in self.views if name.startswith("transfer ")), bool(self.needs))
+      now = (self.transfers_shown(), bool(self.needs))
       if now != self.said:
         try:
           await self.core.transfers_shown(self.viewer, *now)
@@ -149,7 +155,7 @@ class TransfersPanel(SubtabPanel):
 
   def shown(self):
     """The tab is shown, or another of its subtabs: the list works only while it is the one shown, the endpoints are
-    in the snapshot only while their subtab is"""
+    in the snapshot only while their subtab is, a transfer's details only while its subtab is"""
     on = self.view.in_transfers
     self.list.active(on and self.subtabs.value == LIST)
     (self.needs.add if on and self.subtabs.value == ENDPOINTS else self.needs.discard)(ENDPOINTS)

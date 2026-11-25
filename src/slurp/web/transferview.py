@@ -10,7 +10,8 @@ from ..transfer import model as M
 
 class TransferView:
   """The transfer with the id tid, in the box of its subtab. panel: the TransfersPanel (web/transfers.py): it gives the
-  snapshot's entry of the transfer (panel.entry(tid): its details too, while its subtab is open) and tells of a new
+  snapshot's entry of the transfer (panel.entry(tid): its details too, while its subtab is the one shown: None when
+  it is made and while another subtab or a cluster tab is shown) and tells of a new
   one (panel.subscribe: ended in ended(), which the panel calls when the subtab closes or the page goes)"""
 
   def __init__(self, panel, tid, box):
