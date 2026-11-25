@@ -196,3 +196,44 @@ def test_no_reload_while_hidden(check, core, monkeypatch):
     check("hidden (the job list shown): no reload", len(loads) == before, (before, loads))
   from test_pages import simulate
   simulate(core, scenario)
+
+
+def test_a_reload_replaces_the_one_that_runs(check, core, monkeypatch):
+  """A load asked while one runs (after a cancel, a progress file chosen) replaces it: the view shows the newer one"""
+  import gc
+  import threading
+  from slurp.cluster import details
+  from slurp.web.jobview import JobView
+  first, loads = threading.Event(), []
+  def load_details(job):
+    loads.append(job.jid)
+    if len(loads) == 1:
+      first.wait(5) # (the first load hangs on)
+      return {"files": [Entry("stdout", "the first load's")], "sstat": {}, "nodes": [], "progress": None}
+    return {"files": [Entry("stdout", "the second load's")], "sstat": {}, "nodes": [], "progress": None}
+  monkeypatch.setattr(details, "load_details", load_details)
+  cluster = ClusterState("Local")
+  job = a_job()
+  cluster.jobs = {job.jid: job}
+  cluster.loaded, cluster.updated = True, datetime(2026, 11, 16, 10, 30)
+  core.rows[0] = dict(core.rows[0], in_tui=True)
+  core.clusters[10] = cluster
+  async def scenario(user, server):
+    from nicegui import ui
+    await user.open("/")
+    await user.should_see("1 queued")
+    table = [t for t in user.find(ui.table).elements if any(c["name"] == "jobid" for c in t.columns)][0]
+    emit(table, "rowClick", [{}, {"key": "9001", "kind": "job"}, 0])
+    await until(lambda: len(loads) == 1)
+    view = next(o for o in gc.get_objects() if isinstance(o, JobView))
+    view.load() # (as a cancel does, while the first load runs)
+    def seen(text):
+      from nicegui import ui
+      return any(text in getattr(e, "text", "") for e in user.client.elements.values() if isinstance(e, ui.label))
+    ok = await until(lambda: seen("the second load's"))
+    first.set()
+    await asyncio.sleep(0.5)
+    check("the second load asked: it runs, its result shown, the first one's not", ok and len(loads) == 2
+          and not seen("the first load's") and not view.loading, (loads, view.loading))
+  from test_pages import simulate
+  simulate(core, scenario)

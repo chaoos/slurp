@@ -51,6 +51,7 @@ class JobView:
     self.job = cluster.jobs.get(jid) if cluster is not None else None
     self.details = {"files": [], "sstat": {}, "nodes": []}
     self.loading = False
+    self.generation = 0 # (of the loads: a newer one replaces the one that runs, as the TUI's exclusive load)
     self.last_refresh = time.time()
     self.outer = box # (its subtab's box: hidden while another subtab, or another tab, is shown)
     with box:
@@ -101,7 +102,9 @@ class JobView:
 
   # ---- loading (the TUI's load: the job asked again, then its details)
   def load(self, refresh_job=False):
-    if self.loading or self.job is None:
+    """The job again (refresh_job: also its state, times, …) and its details; a load that runs is replaced (it may
+    have started before a change, e.g. a cancel, that this one is to show)"""
+    if self.job is None:
       return
     cluster = self.cluster()
     if cluster is None or cluster.destination and cluster.connection is None:
@@ -109,6 +112,10 @@ class JobView:
     from ..cluster.details import load_details
     from ..cluster.jobs import annotate, load_jobs
     job = self.job
+    if self.loading:
+      self.scheduler.cancel_group("details")
+    self.generation += 1
+    generation = self.generation
     self.loading = True
     self.reload_button.text, self.reload_button.enabled = "Reloading …", False
     def work():
@@ -118,6 +125,8 @@ class JobView:
         j = next((x for x in jobs if x.jid == j.jid), j)
       return j, load_details(j)
     def done(result):
+      if generation != self.generation: # (replaced by a newer load)
+        return
       self.loading = False
       self.reload_button.text, self.reload_button.enabled = "↻ Reload", True
       self.last_refresh = time.time()
