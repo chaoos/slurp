@@ -2683,32 +2683,27 @@ class Slurp(TransfersTab, App):
 
   def category_targets(self):
     """The jobs c works on: the marked rows (an array's row: the array), else the row under the cursor; as job ids"""
-    keys = sorted(self.cluster.view.marked) or ([k] if (k := self.cursor_key()) else [])
-    jids = [k.partition("|")[2] if k.startswith("group|") else k for k in keys]
-    return list(dict.fromkeys(jids))
+    from ..jobactions import category_targets # (also the web UI's)
+    return category_targets(self.cluster.view.marked, self.cursor_key())
 
   def action_categorize(self):
     """c in the job list: the marked rows (else the row under the cursor) in a category"""
+    from ..jobactions import marked_arrays
     jids = self.category_targets()
     if not jids:
       self.notify("no job here to categorize", severity="warning")
       return
-    self.categorize_jobs(jids, {k.partition("|")[2] for k in self.cluster.view.marked if k.startswith("group|")})
+    self.categorize_jobs(jids, marked_arrays(self.cluster.view.marked))
 
   def categorize_jobs(self, jids, arrays=(), after=None):
     """Ask for the category of the jobs (ids; arrays: those that are whole arrays), then put them in it"""
+    from ..jobactions import categorize_request, categorized_text # (what it keeps and says: also the web UI's)
     from .screens.categories import CategorizeScreen, change_categories
     cluster = self.cluster
     if cluster.categories is None:
       self.notify("the categories are not read yet (they come with the job list)", severity="warning")
       return
-    names = {}
-    for jid in jids:
-      job = cluster.jobs.get(jid) or next((j for j in cluster.jobs.values() if j.jid.partition("_")[0] == jid), None)
-      if job is not None:
-        names[jid] = job.rec.get("JobName") or ""
-    shown = ", ".join(f"{j} (array)" if j in arrays else j for j in jids[:6]) + (" …" if len(jids) > 6 else "")
-    describe = f"{'job' if len(jids) == 1 else f'{len(jids)} jobs'}: {shown}"
+    names, describe = categorize_request(cluster.jobs, jids, arrays)
     def answered(result):
       if not result:
         return
@@ -2718,8 +2713,7 @@ class Slurp(TransfersTab, App):
         self.populate()
         if after is not None:
           after()
-        n = f"{len(jids)} job{'s' if len(jids) != 1 else ''}"
-        self.notify(f"{n} put in {path}" if what == "assign" else f"{n} taken out of their category", title=cluster.name)
+        self.notify(categorized_text(len(jids), what, path), title=cluster.name)
       op = ["assign", list(jids), path, names] if what == "assign" else ["unassign", list(jids)]
       change_categories(self, cluster, op, done, "categorizing jobs")
     self.push_screen(CategorizeScreen(cluster.categories, jids, describe), answered)

@@ -30,17 +30,14 @@ def category_text(path, style=""):
 
 def fill_tree(tree, store, counts=True):
   """The categories as the nodes of a tree (data: the path; the root: "" for all of them)"""
+  from ...jobactions import category_nodes # (the tree as data: also the web UI's)
   tree.clear()
   tree.root.data = ""
-  def add(node, path):
-    for child in store.children(path):
-      n = store.count(child)
-      hidden = child in store.hidden
-      label = Text.assemble((cat.leaf(child), "dim" if hidden else ""), (f"  {n}", "dim") if counts and n else "",
-                            ("  hidden", "dim italic") if hidden and counts else "")
-      sub = node.add(label, data=child, expand=True)
-      add(sub, child)
-  add(tree.root, "")
+  def add(node, children):
+    for child in children:
+      sub = node.add(Text.assemble(*child["parts"]), data=child["path"], expand=True)
+      add(sub, child["children"])
+  add(tree.root, category_nodes(store, counts))
   tree.root.expand()
 
 def find_node(tree, path):
@@ -199,20 +196,16 @@ class CategorizeScreen(ModalScreen[tuple | None]):
     self.store, self.jids, self.describe = store, list(jids), describe
 
   def compose(self) -> ComposeResult:
-    now = {}
-    for jid in self.jids:
-      c = self.store.category_of(jid)
-      now[c] = now.get(c, 0) + 1
-    self.current = [c for c in now if c]
+    from ...jobactions import CATEGORIZE_NOTE, CATEGORIZE_PLACEHOLDER, categorize_now # (also the web UI's)
+    now, self.current = categorize_now(self.store, self.jids)
     with Vertical(id="cz-dialog"):
       yield Static(f"Categorize {self.describe}", id="cz-title", markup=False)
-      yield Static("now in: " + ", ".join(f"{c or 'no category'}" + (f" ({n})" if len(now) > 1 else "") for c, n in sorted(now.items())),
-                   id="cz-now", markup=False)
+      yield Static(now, id="cz-now", markup=False)
       tree = Tree("all categories", id="cz-tree")
       tree.show_root = False
       yield tree
-      yield Input(self.current[0] if len(self.current) == 1 else "", id="cz-path", placeholder="a category: pick one above, or type a new one (project X/production runs)")
-      yield Static("A new name makes the category (a/b: b in a). An array goes in as a whole, with all its tasks.", id="cz-note")
+      yield Input(self.current[0] if len(self.current) == 1 else "", id="cz-path", placeholder=CATEGORIZE_PLACEHOLDER)
+      yield Static(CATEGORIZE_NOTE, id="cz-note")
       yield Static(id="cz-error")
       with Horizontal(id="cz-buttons"):
         yield Button("Cancel", id="cz-cancel", compact=True)

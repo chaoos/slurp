@@ -1,6 +1,5 @@
 """Small widgets and helpers shared by the windows"""
 
-import shlex
 import time
 from datetime import datetime
 
@@ -105,9 +104,7 @@ def bash_editor(text, id, read_only=False):
     editor.language = "bash"
   return editor
 
-def command_args(text):
-  """argv of a command typed in an editor: lines may end with a backslash, the lines are joined"""
-  return shlex.split(text.replace("\\\n", " ").replace("\n", " "))
+from ..jobactions import command_args # noqa: E402, F401 (a job's actions as data: also the web UI's)
 
 def url_text(url, label=None):
   """A link in a text: underlined; a click on it opens it (open_clicked_url), a terminal that knows hyperlinks also

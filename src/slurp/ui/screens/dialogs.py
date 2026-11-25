@@ -1,7 +1,6 @@
 """Dialogs: confirmations, commands to submit (interactive jobs, restarts, array ranges), new tabs"""
 
 import os
-import re
 import shlex
 import base64
 import shutil
@@ -22,7 +21,7 @@ from textual.suggester import SuggestFromList
 
 
 from ...cluster.remote import in_background, run
-from ...cluster.jobs import compress_array_ids, env_summary, with_array_spec
+from ...cluster.jobs import with_array_spec
 from ..widgets import bash_editor, command_args, open_clicked_url
 
 class ConfirmScreen(ModalScreen[bool]):
@@ -113,9 +112,7 @@ class CommandScreen(ModalScreen[list[str] | None]):
   def action_cancel(self):
     self.dismiss(None)
 
-def array_range(start, stop, step):
-  """sbatch --array expression of a range"""
-  return f"{start}-{stop}" + (f":{step}" if step != 1 else "") if stop != start else str(start)
+from ...jobactions import array_range # noqa: E402, F401 (a job's actions as data: also the web UI's)
 
 TIME_LIMITS = ["00:30:00", "01:00:00", "02:00:00", "04:00:00", "08:00:00", "12:00:00", "1-00:00:00"]
 
@@ -231,53 +228,21 @@ class RunArrayScreen(ModalScreen[list[str] | None]):
     self.update()
     self.query_one("#array-start").focus()
 
-  def task_ids(self):
-    try:
-      start, stop, step = (int(self.query_one(f"#array-{k}", Input).value) for k in ("start", "stop", "step"))
-    except ValueError:
-      return None
-    if start < 0 or stop < start or step < 1:
-      return None
-    return start, stop, step
-
   @on(Input.Changed)
   def update(self, event=None):
-    warning = self.query_one("#array-warning", Static)
-    r = self.task_ids()
-    if r is None:
-      warning.update(Text("start, stop and step must be numbers with 0 ≤ start ≤ stop and step ≥ 1", style="red"))
-      return
-    start, stop, step = r
-    ids = range(start, stop + 1, step)
-    busy = {}
-    for i in ids:
-      state = self.states.get(str(i), "").split()
-      state = state[0].rstrip("+") if state else ""
-      if state in ("RUNNING", "COMPLETED", "PENDING", "COMPLETING", "CONFIGURING"):
-        busy.setdefault(state.lower(), []).append(i)
-    shown, off = array_ids_text(array_range(start, stop, step))
-    if busy:
-      text = Text("Warning: the range overlaps tasks of this array that are " + "; ".join(
-        f"{state} ({compress_array_ids(tasks)})" for state, tasks in busy.items()) + ". They would run again.",
-        style="bold yellow")
-    else:
-      text = Text(f"{len(ids)} task{'s' if len(ids) != 1 else ''}, none of them running, queued or completed", style="green")
-    text.append(f"\n{shown}")
-    if off:
-      text.append(f" · {off}", style="bold yellow")
-    warning.update(text)
-    self.query_one("#array-command", TextArea).load_text(shlex.join(with_array_spec(self.args, array_range(start, stop, step))))
+    from ...jobactions import run_array_check # (what it says: also the web UI's)
+    parts, spec = run_array_check(self.states, *(self.query_one(f"#array-{k}", Input).value for k in ("start", "stop", "step")))
+    self.query_one("#array-warning", Static).update(Text.assemble(*parts))
+    if spec is not None:
+      self.query_one("#array-command", TextArea).load_text(shlex.join(with_array_spec(self.args, spec)))
 
   @on(Button.Pressed, "#array-submit")
   def submit(self, event):
     event.stop()
-    try:
-      args = command_args(self.query_one("#array-command", TextArea).text)
-    except ValueError as e:
-      self.notify(f"invalid command: {e}", severity="error")
-      return
-    if not args or os.path.basename(args[0]) != "sbatch":
-      self.notify("the command must start with sbatch", severity="error")
+    from ...jobactions import array_command
+    args, why = array_command(self.query_one("#array-command", TextArea).text)
+    if why:
+      self.notify(why, severity="error")
       return
     self.dismiss(args)
 
@@ -289,62 +254,7 @@ class RunArrayScreen(ModalScreen[list[str] | None]):
   def action_cancel(self):
     self.dismiss(None)
 
-ARRAY_SPEC = re.compile(r"(\d+(-\d+(:\d+)?)?)(,\d+(-\d+(:\d+)?)?)*(%\d+)?")
-
-def array_parts(spec):
-  """The ranges of an sbatch --array expression (1-100:2,200%10): [(start, stop, step, last)], last the last id the
-  range gets (with a step not always its stop: 1-10:4 is 1, 5, 9); None if it is not one"""
-  if not ARRAY_SPEC.fullmatch(spec or ""):
-    return None
-  parts = []
-  for part in spec.split("%")[0].split(","):
-    m = re.fullmatch(r"(\d+)(?:-(\d+)(?::(\d+))?)?", part)
-    start = int(m[1]); stop = int(m[2]) if m[2] else start; step = int(m[3]) if m[3] else 1
-    if stop < start or step < 1:
-      return None
-    parts.append((start, stop, step, start + (stop - start) // step * step))
-  return parts
-
-def array_task_count(spec):
-  """The number of tasks of an sbatch --array expression (1-100:2,200%10), None if it is not one"""
-  parts = array_parts(spec)
-  if parts is None:
-    return None
-  if sum((stop - start) // step + 1 for start, stop, step, _ in parts) > 2_000_000: # (no set of millions: as if apart)
-    return sum((stop - start) // step + 1 for start, stop, step, _ in parts)
-  ids = set()
-  for start, stop, step, _ in parts:
-    ids.update(range(start, stop + 1, step))
-  return len(ids)
-
-def array_ids_text(spec):
-  """Which ids an --array expression gives: (the first and the last id, with the first few; a warning for each range
-  whose last id is not its end, or "")"""
-  parts = array_parts(spec)
-  if not parts:
-    return "", ""
-  first, last = min(p[0] for p in parts), max(p[3] for p in parts)
-  few = []
-  for start, stop, step, _ in sorted(parts):
-    for i in range(start, min(stop, start + 4 * step) + 1, step):
-      if i not in few:
-        few.append(i)
-  few = sorted(few)
-  count = array_task_count(spec)
-  if count == 1:
-    ids = f"id {first}"
-  elif count <= 4:
-    ids = "ids " + ", ".join(map(str, sorted(set(few) | {last})[:count]))
-  else:
-    ids = f"ids {', '.join(map(str, few[:3]))}, …, {last}"
-  ids += f" (first {first}, last {last})" if count > 1 else ""
-  off = [f"{start}-{stop}:{step}: the last id is {end}, not {stop} (steps of {step} from {start} do not reach {stop})"
-         for start, stop, step, end in parts if end != stop]
-  return ids, "; ".join(off)
-
-def without_array(args):
-  """An sbatch argv without its --array options"""
-  return [args[0], *with_array_spec(args, "x")[2:]] if args else args
+from ...jobactions import ARRAY_SPEC, array_ids_text, array_parts, array_task_count, without_array # noqa: E402, F401 (also the web UI's)
 
 class SubmitScriptScreen(ModalScreen[list[str] | None]):
   """Submit a job script: the sbatch command, editable, and an array range (empty: as the script says) that writes
@@ -471,23 +381,19 @@ class RestartScreen(ModalScreen[dict | None]):
     self.custom_command = self.default_command
 
   def compose(self) -> ComposeResult:
+    from ...jobactions import RESTART_COMMAND, RESTART_CURRENT, RESTART_CUSTOM, restart_env_label, restart_script_label # (also the web UI's)
     with Vertical(id="restart-dialog"):
       yield Static(f"Restart job {self.jid}", id="restart-title")
       with RadioSet(id="restart-options"):
-        yield RadioButton("Use the current restart command", value=True)
+        yield RadioButton(RESTART_CURRENT, value=True)
         yield RadioButton(self.retry_label, disabled=self.retry_args is None)
-        yield RadioButton("Custom command")
-      yield Label("Command to submit (editable in Custom mode)", id="restart-command-label")
+        yield RadioButton(RESTART_CUSTOM)
+      yield Label(RESTART_COMMAND, id="restart-command-label")
       yield bash_editor(self.default_command, "restart-command", read_only=True)
-      env, script = self.original["env"], self.original["script"]
-      yield Checkbox("Same environment as the original job" + (f" ({env_summary(env)})" if env else
-                     " (not available: this cluster does not store job environments, sacct --env-vars is empty; "
-                     "the environment of the login is used)"), value=bool(env), disabled=not env, id="restart-same-env", compact=True)
-      usable = bool(script) and self.original["script_arg"] is not None
-      yield Checkbox("Same batch script as submitted" + (" (from Slurm; the file on disk may have changed)" if usable else
-                     " (not available: Slurm has not kept it, or the script is not an argument of the command)"
-                     if not script else " (kept by Slurm, but the script argument of the command is not clear)"),
-                     value=usable, disabled=not usable, id="restart-same-script", compact=True)
+      env = self.original["env"]
+      yield Checkbox(restart_env_label(env), value=bool(env), disabled=not env, id="restart-same-env", compact=True)
+      label, usable = restart_script_label(self.original)
+      yield Checkbox(label, value=usable, disabled=not usable, id="restart-same-script", compact=True)
       with Horizontal(id="restart-buttons"):
         yield Button("Cancel", id="restart-cancel", compact=True)
         yield Button("Submit job", id="restart-submit", variant="primary", compact=True)
@@ -519,25 +425,14 @@ class RestartScreen(ModalScreen[dict | None]):
   @on(Button.Pressed, "#restart-submit")
   def submit(self, event):
     event.stop()
-    index = self.query_one("#restart-options", RadioSet).pressed_index
-    if index == 0:
-      args = self.default_args
-    elif index == 1 and self.retry_args is not None:
-      args = self.retry_args
-    elif index == 2:
-      try:
-        args = command_args(self.query_one("#restart-command", TextArea).text)
-      except ValueError as e:
-        self.notify(f"Invalid command: {e}", severity="error")
-        return
-      if not args or os.path.basename(args[0]) != "sbatch":
-        self.notify("The restart command must start with sbatch", severity="error")
-        return
-    else:
-      self.notify("Select a restart command", severity="warning")
+    from ...jobactions import restart_choice
+    answer, why = restart_choice(self.query_one("#restart-options", RadioSet).pressed_index, self.default_args, self.retry_args,
+                                 self.query_one("#restart-command", TextArea).text, self.query_one("#restart-same-env", Checkbox).value,
+                                 self.query_one("#restart-same-script", Checkbox).value)
+    if why:
+      self.notify(why[0], severity=why[1])
       return
-    self.dismiss({"args": list(args), "same_env": self.query_one("#restart-same-env", Checkbox).value,
-                  "same_script": self.query_one("#restart-same-script", Checkbox).value and index != 2})
+    self.dismiss(answer)
 
   def action_cancel(self):
     self.dismiss(None)
