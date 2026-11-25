@@ -19,19 +19,16 @@ def code(text, language):
   except Exception:
     return Text(text)
 
-def finding_title(f, with_line=True):
-  where = f"line {f.line} · " if with_line and f.line else ""
-  return f"{f.icon} {f.rule.id} · {where}{f.evidence}"
+from ...findings import MUTE_TIP, MUTED, finding_key, finding_parts, finding_title, mute_rule, summary_parts # noqa: E402,F401 (also the web UI's)
 
 def finding_body(f):
-  """Markup of the details of a finding: what it implies, how to fix it, the link to the catalogue"""
-  r = f.rule
+  """Markup of the details of a finding: what it implies, how to fix it, the link to the catalogue (finding_parts)"""
   esc = lambda s: s.replace("[", r"\[")
-  parts = [f"[b]{esc(r.title)}[/b]",
-           f"[b]Why it matters:[/b] {esc(r.implies)}",
-           f"[b]How to fix:[/b] {esc(f.fix or r.fix)}"]
-  parts.append(f"[@click=app.rule_catalogue('{r.id}')][u]{r.id} in the rule catalogue →[/u][/]")
-  return "\n".join(parts)
+  def markup(part):
+    if len(part) == 3: # (the catalogue at its rule)
+      return f"[@click=app.rule_catalogue('{part[2].partition(':')[2]}')][u]{part[0]}[/u][/]"
+    return f"[b]{esc(part[0])}[/b]" if part[1] == "bold" else esc(part[0])
+  return "\n".join("".join(markup(p) for p in line) for line in finding_parts(f))
 
 class FindingsView(Vertical):
   """The findings of a check: a summary line, then one collapsible entry per finding (the most severe first).
@@ -72,7 +69,7 @@ class FindingsView(Vertical):
 
   @staticmethod
   def key(f):
-    return (f.rule.id, f.line, f.evidence, f.severity)
+    return finding_key(f)
 
   def show(self, findings, note=""):
     """Show findings. A second phase of a check (the environment, seconds later) shows them again: the entries stay
@@ -81,21 +78,9 @@ class FindingsView(Vertical):
     same = [self.key(f) for f in findings] == [self.key(f) for f in self.findings] and self.query(Collapsible)
     expanded = {getattr(c, "finding_key", None) for c in self.query(Collapsible) if not c.collapsed}
     self.findings = findings
-    c = checks.counts(findings)
-    if not findings:
-      summary = Text("✓ no problems found", style="green")
-    else:
-      summary = Text()
-      for sev, word in ((checks.ERROR, "errors"), (checks.WARNING, "warnings"), (checks.INFO, "hints")):
-        if c[sev]:
-          if summary:
-            summary.append(" · ")
-          summary.append(f"{checks.SEVERITY_ICON[sev]} {c[sev]} {word if c[sev] != 1 else word[:-1]}", style=checks.SEVERITY_STYLE[sev])
-      summary.append("  (open an entry for the details; ", style="dim")
-      summary.append("rule catalogue", style="dim underline")
-      summary.append(")", style="dim")
-    if note:
-      summary.append(f"  {note}", style="dim")
+    summary = Text() if findings else Text(style="green") # (no problems: green, the note too)
+    for part in summary_parts(findings, note): # (a click on the line opens the catalogue: its link is only underlined)
+      summary.append(part[0], style="dim underline" if len(part) == 3 else part[1] or None)
     self.query_one(".fv-summary", Static).update(summary)
     if same:
       return
@@ -112,8 +97,7 @@ class FindingsView(Vertical):
       buttons = []
       if self.line_buttons and f.line:
         buttons.append(button(f"Go to line {f.line}", "fv-line", f))
-      buttons.append(button(f"Mute {f.rule.id} everywhere", "fv-mute", f,
-                            tooltip="never report this rule again (\"checks_muted\" in the config)"))
+      buttons.append(button(f"Mute {f.rule.id} everywhere", "fv-mute", f, tooltip=MUTE_TIP))
       if hasattr(self.screen, "mute_in_script"):
         buttons.append(button(f"Mute {f.rule.id} in this script", "fv-mute-script", f, tooltip="adds # slurp: ignore to the script"))
       body.append(Horizontal(*buttons, classes="fv-row"))
@@ -138,11 +122,9 @@ class FindingsView(Vertical):
   @on(Button.Pressed, ".fv-mute")
   def mute(self, event):
     event.stop()
-    from ...config import load_config, update_config
     f = event.button.finding
-    muted = sorted(set((load_config().get("checks_muted") or [])) | {f.rule.id})
-    update_config(checks_muted=muted)
-    self.app.notify(f"{f.rule.id} is muted (to report it again: remove it from \"checks_muted\" in the config)", timeout=6)
+    mute_rule(f.rule.id)
+    self.app.notify(MUTED.format(f.rule.id), timeout=6)
     recheck = getattr(self.screen, "recheck", None)
     if recheck:
       recheck()
@@ -371,13 +353,11 @@ class FixPreviewScreen(ModalScreen):
     self.path, self.target, self.old, self.new, self.done = path, target, old, new, done
 
   def compose(self):
-    import difflib
-    diff = self.diff = "".join(difflib.unified_diff(self.old.replace("\r", "").splitlines(True), self.new.splitlines(True),
-                                        self.path, self.target))
+    from ...checks.fixes import fixes_diff, fixes_text
+    diff = self.diff = fixes_diff(self.path, self.target, self.old, self.new)
     with Vertical(id="fx-dialog"):
       yield Static(f"Fixed copy of {self.path}", id="fx-title")
-      yield Static(Text("\n".join(f"• {d}" for d in self.done) + "\n\nThe original stays as it is. Fixes that need your "
-                        "decision (memory units, time limits, paths) are not made: see the findings.", style=""), id="fx-done")
+      yield Static(Text(fixes_text(self.done), style=""), id="fx-done")
       with VerticalScroll(id="fx-diff"):
         yield Static(code(diff, "diff"), id="fx-diff-text")
       with Horizontal(id="fx-buttons"):

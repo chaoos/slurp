@@ -400,8 +400,9 @@ class JobScreen(SplitScreen):
   live = None     # the result of Placement
 
   def run_checks(self):
+    from ...findings import CHECKING
     view = self.query_one("#job-checks", FindingsView)
-    view.busy(Text("checking the script and the job …", style="dim"))
+    view.busy(Text(CHECKING, style="dim"))
     self.check_worker(self.job, self.live)
 
   @cluster_work("checks")
@@ -422,18 +423,10 @@ class JobScreen(SplitScreen):
       self.app.call_from_thread(self.checks_done, findings, ctx)
 
   def checks_done(self, findings, ctx, environment_follows=False):
+    from ...findings import checks_note
     self.check_context = ctx
     self.job.checks = findings
-    source = ""
-    if ctx.script is None:
-      source = "(no batch script known: only the job record is checked)"
-    elif ctx.submitted:
-      source = "(the script as submitted)"
-    elif ctx.on_disk:
-      source = "(the script file as it is now)"
-    if environment_follows:
-      source += " (checking the environment on the login node …)"
-    self.query_one("#job-checks", FindingsView).show(findings, source.strip())
+    self.query_one("#job-checks", FindingsView).show(findings, checks_note(ctx, environment_follows))
 
   @on(Button.Pressed, "#checks-run")
   def checks_run_pressed(self, event):
@@ -455,18 +448,14 @@ class JobScreen(SplitScreen):
     if ctx is None or ctx.script is None:
       self.notify("no batch script known for this job", severity="warning")
       return
-    from ...checks.fixes import apply_fixes, fixed_name
+    from ...checks.fixes import apply_fixes, fixed_copy_paths
     from .checks import FixPreviewScreen
     from .script import write_fixed_copy
     new, done = apply_fixes(ctx.script.text, self.job.checks or [])
     if not done:
       self.notify("none of the findings can be fixed automatically: see How to fix in each", timeout=6)
       return
-    _, script_arg = checks.submit_options(self.job.rec.get("SubmitLine") or "")
-    workdir = self.job.rec.get("WorkDir") or ""
-    base = os.path.join(workdir, script_arg) if script_arg and not os.path.isabs(script_arg) else script_arg or \
-           os.path.join(workdir, f"{self.job.rec.get('JobName') or 'job'}.sh")
-    target = fixed_name(base)
+    base, target = fixed_copy_paths(self.job)
     self.app.push_screen(FixPreviewScreen(base, target, ctx.script.text, new, done),
                          lambda ok: write_fixed_copy(self, target, new) if ok else None)
 

@@ -571,15 +571,9 @@ class ScriptScreen(SplitScreen):
 
 def write_fixed_copy(screen, target, text):
   """Write the copy (target, or target with a number if it exists) and open it in the script view"""
-  from ...cluster.remote import fs_write, fs_exists
+  from ...checks.fixes import write_copy
   def write():
-    path, n = target, 1
-    while fs_exists(path):
-      n += 1
-      stem, ext = os.path.splitext(target)
-      path = f"{stem}{n}{ext}"
-    fs_write(path, text, exclusive=True)
-    return path
+    return write_copy(target, text)
   def written(path):
     if path:
       screen.notify(f"wrote {path}", timeout=5)
