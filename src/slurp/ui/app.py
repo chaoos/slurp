@@ -1980,7 +1980,14 @@ class Slurp(TransfersTab, App):
     cluster.load_started = time.monotonic()
     cluster.loader = start_worker(self, lambda: self.load_worker(cluster, since, scope), f"jobs-{id(cluster)}",
                                   connection=cluster.connection, name=f"loading the jobs of {cluster.name}")
+    self.jobs_changed(cluster)
     self.refresh_status()
+
+  def jobs_changed(self, cluster):
+    """The job list of a tab changed (a load started, listed, loaded, checked or ended, its categories): to the browsers
+    that show it, each of which draws its own rows (web/joblist.py); the categories of the jobs first, here"""
+    joblist.assign_categories(cluster)
+    self.webui.publish(cluster, "jobs")
 
   def load_worker(self, cluster, since, scope):
     worker = get_current_worker()
@@ -2105,6 +2112,7 @@ class Slurp(TransfersTab, App):
     cluster.listed, cluster.from_cache = True, False
     if cluster is self.cluster:
       self.populate()
+    self.jobs_changed(cluster)
     self.refresh_status()
 
   def jobs_loaded(self, cluster, worker, jobs, since, accounts=None):
@@ -2129,6 +2137,7 @@ class Slurp(TransfersTab, App):
       self.check_jobs_later(cluster, jobs)
       from ..cluster import jobcache
       threading.Thread(target=jobcache.save, args=(cluster, jobs), daemon=True, name="keeping the job list").start()
+    self.jobs_changed(cluster)
     self.show_warnings()
     self.refresh_status()
     if any(v.pending for v in cluster.view.views) and (jobs is not None or cluster.no_slurm):
@@ -2230,6 +2239,7 @@ class Slurp(TransfersTab, App):
         self.populate() # (also when the checks failed: no spinners left)
       else:
         cluster.stale_list = True # (drawn again when the job list is shown)
+      self.jobs_changed(cluster)
     cluster.checking = True
     in_background(self, work, done, group=f"checks-{cluster.name}", name="checking the jobs",
                   connection=cluster.connection if cluster.destination else None)
@@ -2279,21 +2289,32 @@ class Slurp(TransfersTab, App):
     self.call_after_refresh(moved)
 
   def action_abort_load(self):
-    cluster = self.cluster
+    aborted = self.abort_load(self.cluster)
+    if aborted is not None:
+      self.notify(self.ABORTED[aborted], timeout=5 if aborted == "files" else 4)
+
+  ABORTED = {"files": "reading the files of the jobs aborted: commands, error files and progress of the new jobs are missing",
+             "list": "loading aborted: the list is the one loaded before"}
+
+  def abort_load(self, cluster):
+    """Abort the load of a tab's job list (one per tab, whoever started it) -> "files" (the new list is shown, its files
+    were not read), "list" (the list is the one loaded before), None (no load ran)"""
     if cluster.loader is None:
-      return
+      return None
     cluster.loader.abort.set()
     cluster.loader.cancel()
     cluster.loader = None
+    aborted = "list"
     if cluster.listed: # the new list is shown, only its files were not read: no spinners turning for ever
       cluster.listed = False
       for job in cluster.jobs.values():
         job.annotated = True
-      self.populate()
-      self.notify("reading the files of the jobs aborted: commands, error files and progress of the new jobs are missing", timeout=5)
-    else:
-      self.notify("loading aborted: the list is the one loaded before", timeout=4)
+      aborted = "files"
+      if cluster is self.cluster:
+        self.populate()
+    self.jobs_changed(cluster)
     self.refresh_status()
+    return aborted
 
   COLLAPSE_MIN = COLLAPSE_MIN # tasks of one array in the list from which they are shown as one row (one alone: its own row)
 

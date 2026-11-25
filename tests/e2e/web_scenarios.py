@@ -144,6 +144,20 @@ async def t_web_link(app, pilot):
     lab = await row(browser, page, "lab", "healthy")
     check("it shows the app's tabs and their connections: this machine, the lab logged in (● healthy)",
           "healthy" in lab and "● local" in local_row, (lab, local_row))
+    # M1: the tab's job list, the TUI's (its rows, its status line); sorted in this browser by a click on a header
+    ok = await shows(browser, page, "run39")
+    status = await browser.run(lambda: page.get_by_test_id("status").filter(visible=True).inner_text())
+    check("the lab's job list in the browser, as the TUI's: its jobs, its status line", ok and "queued (" in status and "updated" in status,
+          status)
+    async def sort_by_name():
+      from playwright.async_api import expect
+      await page.get_by_role("columnheader").filter(has_text="Name").first.click()
+      try:
+        await expect(page.get_by_role("columnheader").filter(has_text="Name ▲")).to_be_visible(timeout=10000)
+      except AssertionError:
+        return False
+      return True
+    check("a click on a header sorts the list by it (marked ▲)", await browser.run(sort_by_name))
     await browser.run(lambda: page.screenshot(path=os.path.join(uis.OUT, f"web_ui-{BROWSER}.png")))
     other = await browser.context()
     page2, status = await open_page(browser, other, f"{base}/?token={link.web_token}")
@@ -206,7 +220,11 @@ async def t_web_link(app, pilot):
     ok = await until(pilot, lambda: second.expired(), 60)
     ended = await shows(browser, page4, "Session ended.")
     check("its time limit: the open web UI says the session ended", ok and ended)
-    status, _ = await fetch(f"http://127.0.0.1:{h.web[1]}/?token={second.web_token}") if h.web else (0, "")
+    for _ in range(50): # (its pages are told first, then its token goes)
+      status, _ = await fetch(f"http://127.0.0.1:{h.web[1]}/?token={second.web_token}") if h.web else (0, "")
+      if status in (403, 0):
+        break
+      await pilot.pause(0.1)
     check("…its token opens nothing any more (or the web view stopped, no web link being left)", status in (403, 0), status)
     ok = await until(pilot, lambda: app.web_port is None and h.web is None and not app.webui.running, 15)
     check("no web link left: the web view and the web UI stop", ok, (app.web_port, h.web, app.webui.running))

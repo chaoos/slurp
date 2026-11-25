@@ -70,6 +70,7 @@ def change_categories(app, cluster, op, done, what="changing the categories"):
       return
     cluster.categories = store
     cluster.pending_categories.append(list(op))
+    app.jobs_changed(cluster) # (the browsers that show its list)
     threading.Thread(target=jobcache.save_pending, args=(cluster,), daemon=True, name="keeping the categories").start()
     app.notify("the cluster cannot be reached: the change is kept here and written to the cluster with the next load",
                title=cluster.name, severity="warning", timeout=8)
@@ -84,6 +85,7 @@ def change_categories(app, cluster, op, done, what="changing the categories"):
       return
     cluster.categories = res[0]
     threading.Thread(target=jobcache.save_pending, args=(cluster,), daemon=True, name="keeping the categories").start()
+    app.jobs_changed(cluster) # (the browsers that show its list)
     done(*res)
   in_background(app, work, changed, group="categories", name=what, connection=cluster.connection)
 

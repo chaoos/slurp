@@ -22,12 +22,34 @@ class FakeCore:
     self.calls = []
     self.sinks = []
     self.login = None # what login_view answers (None: no login)
+    self.clusters = {} # uid -> ClusterState (the tabs' shared objects, as the app has them)
 
   def tabs(self):
     return list(self.rows)
 
   def cluster(self, uid):
-    return None
+    return self.clusters.get(uid)
+
+  async def reload(self, uid):
+    self.calls.append(("reload", uid))
+
+  async def refresh_due(self, uid):
+    self.calls.append(("refresh_due", uid))
+
+  async def abort(self, uid):
+    self.calls.append(("abort", uid))
+    return "list"
+
+  async def set_since(self, uid, value):
+    self.calls.append(("set_since", uid, value))
+    self.clusters[uid].since_value = value
+
+  async def set_scope(self, uid, value):
+    self.calls.append(("set_scope", uid, value))
+    self.clusters[uid].scope = value
+
+  async def set_auto_refresh(self, on):
+    self.calls.append(("set_auto_refresh", on))
 
   async def connect(self, uid):
     self.calls.append(("connect", uid))
@@ -135,3 +157,11 @@ async def raw_get(port, path):
   line = await reader.readline()
   writer.close()
   return int(line.split()[1]) if line.startswith(b"HTTP/") else 0
+
+
+def emit(element, kind, args):
+  """What the browser sends for an element (an event of its, e.g. a table's custom "sort"), as NiceGUI hands it over"""
+  from nicegui.events import GenericEventArguments
+  for listener in list(element._event_listeners.values()):
+    if listener.type == kind:
+      listener.handler(GenericEventArguments(sender=element, client=element.client, args=args))

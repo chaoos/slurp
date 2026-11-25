@@ -15,7 +15,8 @@ sys.meta_path.insert(0, Block())
 
 
 def test_web_imports_no_textual(check):
-  modules = ["slurp.web", "slurp.web.server", "slurp.web.pages", "slurp.web.hub", "slurp.web.workers"]
+  modules = ["slurp.web", "slurp.web.server", "slurp.web.pages", "slurp.web.hub", "slurp.web.workers", "slurp.web.view",
+             "slurp.web.login", "slurp.web.joblist", "slurp.joblist"]
   code = BLOCKER + "".join(f"import {m}\n" for m in modules) + """
 import asyncio, importlib.util
 if importlib.util.find_spec("nicegui"): # (the code where the web UI imports things: its start, a page built and served)
@@ -23,6 +24,9 @@ if importlib.util.find_spec("nicegui"): # (the code where the web UI imports thi
   class Core:
     def tabs(self):
       return [{"id": 0, "name": "Local", "where": "this machine", "connection": "● local", "level": "good"}]
+    def cluster(self, uid):
+      from slurp.state import ClusterState
+      return ClusterState("Local")
   server = WebServer(Core())
   path = server.start()
   async def page():

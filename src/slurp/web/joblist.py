@@ -1,0 +1,314 @@
+"""A tab's job list in a browser: the TUI's job list (slurp/joblist.py decides what it shows and says), with this
+browser's own sort, filter, only problems, marks and opened arrays (the TUI's ViewState, per browser). The list itself
+is the tab's: loaded once for every view (the app's loader; Reload, Abort, "finished since" and the scope act on it),
+its changes pushed by the app (topic "jobs"). Every action the TUI reaches by a key is a visible control here."""
+
+import time
+
+from .. import joblist
+from ..cluster.jobs import COLLAPSE_MIN, array_task_id, collapse_arrays, fmt_time, progress_for_job
+
+# the styles of joblist's texts, as the page's classes
+STYLE_CLASS = {"": "", "bold": "text-weight-bold", "dim": "text-grey-6", "green": "text-green-8",
+               "bold green": "text-green-8 text-weight-bold", "blue": "text-blue-8", "yellow": "text-amber-9",
+               "bold yellow": "text-amber-9 text-weight-bold", "red": "text-red-8", "bold red": "text-red-8 text-weight-bold",
+               "bold magenta": "text-purple-7 text-weight-bold"}
+
+# where the TUI's texts name its keys, the web names its controls (drafts, for Roman's OK)
+HINTS = {"problems": "Only problems: all", "marked": "Categorize…", "hidden": "", "reload": " (Reload)", "abort": ""}
+
+PARTS_CELL = ('<q-td :props="props"><q-spinner v-if="props.row[props.col.name + \'_spin\']" size="1em" color="grey-6"/>'
+              '<template v-else><span v-for="p in props.value" :class="p.c">{{ p.t }}</span></template></q-td>')
+TEXT_CELL = ('<q-td :props="props"><q-spinner v-if="props.row[props.col.name + \'_spin\']" size="1em" color="grey-6"/>'
+             '<template v-else>{{ props.value }}</template></q-td>')
+JOBID_CELL = ('<q-td :props="props"><span :style="{paddingLeft: props.row.under ? \'1.5em\' : \'0\'}">'
+              '<span v-if="props.row.kind === \'array\'" class="cursor-pointer q-pr-xs" @click.stop="$parent.$parent.$emit(\'toggle\', props.row.array)">'
+              '{{ props.row.open ? \'▾\' : \'▸\' }}</span>'
+              '<span v-for="p in props.value" :class="p.c">{{ p.t }}</span></span></q-td>')
+PROGRESS_CELL = ('<q-td :props="props"><q-spinner v-if="props.row.progress_spin" size="1em" color="grey-6"/>'
+                 '<q-linear-progress v-else-if="props.value !== null" :value="props.value" size="10px" style="width: 64px"/></q-td>')
+HEADER_CELL = ('<q-th :props="props" class="cursor-pointer" @click="$parent.$parent.$emit(\'sort\', props.col.name)">'
+               '{{ props.col.label }}</q-th>')
+
+
+def parts(items):
+  return [{"t": text, "c": STYLE_CLASS.get(style, "")} for text, style in items if text]
+
+
+def job_row(job, cluster, under=False):
+  """A job's row of the list (as data: the TUI's cells, joblist's texts)"""
+  rec = job.rec
+  waiting = job.running and not job.annotated # (its files are still being read)
+  progress = progress_for_job(job)
+  checks = job.checks
+  return {"key": job.jid, "kind": "task" if under else "job", "under": under,
+          "jobid": parts([(job.jid, "")]), "name": rec["JobName"], "category": parts(joblist.category_parts(job.category)),
+          "user": rec["User"], "state": parts([(joblist.state_label(job), joblist.state_style(joblist.state_label(job)))]),
+          "progress": (progress.current / progress.total if progress.total else 0.0) if progress else None, "progress_spin": waiting and not progress,
+          "eta_now": parts([joblist.eta_parts(job)]) if not waiting else [], "eta_now_spin": waiting,
+          "nodes": rec["NNodes"], "time": f"{rec['Elapsed']} / {rec['Timelimit']}", "start": joblist.start_text(job),
+          "end": fmt_time(rec["End"]),
+          "checks": parts(joblist.checks_parts(checks)) if checks is not None else [],
+          "checks_spin": checks is None and bool(getattr(cluster, "checking", False)),
+          "err": parts([joblist.err_parts(job.err)]) if job.annotated else [], "err_spin": not job.annotated,
+          "cmd": job.command[:150] if job.annotated else "", "cmd_spin": not job.annotated}
+
+
+def array_row(key, tasks, opened):
+  """The row of an array's tasks (as the TUI's group row)"""
+  cells = joblist.array_cells(tasks)
+  progress = joblist.array_progress(tasks)
+  checks = [f for j in tasks for f in (j.checks or [])]
+  return {"key": "group|" + key, "kind": "array", "array": key, "open": opened, "under": False,
+          "jobid": parts([(f"{key}_[{joblist.array_ids(key, tasks)}] {len(tasks)} tasks", "bold")]),
+          "name": tasks[0].rec["JobName"], "category": parts(cells["category"]), "user": cells["user"],
+          "state": parts(joblist.mixed_state_parts(tasks)),
+          "progress": (progress[0] / progress[1] if progress[1] else 0.0) if progress else None, "progress_spin": False,
+          "eta_now": [], "eta_now_spin": False, "nodes": cells["nodes"], "time": "", "start": cells["start"], "end": cells["end"],
+          "checks": parts(joblist.checks_parts(checks)), "checks_spin": False,
+          "err": parts([(f"! {cells['errors']}", "bold red")]) if cells["errors"] else [], "err_spin": False,
+          "cmd": tasks[0].command[:150], "cmd_spin": False}
+
+
+class JobList:
+  """A tab's job list, as one browser shows it"""
+
+  def __init__(self, panel):
+    from nicegui import ui
+    self.panel, self.core, self.uid = panel, panel.view.core, panel.uid
+    self.client = panel.view.client
+    cluster = self.cluster()
+    self.sort = ("jobid", True)
+    self.filter = ""
+    self.problems = False
+    self.marked = set()
+    self.expanded = set()
+    self.collapse = bool(getattr(getattr(cluster, "view", None), "collapse_arrays", True)) # (from the tab's saved value)
+    self.keys = []
+    self.shown_rows = None
+    self.shown_columns = None
+    self.shown_at = time.time()
+    self.on_open = None # fn(row) when a row is opened (the job, the array)
+    with ui.column().classes("w-full gap-1") as self.box:
+      with ui.row().classes("items-center gap-2 w-full"):
+        self.reload_button = ui.button("↻ Reload", on_click=self.reload_or_abort).props("no-caps dense").classes("q-px-sm")
+        ui.label("finished since")
+        self.since = ui.select({v: label for label, v in joblist.SINCE_CHOICES}, value="1d", on_change=self.since_chosen) \
+          .props("dense options-dense").classes("w-32").tooltip("also list the jobs that finished within this time")
+        self.since_custom = ui.input(placeholder="e.g. 3d12h").props("dense").classes("w-28") \
+          .tooltip("s, m, h, d, w, mo, y, combined (1d12h); Enter: load")
+        self.since_custom.on("keydown.enter", self.since_typed)
+        self.scope = ui.select({"me": "my jobs", "all": "all my accounts"}, value="me", on_change=self.scope_chosen) \
+          .props("dense options-dense").classes("w-44") \
+          .tooltip("whose jobs are listed: yours, or those of one or all of your Slurm accounts")
+        self.group = ui.checkbox("group arrays", value=self.collapse, on_change=self.group_changed) \
+          .tooltip("big arrays as one row (on) or every task individually (off)")
+        self.filter_input = ui.input(placeholder="filter …", on_change=self.filter_changed).props("dense clearable").classes("w-48") \
+          .tooltip("any text of a job; cat:a/b the jobs of a category, cat:- those in none")
+        self.problems_box = ui.checkbox("Only problems", on_change=self.problems_changed) \
+          .tooltip("only the jobs whose checks found errors or warnings")
+        self.categorize_button = ui.button("Categorize…", on_click=self.categorize).props("no-caps dense flat")
+        ui.space()
+        self.countdown = ui.button("⟳", on_click=self.toggle_auto_refresh).props("flat dense no-caps") \
+          .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
+      with ui.row().classes("items-center gap-2 w-full"):
+        self.stale = ui.label("").classes("text-amber-9 text-weight-bold")
+        self.status = ui.label("").props('data-testid="status"')
+        ui.space()
+        self.load = ui.label("").classes("text-amber-9")
+      self.no_slurm = ui.markdown("").classes("q-pa-lg text-center text-grey-7 w-full")
+      self.table = ui.table(columns=[], rows=[], row_key="key", selection="multiple", pagination={"rowsPerPage": 0},
+                            on_select=lambda e: self.marks_changed()) \
+        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 230px)"')
+    for key in ("category", "state", "eta_now", "checks", "err"):
+      self.table.add_slot(f"body-cell-{key}", PARTS_CELL)
+    for key in ("cmd",):
+      self.table.add_slot(f"body-cell-{key}", TEXT_CELL)
+    self.table.add_slot("body-cell-jobid", JOBID_CELL)
+    self.table.add_slot("body-cell-progress", PROGRESS_CELL)
+    self.table.add_slot("header-cell", HEADER_CELL)
+    self.table.on("sort", lambda e: self.sort_by(e.args))
+    self.table.on("toggle", lambda e: self.toggle(e.args))
+    self.table.on("rowClick", lambda e: self.opened(e.args[1] if len(e.args) > 1 else None))
+    panel.view.hub.subscribe(self.client, self.uid, "jobs", lambda _: self.refresh())
+    ui.timer(1.0, self.tick)
+    self.refresh()
+
+  def cluster(self):
+    return self.core.cluster(self.uid)
+
+  # ---- the rows
+  def refresh(self):
+    """The list drawn again from the tab's jobs (they changed, or this view's sort, filter, marks, arrays)"""
+    cluster = self.cluster()
+    if cluster is None:
+      return
+    all_jobs = list(cluster.jobs.values())
+    store = cluster.categories
+    columns = joblist.visible_columns(all_jobs, store, cluster.scope)
+    keys = [k for k, _ in columns]
+    self.sort = joblist.sort_for(keys, *self.sort)
+    listed, hidden = joblist.select_jobs(all_jobs, store, self.filter, self.problems)
+    self.marked = joblist.known_marks(self.marked, all_jobs)
+    ordered = sorted(listed, key=joblist.SORT_KEYS[self.sort[0]], reverse=self.sort[1])
+    rows = []
+    try:
+      items = list(collapse_arrays(ordered, self.expanded, COLLAPSE_MIN)) if self.collapse else ordered
+    except Exception: # the list must show in any case: then without collapsed arrays
+      items = ordered
+    groups = {item[0] for item in items if isinstance(item, tuple)}
+    for item in items:
+      if isinstance(item, tuple):
+        rows.append(array_row(item[0], item[1], item[0] in self.expanded))
+      else:
+        under = bool(groups) and item.jid.partition("_")[0] in groups and array_task_id(item) is not None
+        rows.append(job_row(item, cluster, under))
+    self.keys = keys
+    columns = [{"name": k, "label": joblist.header_label(k, label, *self.sort), "field": k, "align": "left"} for k, label in columns]
+    if columns != self.shown_columns: # (sent to the browser only when they changed)
+      self.table.columns = self.shown_columns = columns
+    if rows != self.shown_rows:
+      self.table.rows = self.shown_rows = rows
+      self.table.selected = [r for r in rows if r["key"] in self.marked]
+    self.status.text = joblist.summary(cluster, all_jobs, listed, hidden, self.filter, self.problems, self.marked, HINTS)
+    self.show_controls(cluster)
+
+  def refresh_status(self):
+    """The status line and the controls again (the tab's connection changed; the rows did not)"""
+    cluster = self.cluster()
+    if cluster is None:
+      return
+    all_jobs = list(cluster.jobs.values())
+    listed, hidden = joblist.select_jobs(all_jobs, cluster.categories, self.filter, self.problems)
+    self.status.text = joblist.summary(cluster, all_jobs, listed, hidden, self.filter, self.problems, self.marked, HINTS)
+    self.show_controls(cluster)
+
+  def show_controls(self, cluster):
+    from nicegui import ui # noqa: F401 (NiceGUI is imported by then)
+    loading = cluster.loader is not None
+    self.reload_button.text = "⊘ Abort" if loading else "↻ Reload"
+    self.reload_button.props("color=negative" if loading else "color=primary")
+    since = cluster.since_value
+    presets = [v for _, v in joblist.SINCE_CHOICES if v != "custom"]
+    self.since.set_value(since if since in presets else "custom")
+    self.since_custom.visible = since not in presets
+    if since not in presets and self.since_custom.value != since:
+      self.since_custom.value = since
+    options = {"me": "my jobs", **{a: f"account {a}" for a in cluster.accounts or ()}, "all": "all my accounts"}
+    if cluster.scope not in options:
+      options = {**{k: v for k, v in options.items() if k != "all"}, cluster.scope: f"account {cluster.scope}", "all": "all my accounts"}
+    if self.scope.options != options:
+      self.scope.set_options(options, value=cluster.scope)
+    elif self.scope.value != cluster.scope:
+      self.scope.set_value(cluster.scope)
+    self.categorize_button.visible = bool(self.marked)
+    where = cluster.destination or "this machine"
+    no_slurm = cluster.no_slurm
+    self.no_slurm.content = (f"**No Slurm on {where}**\n\nsqueue is not found {'there' if cluster.destination else 'here'}, so there are "
+                             "no jobs to list.\n\n**Reload** looks again (e.g. after module load slurm)." if no_slurm else "")
+    self.no_slurm.visible = no_slurm
+    self.table.visible = not no_slurm
+    self.tick()
+
+  def tick(self):
+    """Each second: the countdown (and the refresh when it is due), the load's seconds, whether the list is outdated"""
+    cluster = self.cluster()
+    if cluster is None or not self.box.visible or not self.panel.box.visible:
+      return
+    stale = joblist.stale_text(cluster, HINTS)
+    self.stale.text = stale or ""
+    self.load.text = joblist.load_text(cluster, "", HINTS)
+    on, every = joblist.auto_refresh(), joblist.refresh_seconds()
+    last = cluster.updated.timestamp() if cluster.updated else self.shown_at # (from the tab's last load, any view's)
+    now = time.time()
+    waits = joblist.refresh_waits(cluster)
+    due = last + every - now <= 0
+    if on and due and waits is None:
+      from nicegui import background_tasks
+      background_tasks.create(self.core.refresh_due(self.uid), name="job list refresh")
+    self.countdown.text = joblist.countdown(on, every, last, now, waits if due else None)
+
+  # ---- this browser's view of it
+  def sort_by(self, key):
+    self.sort = joblist.next_sort(key, *self.sort)
+    self.refresh()
+
+  def toggle(self, array):
+    self.expanded.symmetric_difference_update({array})
+    self.refresh()
+
+  def group_changed(self, e):
+    self.collapse = bool(e.value)
+    self.refresh()
+
+  def filter_changed(self, e):
+    self.filter = e.value or ""
+    self.refresh()
+
+  def problems_changed(self, e):
+    self.problems = bool(e.value)
+    self.refresh()
+
+  def marks_changed(self):
+    self.marked = {r["key"] for r in self.table.selected}
+    self.refresh_status()
+
+  def opened(self, row):
+    if row and self.on_open is not None:
+      self.on_open(row)
+
+  # ---- the tab's list (shared)
+  async def reload_or_abort(self):
+    from nicegui import ui
+    cluster = self.cluster()
+    if cluster is not None and cluster.loader is not None:
+      aborted = await self.core.abort(self.uid)
+      if aborted is not None:
+        ui.notify(self.ABORTED[aborted], caption=cluster.name)
+      return
+    why = await self.core.reload(self.uid)
+    if why:
+      ui.notify(why, type="warning", caption=cluster.name if cluster else None)
+
+  ABORTED = {"files": "reading the files of the jobs aborted: commands, error files and progress of the new jobs are missing",
+             "list": "loading aborted: the list is the one loaded before"}
+
+  async def since_chosen(self, e):
+    cluster = self.cluster()
+    if cluster is None or e.value in (None, cluster.since_value) or e.value == "custom" and cluster.since_value not in \
+       [v for _, v in joblist.SINCE_CHOICES]:
+      self.since_custom.visible = e.value == "custom" or self.since_custom.visible
+      return
+    if e.value == "custom":
+      self.since_custom.visible = True
+      return
+    await self.core.set_since(self.uid, e.value)
+
+  async def since_typed(self):
+    from nicegui import ui
+    from ..cluster.slurm import parse_duration
+    value = (self.since_custom.value or "").strip()
+    if value.lower() not in ("", "0", "off", "no", "none"):
+      try:
+        parse_duration(value)
+      except Exception as e:
+        ui.notify(str(e), type="negative")
+        return
+    await self.core.set_since(self.uid, value or "off")
+
+  async def scope_chosen(self, e):
+    cluster = self.cluster()
+    if cluster is None or e.value in (None, cluster.scope):
+      return
+    await self.core.set_scope(self.uid, e.value)
+
+  async def toggle_auto_refresh(self):
+    from nicegui import ui
+    on = not joblist.auto_refresh()
+    await self.core.set_auto_refresh(on)
+    ui.notify(f"automatic refreshing {'on: every ' + str(joblist.refresh_seconds()) + ' s' if on else 'off (Reload reloads)'}", timeout=4000)
+    self.tick()
+
+  async def categorize(self):
+    from nicegui import ui
+    ui.notify("Categorize: next", type="info") # (the dialog comes with the categories, M1 next step)

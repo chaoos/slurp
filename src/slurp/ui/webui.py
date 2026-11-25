@@ -87,6 +87,57 @@ class WebCore:
         t.write(data)
     await self.call(self.on_tab, uid, write)
 
+  # ---- the job list (the tab's one load, shared by every view)
+  async def reload(self, uid):
+    """Reload the tab's job list, as the TUI's Reload (a load that runs is replaced) -> None, or why not"""
+    def reload(cluster):
+      if cluster.destination and cluster.connection is None:
+        return f"not connected to {cluster.destination}"
+      self.app.reload_cluster(cluster)
+      return None
+    return await self.call(self.on_tab, uid, reload)
+
+  async def refresh_due(self, uid):
+    """A view's automatic refresh is due: the load starts, unless it waits (another view started it already)"""
+    def due(cluster):
+      from .. import joblist
+      if joblist.refresh_waits(cluster) is None:
+        self.app.reload_cluster(cluster)
+    await self.call(self.on_tab, uid, due)
+
+  async def abort(self, uid):
+    """Abort the tab's load -> "files", "list" (app.abort_load), None"""
+    return await self.call(self.on_tab, uid, self.app.abort_load)
+
+  async def set_since(self, uid, value):
+    """The tab's "finished since" (shared: the tab's one list), kept for the next start; its list loads again"""
+    def since(cluster):
+      cluster.since_value = value
+      self.app.save_tabs()
+      if cluster is self.app.cluster:
+        self.app.update_since_widgets()
+      self.app.reload_cluster(cluster)
+    await self.call(self.on_tab, uid, since)
+
+  async def set_scope(self, uid, value):
+    """Whose jobs the tab lists (shared: the tab's one list), kept for the next start; its list loads again"""
+    def scope(cluster):
+      cluster.scope = value
+      self.app.save_tabs()
+      if cluster is self.app.cluster:
+        self.app.update_scope_select()
+        self.app.setup_job_columns()
+      self.app.reload_cluster(cluster)
+    await self.call(self.on_tab, uid, scope)
+
+  async def set_auto_refresh(self, on):
+    """Automatic refreshing on or off (one setting, the TUI's too)"""
+    def auto(_):
+      from ..config import update_config
+      update_config(auto_refresh=on)
+      self.app.show_refresh_timer()
+    await self.call(auto, None)
+
   def update(self):
     """(on Textual's loop) The tabs and the state of their connections -> whether they changed"""
     rows = []

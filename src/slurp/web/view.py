@@ -8,6 +8,7 @@ class TabPanel:
 
   def __init__(self, view, uid):
     from nicegui import ui
+    from .joblist import JobList
     from .login import LoginView
     self.view, self.uid = view, uid
     self.row = {}
@@ -20,6 +21,7 @@ class TabPanel:
         self.connect_button = ui.button("Connect", on_click=self.connect).props("no-caps")
       self.login = LoginView(view.core, view.hub, view.client, uid, on_change=self.refresh)
       self.login.card.visible = False
+      self.jobs = JobList(self)
 
   def update(self, row):
     self.row = row
@@ -41,13 +43,19 @@ class TabPanel:
       from nicegui import background_tasks
       background_tasks.create(self.login.attach(), name="login view")
     self.login.card.visible = shown
-    # the note (the TUI's connect panel): not connected, with Connect; connecting
+    # the note (the TUI's connect panel): not connected, with Connect (in place of the list when it has no jobs, else a
+    # bar above the jobs it lists from before); connecting
+    cluster = self.view.core.cluster(self.uid)
+    center = idle and not (cluster is not None and cluster.jobs)
     if idle:
-      self.connect_note.content = f"**Not connected to {where}**  \nthe jobs are listed once you are logged in"
+      self.connect_note.content = (f"**Not connected to {where}**  \nthe jobs are listed once you are logged in" if center else
+                                   f"**Not connected to {where}** · the jobs below are from before")
     elif connecting and shown:
       self.connect_note.content = f"**Connecting to {where} …**  \nlog in below"
     self.connect_bar.visible = bool(row.get("destination")) and (idle or connecting and shown)
     self.connect_button.visible = idle
+    self.jobs.box.visible = not center
+    self.jobs.refresh_status()
 
   async def connect(self):
     self.asked = True
