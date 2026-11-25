@@ -71,6 +71,7 @@ class FakeCore(FakeCheckCommands, FakeDiagnosticCommands, FakeActionCommands, Fa
     if self.login is None:
       return None
     self.sinks.append(sink)
+    sink("reset", dict(self.login)) # (the app's way: the first drawing through the sink, ahead of the output)
     return dict(self.login)
 
   async def login_unview(self, sink):

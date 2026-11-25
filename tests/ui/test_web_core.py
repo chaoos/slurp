@@ -52,3 +52,30 @@ def test_tabs_by_id(check):
   app.clusters.remove(b)
   check("a tab is found by its id, also after another one closed; a closed tab: None",
         core.cluster(c.uid) is c and core.cluster(b.uid) is None)
+
+
+def test_a_login_in_a_browser_loses_nothing(check):
+  """A browser that shows a login gets its screen as it is first and then what follows, through one ordered channel
+  (the sink): output that comes before the answer reaches the browser is drawn after the screen, not lost under it"""
+  import types
+  textual = asyncio.new_event_loop()
+  threading.Thread(target=textual.run_forever, daemon=True).start()
+  terminal = types.SimpleNamespace(taps=[], size=(80, 24), done=False, code=None, title="ssh lab",
+                                   snapshot=lambda: b"Password: ")
+  tab = ClusterSession("lab", "lab")
+  tab.login_terminal = terminal
+  core = WebCore(App([tab]))
+  core.loop = textual
+  got = []
+  def sink(kind, data):
+    got.append((kind, data))
+    if kind == "reset": # (the login prints right then: before the browser has the answer)
+      for tap in terminal.taps:
+        tap("data", b"*")
+  async def browser():
+    return await core.login_view(tab.uid, sink)
+  first = asyncio.run(browser())
+  check("the answer: the screen as it is", first["snapshot"] == b"Password: " and first["session"] == id(terminal), first)
+  check("…the same screen through the sink first, then the output that came meanwhile",
+        [k for k, _ in got] == ["reset", "data"] and got[0][1]["snapshot"] == b"Password: " and got[1][1] == b"*", got)
+  textual.call_soon_threadsafe(textual.stop)

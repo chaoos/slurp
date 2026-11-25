@@ -53,6 +53,8 @@ class LoginView:
       elif kind == "ended":
         self.done, self.code = True, data
         self.ended()
+      elif kind == "reset":
+        self.draw(data)
 
   def login_event(self, event):
     """A new login of the tab (drawn anew), or none any more"""
@@ -66,13 +68,18 @@ class LoginView:
         self.on_change()
 
   async def attach(self):
-    """Show the tab's login as it is now, and follow it -> whether there is one"""
+    """Show the tab's login as it is now, and follow it -> whether there is one (the app's sink draws it: "reset",
+    ahead of its output that follows)"""
     got = await self.core.login_view(self.uid, self.sink)
     if self.client.is_deleted:
       return False
     if got is None:
       self.session = None
       return False
+    return True
+
+  def draw(self, got):
+    """A login as it is now (its snapshot, size, end): drawn anew"""
     self.session, self.done, self.code = got["session"], got["done"], got["code"]
     self.decoder.reset()
     self.title.text = got["title"]
@@ -83,7 +90,6 @@ class LoginView:
     self.ended() if self.done else self.running()
     if self.on_change is not None:
       self.on_change()
-    return True
 
   def running(self):
     self.state.text = ""

@@ -64,9 +64,10 @@ class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands,
     return await self.call(self.on_tab, uid, self.app.close_login_from_view)
 
   async def login_view(self, uid, sink):
-    """Show the tab's login in a browser: sink(kind, data) gets its output, size and end (called on Textual's loop:
-    the sink hands it over to NiceGUI's loop itself) -> what to draw first (its snapshot, size, end), None without a
-    login. The snapshot and the start of the tap are taken at once: nothing is lost or doubled in between."""
+    """Show the tab's login in a browser: sink(kind, data) gets what to draw first ("reset": its snapshot, size, end),
+    then its output, size and end (called on Textual's loop: the sink hands it over to NiceGUI's loop itself, in this
+    order) -> that first one, None without a login. The snapshot and the start of the tap are taken at once, and the
+    snapshot goes through the sink ahead of what follows: nothing is lost or doubled in between."""
     def view(cluster):
       t = cluster.login_terminal
       if t is None:
@@ -74,7 +75,9 @@ class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands,
       self.drop_tap(sink)
       t.taps.append(sink)
       self.taps[sink] = t
-      return {"session": id(t), "snapshot": t.snapshot(), "size": t.size, "done": t.done, "code": t.code, "title": t.title}
+      first = {"session": id(t), "snapshot": t.snapshot(), "size": t.size, "done": t.done, "code": t.code, "title": t.title}
+      sink("reset", first)
+      return first
     return await self.call(self.on_tab, uid, view)
 
   async def login_unview(self, sink):
