@@ -237,3 +237,34 @@ def test_a_reload_replaces_the_one_that_runs(check, core, monkeypatch):
           and not seen("the first load's") and not view.loading, (loads, view.loading))
   from test_pages import simulate
   simulate(core, scenario)
+
+
+def test_notes_and_links(check, core, monkeypatch):
+  """The notes: their web addresses as links, which open in a new browser tab (slurp's page stays)"""
+  from slurp.cluster import details
+  from slurp.cluster.categories import Store
+  from slurp.web.jobview import NEW_TAB
+  monkeypatch.setattr(details, "load_details", lambda job: {"files": [], "sstat": {}, "nodes": [], "progress": None})
+  cluster = ClusterState("Local")
+  job = a_job()
+  cluster.jobs = {job.jid: job}
+  cluster.categories = Store(data={"jobs": {"9001": {"category": "proj/prod"}},
+                                   "job_notes": {"9001": "see https://wiki.example.org/run_1 and [the docs](https://d.example.org)"}})
+  cluster.loaded, cluster.updated = True, datetime(2026, 11, 16, 10, 30)
+  core.rows[0] = dict(core.rows[0], in_tui=True)
+  core.clusters[10] = cluster
+  async def scenario(user, server):
+    from nicegui import ui
+    await user.open("/")
+    await user.should_see("1 queued")
+    table = [t for t in user.find(ui.table).elements if any(c["name"] == "jobid" for c in t.columns)][0]
+    emit(table, "rowClick", [{}, {"key": "9001", "kind": "job"}, 0])
+    await user.should_see("9001  sim")
+    notes = [e for e in user.client.elements.values() if isinstance(e, ui.markdown) and "wiki.example.org" in e.content]
+    check("the notes: a bare web address as a link, a Markdown link as it is", notes and
+          "[https://wiki.example.org/run\\_1](<https://wiki.example.org/run_1>)" in notes[0].content
+          and "[the docs](https://d.example.org)" in notes[0].content, notes and notes[0].content)
+    check("…a click on one: a new browser tab", notes and any(l.type == "click" and l.js_handler == NEW_TAB
+                                                              for l in notes[0]._event_listeners.values()))
+  from test_pages import simulate
+  simulate(core, scenario)

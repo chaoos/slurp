@@ -5,6 +5,7 @@ page (web/workers.py); its own countdown to the next automatic reload, as the TU
 import time
 
 from .. import joblist, jobview
+from ..notes import linked
 from ..cluster import remote
 from ..cluster.paths import is_binary
 from ..state import TAIL_BYTES
@@ -12,6 +13,11 @@ from .joblist import STYLE_CLASS
 
 TEXT_TAIL = TAIL_BYTES # (the end of a file shown: as the TUI's file window shows a large one)
 SECTION = "text-subtitle1 text-primary text-weight-bold q-mt-sm" # (a section's title: the TUI's .section)
+
+
+# a click on a web address in notes: a new browser tab (the page itself stays: its subtabs, its dialogs)
+NEW_TAB = """(e) => { const a = e.target.closest('a'); const href = a && a.getAttribute('href') || '';
+  if (/^https?:/i.test(href)) { e.preventDefault(); window.open(a.href, '_blank', 'noopener'); } }"""
 
 
 def parts_html(parts):
@@ -72,6 +78,7 @@ class JobView:
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
       self.info = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline")
       self.notes = ui.markdown("").classes("w-full q-pa-sm rounded-borders").style("border: 1px solid #ccc")
+      self.notes.on("click", js_handler=NEW_TAB)
       self.checks = ChecksSection(self)
       self.diagnostics = DiagnosticsSection(self)
       self.progress = ProgressSection(self)
@@ -172,7 +179,7 @@ class JobView:
         else:
           ui.label(value).style("white-space: pre-wrap")
     notes = store.job_notes_of(job.jid) if store else ""
-    self.notes.content = notes or ""
+    self.notes.content = linked(notes) if notes else "" # (its web addresses as links; paths: with the file windows)
     self.notes.visible = bool(notes)
     self.show_files()
     self.steps.rows = jobview.step_rows(job, self.details["sstat"])
