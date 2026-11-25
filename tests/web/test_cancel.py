@@ -1,6 +1,6 @@
 """Cancelling a job in the web UI (NiceGUI's simulated browser): the TUI's dialog as a NiceGUI dialog (its command, the
 15 reasons, a hint, the jobs that look alike first, the search, the error when another reason is not said), then the
-app cancels it and keeps why (here the fake core: tests/web/fake_cancel.py; the app's side: tests/ui/test_web_cancel.py),
+app cancels it and keeps why (here the fake core: tests/web/fake_cancel.py; the app's side: tests/ui/test_web_core_cancel.py),
 the view loads again and shows why. A stand-in for the lab's jobs 9000-9039 (9002 made a twin of 9001, as the TUI's
 scenario does)."""
 import asyncio
