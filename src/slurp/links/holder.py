@@ -1497,9 +1497,14 @@ class Holder:
       raise NotPrivate(f"{folder} is not a directory of this user's own")
     os.chmod(folder, 0o700)
     server = await asyncio.start_unix_server(self.serve_socket, path=self.path, **KEEP_SOCKET_FILE)
-    os.chmod(self.path, 0o600)
+    try:
+      os.chmod(self.path, 0o600)
+      bound = file_id(os.lstat(self.path))
+    except BaseException:
+      server.close() # (else it listened on, unknown to the holder)
+      raise
     self.servers.append(server)
-    self.bound = file_id(os.lstat(self.path))
+    self.bound = bound
 
   def socket_ok(self):
     """Its socket file is still the one it bound"""

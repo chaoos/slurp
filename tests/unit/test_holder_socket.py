@@ -142,3 +142,30 @@ def test_its_socket_only_in_a_directory_of_its_users_own(check, tmp_path, monkey
     for server in h.servers:
       server.close()
   asyncio.run(run())
+
+
+def test_a_socket_it_cannot_keep_is_closed(check, tmp_path, monkeypatch):
+  """The socket bound, but not made private (chmod fails): the server closes (it listened on, unknown to the holder)"""
+  h = hd.Holder(str(tmp_path / "run" / "default.sock"), [])
+  chmod = os.chmod
+  def failing(path, mode, **kw):
+    if str(path) == h.path:
+      raise PermissionError("chmod")
+    return chmod(path, mode, **kw)
+  monkeypatch.setattr(hd.os, "chmod", failing)
+
+  async def run():
+    try:
+      await h.listen()
+    except PermissionError:
+      pass
+    check("not taken as its socket", not h.servers and h.bound is None)
+    def connects():
+      with socket.socket(socket.AF_UNIX) as c:
+        try:
+          c.connect(h.path)
+          return True
+        except OSError:
+          return False
+    check("…and nothing listens there", not await asyncio.to_thread(connects))
+  asyncio.run(run())
