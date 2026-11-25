@@ -4,7 +4,6 @@ import os
 import shlex
 import subprocess
 import time
-from datetime import datetime
 
 from rich.style import Style
 from rich.table import Table
@@ -20,7 +19,7 @@ from textual.worker import get_current_worker
 from ...state import PRESETS, STEP_NAME
 from ...cluster.remote import cluster_work, in_background, run, run_cmd, SLURM_ENV, start_worker, tab_name
 from ...cluster.jobs import (
-  annotate, array_ids_not_running_or_completed, array_task_id, array_task_states, compress_array_ids, eta_text, expand_array_spec, FAILED_JOB_STATES, guess_array_progress, load_jobs, original_array_spec, original_submission, output_progress, PROGRESS, progress_for_job, progress_path, progress_pattern, progress_state, rate_text, record_progress, restart_args, set_array_pattern, set_progress_file, with_array_spec
+  annotate, array_ids_not_running_or_completed, array_task_id, array_task_states, compress_array_ids, expand_array_spec, FAILED_JOB_STATES, guess_array_progress, load_jobs, original_array_spec, original_submission, output_progress, PROGRESS, progress_path, progress_pattern, progress_state, record_progress, restart_args, set_array_pattern, set_progress_file, with_array_spec
 )
 from ...cluster.details import (
   load_details, MEMORY_EVERY, memory_watch, record_memory, run_on_nodes, sacct_all
@@ -38,6 +37,9 @@ from ...checks import engine as checks
 
 from ...jobview import (CPU_SOURCES, STEP_COLUMNS, cpu_memory_text, details_rows, file_entry, gpu_memory_text, memory_text, # noqa: F401
                         node_hours_parts, step_rows, step_text)
+from ... import jobprogress # (the progress, the memory, Run on the nodes: as the web UI's)
+from ...diagnostics import PLOTS, last_measured, memory_row, plot_points, plot_text, watch_status
+from ...jobnodes import output_title, running_text, why_not_run
 
 def node_hours_text(job):
   """The node hours a job used (jobview.node_hours_parts)"""
@@ -124,14 +126,11 @@ class JobScreen(SplitScreen):
                        tooltip="query the memory again and again; every query is kept and written to a file", compact=True)
           yield Static(id="memory-watch-status")
         size = lambda v: memory_text(v, "%.3g")
-        with Horizontal(classes="memory-plot"):
-          yield Label("CPU", classes="memory-plot-label")
-          yield TimePlot(color="cyan", fmt=size, id="spark-cpu")
-          yield Static(id="spark-cpu-text", classes="memory-plot-text")
-        with Horizontal(classes="memory-plot"):
-          yield Label("GPU", classes="memory-plot-label")
-          yield TimePlot(color="magenta", fmt=size, id="spark-gpu")
-          yield Static(id="spark-gpu-text", classes="memory-plot-text")
+        for key, label, _, color in PLOTS: # (CPU, GPU)
+          with Horizontal(classes="memory-plot"):
+            yield Label(label, classes="memory-plot-label")
+            yield TimePlot(color=color, fmt=size, id=f"spark-{key}")
+            yield Static(id=f"spark-{key}-text", classes="memory-plot-text")
       with Vertical(id="job-progress"):
         yield Label(icons.label("progress", "Progress"), classes="section")
         with Horizontal(id="progress-top"):
@@ -213,29 +212,20 @@ class JobScreen(SplitScreen):
     self.query_one("#checks-changed", Button).display = not job.queued and state in FAILED_JOB_STATES
     self.show_steps()
 
-  PROGRESS_EVERY = 10 # seconds between reads of the progress of a running job
+  PROGRESS_EVERY = jobprogress.PROGRESS_EVERY # seconds between reads of the progress of a running job
   progress_at = None  # time.monotonic() of the last read
   progress_reading = False
 
   def show_progress(self):
-    job = self.job
-    # (a job that ended: where its progress file got to, else the bar of its end state)
-    progress = job.progress if job.running or job.progress is not None else progress_for_job(job)
-    progress_view = self.query_one("#job-progress", Vertical)
-    chosen = PROGRESS.get((tab_name(), job.jid), {}).get("file")
+    chosen = PROGRESS.get((tab_name(), self.job.jid), {}).get("file")
+    view = jobprogress.progress_view(self.job, chosen) # (the same as the web UI's)
     self.query_one("#progress-stdout", Button).display = bool(chosen)
-    if progress is not None or job.running or chosen:
-      progress_view.display = True
-      self.query_one("#progress-file", Button).display = not job.state.startswith("PENDING") # (running or ended)
-      if progress is None:
-        self.query_one("#progress-bar", ProgressBar).update(total=None)
-        self.query_one("#progress-line", Static).update(
-          f"no n/N or M% line in the end of {chosen or job.stdout_path() or 'the output file'}" + (" (yet)" if job.running else ""))
-      else:
-        self.query_one("#progress-bar", ProgressBar).update(total=max(progress.total, 1), progress=progress.current)
-        self.query_one("#progress-line", Static).update(self.progress_text(job, progress, chosen))
-    else:
-      progress_view.display = False
+    self.query_one("#job-progress", Vertical).display = view is not None
+    if view is not None:
+      self.query_one("#progress-file", Button).display = view["file"]
+      bar = view["bar"]
+      self.query_one("#progress-bar", ProgressBar).update(**{"total": None} if bar is None else {"total": bar[0], "progress": bar[1]})
+      self.query_one("#progress-line", Static).update(view["line"])
     self.show_progress_age()
 
   def show_progress_age(self):
@@ -243,9 +233,8 @@ class JobScreen(SplitScreen):
     age = self.query_one("#progress-age", Static)
     age.display = self.job.running
     if self.job.running:
-      ago = "" if self.progress_at is None else f", last {time.monotonic() - self.progress_at:.0f} s ago"
-      reading = " · reading …" if self.progress_reading else ""
-      age.update(Text(f"updated every {self.PROGRESS_EVERY} s{ago}{reading}", style="dim"))
+      ago = None if self.progress_at is None else time.monotonic() - self.progress_at
+      age.update(Text(jobprogress.progress_age_text(self.PROGRESS_EVERY, ago, self.progress_reading), style="dim"))
 
   def refresh_progress(self):
     """Read the progress of a running job again (in the background)"""
@@ -265,30 +254,8 @@ class JobScreen(SplitScreen):
     self.show_progress_age()
 
   def progress_text(self, job, progress, chosen):
-    share = "" if progress.percent else f" ({progress.current / max(progress.total, 1):.0%})"
-    lines = [f"{progress.text}{share}: {progress.line}"]
-    est = progress.estimate
-    if job.running and progress.current < progress.total:
-      # (the current pace when it can be told, from the last updates; else the average since the start)
-      if "recent" in est:
-        rate, eta, count = est["recent"]
-        lines.append(f"on current pace (last {count} updates): {rate_text(rate)}, done in {eta_text(eta)}")
-      elif "overall" in est:
-        rate, eta = est["overall"]
-        lines.append(f"on same pace (since the start; too few updates for the current pace): {rate_text(rate)}, "
-                     f"done in {eta_text(eta)}")
-      if not ("overall" in est or "recent" in est):
-        lines.append("no estimate yet")
-      else:
-        lines.append(f"(times: {est['source']})")
-    if progress.path and not job.running and not job.state.startswith("PENDING"): # (where it got to: and how it ended)
-      state = job.state.split()[0].rstrip("+") if job.state else "?"
-      exit_code = job.rec.get("ExitCode") or ""
-      lines.append(f"the job ended {state}" + (f" (exit code {exit_code})" if exit_code and exit_code != "0:0" else "")
-                   + (" here" if progress.current < progress.total else ""))
-    if progress.path:
-      lines.append(f"from {progress.path}" + (" (chosen for this job)" if chosen else ""))
-    return "\n".join(lines)
+    """The progress line (jobprogress.progress_text)"""
+    return jobprogress.progress_text(job, progress, chosen)
 
   @on(Button.Pressed, "#progress-help")
   def progress_help(self, event):
@@ -319,18 +286,14 @@ class JobScreen(SplitScreen):
     array_id = self.job.jid.partition("_")[0]
     pattern = progress_pattern(path, task, self.job.rec.get("JobIDRaw", ""))
     if pattern is None:
-      self.notify(f"the name of {os.path.basename(path)} has neither the array index {task} nor the job id: the progress "
-                  "files of the other tasks cannot be guessed", severity="warning", timeout=8)
+      self.notify(jobprogress.no_pattern_text(path, task), severity="warning", timeout=8)
       return
     set_array_pattern(array_id, pattern)
-    tasks = [j for j in self.app.jobs.values() if j.jid.partition("_")[0] == array_id and j.jid != self.job.jid]
-    running = [j for j in tasks if j.running]
+    tasks, running = jobprogress.other_tasks(self.job, self.app.jobs.values())
     def guessed(found):
       if found is None:
         return
-      self.notify(f"array {array_id}: progress files found for {len(found)} of {len(running)} other running tasks"
-                  + (f" ({len(tasks) - len(running)} not running)" if len(tasks) > len(running) else "")
-                  + "; the others are looked for again at every reload", timeout=8)
+      self.notify(jobprogress.guessed_text(array_id, len(found), len(running), len(tasks)), timeout=8)
     in_background(self, lambda: guess_array_progress(running), guessed, group="guess-array")
 
   @on(Button.Pressed, "#progress-stdout")
@@ -544,17 +507,18 @@ class JobScreen(SplitScreen):
     if not node:
       self.memory_loaded(result["memory"])
     else:
-      self.query_one("#memory-cpu", Static).update(f"{node}: " + cpu_memory_text(result["memory"]))
-      self.query_one("#memory-gpu", Static).update(f"{node}: " + gpu_memory_text(result["memory"]))
+      self.show_memory_row(*memory_row(result["memory"], f"{node}: "))
+
+  def show_memory_row(self, cpu, gpu):
+    self.query_one("#memory-cpu", Static).update(cpu)
+    self.query_one("#memory-gpu", Static).update(gpu)
 
   def show_last_memory(self):
     """The last query of the job's memory in the memory row, with its time (kept: also once the job has ended)"""
     last = self.memory.get("last")
     if not last:
       return
-    when = f"last measured {datetime.fromtimestamp(last['time']):%Y-%m-%d %H:%M}: "
-    self.query_one("#memory-cpu", Static).update(when + cpu_memory_text(last))
-    self.query_one("#memory-gpu", Static).update(when + gpu_memory_text(last))
+    self.show_memory_row(*memory_row(last, last_measured(last)))
 
   shown_samples = -1
 
@@ -572,44 +536,26 @@ class JobScreen(SplitScreen):
     self.query_one("#memory-watch").display = self.job.running or bool(w["samples"])
     self.show_diagnostics_title()
     samples = w["samples"]
-    parts = [f"{len(samples)} measurement{'s' if len(samples) != 1 else ''}"]
-    if samples:
-      parts.append(f"since {datetime.fromtimestamp(samples[0][0]):%H:%M}")
-    if w["busy"]:
-      parts.append("measuring …")
-    elif w["every"]:
-      left = max(0, w["due"] - time.monotonic())
-      parts.append(f"next in {int(left) // 60}:{int(left) % 60:02d}")
-    if samples:
-      parts.append(f"file {w['file']}")
-    text = Text(" · ".join(parts))
-    if w["error"]:
-      text.append(f" · {w['error']}", style="yellow")
-    self.query_one("#memory-watch-status", Static).update(text)
+    self.query_one("#memory-watch-status", Static).update(Text.assemble(*watch_status(w, time.monotonic())))
     if len(samples) == self.shown_samples:
       return
     self.shown_samples = len(samples)
-    for key, index in (("cpu", 1), ("gpu", 2)):
-      values = [s[index] for s in samples if s[index] is not None]
-      self.query_one(f"#spark-{key}", TimePlot).set_data([(s[0], s[index]) for s in samples])
-      self.query_one(f"#spark-{key}-text", Static).update(
-        f"{memory_text(values[-1])} {'now' if self.job.running else 'last'}\nmin {memory_text(min(values))}\nmax {memory_text(max(values))}"
-        if values else "-")
+    for key, _, index, _ in PLOTS: # (diagnostics: the same as the web UI's)
+      points = plot_points(samples, index)
+      self.query_one(f"#spark-{key}", TimePlot).set_data(points)
+      self.query_one(f"#spark-{key}-text", Static).update(plot_text([v for _, v in points], self.job.running))
 
   def memory_loaded(self, result):
     if not self.is_mounted:
       return
     record_memory(self.memory, result) # a query by hand is kept too
     self.show_memory_watch()
+    self.show_memory_row(*memory_row(result))
     if "error" in result:
-      self.query_one("#memory-cpu", Static).update(f"unavailable ({result['error']})")
-      self.query_one("#memory-gpu", Static).update("unavailable")
       self.app.show_warnings()
       return
     if result.get("sstat"):
       self.details["sstat"] = result["sstat"]
-    self.query_one("#memory-cpu", Static).update(cpu_memory_text(result))
-    self.query_one("#memory-gpu", Static).update(gpu_memory_text(result))
     self.show_steps()
     self.app.show_warnings()
 
@@ -907,20 +853,18 @@ class JobScreen(SplitScreen):
     self.run_command(cmd)
 
   def run_command(self, cmd):
-    if not cmd:
-      self.notify("enter a command first", severity="warning")
-      return
-    if not self.job.running:
-      self.notify("the job is not running", severity="error")
+    why = why_not_run(cmd, self.job) # (jobnodes: the same as the web UI's)
+    if why is not None:
+      self.notify(why[1], severity=why[0])
       return
     node = self.query_one("#node", Select).value
     node = None if node is Select.NULL else node
-    self.notify(f"running '{cmd}' on {node or 'all nodes'} ...")
+    self.notify(running_text(cmd, node))
     start_worker(self, lambda: self.command_done(cmd, node, run_on_nodes(self.job, cmd, node)), "nodes", exclusive=False)
 
   def command_done(self, cmd, node, text):
     job = self.job
-    crumbs = ["Jobs", job.jid, f"{cmd} @ {node or 'all nodes'}"]
+    crumbs = ["Jobs", job.jid, output_title(cmd, node)]
     bases, env = self.context()
     self.app.call_from_thread(self.app.push_screen, FileScreen(crumbs, text=text, refresher=lambda: run_on_nodes(job, cmd, node),
                                                                bases=bases, env=env))
