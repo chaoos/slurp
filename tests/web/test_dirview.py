@@ -231,7 +231,8 @@ def test_open_a_directory(check, core, local, tree, monkeypatch):
     user.find(kind=ui.button, content="Open a directory…").click()
     await user.should_see("Open a directory on Local", retries=20)
     await user.should_see("Scratch")
-    items = [t for e in user.find(ui.item).elements for t in [c.text for c in e.descendants() if getattr(c, "text", "") in ("Home", "Scratch")]]
+    items = [t for e in sorted(user.find(ui.item).elements, key=lambda e: e.id) # (a set has no order: as they were made)
+             for t in [c.text for c in e.descendants() if getattr(c, "text", "") in ("Home", "Scratch")]]
     check("the places of the tab: home first", items[:2] == ["Home", "Scratch"], items)
     item = next(e for e in user.find(ui.item).elements if any(getattr(c, "text", "") == "Scratch" for c in e.descendants()))
     emit(item, "click", {})
