@@ -301,3 +301,27 @@ def test_delete(check, tmp_path):
   t.state = "paused"
   check("paused: deleted", m.delete_transfer(t.id) == "" and m.get(t.id) is None and M.Store(m.store.path).transfers == [])
   check("deleted before (another view): nothing to say", m.delete_transfer(t.id) == "")
+
+
+# ---- the views' automatic reloads: shared
+def test_automatic_reloads_are_shared(check, tmp_path, monkeypatch):
+  app, m = manager(tmp_path)
+  here = app.clusters[0]
+  a, b = between(m, here, here, "a"), between(m, here, here, "b")
+  reloads = []
+  reload = m.reload
+  def counted(transfers=None):
+    reloads.append(None if transfers is None else [t.id for t in transfers])
+    reload(transfers)
+  monkeypatch.setattr(m, "reload", counted)
+  check("not reloaded yet in this session", m.last_reload() == 0 and m.last_reload(a.id) == 0)
+  check("a view's automatic reload of all: due", m.reload_due(60) is True and reloads == [None], reloads)
+  check("…another view's, within the time: not again", m.reload_due(60) is False and reloads == [None], reloads)
+  check("…one transfer's view: the reload of all was its too", m.reload_due(60, [a.id]) is False and reloads == [None], reloads)
+  m.reloaded[None] = time.time() - 100
+  check("a transfer's view after the time: that transfer", m.reload_due(60, [a.id]) is True and reloads[-1] == [a.id], reloads)
+  check("…a second view of it: not again; another transfer's: its own", m.reload_due(60, [a.id]) is False
+        and m.reload_due(60, [a.id, b.id]) is True and reloads[-1] == [b.id], reloads)
+  check("…the list (all of them) is due by its own time", m.reload_due(60) is True and reloads[-1] is None, reloads)
+  check("a Reload by hand (any view's) counts", m.last_reload(b.id) >= time.time() - 5)
+  check("a transfer that is gone: nothing", m.reload_due(0, ["nope"]) is False)

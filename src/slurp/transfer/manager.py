@@ -89,6 +89,8 @@ class Manager:
     self.checking = set()   # ids being checked again (their details: Check again)
     self.verifying = set()  # ids being verified (their details: Verify): one at a time, whichever view started it
     self.logins = {}        # id -> ((open, login node) or (None, why), when looked): your login of a direct route
+    self.reloaded = {}      # id (None: all of them) -> when a view last reloaded it (Reload): the views' automatic
+                            # reloads share it (reload_due)
     self.lock = threading.RLock()
     for t in self.store.transfers: # (runs that went on without slurp: followed again)
       if t.run and t.runs_on in ("detached", "job", "globus"):
@@ -413,6 +415,8 @@ class Manager:
     endpoints they use (None: all of them) tested again"""
     S.forget() # (what the keyring has: read again)
     chosen = list(self.transfers if transfers is None else transfers)
+    now = time.time()
+    self.reloaded.update({None: now} if transfers is None else {t.id: now for t in chosen})
     for t in chosen:
       if t.id in self.followed:
         self.followed[t.id] = 0 # (looked at at the next tick)
@@ -422,6 +426,24 @@ class Manager:
         self.endpoint_status.pop(d.id, None)
         self.ensure_tested(E.resolve(self.app, self.endpoint_store, {"endpoint": d.id}, self.endpoint_status))
     self.changed(None, save=False)
+
+  def last_reload(self, tid=None):
+    """When the transfer tid (None: all of them) was last reloaded, by any view (0: not in this session)"""
+    return max(self.reloaded.get(None, 0.0), self.reloaded.get(tid, 0.0))
+
+  def reload_due(self, seconds, tids=None):
+    """A view's automatic reload: of these transfers (None: all) those not reloaded within the seconds, by any view
+    (several views that show the same do not each ask again: a Reload tests every endpoint) -> whether any was"""
+    now = time.time()
+    if tids is None:
+      if now - self.last_reload() < seconds:
+        return False
+      self.reload()
+      return True
+    due = [t for t in (self.get(tid) for tid in tids) if t is not None and now - self.last_reload(t.id) >= seconds]
+    if due:
+      self.reload(due)
+    return bool(due)
 
   def ensure_tested(self, endpoint):
     """A Globus, S3, SMB or WebDAV endpoint not tested yet in this session (that can be): tested now, once"""
