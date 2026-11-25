@@ -1962,7 +1962,7 @@ class Slurp(TransfersTab, App):
 
   def reload_cluster(self, cluster):
     """Load the job list of a tab in the background; the list loaded before stays until the new one is there"""
-    value = self.since_value
+    value = cluster.since_value # (that tab's, not the one shown in the TUI)
     if value.lower() in ("", "0", "off", "no", "none"):
       since = None
     else:
