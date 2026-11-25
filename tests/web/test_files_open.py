@@ -54,3 +54,31 @@ def test_a_path_opens_in_its_view(check, core, monkeypatch, tmp_path):
     check("binary, missing: said so, no subtab", len(made) == 2)
   from test_pages import simulate
   simulate(core, scenario)
+
+
+def test_a_tab_gone_or_not_connected_reads_nothing_here(check, core, tmp_path):
+  """The connection a view's work gets: the tab's; a tab closed meanwhile, or not connected, is none that reads this
+  machine's files instead (None meant this machine: a path of the cluster read here)"""
+  from types import SimpleNamespace as NS
+  from slurp.cluster import remote
+  from slurp.web import files
+  (tmp_path / "here").write_text("this machine's")
+  lab = ClusterState("lab", "lab")
+  core.clusters[21] = lab
+  panel = NS(view=NS(core=core), uid=21, row={"destination": "lab"})
+  results = []
+  for gone in (False, True):
+    if gone:
+      del core.clusters[21]
+    c = files.connection(panel)
+    remote._thread.conn = c
+    try:
+      try:
+        results.append(remote.fs_read(str(tmp_path / "here")))
+      except OSError as e:
+        results.append(str(e))
+    finally:
+      del remote._thread.conn
+  check("not connected: said, not read here; closed: the same", results == ["not connected to lab", "its tab is closed"], results)
+  core.clusters[22] = ClusterState("Local")
+  check("a local tab: this machine", files.connection(NS(view=NS(core=core), uid=22)) is None)

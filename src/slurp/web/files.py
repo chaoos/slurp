@@ -28,10 +28,26 @@ def view_class(kind):
   module, name = VIEWS[kind]
   return getattr(importlib.import_module(f"{__package__}.{module}"), name)
 
+class Unreachable:
+  """The connection of a tab that cannot be reached (closed, not logged in): what is asked of it fails, said so (None
+  would mean this machine: a path of the cluster read here instead)"""
+  def __init__(self, destination, why):
+    self.destination, self.why = destination, why
+
+  def __getattr__(self, name):
+    if name.startswith("__"):
+      raise AttributeError(name)
+    raise OSError(self.why)
+
 def connection(panel):
-  """The connection of the panel's tab (None: this machine); the tab's own, never the TUI's (remote.CURRENT)"""
+  """The connection of the panel's tab (None: this machine); the tab's own, never the TUI's (remote.CURRENT); a tab
+  closed meanwhile, or not connected: Unreachable"""
   cluster = panel.view.core.cluster(panel.uid)
-  return cluster.connection if cluster is not None and cluster.destination else None
+  if cluster is None:
+    return Unreachable((getattr(panel, "row", None) or {}).get("destination") or "its tab", "its tab is closed")
+  if not cluster.destination:
+    return None
+  return cluster.connection or Unreachable(cluster.destination, f"not connected to {cluster.destination}")
 
 def reachable(panel):
   """Whether the panel's tab can be reached now (else said so: its work would run on this machine)"""
