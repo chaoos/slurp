@@ -11,7 +11,7 @@ from ..transfer import model as M
 class TransferView:
   """The transfer with the id tid, in the box of its subtab. panel: the TransfersPanel (web/transfers.py): it gives the
   snapshot's entry of the transfer (panel.entry(tid): its details too, while its subtab is open) and tells of a new
-  one (panel.subscribe)"""
+  one (panel.subscribe: ended in ended(), which the panel calls when the subtab closes or the page goes)"""
 
   def __init__(self, panel, tid, box):
     from nicegui import ui
@@ -23,6 +23,10 @@ class TransferView:
       ui.label("The rest of a transfer's view is not there yet in the web UI: it is in slurp's terminal.").classes("text-grey-7")
     self.refresh()
     self.end = panel.subscribe(lambda ids: self.refresh() if ids is None or tid in ids else None)
+
+  def ended(self):
+    """Its subtab goes (view.end_view): it no longer hears of the snapshot"""
+    self.end()
 
   def flow_data(self):
     entry = self.panel.entry(self.tid)

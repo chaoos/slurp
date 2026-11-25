@@ -175,4 +175,13 @@ def test_a_transfers_subtab_until_its_view_is_there(check, core):
       await until(core, lambda: panel.entry(t.id)["t"].progress["rate"] == rate * 2 ** 20)
     check("…its changing rate does not draw the picture anew (Mermaid blanks it each time)", view.flow.content == drawn and "MiB/s" not in drawn,
           view.flow.content)
+    heard = lambda: len(server.hub.subscribers.get((None, "transfers"), []))
+    before = heard()
+    for _ in range(5):
+      panel.close_view(f"transfer {t.id}")
+      panel.open_transfer(t.id)
+    check("its subtab closed and opened five times: one view hears of the snapshot, not six (a closed one's subscription ends)",
+          heard() == before, (before, heard()))
+    panel.close_view(f"transfer {t.id}")
+    check("…closed: none", heard() == before - 1, (before, heard()))
   simulate(core, scenario)

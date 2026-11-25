@@ -194,14 +194,15 @@ class TabPanel(SubtabPanel):
 def end_view(view):
   """A view's subtab goes: what it runs on the cluster stops (a search of the subdirectories, a line count, a search in
   a file: they ran on until done, their results dropped): its scheduler's workers are aborted (not view.close(): a
-  shell's ends the shell, which outlives its page a while)"""
-  close = getattr(getattr(view, "scheduler", None), "close", None)
-  if close is not None:
-    try:
-      close()
-    except Exception:
-      from ..state import log
-      log.exception("ending a view")
+  shell's ends the shell, which outlives its page a while). A view with ended() is told: there it ends what it began
+  itself (a subscription of the hub, a timer: else it is kept, and called, until the page is gone)"""
+  for end in (getattr(getattr(view, "scheduler", None), "close", None), getattr(view, "ended", None)):
+    if end is not None:
+      try:
+        end()
+      except Exception:
+        from ..state import log
+        log.exception("ending a view")
 
 
 class BrowserView:
