@@ -2044,7 +2044,7 @@ class Slurp(TransfersTab, App):
     if done:
       text = "; ".join(f"{len(jids)} job{'s' if len(jids) != 1 else ''} put in {path}" for path, jids in done.items())
       log.info(f"category rules of {cluster.name}: {text}")
-      self.call_from_thread(self.notify, f"by the rules of the categories: {text}", title=cluster.name, timeout=8)
+      self.call_from_thread(self.notice, cluster, f"by the rules of the categories: {text}", timeout=8)
 
   def write_pending_categories(self, cluster):
     """(in a worker of the tab) the changes to the categories made while the cluster could not be reached: on the
@@ -2069,7 +2069,7 @@ class Slurp(TransfersTab, App):
     done = len(ops) - len(skipped)
     text = (f"{done} change{'s' if done != 1 else ''} to the categories made while the cluster could not be reached: "
             "written to it now" + (f"; skipped (no longer possible): {'; '.join(skipped)}" if skipped else ""))
-    self.call_from_thread(self.notify, text, title=cluster.name, severity="warning" if skipped else "information", timeout=12)
+    self.call_from_thread(self.notice, cluster, text, severity="warning" if skipped else "information", timeout=12)
 
   def offline(self, cluster):
     """An SSH tab whose cluster cannot be reached now (not logged in, lost, closed)"""

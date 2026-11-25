@@ -295,7 +295,7 @@ class JobList:
     self.custom_chosen = False
     self.since_custom.visible = False
     if e.value != cluster.since_value:
-      await self.core.set_since(self.uid, e.value)
+      self.say(await self.core.set_since(self.uid, e.value))
 
   async def since_typed(self):
     from nicegui import ui
@@ -308,7 +308,7 @@ class JobList:
         ui.notify(str(e), type="negative")
         return
     self.custom_chosen = False # (shown as the tab's value once it is set: a preset's value as that preset)
-    await self.core.set_since(self.uid, value or "off")
+    self.say(await self.core.set_since(self.uid, value or "off"))
     cluster = self.cluster()
     if cluster is not None:
       self.show_controls(cluster)
@@ -317,7 +317,14 @@ class JobList:
     cluster = self.cluster()
     if cluster is None or e.value in (None, cluster.scope):
       return
-    await self.core.set_scope(self.uid, e.value)
+    self.say(await self.core.set_scope(self.uid, e.value))
+
+  def say(self, why):
+    """Why the tab's list does not load now (not connected), if it does not"""
+    from nicegui import ui
+    cluster = self.cluster()
+    if why:
+      ui.notify(why, type="warning", caption=cluster.name if cluster is not None else None)
 
   async def toggle_auto_refresh(self):
     from nicegui import ui

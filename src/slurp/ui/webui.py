@@ -116,14 +116,22 @@ class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands,
     return await self.call(self.on_tab, uid, self.app.abort_load)
 
   async def set_since(self, uid, value):
-    """The tab's "finished since" (shared: the tab's one list), kept for the next start; its list loads again"""
+    """The tab's "finished since" (shared: the tab's one list), kept for the next start; its list loads again -> None,
+    or why it does not (to the browser that set it)"""
     def since(cluster):
       cluster.since_value = value
       self.app.save_tabs()
       if cluster is self.app.cluster:
         self.app.update_since_widgets()
-      self.app.reload_cluster(cluster)
-    await self.call(self.on_tab, uid, since)
+      return self.load_again(cluster)
+    return await self.call(self.on_tab, uid, since)
+
+  def load_again(self, cluster):
+    """(on Textual's loop) The tab's list loads again (its since or scope changed) -> None, or why not"""
+    if cluster.destination and cluster.connection is None:
+      return f"not connected to {cluster.destination}: the list loads once you are logged in"
+    self.app.reload_cluster(cluster)
+    return None
 
   async def set_scope(self, uid, value):
     """Whose jobs the tab lists (shared: the tab's one list), kept for the next start; its list loads again"""
@@ -133,8 +141,8 @@ class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands,
       if cluster is self.app.cluster:
         self.app.update_scope_select()
         self.app.setup_job_columns()
-      self.app.reload_cluster(cluster)
-    await self.call(self.on_tab, uid, scope)
+      return self.load_again(cluster)
+    return await self.call(self.on_tab, uid, scope)
 
   async def set_auto_refresh(self, on):
     """Automatic refreshing on or off (one setting, the TUI's too)"""
