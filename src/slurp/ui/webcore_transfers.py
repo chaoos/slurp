@@ -253,6 +253,18 @@ class TransferCommands:
       return self.transfer_data
     return await self.call(show)
 
+  async def transfers_keyring_again(self):
+    """What was read from the keyring is read again (secrets.forget), as when the terminal's wizard or an endpoint's
+    window opens: for a page that shows the endpoints already (one that begins to show them: transfers_shown does it)
+    -> the snapshot after. The endpoints' commands that connect or test one forget by themselves, first, as the
+    terminal's connect_endpoint and test_endpoint (ui/webcore_endpoints.py)"""
+    def again():
+      from ..transfer import secrets as S
+      S.forget()
+      self.transfers_update()
+      return self.transfer_data
+    return await self.call(again)
+
   def show_for(self, viewer, tids, endpoints):
     shown = self.app.transfers.shown
     before, had = self.transfer_viewers.pop(viewer, ((), False))

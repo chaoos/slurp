@@ -207,6 +207,13 @@ def test_who_needs_the_endpoints_gets_them(check, core, monkeypatch):
     check("two that need the endpoints at the same time (a wizard, a form over it): each gets the snapshot with them, the app is told once",
           first["endpoints"] is not None and second["endpoints"] is not None and said == [((), True)],
           (first["endpoints"] is not None, second["endpoints"] is not None, said))
+    core.xfer.kinds["s3"] = "rclone is not installed" # (what the keyring and this machine say changed, outside slurp)
+    await until(core, lambda: False, 0.3)
+    check("what the app read from the keyring is kept meanwhile (not asked each second)", core.transfers()["kinds"]["s3"] == "", core.transfers()["kinds"])
+    third = await panel.need_endpoints("an endpoint's window")
+    check("another one opens while the endpoints are shown (an endpoint's window): read again, as when the terminal's opens",
+          third["kinds"]["s3"] == "rclone is not installed" and len(said) == 1, (third["kinds"], said))
+    panel.release_endpoints("an endpoint's window")
     panel.release_endpoints("a wizard")
     await until(core, lambda: False, 0.4)
     check("one of them released: still there for the other", core.transfers()["endpoints"] is not None and len(said) == 1, said)

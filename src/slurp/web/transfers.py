@@ -82,9 +82,18 @@ class TransfersPanel(SubtabPanel):
 
   async def need_endpoints(self, who):
     """who (a name: a wizard, a form) needs the endpoints in the snapshot ("endpoints", "kinds") until
-    release_endpoints(who) -> the snapshot with them (always: also for who asks while another's asking is under way)"""
+    release_endpoints(who) -> the snapshot with them (always: also for who asks while another's asking is under way).
+    What the app read from the keyring is read again for it (a wizard, an endpoint's window that opens: as the
+    terminal's)"""
+    had = self.said[1] # (the endpoints are shown already: the app does not read the keyring again by itself)
     self.needs.add(who)
-    return await self.say_shown()
+    snapshot = await self.say_shown()
+    if had:
+      try:
+        snapshot = await self.core.transfers_keyring_again()
+      except RuntimeError: # (slurp is ending)
+        pass
+    return snapshot
 
   def release_endpoints(self, who):
     self.needs.discard(who)
