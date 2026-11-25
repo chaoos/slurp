@@ -26,10 +26,13 @@ def test_the_steps_of_a_check(check, monkeypatch, tmp_path):
   check("an edited text: checked as it is, the file not read (no text step), its time as known",
         [s[0] for s in steps] == ["checked", "environment"] and steps[0][3] == 1.5
         and "R01" not in [f.rule.id for f in steps[0][1]], [(s[0], s[3] if len(s) > 3 else None) for s in steps])
+  checked = []
+  real = checks.check_file
+  monkeypatch.setattr(checks, "check_file", lambda *a, **kw: checked.append(1) or real(*a, **kw))
   stopped = scriptview.check_steps(str(path))
-  next(stopped)
+  next(stopped) # (its text)
   stopped.close()
-  check("a consumer that stops: the work stops (a generator)", True)
+  check("a consumer that stops after the text: the checks do not run (a generator)", checked == [], checked)
 
 
 def test_typed_checks(check, monkeypatch, tmp_path):

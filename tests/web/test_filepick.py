@@ -96,10 +96,10 @@ def test_choosing_a_file(check, core, tmp_path, monkeypatch):
     second = next(o for o in gc.get_objects() if isinstance(o, FilePicker) and not o.dialog.is_deleted and o is not picker)
     await until(lambda: len(second.table.rows) > 1)
     check("nothing chosen before: no file under the cursor, Choose off", second.selected == "" and not second.ok.enabled)
+    check("(its dialog closes only by its buttons and Esc)", second.dialog.props.get("no-backdrop-dismiss") is True)
     press(second, "Cancel")
     ok = await until(lambda: len(answers) == 2)
     check("Cancel: none", ok and answers[1] is None, answers)
-    check("(its dialog closes only by its buttons and Esc)", second.dialog.is_deleted or second.dialog.props.get("no-backdrop-dismiss"))
 
   from test_pages import simulate
   simulate(core, scenario)
