@@ -10,7 +10,8 @@ Textual's loop and in its threads, and their endpoints' states ask the keyring: 
   {"wanted": transfers or defined endpoints exist, "label": the tab's label (transferlist.tab_label: parts),
    "footer": the manager's (⇅ 2 · 45 % · 1.2 MB/s), "order": the ids as they were made, "reloaded": when all were last
    reloaded (epoch; 0: not in this session), "in_tui": the terminal shows its Transfers tab (a new browser starts there),
-   "transfers": {id: {"t": a copy of the Transfer (to read only), "ends": (source, destination): transferview.end_data
+   "transfers": {id: {"t": a copy of the Transfer (to read only: the runs of its history are the transfer's own entries,
+       which never change once recorded), "ends": (source, destination): transferview.end_data
        with "uid" (its tab's; None: no tab of this session), or None (its tab is not open, or the end is no tab),
      "client": {"name", "uid"} of the tab whose cluster runs the mover (None: not open, or none),
      "checking", "verifying": a check, a Verify under way (any view's), "reloaded": when it was last reloaded,
@@ -156,8 +157,9 @@ class TransferCommands:
       mark = fingerprint(t)
       kept = self.transfer_copies.get(t.id)
       if kept is None or kept[0] != mark or t.id in dirty:
-        # (copy.deepcopy: Transfer.from_json would pause a run that is under way)
-        kept = (mark, copy.deepcopy(t))
+        # (copy.deepcopy: Transfer.from_json would pause a run that is under way. The runs of its history are not
+        # copied: a run never changes once it is recorded (model.record_run), the copy's list holds the same entries)
+        kept = (mark, copy.deepcopy(t, {id(run): run for run in t.runs}))
       copies[t.id] = kept
       src, dst = m.ends(t)
       client = m.client_cluster(t)

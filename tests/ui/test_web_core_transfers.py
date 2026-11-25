@@ -87,6 +87,25 @@ def test_the_snapshot_and_its_topic(check):
         await pilot.pause(2.2)
         check("nothing changed: the snapshot stays, nothing is published", core.transfers()["transfers"][t.id]["t"] is same["transfers"][t.id]["t"]
               and not [p for p in pushed if p[1] == "transfers"], pushed)
+        # ---- its history: the runs are not copied again and again
+        t.state, t.run = "running", {"kind": "slurp", "started": 1.0, "route": "relay"}
+        M.record_run(t, "done")
+        app.transfers.changed(t)
+        await pilot.pause(0.1)
+        first = core.transfers()["transfers"][t.id]["t"]
+        t.run = {"kind": "slurp", "started": 2.0, "route": "relay"}
+        M.record_run(t, "failed", "no rsync there")
+        app.transfers.changed(t)
+        await pilot.pause(0.1)
+        second = core.transfers()["transfers"][t.id]["t"]
+        check("a run recorded: in the next copy; the copy a page kept has the history as it was", [r["result"] for r in second.runs] == ["done", "failed"]
+              and [r["result"] for r in first.runs] == ["done"] and second.runs is not t.runs and second.log is not t.log
+              and second.log[0] is not t.log[0], ([r["result"] for r in first.runs], [r["result"] for r in second.runs]))
+        check("…a run of the history is not copied (it never changes once recorded): the copies share it", second.runs[0] is t.runs[0]
+              and first.runs[0] is second.runs[0] and second.runs[1] is t.runs[1])
+        t.state = "running"
+        app.transfers.changed(t, save=False)
+        await pilot.pause(0.1)
         # ---- the depths
         snap = await core.transfers_shown(("p1", "transfer"), [t.id])
         details = snap["transfers"][t.id]["details"]
