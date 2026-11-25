@@ -81,6 +81,14 @@ def icon_font_path():
 # files): the holder serves it at /fonts/, and the page's link points there.
 TEXT_FONT_DIR = os.path.join(os.path.dirname(icons.FONT), "roboto-mono")
 TEXT_FONT_CSS = "/fonts/roboto-mono.css"
+GOOGLE_FONTS = r"""https?://fonts\.(?:googleapis|gstatic)\.com(?:[/?][^"'\s)>]*)?"""
+
+def own_fonts(page):
+  """The page without Google's fonts, with slurp's Roboto Mono: each link to them goes (a stylesheet, css or css2, a
+  preconnect, a preload), one to TEXT_FONT_CSS comes first in <head>; an @import of them points there"""
+  page = re.sub(r"<link\b[^>]*\bhref\s*=\s*[\"']?" + GOOGLE_FONTS + r"[^>]*>[ \t]*\n?", "", page, flags=re.I)
+  page = re.sub(r"@import\s+(?:url\(\s*)?[\"']?" + GOOGLE_FONTS + r"[\"']?\s*\)?", f'@import url("{TEXT_FONT_CSS}")', page, flags=re.I)
+  return page.replace("<head>", f'<head><link rel="stylesheet" href="{TEXT_FONT_CSS}">', 1)
 
 # The terminal of the web page draws in Roboto Mono; slurp's icons (codepoints of Nerd Fonts' Material Design icons)
 # come from slurp's icon font, one cell wide, under the same name: the browser takes it for those codepoints only.
@@ -1011,8 +1019,8 @@ class Holder:
       page = templates.get_template("app_index.html").render(
         font_size=font_size, app_websocket_url=f"{'wss' if secure else 'ws'}://{host}/ws",
         config={"static": {"url": f"{'https' if secure else 'http'}://{host}/static/"}}, application={"name": "slurp"}, ping_url="")
+      page = own_fonts(page)
       page = page.replace("<head>", "<head>" + COPY_SCRIPT + LINK_BANNER + _page_brand() + ICON_FONT_HEAD, 1)
-      page = re.sub(r'https://fonts\.googleapis\.com/css\?[^"]*', TEXT_FONT_CSS, page) # (slurp's Roboto Mono)
       page = re.sub(r'(<div class="intro">\s*)<svg.*?</svg>\s*<div>[^<]*</div>', lambda m: m[1] + _intro_brand(), page, count=1, flags=re.S)
       response = web.Response(text=page, content_type="text/html")
       response.set_cookie("slurp_view", ticket, httponly=True, samesite="Strict", secure=secure)
