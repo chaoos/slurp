@@ -237,3 +237,79 @@ def test_needs_you_by_the_webs_rule(check):
   core.rows.clear()
   check("a tab the rows do not have (yet): it connects", E.tab_state(jedi, ForBrowsers(core))[0] == "connecting")
 
+
+
+def test_a_pages_draft_is_checked_and_copied(check, monkeypatch):
+  """What the manager's threads get of a page's draft is the app's own copy (the page goes on changing its own), and
+  only a draft that is taken (transferwizard.validate): one whose partition would be a line of the job's script is
+  refused by every command, with why"""
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(160, 45)) as pilot:
+      try:
+        await pilot.pause(0.5)
+        core, pushed, server = web_runs(app)
+        m = app.transfers
+        got = []
+        monkeypatch.setattr(m, "check", lambda t, report, done: got.append(("check", t)) or "the stop event")
+        monkeypatch.setattr(m, "test_job", lambda t, route, done: got.append(("test_job", t, route)))
+        monkeypatch.setattr(m, "probe_node", lambda t, route, partition, account, done: got.append(("probe_node", t, route, partition, account)))
+        monkeypatch.setattr(m, "probe_rclone_node", lambda t, partition, account, done: got.append(("probe_rclone_node", t, partition, account)))
+        monkeypatch.setattr(m, "login_state", lambda t, done: got.append(("login_state", t)) or done((False, "")))
+        def login_parts(t):
+          got.append(("login_parts", t))
+          raise OSError("the other side cannot be reached")
+        monkeypatch.setattr(m, "login_parts", login_parts)
+        ref = M.tab_ref(app.clusters[0])
+        def a_draft(**options):
+          return M.Transfer(M.new_id(), "a draft", {"endpoint": "local", "tab": ref, "paths": ["/x"]}, {"endpoint": "local", "tab": ref, "path": "/y"},
+                            route="direct-push", runs_on="job", options={"partition": "xfer", "time": "1:00:00", **options})
+        draft = a_draft()
+        said = []
+        done = said.append
+        stop = await core.transfer_check(draft, lambda plan: None, done)
+        await core.transfer_test_job(draft, "direct-push", done)
+        await core.transfer_probe_node(draft, "direct-push", "xfer", "proj", done)
+        await core.transfer_probe_rclone_node(draft, "xfer", "", done)
+        state = await core.transfer_login_state(draft)
+        parts = await core.transfer_login_parts(draft)
+        await core.transfer_login_done(draft, True)
+        check("each command of the wizard reaches the manager", [g[0] for g in got] == ["check", "test_job", "probe_node", "probe_rclone_node",
+              "login_state", "login_parts"] and stop == "the stop event" and state == (False, "") and "cannot log in" in parts.get("error", ""),
+              ([g[0] for g in got], stop, state, parts))
+        check("…with the app's own copy of the draft, never the page's object", all(g[1] is not draft and g[1].id == draft.id
+              and g[1].options == draft.options and g[1].options is not draft.options and g[1].source is not draft.source for g in got),
+              [g[1] is draft for g in got])
+        check("…the node check of rclone on the cluster: the copy is one of that route, the page's draft as it was",
+              got[3][1].route == "rclone-cluster" and draft.route == "direct-push" and got[2][1:] == (got[2][1], "direct-push", "xfer", "proj"), got[3][1].route)
+        check("nothing said yet (the manager's threads say it)", said == [], said)
+        # ---- a draft that is not taken
+        got.clear()
+        hostile = a_draft(partition="xfer\n#SBATCH --wrap=touch /tmp/pwned")
+        why = "the partition of the job: a name as Slurm takes it (letters, digits, _ . + -; several: with commas)"
+        told, tell = teller()
+        stop = await core.transfer_check(hostile, lambda plan: None, done)
+        await core.transfer_test_job(hostile, "direct-push", done)
+        await core.transfer_probe_node(hostile, "direct-push", "xfer", "", done)
+        await core.transfer_probe_rclone_node(hostile, "xfer", "", done)
+        check("a draft whose partition has a line break: every command refuses it, with why, as its result",
+              said == [{"done": True, "error": why, "steps": {}, "routes": {}}, (False, why), (False, why), (False, why)] and hasattr(stop, "set"), said)
+        check("…your login too, and Add (said to the browser)", await core.transfer_login_state(hostile) == (None, why)
+              and await core.transfer_login_parts(hostile) == {"error": why, "severity": "warning"}
+              and await core.transfer_save(hostile, None, tell) == (None, why) and told == [(why, "warning", "Transfers", 10)], told)
+        check("…nothing of it reaches the manager or the store", got == [] and m.get(hostile.id) is None, got)
+        said.clear()
+        await core.transfer_probe_node(draft, "direct-push", "xfer\nx", "", done)
+        await core.transfer_probe_rclone_node(draft, "xfer", "proj;id", done)
+        await core.transfer_test_job(draft, "teleport", done)
+        check("a partition, an account or a route beside the draft: checked as the draft's",
+              said == [(False, why), (False, "the account of the job: a name as Slurm takes it (letters, digits, _ . + - @)"),
+                       (False, "the route 'teleport' is not one of slurp's")] and got == [], (said, got))
+        t = make(app, "stored")
+        edited = M.Transfer(t.id, "stored", dict(t.source), dict(t.dest), options={"time": "1:00:00\nrm -rf ~"})
+        check("Save of a draft that is not taken: refused, the stored one as it was", (await core.transfer_save(edited, t.id))[0] is None
+              and t.options == {}, t.options)
+      finally: # (the stand-in server goes before the app ends: it cannot be stopped)
+        app.webui.server = None
+      await pilot.press("q")
+  asyncio.run(main())

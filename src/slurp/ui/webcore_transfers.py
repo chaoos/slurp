@@ -34,7 +34,9 @@ only the tab's label or footer), or None: the list itself, the endpoints. What a
 to every browser by the topic "transfer-notice" (ui/transfers_tab.py: init_transfers).
 
 The commands take a transfer's id (never an object a page kept: it may be gone by then), or for the wizard's check,
-its probes and its login a draft (a Transfer of the page's own, not in the store). What a command says goes to the
+its probes and its login a draft (a Transfer of the page's own, not in the store): a draft is checked first
+(transferwizard.validate: refused with why) and copied (the manager's threads read the copy; the page goes on changing
+its own). What a command says goes to the
 browser that clicked: tell(message, severity, title, seconds), called on Textual's loop (web/cancel.py: on_page(client,
 notify)), not to the terminal."""
 
@@ -42,9 +44,10 @@ import asyncio
 import concurrent.futures
 import copy
 import logging
+import threading
 import time
 
-from .. import transferlist as TL, transferview as TV
+from .. import transferlist as TL, transferview as TV, transferwizard as TW
 from ..transfer import endpoints as E, model as M
 
 log = logging.getLogger("slurp")
@@ -247,9 +250,22 @@ class TransferCommands:
     for tid in before:
       shown.discard(tid)
 
+  # ---- a page's draft (the wizard's: a Transfer that is not in the store)
+  @staticmethod
+  def draft_of(draft):
+    """(any loop) A page's draft as the app takes it: checked (transferwizard.validate: its route and where it runs
+    are slurp's, its job's partition, account and time limit single words, no control characters) and copied (the
+    manager's threads read the copy; the page goes on changing its own) -> (the copy, "") or (None, why not)"""
+    why = TW.validate(draft)
+    return (None, why) if why else (copy.deepcopy(draft), "")
+
+  def taken(self, t):
+    """A command's transfer as the app takes it: an id as it is, a draft checked and copied -> (it, "") or (None, why)"""
+    return self.draft_of(t) if isinstance(t, M.Transfer) else (t, "")
+
   # ---- commands on a transfer (its id: gone meanwhile, nothing happens)
   def find_transfer(self, t):
-    """(on Textual's loop) The transfer of an id (None: gone), or the draft itself"""
+    """(on Textual's loop) The transfer of an id (None: gone), or the draft (the app's copy of it: taken)"""
     return t if isinstance(t, M.Transfer) else self.app.transfers.get(t)
 
   def on_transfer(self, tid, fn, *args):
@@ -298,15 +314,21 @@ class TransferCommands:
       return None, f"the command of the transfer failed: {e}"
 
   async def transfer_save(self, new, tid=None, tell=None):
-    """The wizard's Add (tid None) or Save of the transfer tid: new's settings (a Transfer of the page's: copied, the
-    page keeps its own) into the store. Save looks again: a transfer that runs by now is not changed, one deleted
-    meanwhile is not put back -> (its id, "") or (None, why): also told, if tell is given (titled with its name). The
-    terminal's view does not move: the browser opens its own subtab"""
+    """The wizard's Add (tid None) or Save of the transfer tid: new's settings (a draft of the page's: checked and
+    copied, the page keeps its own) into the store. Add of a draft added before (its id is stored): that one, nothing
+    changes. Save looks again: a transfer that runs or is being checked by now is not changed, one deleted meanwhile
+    is not put back -> (its id, "") or (None, why): also told, if tell is given (titled with its name). The terminal's
+    view does not move: the browser opens its own subtab"""
+    draft, why = self.draft_of(new)
     def save():
-      t, why = self.app.transfers.save_transfer(copy.deepcopy(new), tid)
+      t, why = self.app.transfers.save_transfer(draft, tid)
       if t is None and tell is not None:
-        tell(why, "warning", new.name, 10)
+        tell(why, "warning", draft.name, 10)
       return (t.id if t is not None else None), why
+    if draft is None:
+      if tell is not None:
+        tell(why, "warning", "Transfers", 10)
+      return None, why
     return await self.call(save)
 
   async def transfer_delete(self, tid, tell):
@@ -365,26 +387,54 @@ class TransferCommands:
     return await self.call(self.on_transfer, tid, open_tab)
 
   # ---- the wizard's check and probes of a draft (the manager's; report and done are called on Textual's loop: the
-  # page passes on_page(client, …))
+  # page passes on_page(client, …)). A draft that is not taken (draft_of): done is called at once, with why
   async def transfer_check(self, draft, report, done):
     """The check of a draft: report(plan) as it goes, done(plan) at its end (plans: copies) -> its stop event (set
-    it when the wizard closes or its inputs change)"""
+    it when the wizard closes or its inputs change). A draft that is not taken: done({"done": True, "error": why,
+    "steps": {}, "routes": {}}), as a check that failed"""
+    draft, why = self.draft_of(draft)
+    if draft is None:
+      done({"done": True, "error": why, "steps": {}, "routes": {}})
+      return threading.Event()
     return await self.call(self.app.transfers.check, draft, report, done)
 
   async def transfer_test_job(self, draft, route, done):
-    """sbatch --test-only of the draft's job: done((ok, words)). The draft is copied (the test sets its route)"""
-    await self.call(lambda: self.app.transfers.test_job(copy.deepcopy(draft), route, done))
+    """sbatch --test-only of the draft's job (its options: the partition, the time limit, the account), as the route
+    would submit it: done((ok, words)); a draft or a route that is not taken: done((False, why))"""
+    draft, why = self.draft_of(draft)
+    why = why or TW.validate_route(route)
+    if why:
+      done((False, why))
+      return
+    await self.call(self.app.transfers.test_job, draft, route, done)
 
   async def transfer_probe_node(self, draft, route, partition, account, done):
-    """The node check of a transfer job: done((True, False or None, words))"""
+    """The node check of a transfer job (the login of a direct route from a node of the partition):
+    done((True, False or None: no node within a while, words)); what is not taken: done((False, why))"""
+    draft, why = self.draft_of(draft)
+    why = why or TW.validate_route(route) or TW.place_refusal(partition, account)
+    if why:
+      done((False, why))
+      return
     await self.call(self.app.transfers.probe_node, draft, route, partition, account, done)
 
   async def transfer_probe_rclone_node(self, draft, partition, account, done):
+    """Is rclone on a node of the partition (a transfer job of rclone on the cluster): done((True, False or None,
+    words)), as transfer_probe_node. The app's copy of the draft is one of that route, whatever the page's says"""
+    draft, why = self.draft_of(draft)
+    why = why or TW.place_refusal(partition, account)
+    if why:
+      done((False, why))
+      return
+    draft.route = "rclone-cluster"
     await self.call(self.app.transfers.probe_rclone_node, draft, partition, account, done)
 
   # ---- your login of a direct route (a transfer's id, or the wizard's draft)
   async def transfer_login_state(self, t):
     """Is your login open? -> (True, the login node), (False, ""), (None, why it is not known)"""
+    t, why = self.taken(t)
+    if t is None:
+      return None, why
     def ask():
       found = self.find_transfer(t)
       if found is None:
@@ -399,6 +449,9 @@ class TransferCommands:
     """What the login terminal runs, asked in a thread (a command on the cluster) -> {"uid": the tab whose cluster
     runs rsync (the terminal is on it, with its connection), "cluster": its name, "command": the argv to run there,
     "other": the name of the cluster it logs in to}, or {"error": why not, "severity"} (the terminal's texts)"""
+    t, why = self.taken(t)
+    if t is None:
+      return {"error": why, "severity": "warning"}
     found = await self.call(self.find_transfer, t)
     if found is None:
       return {"error": "this transfer was deleted", "severity": "warning"}
@@ -416,9 +469,10 @@ class TransferCommands:
   async def transfer_login_done(self, t, ok):
     """The login terminal closed: your login is looked at anew; ok (it logged in), a stored transfer: in its log (a
     draft has none)"""
+    t, why = self.taken(t)
     def done():
       m = self.app.transfers
-      found = self.find_transfer(t)
+      found = self.find_transfer(t) if t is not None else None
       if found is None:
         return
       m.logins.pop(found.id, None)
