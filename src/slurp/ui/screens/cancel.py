@@ -1,6 +1,8 @@
 """Cancelling a job or an array: the dialog asks why (a list of the usual reasons, or your own words), kept with the
 job (cluster/categories.py, on the cluster) and shown in its window and in the categories window"""
 
+import subprocess
+
 from rich.style import Style
 from rich.text import Text
 from textual import on
@@ -15,6 +17,7 @@ from ...cancel import (BACK, DEPENDENCY_GUIDE, DETAILS, GUIDE, KEEPING, LABELS, 
                       choice_id, choice_matches, chosen_parts, details_placeholder, job_choices, job_label, matching,
                       missing_reason, reason_entry, reason_hint, reason_parts, related_jobs, short_reason, submit_seconds,
                       wants) # (the reasons and their texts, the dialog's: also the web UI's)
+from ...cluster.remote import in_background, run_cmd
 
 def parts_text(parts):
   """Texts with style names as one text; a link (text, "link", target) underlined, a click opens it: "job:<id>" that
@@ -188,3 +191,25 @@ def keep_reason(app, cluster, jid, reason, what="", after=None):
     if app.main is not None:
       app.call_later(app.populate)
   change_categories(app, cluster, ["cancel_reason", jid, entry], kept, KEEPING)
+
+def cancel_and_keep(app, cluster, plan, reason, answered, kept=None):
+  """Cancel as planned (slurp/cancel.py: a job, an array or its pending tasks) on the tab's cluster: scancel in a worker
+  of the app, then answered(result) (None: it failed, its error is told), then why it was cancelled is kept with the
+  job (keep_reason; then kept()). The app receives scancel's answer, not the window that asked: the reason is kept also
+  when that window is gone by then. app: the app, or what stands in for it for a browser (ui/webcore_cancel.py: what
+  it says goes to that browser)."""
+  args, env = plan["args"], plan["env"]
+  def work():
+    if plan["kind"] != "job":
+      return run_cmd(args, timeout=60, env=env, retry=False)
+    try: # (as the job window's: a command that cannot be run is an answer too)
+      return run_cmd(args, timeout=60, env=env, retry=False)
+    except (OSError, subprocess.TimeoutExpired) as e:
+      return subprocess.CompletedProcess(args, -1, "", str(e))
+  def done(res):
+    try:
+      answered(res)
+    finally:
+      if res is not None and res.returncode == 0:
+        keep_reason(app, cluster, plan["id"], reason, plan["keep_what"], after=kept)
+  in_background(app, work, done, group=plan["group"], name=plan["name"], connection=cluster.connection if cluster.destination else None)

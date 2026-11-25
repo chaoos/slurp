@@ -14,7 +14,7 @@ from rich.progress_bar import ProgressBar as RichProgressBar
 from textual.coordinate import Coordinate
 from ... import arrayview
 from ...state import log
-from ...cluster.remote import in_background, run_cmd
+from ...cluster.remote import in_background
 from ...cluster.jobs import annotate, array_overview, compress_array_ids, load_jobs
 from ..widgets import ClickTable, state_text
 from .base import SplitScreen
@@ -231,22 +231,24 @@ class ArrayScreen(SplitScreen):
     from .cancel import CancelScreen, job_choices
     plan = array_cancel_plan(self.array_id, (self.overview or {}).get("tasks", {}), event.button.id == "arr-cancel-pending")
     related = job_choices(self.job, list(self.app.jobs.values())) if self.job else []
+    cluster = self.app.cluster # (the window's tab: also if another one is shown when scancel answers)
     self.app.push_screen(CancelScreen(plan["title"], plan["message"], plan["ok"], related),
-                         lambda answer: self.cancel(plan, answer["reason"]) if answer is not None else None)
+                         lambda answer: self.cancel(plan, cluster, answer["reason"]) if answer is not None else None)
 
-  def cancel(self, plan, reason=None):
+  def cancel(self, plan, cluster, reason=None):
+    """scancel, then why is kept with the array, also when this window is closed before scancel answered (the app
+    receives its answer); the window loads again if it is still there"""
     from ...cancel import answer_note
-    def done(res):
+    from .cancel import cancel_and_keep
+    app = self.app
+    def answered(res):
       if res is None:
         return
       message, severity, timeout = answer_note(plan, res.returncode, res.stdout, res.stderr)
-      self.notify(message, severity=severity, timeout=timeout)
-      if not res.returncode:
-        from .cancel import keep_reason
-        keep_reason(self.app, self.app.cluster, self.array_id, reason, plan["keep_what"],
-                    after=lambda: self.show_info() if self.is_mounted else None)
-      self.action_reload()
-    in_background(self, lambda: run_cmd(plan["args"], timeout=60, env=plan["env"], retry=False), done, group=plan["group"])
+      app.notify(message, severity=severity, timeout=timeout)
+      if self.is_mounted:
+        self.action_reload()
+    cancel_and_keep(app, cluster, plan, reason, answered, kept=lambda: self.show_info() if self.is_mounted else None)
 
   @on(Button.Pressed, "#arr-copy-all")
   def copy_all(self, event):
