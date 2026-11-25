@@ -39,3 +39,21 @@ def test_markdown(check, core, tmp_path):
     check("Reload: read again", ok)
   from test_pages import simulate
   simulate(core, scenario)
+
+
+def test_markdown_unreadable(check, core, tmp_path):
+  """A Markdown file that cannot be read: said, also in its subtab (it was left empty)"""
+  import os
+  md = tmp_path / "secret.md"
+  md.write_text("# x\n")
+  os.chmod(md, 0)
+  local_tab(core)
+  async def scenario(user, server):
+    panel, v = await opened(user, str(md))
+    ok = await until(lambda: v.note.text.startswith("cannot read"))
+    check("said in its place", ok and v.note.visible, v.note.text)
+  from test_pages import simulate
+  try:
+    simulate(core, scenario)
+  finally:
+    os.chmod(md, 0o600)

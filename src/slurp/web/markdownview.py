@@ -81,8 +81,8 @@ class MarkdownView:
       if result is None:
         return
       error, html, headings = result
-      if error:
-        self.note.text = ""
+      if error: # (said, also in its place: the subtab is not left empty)
+        self.note.text = error
         ui.notify(error, type="negative")
         return
       self.show(html, headings)
