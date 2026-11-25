@@ -1,0 +1,83 @@
+"""The picture of how a transfer's data flows, in a browser: the boxes of its ends and of what passes the data between
+them, the arrows with what they say and the bandwidth measured under it, then how a direct route logs in and the
+estimate: what the terminal draws in characters (transferview.flow_lines), from the same description
+(transferview.flow). A Mermaid flowchart (NiceGUI's ui.mermaid: its library comes with NiceGUI, through the session
+holder as the rest of NiceGUI's code: no CDN); the texts in it are HTML that Mermaid cleans (securityLevel strict)."""
+
+from .. import transferview as TV
+from .joblist import STYLE_CLASS, symbol
+
+CONFIG = {"securityLevel": "strict", "theme": "neutral", "flowchart": {"htmlLabels": True, "curve": "linear", "useMaxWidth": False}}
+# (Mermaid's own codes for what its syntax or HTML would take: #quot; …; its parser takes "style …:…#…;" and
+# "classDef …" in a label for a statement: such a word is broken, invisibly)
+CODES = {"#": "#35;", '"': "#quot;", "<": "#lt;", ">": "#gt;", "&": "#amp;", "`": "#96;", "\n": " "}
+
+
+def text(s):
+  """A text as Mermaid shows it, whatever is in it (a name, a path)"""
+  return "".join(CODES.get(ch, ch) for ch in str(s)).replace("style", "sty<wbr>le").replace("classDef", "class<wbr>Def")
+
+def span(s, style=""):
+  cls = STYLE_CLASS.get(style, "")
+  return f"<span class='{cls}'>{text(s)}</span>" if cls else text(s)
+
+def mermaid_text(flow, moving=None, rate=None, measuring=False):
+  """The flow as a Mermaid flowchart, left to right: each box its mark and name, under them what runs there; each
+  arrow what it says, under it the bandwidth measured (rate; measuring: not yet); moving (not None: it runs): the
+  arrows move"""
+  speed = TV.rate_text(rate) if rate else "measuring …" if measuring else ""
+  lines = ["flowchart LR"]
+  for i, box in enumerate(flow["boxes"]):
+    label = "".join(span(s, style) for s, style in TV.box_label(box))
+    label += f"<br/><small class='{STYLE_CLASS['dim']}'>{text(box['caption'])}</small>" if box["caption"] else ""
+    lines.append(f'  b{i}(["{label}"])' if box["kind"] == "mover" else f'  b{i}["{label}"]')
+  for i, arrow in enumerate(flow["arrows"]):
+    label = f"<i>{text(arrow)}</i>" + (f"<br/>{span(speed, 'bold cyan' if rate else 'dim')}" if speed else "")
+    lines.append(f'  b{i} e{i}@-- "{label}" --> b{i + 1}')
+    if moving is not None:
+      lines.append(f"  e{i}@{{ animate: true }}")
+  movers = [f"b{i}" for i, box in enumerate(flow["boxes"]) if box["kind"] == "mover"]
+  if movers:
+    lines += ["  classDef mover stroke:rgb(0,151,167)", f"  class {','.join(movers)} mover"]
+  return "\n".join(lines)
+
+
+class FlowPicture:
+  """The picture, where it is made (the current slot): update() draws another flow, or the same with what changed"""
+
+  def __init__(self, flow=None, **how):
+    from nicegui import ui
+    self.picture = None # the ui.mermaid (made with the first flow: Mermaid draws an error for an empty one)
+    self.content = ""   # its flowchart as sent last (sent only when it changed: Mermaid draws it anew)
+    with ui.column().classes("gap-1") as self.box:
+      self.login = ui.row().classes("gap-0 items-baseline")
+      self.estimate = ui.label("").classes("text-weight-bold")
+    self.update(flow, **how)
+
+  def update(self, flow, moving=None, rate=None, measuring=False, estimate=None):
+    """flow: transferview.flow's description (None: no picture); moving: not None while it runs; rate: the bandwidth
+    measured (bytes/s; measuring: not yet); estimate: a line of words under it"""
+    from nicegui import ui
+    from .job_actions import show_parts
+    self.box.visible = flow is not None
+    if flow is None:
+      return
+    content = mermaid_text(flow, moving, rate, measuring)
+    if content != self.content:
+      self.content = content
+      if self.picture is None:
+        with self.box:
+          self.picture = ui.mermaid(content, config=CONFIG).props('data-testid="flow"')
+        self.picture.move(target_index=0)
+      else:
+        self.picture.set_content(content)
+    show_parts(self.login, TV.with_icons(flow["login"], symbol))
+    self.login.visible = bool(flow["login"])
+    self.estimate.text = f"⏱ {estimate}" if estimate else ""
+    self.estimate.visible = bool(estimate)
+
+
+def flow_picture(flow=None, moving=None, rate=None, measuring=False, estimate=None):
+  """The picture of a flow (transferview.flow's description), made in the current slot -> a FlowPicture (its update()
+  takes the same arguments)"""
+  return FlowPicture(flow, moving=moving, rate=rate, measuring=measuring, estimate=estimate)

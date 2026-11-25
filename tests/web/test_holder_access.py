@@ -565,3 +565,28 @@ def test_the_terminal_pages_socket_only_from_its_page(check):
       check("a size beyond any screen: the largest one (its view as usual, gone with its socket)",
             sizes == [(1000, 500)] and not any(v.kind == "web" for v in h.views), (sizes, [v.kind for v in h.views]))
   with_front(scenario, web_ui=False)
+
+
+def test_the_flow_pictures_library_comes_through_the_holder(check):
+  """Mermaid (ui.mermaid: the picture of how a transfer's data flows) is NiceGUI's own code, bundled with it in many
+  parts that the page loads as it needs them: each comes through the holder as the rest of NiceGUI's code (nothing
+  from another site), for the version that runs only"""
+  async def scenario(front):
+    import os
+    from nicegui import dependencies, ui
+    ui.mermaid # (NiceGUI's elements register their code when they are first asked for, as a page with a picture does)
+    version = front.server.version
+    key, module = next((k, m) for k, m in dependencies.esm_modules.items() if m.name == "nicegui-mermaid")
+    parts = sorted(name for name in os.listdir(module.path) if name.endswith(".js"))
+    component = next(k for k in dependencies.js_components if k.endswith("mermaid.js"))
+    check("Mermaid as NiceGUI bundles it: its entry and its many parts", "index.js" in parts and len(parts) > 20, len(parts))
+    async with browser() as stranger:
+      refused = []
+      for path in [f"components/{component}", *(f"esm/{key}/{name}" for name in parts)]:
+        async with stranger.get(f"{front.base}/_nicegui/{version}/{path}") as r:
+          if r.status != 200 or "javascript" not in r.headers.get("Content-Type", ""):
+            refused.append((path, r.status, r.headers.get("Content-Type")))
+      check("its element and every part of the library come through the holder", not refused, refused[:5])
+      status = await raw_get(front.port, f"/_nicegui/9.9.9/esm/{key}/index.js")
+      check("…not for another version of NiceGUI", status == 404, status)
+  with_front(scenario)
