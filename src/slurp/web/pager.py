@@ -129,6 +129,8 @@ class Pager:
     return cluster is not None and not (cluster.destination and cluster.connection is None)
 
   def work(self, work, done, group, name=""):
+    if group in ("count-lines", "search-file"): # (a newer one replaces it: each may read GBs on the cluster)
+      self.scheduler.cancel_group(group)
     remote.in_background(self.scheduler, work, done, group=group, name=name or group, connection=self.connection())
 
   def update_status(self):

@@ -270,3 +270,34 @@ def test_open_a_directory_not_connected(check, core):
     await user.should_see("jureca: log in first")
   from test_pages import simulate
   simulate(core, scenario)
+
+
+def test_a_search_ends_with_its_subtab(check, core, local, tree, monkeypatch):
+  """A search of the subdirectories stops when its subtab closes (it ran on, a batch per round trip on the login node,
+  until the whole tree was walked)"""
+  import time
+  from slurp.cluster import listing
+  batches = []
+  def search_batch(dirs, text): # (a tree without end, a batch at a time)
+    batches.append(dirs)
+    time.sleep(0.05)
+    return [], [f"{d}/sub" for d in dirs]
+  monkeypatch.setattr(listing, "search_batch", search_batch)
+  async def scenario(user, server):
+    from slurp.web.dirview import DirView
+    await user.open("/")
+    await user.should_see("Jobs")
+    panel = panel_of()
+    panel.open_view("dir 1", lambda box: DirView(panel, box, str(tree), crumbs=["Local"]), label="work")
+    view = panel.views["dir 1"][2]
+    await until(lambda: len(view.table.rows) == 7)
+    view.search.set_value("*.never")
+    view.recursive.set_value(True)
+    ok = await until(lambda: len(batches) >= 3)
+    panel.close_view("dir 1")
+    await asyncio.sleep(0.3)
+    after = len(batches)
+    await asyncio.sleep(0.5)
+    check("searching, then its subtab closed: the search stops", ok and len(batches) <= after + 1, (after, len(batches)))
+  from test_pages import simulate
+  simulate(core, scenario)

@@ -146,19 +146,40 @@ class TabPanel:
           self.close_view(name, asked=True)
       background_tasks.create(ask(), name="closing a subtab", context=self.view.client)
       return
-    tab, box, _ = self.views.pop(name, (None, None, None))
+    tab, box, view = self.views.pop(name, (None, None, None))
     if tab is None:
       return
+    end_view(view)
     if self.subtabs.value == name:
       self.subtabs.set_value("jobs")
     self.subtabs.remove(tab)
     box.delete()
     self.show_subtab(self.subtabs.value)
 
+  def ended(self):
+    """The panel goes (its tab closed, its page gone): the work of its views stops"""
+    for _, _, view in self.views.values():
+      end_view(view)
+    if getattr(self, "file_scheduler", None) is not None:
+      self.file_scheduler.close()
+
   def show_subtab(self, name):
     self.jobs.box.visible = name == "jobs"
     for key, (_, box, _) in self.views.items():
       box.visible = key == name
+
+
+def end_view(view):
+  """A view's subtab goes: what it runs on the cluster stops (a search of the subdirectories, a line count, a search in
+  a file: they ran on until done, their results dropped): its scheduler's workers are aborted (not view.close(): a
+  shell's ends the shell, which outlives its page a while)"""
+  close = getattr(getattr(view, "scheduler", None), "close", None)
+  if close is not None:
+    try:
+      close()
+    except Exception:
+      from ..state import log
+      log.exception("ending a view")
 
 
 class BrowserView:
@@ -189,6 +210,7 @@ class BrowserView:
     self.update(self.core.tabs())
     self.hub.subscribe(self.client, None, "tabs", self.update) # (the app pushes them when they change)
     self.hub.subscribe(self.client, None, "notice", self.notice, every_tab=True)
+    self.client.on_delete(lambda: [panel.ended() for panel in list(self.panels.values())]) # (the page gone: its work stops)
 
   SEVERITY = {"warning": "warning", "error": "negative"}
 
@@ -208,6 +230,7 @@ class BrowserView:
       self.tabs.remove(self.tab_items.pop(uid))
       panel = self.panels.pop(uid, None)
       if panel is not None:
+        panel.ended()
         panel.box.delete()
     for row in rows:
       label = f"{row['name']} {row['connection'].split(' ', 1)[0]}" if row.get("destination") else row["name"]
