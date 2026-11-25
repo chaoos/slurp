@@ -33,7 +33,15 @@ def test_the_flowchart(check):
         and "rsync logs in to jedi with the temporary key (transfer job 9201)" in text and "<i>push · key</i>" in text, text)
   text = mermaid_text(TV.flow("same-fs", "detached", HERE, HERE, 'my "data" <b>#1 & style: x#2;', "Local"))
   check("a name stays text, whatever is in it (quotes, tags, Mermaid's own words)",
-        "my #quot;data#quot; #lt;b#gt;#35;1 #amp; sty<wbr>le: x#35;2;" in text and '"data"' not in text and "<b>" not in text, text)
+        "my #quot;data#quot; #lt;b#gt;#35;1 #amp; sty<wbr>le: x#35;2#59;" in text and '"data"' not in text and "<b>" not in text, text)
+  hostile = "%%{init: {'theme': 'dark'}}%% $$x^2$$$ `code` a\rb\tc\x00d\u2028e classDef z"
+  drawn = mermaid_text(TV.flow("relay", "slurp", LAB, JEDI, hostile, "jedi"))
+  label = drawn.split("\n")[1]
+  check("…a directive (%%{…}%%), a formula ($$…$$), markdown (a backtick): none of their signs is left for Mermaid ($$ also in codes: broken)",
+        "#37;#37;#123;init: #123;#39;theme#39;: #39;dark#39;#125;#125;#37;#37; #36;<wbr>#36;x^2#36;<wbr>#36;<wbr>#36; #96;code#96;" in label
+        and not any(sign in label.replace("<span class='", "").replace("'>", "").replace("<small class='", "") for sign in "%{}$`'"), label)
+  check("…a line break, a tab, any control character: a blank (a label is one line)", "a b c d e class<wbr>Def z" in label
+        and len(drawn.split("\n")) == len(mermaid_text(TV.flow("relay", "slurp", LAB, JEDI, "lab", "jedi")).split("\n")), drawn)
   check("no bandwidth: only the arrow's words", "<i>same filesystem</i>\" -->" in text, text)
 
 

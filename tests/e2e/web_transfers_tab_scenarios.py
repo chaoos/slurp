@@ -40,9 +40,25 @@ def flow_cases():
   return cases
 
 
+# names with what Mermaid, its markdown, its formulas or HTML would take for their own: each stays the text it is
+HOSTILE = ['my "data" <b>#1 & \'x\'; `code`', "<script>window.pwned = 1</script>", '<img src=x onerror="window.pwned = 2">',
+           '%%{init: {"theme": "dark", "securityLevel": "loose"}}%%', "$$x^2$$ and $$\\frac{1}{2}$$", "$$$x^2$$$$ $$", 'a"]; b9["injected"]; b0 --> b9',
+           "style b0 fill:#f00; classDef x fill:#f00;", "e0@{ animate: true }", "click b0 href \"javascript:window.pwned = 3\"",
+           "two\rlines\nand a\ttab"]
+
+def hostile_cases():
+  """Flows whose ends have such names (a relay between two clusters: three boxes) -> as flow_cases'"""
+  from slurp import transferview as TV
+  return [(f"the name {name!r}", TV.flow("relay", "slurp", LAB, JEDI, name, name[::-1]), {"moving": 0, "rate": 2 ** 20}) for name in HOSTILE]
+
+def shown_name(name):
+  """A name as the picture shows it: a line break, a tab: a blank"""
+  return name.replace("\r", " ").replace("\n", " ").replace("\t", " ")
+
+
 async def flows_drawn(app, browser, page, cases):
   """The flows drawn in the page that is open (web/flow.py's pictures, added to it at its end), as the browser's
-  Mermaid made them -> [(what Mermaid says the drawing is: "error" for one it could not read; None: none, its text)],
+  Mermaid made them -> [(what Mermaid says the drawing is: "error" for one it could not read; None: none, its text, its boxes)],
   in the order of the cases"""
   from playwright.async_api import expect
   async def draw():
@@ -52,6 +68,9 @@ async def flows_drawn(app, browser, page, cases):
     with client.content, ui.column().props('data-testid="flow-cases"'):
       for _, flow, how in cases:
         flow_picture(flow, **how)
+  async def clear(): # (those drawn before)
+    await page.evaluate("() => document.querySelectorAll('[data-testid=\"flow-cases\"]').forEach(e => e.setAttribute('data-testid', 'flow-cases-before'))")
+  await browser.run(clear)
   await asyncio.to_thread(app.webui.server.call, draw(), 30)
   async def look():
     drawn = page.locator('[data-testid="flow-cases"] [data-testid="flow"] svg')
@@ -60,7 +79,8 @@ async def flows_drawn(app, browser, page, cases):
     except AssertionError:
       pass
     return await page.evaluate("""() => [...document.querySelectorAll('[data-testid="flow-cases"] [data-testid="flow"]')].map(e => {
-      const svg = e.querySelector('svg'); return [svg ? svg.getAttribute('aria-roledescription') : null, svg ? svg.textContent : '']; })""")
+      const svg = e.querySelector('svg');
+      return [svg ? svg.getAttribute('aria-roledescription') : null, svg ? svg.textContent : '', svg ? svg.querySelectorAll('g.node').length : 0]; })""")
   return await browser.run(look)
 
 
@@ -115,10 +135,21 @@ async def t_web_transfers_tab(app, pilot):
           ok and all(text in drawn for text in ("lab", "Local", "rsync (sends)", "rsync server (receives)", "over slurp's SSH")), drawn[-400:])
     cases = flow_cases()
     drawn = await flows_drawn(app, browser, page, cases)
-    bad = [(what, kind, text[:80]) for (what, flow, how), (kind, text) in zip(cases, drawn)
-           if kind in (None, "error") or "Syntax error" in text or not all(box["name"] in text for box in flow["boxes"])]
+    bad = [(what, kind, text[:80]) for (what, flow, how), (kind, text, boxes) in zip(cases, drawn)
+           if kind in (None, "error") or "Syntax error" in text or not all(box["name"] in text for box in flow["boxes"])
+           or boxes != len(flow["boxes"])]
     check(f"every kind of flow is a picture Mermaid can read ({len(cases)}: each route where it runs, with and without what passes "
           "the data, a closed tab, a store, each login, moving or not)", len(drawn) == len(cases) and not bad, (len(drawn), bad[:6]))
+    cases = hostile_cases()
+    drawn = await flows_drawn(app, browser, page, cases)
+    bad = [(what, kind, boxes, text[-200:]) for (what, flow, how), (kind, text, boxes) in zip(cases, drawn)
+           if kind in (None, "error") or boxes != 3 or not all(shown_name(box["name"]) in text for box in flow["boxes"])]
+    check("a name with Mermaid's own signs in it (quotes, tags, a directive, a formula, statements, line breaks) is drawn as the text "
+          "it is: three boxes, no error", len(drawn) == len(cases) and not bad, (len(drawn), bad[:4]))
+    injected = await browser.run(lambda: page.evaluate(
+      "() => [window.pwned === undefined, document.querySelectorAll('[data-testid^=\"flow-cases\"] script, [data-testid^=\"flow-cases\"] img, "
+      "[data-testid^=\"flow-cases\"] a, [data-testid^=\"flow-cases\"] .katex, [data-testid^=\"flow-cases\"] math').length]"))
+    check("…and nothing of a name runs or becomes an element of the page", injected == [True, 0], injected)
     check("…everything the page loaded came through the holder (no other site: Mermaid is NiceGUI's own code)",
           hosts == {f"127.0.0.1:{h.web[1]}"}, hosts)
     await browser.run(lambda: page.screenshot(path=os.path.join(uis.OUT, f"web_transfers_tab-{BROWSER}.png")))

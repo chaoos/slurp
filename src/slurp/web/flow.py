@@ -4,18 +4,26 @@ estimate: what the terminal draws in characters (transferview.flow_lines), from 
 (transferview.flow). A Mermaid flowchart (NiceGUI's ui.mermaid: its library comes with NiceGUI, through the session
 holder as the rest of NiceGUI's code: no CDN); the texts in it are HTML that Mermaid cleans (securityLevel strict)."""
 
+import re
+import unicodedata
+
 from .. import transferview as TV
 from .joblist import STYLE_CLASS, symbol
 
 CONFIG = {"securityLevel": "strict", "theme": "neutral", "flowchart": {"htmlLabels": True, "curve": "linear", "useMaxWidth": False}}
-# (Mermaid's own codes for what its syntax or HTML would take: #quot; …; its parser takes "style …:…#…;" and
-# "classDef …" in a label for a statement: such a word is broken, invisibly)
-CODES = {"#": "#35;", '"': "#quot;", "<": "#lt;", ">": "#gt;", "&": "#amp;", "`": "#96;", "\n": " "}
+# (Mermaid's own codes, #<number>; or #<name>;, for what its syntax, its markdown or HTML would take: a quote ends the
+# label, %%{…}%% anywhere is a directive that configures the drawing, a backtick starts markdown. Its parser takes
+# "style …:…#…;" and "classDef …" in a label for a statement, and $$…$$ is drawn as a formula also when written in
+# codes: such a word is broken, invisibly)
+CODES = {"#": "#35;", '"': "#quot;", "<": "#lt;", ">": "#gt;", "&": "#amp;", "`": "#96;", "%": "#37;", "'": "#39;",
+         "{": "#123;", "}": "#125;", "$": "#36;", ";": "#59;"}
 
 
 def text(s):
-  """A text as Mermaid shows it, whatever is in it (a name, a path)"""
-  return "".join(CODES.get(ch, ch) for ch in str(s)).replace("style", "sty<wbr>le").replace("classDef", "class<wbr>Def")
+  """A text as Mermaid shows it, whatever is in it (a name, a path); a line break, a tab or another control character
+  in it: a blank (the label is one line of the flowchart)"""
+  coded = "".join(" " if unicodedata.category(ch) in ("Cc", "Zl", "Zp") else CODES.get(ch, ch) for ch in str(s))
+  return re.sub("#36;(?=#36;)", "#36;<wbr>", coded.replace("style", "sty<wbr>le").replace("classDef", "class<wbr>Def"))
 
 def span(s, style=""):
   cls = STYLE_CLASS.get(style, "")
