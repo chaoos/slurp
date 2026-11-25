@@ -15,7 +15,6 @@ class TabPanel:
     self.login_shown_for = None # the login this browser shows (it connected, or the login waited for input): it stays
                                 # shown until the tab is ready (a failed one: its messages can be read)
     self.asked = False          # this browser clicked Connect: the next login is shown at once
-    self.jobs_shown = True      # the job list is shown (not the Connect in its place)
     with ui.column().classes("w-full gap-2") as self.box:
       with ui.row().classes("items-center gap-3") as self.connect_bar:
         self.connect_note = ui.markdown("")
@@ -70,8 +69,7 @@ class TabPanel:
       self.connect_note.content = f"**Connecting to {where} …**  \nlog in below"
     self.connect_bar.visible = bool(row.get("destination")) and (idle or connecting and shown)
     self.connect_button.visible = idle
-    self.jobs_shown = not center
-    self.jobs.box.visible = self.jobs_shown and self.subtabs.value == "jobs"
+    self.jobs.centred = center # (its table and notes give way to Connect; its controls stay: since and scope can be set)
     self.jobs.refresh_status()
 
   async def connect(self):
@@ -134,7 +132,7 @@ class TabPanel:
     self.show_subtab(self.subtabs.value)
 
   def show_subtab(self, name):
-    self.jobs.box.visible = name == "jobs" and self.jobs_shown
+    self.jobs.box.visible = name == "jobs"
     for key, (_, box, _) in self.views.items():
       box.visible = key == name
 

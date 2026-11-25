@@ -63,6 +63,15 @@ def test_the_tabs_and_their_connections(check, core):
   simulate(core, scenario)
 
 
+def visible(element):
+  """Shown: it and every element it is in"""
+  while element is not None:
+    if not element.visible:
+      return False
+    element = element.parent_slot.parent if element.parent_slot is not None else None
+  return True
+
+
 def test_connect_and_the_login(check, core, monkeypatch):
   from nicegui import ui
   written = []
@@ -73,6 +82,11 @@ def test_connect_and_the_login(check, core, monkeypatch):
     tabs = min(user.find(ui.tabs).elements, key=lambda e: e.id) # (the header's, made first; a set has no order)
     tabs.value = "12" # (the browser shows jureca)
     await user.should_see("Not connected to jureca")
+    def shown(kind, cond):
+      return [e for e in user.client.elements.values() if isinstance(e, kind) and cond(e) and visible(e)]
+    check("not connected, no jobs: Connect in place of the table; the list's controls stay (since, scope, Reload)",
+          not shown(ui.table, lambda e: any(c["name"] == "jobid" for c in e.columns)) and shown(ui.button, lambda e: e.text == "↻ Reload")
+          and shown(ui.select, lambda e: e.value == "1d"))
     user.find("Connect").click()
     ok = await until(lambda: ("connect", 12) in core.calls)
     check("Connect: the app connects the tab", ok, core.calls)

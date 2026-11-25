@@ -95,6 +95,7 @@ class JobList:
     self.filter = ""
     self.problems = False
     self.marked = set()
+    self.centred = False # (not connected, no jobs: the panel's Connect in place of the table)
     self.custom_chosen = False # ("custom …" chosen in this browser, nothing typed yet: kept until the tab's value changes)
     self.since_shown = None
     self.expanded = set()
@@ -225,8 +226,8 @@ class JobList:
     no_slurm = cluster.no_slurm
     self.no_slurm.content = (f"**No Slurm on {where}**\n\nsqueue is not found {'there' if cluster.destination else 'here'}, so there are "
                              "no jobs to list.\n\n**Reload** looks again (e.g. after module load slurm)." if no_slurm else "")
-    self.no_slurm.visible = no_slurm
-    self.table.visible = not no_slurm
+    self.no_slurm.visible = no_slurm and not self.centred
+    self.table.visible = not no_slurm and not self.centred
     self.tick()
 
   def tick(self):
