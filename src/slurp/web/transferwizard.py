@@ -807,7 +807,8 @@ class Wizard:
     self.check_spinner.visible = checking
     show(self.check_steps, TW.check_parts(self.plan, checking, self.offline, RUNNING)) # (the routes: on their choices)
     show(self.globus, TV.globus_parts(self.plan))
-    self.refresh_routes()
+    if not self.refresh_routes() and self.route.value is not None:
+      self.route_changed() # (the route chosen as the check finds it now: how it logs in, whether your login is open, where it runs)
     if self.step == 3:
       self.show_flow() # (the bandwidth and the estimate, as the check measures them)
     self.update_next()
@@ -831,6 +832,7 @@ class Wizard:
         self.filling = False
     if changed:
       self.route_changed()
+    return changed
 
   # ---- 4: the route (and how it runs)
   def route_set(self):

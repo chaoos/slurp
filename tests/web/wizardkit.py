@@ -51,3 +51,21 @@ async def opened(user, core, answers, **how):
   await until(core, lambda: found.extend(o for o in gc.get_objects() if isinstance(o, Wizard) and id(o) not in before) or found, 3)
   await until(core, lambda: found and found[0].dialog.value, 3)
   return found[0] if found else None
+
+async def at_route(user, core, src, dst, answers=None):
+  """A new wizard between two folders of this machine, on its route step with its check done -> it"""
+  w = await opened(user, core, [] if answers is None else answers)
+  enter(w.src_path, str(src))
+  await until(core, lambda: w.paths)
+  w.dst_row["select"].value = "local"
+  await until(core, lambda: w.dst_id == "local", 2)
+  w.dst_path.value = str(dst)
+  await until(core, lambda: w.dest_path)
+  for _ in range(3):
+    click(w.next)
+  await until(core, lambda: w.step == 3 and w.plan.get("done"), 40)
+  return w
+
+def button(dialog, label):
+  from nicegui import ui
+  return next(b for b in dialog.descendants() if isinstance(b, ui.button) and b.text == label)
