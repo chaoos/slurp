@@ -14,7 +14,7 @@ import time
 
 from .. import joblist, transferlist as TL, transferview as TV
 from ..diagnostics import plot_note
-from .joblist import STYLE_CLASS, symbol
+from .joblist import symbol
 from .transfers import subtab_of
 
 # where the TUI's texts name its keys, the web names its controls or says nothing (drafts, for Roman's OK): the
@@ -470,7 +470,3 @@ class TransferView:
       await edit_endpoint(self.view, e["id"], e["kind"]) # (its secrets: in its form)
     else:
       await connect_endpoint(self.view, e["id"])
-
-
-# (kept for who reads the styles of parts here: the page's classes are joblist's)
-STYLES = STYLE_CLASS

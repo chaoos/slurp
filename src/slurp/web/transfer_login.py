@@ -31,7 +31,7 @@ class LoginTerminal:
     self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
     # (persistent: neither a click beside it nor Esc closes it: Esc is the terminal's; the two props say it one by one)
     with ui.dialog().props("persistent no-backdrop-dismiss no-esc-dismiss") as self.dialog, \
-         ui.card().classes("gap-2").style("width: min(110ch, 96vw); max-width: 96vw"):
+         ui.card().classes("gap-2").style("width: min(960px, 96vw); max-width: 96vw"): # (as wide as its terminal's 100 columns)
       ui.label(title).classes("text-weight-bold")
       ui.label(note).classes("text-grey-7")
       self.status = ui.label("").props('data-testid="login-status"')
@@ -118,6 +118,7 @@ class LoginTerminal:
     if not self.client.is_deleted:
       with self.client:
         self.dialog.submit(ok)
+        self.dialog.close() # (also where nobody waits for its answer)
 
   def gone(self):
     """The dialog closes, or its page went: a command that still runs is ended"""
