@@ -327,7 +327,7 @@ class Wizard:
       self.check_spinner = ui.spinner(size="sm")
       self.check_steps = parts_box()
     ui.label("Route").classes("text-weight-bold")
-    self.route = ui.radio({}, on_change=self.route_set).props("dense")
+    self.route = ui.radio({}, on_change=self.route_set).props("dense").style("white-space: pre-wrap") # (two blanks part a label's words)
     with ui.column().classes("w-full gap-1").style(BOX) as self.login_box: # (a direct route: how the cluster that runs rsync logs in to the other)
       ui.label("How it logs in").classes("text-weight-bold")
       self.login = ui.radio({login: label for login, label in M.LOGINS.items()}, on_change=self.login_set).props("dense")
@@ -520,6 +520,7 @@ class Wizard:
     for side, row in (("src", self.src_row), ("dst", self.dst_row)):
       e = self.side(side)
       if e is None:
+        row["said"] = []
         show(row["state"], [])
         row["connect"].visible = row["login"].visible = False
         continue
@@ -540,7 +541,9 @@ class Wizard:
         control.enabled = not offline
       if offline and self.editing is not None:
         parts.append(("\n" + TW.offline_note(side), "dim"))
-      show(row["state"], parts)
+      if row.get("said") != parts: # (drawn only when it changed: the app says the endpoints anew with each round trip measured)
+        row["said"] = parts
+        show(row["state"], parts)
     self.update_next()
 
   async def connect_side(self, side):
@@ -1127,7 +1130,7 @@ class Wizard:
     with self.summary:
       for label, value, style in rows:
         ui.label(label).classes("text-weight-bold")
-        ui.label(value).classes(STYLES.get(style, "")).style("word-break: break-word")
+        ui.label(value).classes(STYLES.get(style, "")).style("word-break: break-word; white-space: pre-wrap")
     show(self.summary_tail, tail)
 
   async def add_pressed(self):
