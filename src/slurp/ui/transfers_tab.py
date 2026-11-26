@@ -234,24 +234,22 @@ class TransfersTab:
     return {"ssh": "", "globus": "" if ok else why, "s3": rclone, "smb": rclone, "webdav": rclone}
 
   def edit_endpoint(self, endpoint, kind):
-    """New (endpoint None) or Edit… of an endpoint; for a tab ("tab"): its link to a Globus collection"""
+    """New (endpoint None) or Edit… of an endpoint; for a tab ("tab"): its link to a Globus collection. What a saved
+    form becomes, and what follows it, is decided in slurp/endpointview.py (the web UI's forms do the same)"""
+    from .. import endpointview as EV
     from .screens.globus import GlobusEndpointScreen
     from ..transfer.manager import site_of
     store = self.transfers.endpoint_store
     if kind in ("s3", "smb", "webdav"):
       from .screens.rclone_form import RcloneEndpointScreen
-      from ..transfer import endpoints as E
       def saved_s3(result):
         if not result:
           return
         d = result["definition"]
-        try:
-          E.save_with_secrets(store, d, result["keys"]) # (checked first; the keys: to the keyring only)
-        except (ValueError, RuntimeError) as e:
-          self.notify(str(e), title="Endpoints", severity="warning", timeout=10)
+        why = EV.save_rclone(self.transfers, d, result["keys"]) # (checked first; the keys: to the keyring only)
+        if why:
+          self.notify(why, title=EV.TITLE, severity="warning", timeout=10)
           return
-        self.transfers.endpoint_status.pop(d.id, None)
-        self.transfers.changed(None)
         self.connect_endpoint(self.endpoint_named(d.id))
       self.push_screen(RcloneEndpointScreen(store, kind, endpoint=endpoint), saved_s3)
     elif kind == "globus":
@@ -259,13 +257,10 @@ class TransfersTab:
         if not result:
           return
         d = result["definition"]
-        try:
-          store.add(d)
-        except ValueError as e:
-          self.notify(str(e), title="Endpoints", severity="warning")
+        why = EV.save_globus(self.transfers, d)
+        if why:
+          self.notify(why, title=EV.TITLE, severity="warning")
           return
-        self.transfers.endpoint_status.pop(d.id, None)
-        self.transfers.changed(None)
         self.after_globus_change(d.settings, d.name, lambda: self.connect_endpoint(self.endpoint_named(d.id)))
       self.push_screen(GlobusEndpointScreen(store, endpoint=endpoint), saved)
     elif kind == "tab" and endpoint is not None:
@@ -273,20 +268,13 @@ class TransfersTab:
       def linked(result):
         if not result:
           return
-        if result["link"] is None:
-          store.links.pop(endpoint.id, None)
-          self.notify(f"{endpoint.name} is no longer linked to a Globus collection", title="Endpoints", timeout=5)
-        else:
-          store.links[endpoint.id] = result["link"]
-          self.notify(f"{endpoint.name} is linked to {result['link'].get('collection_name') or result['link']['collection']}", title="Endpoints", timeout=5)
-        store.save()
-        self.transfers.endpoint_status.pop(f"link:{endpoint.id}", None)
-        self.transfers.changed(None)
+        self.notify(EV.linked_words(endpoint.name, result["link"]), title=EV.TITLE, timeout=5)
+        EV.set_link(self.transfers, endpoint.id, result["link"])
         if result["link"] is not None:
           self.after_globus_change(result["link"], endpoint.name, None)
       self.push_screen(GlobusEndpointScreen(store, tab=endpoint, suggestion=suggestion), linked)
     else:
-      self.notify(f"endpoints of the kind {kind} are not there yet", title="Endpoints", severity="warning")
+      self.notify(f"endpoints of the kind {kind} are not there yet", title=EV.TITLE, severity="warning")
 
   def endpoint_named(self, eid):
     from ..transfer import endpoints as E
@@ -295,55 +283,48 @@ class TransfersTab:
 
   def after_globus_change(self, settings, name, then):
     """A collection that needs a consent the login does not have: the login again, with it; then then()"""
+    from .. import endpointview as EV
     from ..transfer import globus as G
     from .screens.globus import GlobusLoginScreen
-    cid = settings.get("collection")
-    if cid and (not G.logged_in() or (settings.get("needs_consent") and cid not in G.consented())):
-      why = (f"{name}: its collection needs your consent to its data: log in to Globus again, with it" if G.logged_in()
-             else f"{name}: log in to Globus to use it")
-      self.push_screen(GlobusLoginScreen([cid], why), lambda ok: then() if ok and then else None)
+    step = EV.consent_step(settings, name, G.logged_in(), G.consented())
+    if step is not None:
+      self.push_screen(GlobusLoginScreen(*step), lambda ok: then() if ok and then else None)
     elif then is not None:
       then()
 
   def connect_endpoint(self, endpoint, quiet=True):
     """Connect (Log in) of an endpoint that is no tab: Globus: the login if there is none, then a test"""
+    from .. import endpointview as EV
     from ..transfer import globus as G, secrets as S
     if endpoint is None:
       return
     S.forget() # (what the keyring has is read again: unlocked meanwhile, changed outside slurp)
     if endpoint.definition is not None:
       endpoint = self.endpoint_named(endpoint.id)
-    if endpoint.kind in ("s3", "smb", "webdav"):
-      if endpoint.state == "not set up":
-        self.edit_endpoint(endpoint, endpoint.kind) # (its secrets: in the form, to the keyring)
-        return
-      def tested_s3(state, words):
-        if not quiet or state != "connected":
-          self.notify(f"{endpoint.name}: {state}" + (f" ({words})" if words else ""), title="Endpoints",
-                      severity="information" if state == "connected" else "warning", timeout=8)
-      self.transfers.test_s3(endpoint, tested_s3)
-      return
-    if endpoint.kind != "globus":
-      self.notify(f"{endpoint.name}: endpoints of the kind {endpoint.kind} are not there yet", title="Endpoints", severity="warning")
-      return
-    ok, why = G.available()
-    if not ok:
-      self.notify(why, title=endpoint.name, severity="warning", timeout=10)
-      return
-    settings = endpoint.definition.settings if endpoint.definition is not None else {}
-    if not G.logged_in() or endpoint.state in ("expired", "needs consent"):
+    globus = None
+    if endpoint.kind == "globus":
+      ok, why = G.available()
+      globus = {"ok": ok, "why": why, "logged_in": ok and G.logged_in()}
+    step = EV.connect_step(EV.data_of(endpoint), endpoint.definition.settings if endpoint.definition is not None else {}, globus)
+    if step[0] == "edit":
+      self.edit_endpoint(endpoint, step[1]) # (its secrets: in the form, to the keyring)
+    elif step[0] == "say":
+      _, message, severity, title, seconds = step
+      self.notify(message, title=title, severity=severity, **({"timeout": seconds} if seconds else {}))
+    elif step[0] == "login":
       from .screens.globus import GlobusLoginScreen
-      wanted = [settings["collection"]] if settings.get("collection") and (settings.get("needs_consent") or endpoint.state == "needs consent") else []
-      self.push_screen(GlobusLoginScreen(wanted, endpoint.words if endpoint.state in ("expired", "needs consent") else ""),
+      self.push_screen(GlobusLoginScreen(step[1], step[2]),
                        lambda done: self.connect_endpoint(self.endpoint_named(endpoint.id), quiet) if done else None)
-      return
-    def tested(state, words):
-      if not quiet or state != "connected":
-        self.notify(f"{endpoint.name}: {state}" + (f" ({words})" if words else ""), title="Endpoints",
-                    severity="information" if state == "connected" else "warning", timeout=8)
-    self.transfers.test_globus(endpoint, tested)
+    else:
+      def tested(state, words):
+        note = EV.tested_note(endpoint.name, state, words, quiet)
+        if note is not None:
+          message, severity, title, seconds = note
+          self.notify(message, title=title, severity=severity, timeout=seconds)
+      (self.transfers.test_s3 if step[1] == "rclone" else self.transfers.test_globus)(endpoint, tested)
 
   def test_endpoint(self, endpoint):
+    from .. import endpointview as EV
     from ..transfer import secrets as S
     S.forget() # (as connect_endpoint: the keyring read again)
     if endpoint is not None and endpoint.kind == "tab":
@@ -351,24 +332,16 @@ class TransfersTab:
       if link:
         def tested(state, words):
           self.notify(f"{endpoint.name} (Globus: {link.get('collection_name') or link['collection']}): {state}" + (f" ({words})" if words else ""),
-                      title="Endpoints", severity="information" if state == "connected" else "warning", timeout=8)
+                      title=EV.TITLE, severity="information" if state == "connected" else "warning", timeout=8)
         self.transfers.test_globus(endpoint, tested)
         return
     self.connect_endpoint(endpoint, quiet=False)
 
   def delete_endpoint(self, endpoint):
-    from ..transfer import endpoints as E
-    store = self.transfers.endpoint_store
-    try:
-      store.remove(endpoint.id, self.transfers.transfers)
-    except E.InUse as e:
-      self.notify(f"{endpoint.name} cannot be deleted: {e}", title="Endpoints", severity="warning", timeout=10)
-      return
-    self.transfers.endpoint_status.pop(endpoint.id, None)
-    from ..transfer import secrets as S
-    for name in (endpoint.definition.secrets if endpoint.definition is not None else []): # (its keys go with it)
-      S.delete(S.user(endpoint.id, name))
-    self.transfers.changed(None)
+    from .. import endpointview as EV
+    why = EV.delete(self.transfers, endpoint.id)
+    if why:
+      self.notify(f"{endpoint.name} cannot be deleted: {why}", title=EV.TITLE, severity="warning", timeout=10)
 
   # ---- the wizard, editing, deleting
   def action_transfer_data(self):

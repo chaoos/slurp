@@ -2348,7 +2348,7 @@ STATE_MARKS = TV.STATE_MARKS
 def endpoint_state_text(e):
   return text_of(TV.endpoint_state_parts(e.state, e.words))
 
-ENDPOINT_COLUMNS = [("name", "Name"), ("kind", "Kind"), ("where", "Where"), ("state", "Status"), ("used", "Used by")]
+ENDPOINT_COLUMNS = EV.COLUMNS # (what the endpoints' views show and say is decided in slurp/endpointview.py, for the web UI too)
 
 class NewEndpointScreen(ModalScreen):
   """Which kind of endpoint: dismissed with the kind, or None"""
@@ -2361,8 +2361,7 @@ class NewEndpointScreen(ModalScreen):
   #ne-buttons { height: auto; align-horizontal: right; margin-top: 1; }
   """
   BINDINGS = [Binding("escape", "cancel", "Cancel")]
-  KINDS = [("ssh", "SSH: a cluster (it opens as a tab)"), ("s3", "S3 or S3-compatible storage"), ("globus", "Globus collection"),
-           ("smb", "SMB share (Windows, Samba)"), ("webdav", "WebDAV (Nextcloud, ownCloud, SharePoint, …)")]
+  KINDS = EV.NEW_KINDS
 
   def __init__(self, available=None):
     super().__init__()
@@ -2370,15 +2369,13 @@ class NewEndpointScreen(ModalScreen):
 
   def compose(self) -> ComposeResult:
     with Vertical(id="ne-dialog"):
-      yield Static("New endpoint", id="ne-title")
+      yield Static(EV.NEW_TITLE, id="ne-title")
       with RadioSet(id="ne-kinds"):
-        for kind, words in self.KINDS:
-          why = self.available.get(kind, "not here yet")
-          b = RadioButton(words + (f"  ({why})" if why else ""), value=kind == "ssh",
-                          disabled=bool(why), classes=f"ne-{kind}")
+        for kind, words, why in EV.kind_choices(self.available):
+          b = RadioButton(words, value=kind == "ssh", disabled=bool(why), classes=f"ne-{kind}")
           b.kind = kind
           yield b
-      yield Static("This machine and the cluster tabs are endpoints already.", id="ne-note")
+      yield Static(EV.NEW_NOTE, id="ne-note")
       with Horizontal(id="ne-buttons"):
         yield Button("Cancel", id="ne-cancel", compact=True)
         yield Button("Next", id="ne-next", variant="primary", compact=True)
@@ -2415,13 +2412,12 @@ class EndpointsScreen(TransfersBase):
     with Horizontal(id="ep-toolbar"):
       yield Button(icons.label("new_script", "New endpoint…"), id="ep-new", variant="primary", compact=True, tooltip="(n)")
       yield Button(icons.label("reload", "Reload"), id="ep-reload", classes="xfer-reload", compact=True,
-                   tooltip="test the S3 and Globus endpoints again (r)")
-      yield Button(icons.label("connect", "Connect"), id="ep-connect", compact=True, tooltip="log in to it (c)")
+                   tooltip=f"{EV.TIPS['reload']} (r)")
+      yield Button(icons.label("connect", "Connect"), id="ep-connect", compact=True, tooltip=f"{EV.TIPS['connect']} (c)")
       yield Button(icons.label("disconnect", "Disconnect"), id="ep-disconnect", compact=True)
-      yield Button(icons.label("check", "Test"), id="ep-test", compact=True, tooltip="does it answer? (t)")
-      yield Button(icons.label("edit", "Edit…"), id="ep-edit", compact=True, tooltip="its settings (a cluster tab: its SSH settings) (e)")
-      yield Button("Globus link…", id="ep-globus", compact=True,
-                   tooltip="a cluster tab: the Globus collection of its site, so that Globus can move its data (g)")
+      yield Button(icons.label("check", "Test"), id="ep-test", compact=True, tooltip=f"{EV.TIPS['test']} (t)")
+      yield Button(icons.label("edit", "Edit…"), id="ep-edit", compact=True, tooltip=f"{EV.TIPS['edit']} (e)")
+      yield Button("Globus link…", id="ep-globus", compact=True, tooltip=f"{EV.TIPS['globus']} (g)")
       yield Button(icons.label("cancel_job", "Delete"), id="ep-delete", variant="error", compact=True, tooltip="(Del)")
     yield ClickTable(id="ep-list", cursor_type="row", zebra_stripes=True)
     yield Static(id="ep-note")
@@ -2445,9 +2441,8 @@ class EndpointsScreen(TransfersBase):
       return
     rows = []
     for e in self.endpoints():
-      n = len(self.used_by(e.id))
-      rows.append((e.id, [Text(e.name, style="bold"), E.KINDS.get(e.kind, e.kind), e.where, endpoint_state_text(e),
-                          f"{n} transfer{'s' if n != 1 else ''}" if n else ""]))
+      row = EV.list_row(EV.data_of(e), len(self.used_by(e.id)))
+      rows.append((e.id, [text_of(row[key]) if key in ("name", "state") else row[key] for key, _ in ENDPOINT_COLUMNS]))
     fill_table(self.query_one("#ep-list", ClickTable), rows)
     self.show_note()
 
@@ -2467,18 +2462,12 @@ class EndpointsScreen(TransfersBase):
     if e is None:
       note.update("")
       return
-    text = Text.assemble(("Enter: its window · ", "dim"), (e.name, "bold"), f" · {E.KINDS.get(e.kind, e.kind)}", (f" · {e.where}" if e.where else ""), " · ",
-                         endpoint_state_text(e))
-    users = self.used_by(e.id)
-    if users:
-      text.append("\nused by: " + ", ".join(t.name for t in users[:8]) + (" …" if len(users) > 8 else ""), style="dim")
-    note.update(text)
+    note.update(text_of(EV.note_parts(EV.data_of(e), [t.name for t in self.used_by(e.id)])))
+    can = EV.actions(EV.data_of(e))
     q = self.query_one
-    q("#ep-connect", Button).disabled = e.connected or e.kind == "local"
-    q("#ep-disconnect", Button).disabled = not e.connected or e.kind == "local"
-    q("#ep-delete", Button).disabled = e.is_tab
-    q("#ep-edit", Button).disabled = e.kind == "local"
-    q("#ep-globus", Button).display = e.kind == "tab"
+    for name in ("connect", "disconnect", "delete", "edit"):
+      q(f"#ep-{name}", Button).disabled = not can[name]
+    q("#ep-globus", Button).display = can["globus"]
 
   @on(ClickTable.RowHighlighted, "#ep-list")
   def highlighted(self, event):
@@ -2496,7 +2485,7 @@ class EndpointsScreen(TransfersBase):
       return
     if e.is_tab:
       if e.cluster is None:
-        self.app.notify(f"{e.name}: its tab is not open", title="Endpoints", severity="warning")
+        self.app.notify(EV.not_open(e.name), title=EV.TITLE, severity="warning")
         return
       from .connection import ConnectionScreen
       self.app.push_screen(ConnectionScreen(e.cluster))
@@ -2547,7 +2536,8 @@ class EndpointsScreen(TransfersBase):
     if e is None:
       return
     if e.is_tab:
-      self.app.notify(f"{e.name}: {e.state}" + (f" ({e.words})" if e.words else ""), title="Endpoints", timeout=5)
+      message, severity, title, seconds = EV.tab_test(EV.data_of(e))
+      self.app.notify(message, title=title, severity=severity, timeout=seconds)
       return
     self.app.test_endpoint(e)
 
@@ -2559,9 +2549,9 @@ class EndpointsScreen(TransfersBase):
       if e.cluster is not None:
         self.app.edit_ssh_settings(e.cluster)
       else:
-        self.app.notify(f"{e.name}: its tab is not open", title="Endpoints", severity="warning")
+        self.app.notify(EV.not_open(e.name), title=EV.TITLE, severity="warning")
     elif e.kind == "local":
-      self.app.notify("this machine has nothing to set", title="Endpoints", timeout=4)
+      self.app.notify(EV.NOTHING_TO_SET, title=EV.TITLE, timeout=4)
     else:
       self.app.edit_endpoint(e, e.kind)
 
@@ -2575,13 +2565,9 @@ class EndpointsScreen(TransfersBase):
     e = self.current()
     if e is None:
       return
-    if e.is_tab:
-      self.app.notify("this machine and the cluster tabs are endpoints as long as they are open: close a tab to remove it",
-                      title="Endpoints", severity="warning")
+    refused = EV.delete_refusal(EV.data_of(e), [t.name for t in self.used_by(e.id)])
+    if refused:
+      message, severity, title, seconds = refused
+      self.app.notify(message, title=title, severity=severity, **({"timeout": seconds} if seconds else {}))
       return
-    users = self.used_by(e.id)
-    if users:
-      self.app.notify(f"{e.name} cannot be deleted: {E.InUse([t.name for t in users])}", title="Endpoints", severity="warning", timeout=10)
-      return
-    self.app.push_screen(ConfirmScreen("Delete the endpoint?", f"{e.name}: its settings and its secrets in the keyring go away.",
-                                       "Delete"), lambda ok: self.app.delete_endpoint(e) if ok else None)
+    self.app.push_screen(ConfirmScreen(*EV.delete_question(e.name)), lambda ok: self.app.delete_endpoint(e) if ok else None)
