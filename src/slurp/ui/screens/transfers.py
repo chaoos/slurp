@@ -206,34 +206,32 @@ class PickPathsScreen(ModalScreen):
     self.lister = lister # (instead of a tab: lister(path) -> entries, e.g. of a Globus collection)
     self.maker = maker   # (with a lister: maker(path) makes a folder there and shows it writable -> a note or ""; raises with why not)
     self.made = set()    # (folders made here: shown in their folder also while empty, e.g. on S3, which keeps no empty folders)
-    self.path = start or (home_of(cluster) if cluster is not None else "/~/") or "/"
+    self.path = TW.pick_start(start, home_of(cluster) if cluster is not None else "", cluster is None)
     self.entries, self.marked = [], set()
-    name = name or (cluster.name if cluster is not None else "?")
-    self.title_text = title or (f"Choose what to copy from {name}" if multi else f"Choose the destination folder on {name}")
+    self.title_text = title or TW.pick_title(name or (cluster.name if cluster is not None else "?"), multi)
 
   def compose(self) -> ComposeResult:
     with Vertical(id="pp-dialog"):
       yield Static(self.title_text, id="pp-title", markup=False)
       with Horizontal(id="pp-bar"):
         yield Button("↑ Up", id="pp-up", compact=True, tooltip="the folder above (Backspace)")
-        yield Input(self.path, id="pp-path", tooltip="a folder: Enter goes there (~: your home)")
+        yield Input(self.path, id="pp-path", tooltip=TW.PATH_TIP)
         yield Button(icons.label("reload", "Reload"), id="pp-reload", compact=True, tooltip="list the folder shown again (r)")
       yield Horizontal(id="pp-places")
       yield ClickTable(id="pp-list", cursor_type="row", zebra_stripes=True)
       yield Static(id="pp-status")
       if self.multi:
         with Horizontal(id="pp-pattern-row"):
-          yield Input(placeholder="or a pattern in this folder: *.h5, run_??.out, step_[0-9]*.log (the list shows its matches)",
-                      id="pp-pattern", tooltip="its matches are copied, each into the destination folder (as cp does)")
+          yield Input(placeholder=TW.PATTERN_PLACEHOLDER, id="pp-pattern", tooltip=TW.PATTERN_TIP)
           yield Button("Choose the pattern", id="pp-choose-pattern", compact=True, disabled=True)
       if not self.multi: # (the destination: a new folder in the one shown)
         with Horizontal(id="pp-new-row"):
-          yield Input(placeholder="the name of the new folder (in the folder shown)", id="pp-new-name")
+          yield Input(placeholder=TW.NEW_FOLDER_PLACEHOLDER, id="pp-new-name")
           yield Button("Create", id="pp-new-create", variant="primary", compact=True)
           yield Button("Cancel", id="pp-new-cancel", compact=True)
       with Horizontal(id="pp-buttons"):
         if not self.multi:
-          yield Button("New folder…", id="pp-new", compact=True, tooltip="a new folder in the one shown, then into it")
+          yield Button("New folder…", id="pp-new", compact=True, tooltip=TW.NEW_FOLDER_TIP)
         yield Button("Cancel", id="pp-cancel", compact=True)
         if self.multi:
           yield Button("Choose the marked", id="pp-marked", compact=True, disabled=True)
@@ -269,10 +267,7 @@ class PickPathsScreen(ModalScreen):
       try:
         if self.lister is not None:
           entries = self.lister(path)
-          where = path
-          if where.startswith("/~"): # (a Globus home: its entries, the path as Globus names it)
-            where = where.rstrip("/") + "/"
-          return where, entries, ""
+          return TW.pick_where(path, True), entries, "" # (a Globus home: its entries, the path as Globus names it)
         return path, listing(path, 20000)[1], ""
       except OSError as e:
         return None, None, str(e)
@@ -287,12 +282,8 @@ class PickPathsScreen(ModalScreen):
         return
       table = self.query_one("#pp-list", ClickTable)
       cursor = table.cursor_row if keep else 0
+      entries = TW.pick_entries(entries, self.made, where, time.time()) # (made here, not listed (S3: none in it yet): there all the same)
       names = {e["name"] for e in entries}
-      for made in sorted(self.made): # (made here, not listed (S3: none in it yet): there all the same)
-        parent, name = os.path.split(made.rstrip("/"))
-        if (parent or "/") == (where.rstrip("/") or "/") and name not in names:
-          entries = [*entries, {"name": name, "dir": True, "size": 0, "mtime": time.time()}]
-          names.add(name)
       self.path, self.entries, self.marked = where, entries, (self.marked & names if keep else set())
       if field.value == before:
         field.value = where
@@ -306,17 +297,13 @@ class PickPathsScreen(ModalScreen):
     table = self.query_one("#pp-list", ClickTable)
     table.clear()
     pattern = self.pattern()
-    if self.path != "/" and not pattern:
+    if TW.pick_up_row(self.path, pattern):
       table.add_row("", Text("..", style="bold"), "", "", key="..")
-    import fnmatch
-    shown = [e for e in self.entries if not pattern or fnmatch.fnmatchcase(e["name"], pattern)]
-    for e in sorted(shown, key=lambda e: (not e["dir"], e["name"].lower())):
+    shown = TW.pick_shown(self.entries, pattern)
+    for e in shown:
       table.add_row("✓" if e["name"] in self.marked else "", Text(e["name"] + ("/" if e["dir"] else ""), style="bold blue" if e["dir"] else ""),
-                    "" if e["dir"] else human(e["size"]), datetime.fromtimestamp(e["mtime"]).strftime("%Y-%m-%d %H:%M"), key=e["name"])
-    hint = "Space marks, Enter: into a folder" if self.multi else "Enter: into a folder"
-    status = f"{self.path} · {len(self.marked)} marked · {hint}" if self.multi else f"{self.path} · {hint}"
-    if pattern:
-      status = f"{self.path}/{pattern}: {len(shown)} match{'es' if len(shown) != 1 else ''} (shown)"
+                    "" if e["dir"] else human(e["size"]), TW.pick_mtime(e), key=e["name"])
+    status = TW.pick_status(self.path, len(self.marked), pattern, len(shown), self.multi, "Space marks, Enter: into a folder", "Enter: into a folder")
     self.query_one("#pp-status", Static).update(Text(status, style="dim"))
     for b in self.query("#pp-marked").results(Button):
       b.disabled = not self.marked
@@ -327,8 +314,8 @@ class PickPathsScreen(ModalScreen):
     """Create: the folder named in the folder shown (a tab: mkdir there; Globus, S3, SMB, WebDAV: theirs), then into it"""
     name = self.query_one("#pp-new-name", Input).value.strip()
     status = self.query_one("#pp-status", Static)
-    if not name or "/" in name or name in (".", ".."):
-      status.update(Text("a folder's name: no / in it, not . or ..", style="yellow"))
+    if not TW.folder_name_ok(name):
+      status.update(Text(TW.BAD_FOLDER_NAME, style="yellow"))
       return
     path = self.full(name)
     if any(e["name"] == name for e in self.entries):
@@ -341,7 +328,7 @@ class PickPathsScreen(ModalScreen):
       try:
         if self.lister is not None:
           if self.maker is None:
-            return "this place cannot make folders here: type the path (the run makes it)"
+            return TW.NO_MAKER, ""
           note = self.maker(path) # (Globus: its mkdir is the write test; its answer is no note)
           return "", note if isinstance(note, str) else ""
         from ...cluster.remote import run_cmd
@@ -361,7 +348,8 @@ class PickPathsScreen(ModalScreen):
         return
       self.close_new()
       self.made.add(path)
-      self.app.notify(f"{path} created, and can be written" + (f" ({note})" if note else ""), timeout=8 if note else 4)
+      message, seconds = TW.made_note(path, note)
+      self.app.notify(message, timeout=seconds)
       self.go(path)
     in_background(self, work, made, group="pp-mkdir", name="creating the folder",
                   connection=self.cluster.connection if self.cluster is not None and self.cluster.destination else None)
@@ -380,8 +368,7 @@ class PickPathsScreen(ModalScreen):
   def pattern(self):
     """The pattern typed ("" when none, or in a picker without one: the destination's)"""
     found = list(self.query("#pp-pattern").results(Input))
-    text = found[0].value.strip() if found else ""
-    return text if text and "/" not in text else ""
+    return TW.pick_pattern(found[0].value if found else "")
 
   @on(Input.Changed, "#pp-pattern")
   def pattern_typed(self, event):
@@ -395,7 +382,7 @@ class PickPathsScreen(ModalScreen):
       self.dismiss([self.full(self.pattern())])
 
   def full(self, name):
-    return os.path.join(self.path, name) if self.path != "/" else "/" + name
+    return TW.pick_full(self.path, name)
 
   @on(ClickTable.RowSelected, "#pp-list")
   def selected(self, event):
@@ -430,13 +417,13 @@ class PickPathsScreen(ModalScreen):
     self.go(self.path, keep=True)
 
   def action_up(self):
-    if self.path not in ("/", "/~/", "/~"):
-      self.go(os.path.dirname(self.path.rstrip("/")) or "/")
+    if TW.pick_parent(self.path) is not None:
+      self.go(TW.pick_parent(self.path))
 
   @on(Input.Submitted, "#pp-path")
   def typed(self, event):
     event.stop()
-    self.go(event.value.strip() or "/~/" if self.lister is not None else expand_path(event.value, home_of(self.cluster) or "/"))
+    self.go(TW.pick_typed(event.value, "", True) if self.lister is not None else expand_path(event.value, home_of(self.cluster) or "/"))
 
   @on(Button.Pressed)
   def pressed(self, event):
@@ -507,8 +494,7 @@ class TransferWizard(ModalScreen):
   compression, a speed limit), 4 route (the check, the choice of what it found, where it runs; a route that did not
   pass will do: Run now checks first), 5 summary (Add). A transfer runs only on Run now. Dismissed with
   {"transfer": Transfer, "go": bool} or None. editing: a transfer whose settings it changes (its id stays)"""
-  STEPS = ["Source", "Destination", "Options", "Route", "Summary"]
-  ROUTE_ORDER = ("same-fs", "direct-push", "direct-pull", "relay", "globus", "rclone-here", "rclone-cluster")
+  STEPS, ROUTE_ORDER = TW.STEPS, TW.ROUTE_ORDER # (what the steps offer, ask and refuse: slurp/transferwizard.py, the web UI's too)
   DEFAULT_CSS = """
   TransferWizard { align: center middle; }
   #tw-dialog { width: 120; max-width: 98%; height: 94%; border: thick $accent; background: $surface; padding: 0 2; }
@@ -595,9 +581,7 @@ class TransferWizard(ModalScreen):
           yield Button(f"{i + 1} {name}", id=f"tw-goto-{i}", compact=True)
       with ContentSwitcher(id="tw-switch", initial="tw-step-0"):
         with VerticalScroll(id="tw-step-0"):
-          yield Static("What to copy: an endpoint (this machine, a cluster tab, …), and one or more files or folders there, or "
-                       "patterns (/path/to/dir/*.h5: each match). Each is copied into the destination folder under its own name.",
-                       classes="tw-note")
+          yield Static(TW.SOURCE_NOTE, classes="tw-note")
           with Horizontal(classes="tw-row"):
             yield Label("From")
             yield Select(self.endpoint_options(), id="tw-src-tab", allow_blank=False, value=self.src_id, compact=True)
@@ -611,8 +595,7 @@ class TransferWizard(ModalScreen):
             yield Button("Browse…", id="tw-src-browse", compact=True)
             yield Button("Remove the last", id="tw-src-remove", compact=True)
         with VerticalScroll(id="tw-step-1"):
-          yield Static("Where to: an endpoint, and the folder there the sources are copied into (created if it is not there).",
-                       classes="tw-note")
+          yield Static(TW.DEST_NOTE, classes="tw-note")
           with Horizontal(classes="tw-row"):
             yield Label("To")
             yield Select(self.endpoint_options(), id="tw-dst-tab", allow_blank=False, value=self.dst_id, compact=True)
@@ -626,8 +609,7 @@ class TransferWizard(ModalScreen):
           yield Horizontal(id="tw-dst-places", classes="tw-row")
           yield Static(id="tw-dst-preview", classes="tw-note")
         with VerticalScroll(id="tw-step-3"):
-          yield Static("slurp checks both sides (it changes nothing): what remains to copy, the room on the destination, "
-                       "and each route, how fast it is. Choose one that passed.", classes="tw-note")
+          yield Static(TW.ROUTE_NOTE, classes="tw-note")
           yield Static(id="tw-check-steps")
           yield Label("Route")
           with RadioSet(id="tw-route"):
@@ -644,7 +626,7 @@ class TransferWizard(ModalScreen):
                 yield b
             with Horizontal(classes="tw-row", id="tw-login-row"):
               yield Button("Log in now…", id="tw-login-now", variant="primary", compact=True,
-                           tooltip="in a terminal on the cluster that runs rsync: answer what the other cluster asks")
+                           tooltip=TW.LOGIN_NOW_TIP)
               yield Static(id="tw-login-state", classes="tw-note")
             yield Static(id="tw-key-warning")
           yield Static(id="tw-globus")
@@ -663,7 +645,7 @@ class TransferWizard(ModalScreen):
               # (your accounts there, to choose from; where they cannot be looked up: a field to type one)
               yield Select([], prompt="looking up your accounts …", id="tw-account-list", compact=True, disabled=True)
               yield Input(id="tw-account", placeholder="(default)", compact=True)
-            yield Checkbox("submit the next job when the time limit ends", value=True, id="tw-resubmit", compact=True)
+            yield Checkbox(TW.RESUBMIT_LABEL, value=True, id="tw-resubmit", compact=True)
             yield Static(id="tw-job-test")
             yield Static(id="tw-node-check")
           with Horizontal(classes="tw-row"):
@@ -672,16 +654,14 @@ class TransferWizard(ModalScreen):
           with Horizontal(classes="tw-row"):
             yield Button(icons.label("reload", "Check again"), id="tw-recheck", compact=True)
         with VerticalScroll(id="tw-step-2"):
-          yield Static("How rsync copies: the same at every run.", classes="tw-note")
+          yield Static(TW.OPTIONS_NOTE, classes="tw-note")
           with Horizontal(classes="tw-row"):
-            yield Checkbox("checksums: compare the contents (every file is read on both sides, at every run, also when "
-                           "nothing changed: much slower)", id="tw-checksum", compact=True)
+            yield Checkbox(TW.CHECKSUM_LABEL, id="tw-checksum", compact=True)
           yield Static(id="tw-checksum-note", classes="tw-warn")
           with Horizontal(classes="tw-row"):
-            yield Checkbox("verify checksums after copying (Globus: each file's checksum compared at both ends)", value=True,
-                           id="tw-verify", compact=True)
+            yield Checkbox(TW.VERIFY_LABEL, value=True, id="tw-verify", compact=True)
           with Horizontal(classes="tw-row", id="tw-compress-row"):
-            yield Checkbox("compress (helps on the relay over slow links)", id="tw-compress", compact=True)
+            yield Checkbox(TW.COMPRESS_LABEL, id="tw-compress", compact=True)
           yield Static(id="tw-compress-note", classes="tw-note")
           with Horizontal(classes="tw-row", id="tw-transfers-row"):
             yield Label("files at a time")
@@ -702,13 +682,12 @@ class TransferWizard(ModalScreen):
         yield Button("Cancel", id="tw-cancel", compact=True)
         yield Button("← Back", id="tw-back", compact=True)
         yield Button("Next →", id="tw-next", variant="primary", compact=True)
-        yield Button("Add", id="tw-go", variant="success", compact=True, tooltip="add it to the transfers; it runs when you click Run now")
+        yield Button("Add", id="tw-go", variant="success", compact=True, tooltip=TW.ADD_TIP)
         yield Button("Save", id="tw-store", variant="primary", compact=True) # (editing: Cancel and Save only)
 
   def endpoint_options(self):
     """The endpoints to pick: connected first (what each is, its state)"""
-    order = sorted(self.endpoints, key=lambda e: (not e.connected, e.kind != "local", e.name.lower()))
-    return [(f"{e.name}  ({E.KINDS.get(e.kind, e.kind)}{'' if e.connected else ': ' + e.words})", e.id) for e in order]
+    return TW.endpoint_options([(e.id, e.name, e.kind, e.connected, e.words) for e in self.endpoints])
 
   def endpoint(self, eid):
     return next((e for e in self.endpoints if e.id == eid), None)
@@ -719,6 +698,12 @@ class TransferWizard(ModalScreen):
   def side_name(self, side):
     e = self.side(side)
     return e.name if e is not None else "?"
+
+  def end_values(self, side):
+    """An end as the wizard's texts ask it (transferwizard.end)"""
+    e, cluster = self.side(side), (self.src if side == "src" else self.dst)
+    return TW.end(self.side_name(side), e.kind if e is not None else "", cluster.name if cluster is not None else None,
+                  bool(cluster is not None and cluster.destination))
 
   def globus_only(self):
     """An end is a Globus endpoint: only Globus can move the data"""
@@ -751,12 +736,7 @@ class TransferWizard(ModalScreen):
 
   def unchanged(self, side):
     """Editing: is the end as the transfer has it (its endpoint, its paths)?"""
-    t = self.editing
-    if t is None:
-      return False
-    if side == "src":
-      return self.src_id == E.ref_id(t.source) and list(self.paths) == list(t.source.get("paths", []))
-    return self.dst_id == E.ref_id(t.dest) and self.dest_path == t.dest.get("path", "")
+    return TW.unchanged(self.editing, side, self.src_id if side == "src" else self.dst_id, self.paths, self.dest_path)
 
   def side_ok(self, side):
     """(ok, why) of an end: connected (a Globus endpoint: tested), or, a tab for Globus, linked to a collection.
@@ -769,30 +749,17 @@ class TransferWizard(ModalScreen):
   def side_ready(self, side):
     e, cluster = self.side(side), (self.src if side == "src" else self.dst)
     if e is None:
-      return False, "choose an endpoint"
-    if e.kind in ("globus", *E.RCLONE_KINDS):
-      state, words = self.live_state(side)
-      return (True, "") if state == "connected" else (False, f"{e.name}: {words or state}" + (" (Connect)" if state == "not connected" else ""))
-    if self.globus_only():
-      if E.collection_of(self.app.transfers.endpoint_store, {"endpoint": e.id})[0] is None:
-        return False, (f"{e.name} is not linked to a Globus collection (Endpoints → Globus link…): only Globus moves the data of "
-                       "a Globus collection")
-      return True, "" # (Globus moves it: the tab need not be connected)
-    if cluster is None:
-      return False, f"open the tab of {e.name}"
-    if not self.ready(cluster):
-      return False, f"connect {e.name} first"
-    return True, ""
+      return TW.side_ready(None, "", "", "")
+    defined = e.kind in TW.DEFINED_KINDS
+    state, words = self.live_state(side) if defined else ("", "")
+    only = not defined and self.globus_only()
+    linked = only and E.collection_of(self.app.transfers.endpoint_store, {"endpoint": e.id})[0] is not None
+    return TW.side_ready(e.name, e.kind, state, words, only, linked, cluster is not None, self.ready(cluster))
 
   def expand(self, side, value):
     """A path typed for an end (~ and relative paths: in its home)"""
     cluster = self.src if side == "src" else self.dst
-    value = value.strip()
-    if self.side(side) is not None and self.side(side).kind == "globus":
-      return "/~/" + value[2:] if value.startswith("~/") else "/~/" if value == "~" else value
-    if self.side(side) is not None and self.side(side).kind in E.RCLONE_KINDS: # (paths there: / is its root)
-      return "/" + value.lstrip("/")
-    return expand_path(value, (home_of(cluster) if cluster is not None else "") or "/")
+    return TW.expand(self.side(side).kind if self.side(side) is not None else "", value, home_of(cluster) if cluster is not None else "")
 
   def snapshot(self):
     """What it says so far, to come back to (after a login in a tab)"""
@@ -867,15 +834,12 @@ class TransferWizard(ModalScreen):
 
   def reachable(self, step):
     """A step can be gone to when every step before it is complete; editing: every step"""
-    return self.editing is not None or step == self.step or all(self.step_ok(i)[0] for i in range(step))
+    editing = self.editing is not None
+    return TW.reachable(step, self.step, editing, [] if editing or step == self.step else [self.step_ok(i) for i in range(step)])
 
   def incomplete(self):
     """The first step that is not complete: "3 Route: why" ("" when all are)"""
-    for i in range(len(self.STEPS) - 1):
-      ok, why = self.step_ok(i)
-      if not ok:
-        return f"{i + 1} {self.STEPS[i]}: {why}"
-    return ""
+    return TW.incomplete([self.step_ok(i) for i in range(len(self.STEPS) - 1)])
 
   def update_steps(self):
     """The steps at the top: the one shown, those that can be gone to (a click), the others not yet"""
@@ -883,8 +847,7 @@ class TransferWizard(ModalScreen):
       b = self.query_one(f"#tw-goto-{i}", Button)
       b.variant = "primary" if i == self.step else "default"
       b.disabled = not self.reachable(i)
-      b.tooltip = None if i == self.step else ("go to this step" if not b.disabled else
-                                                f"first: {next(why for j in range(i) for ok, why in [self.step_ok(j)] if not ok) or 'the steps before'}")
+      b.tooltip = TW.step_tip(i, self.step, not b.disabled, [] if not b.disabled else [self.step_ok(j) for j in range(i)])
 
   @on(Button.Pressed, "#tw-steps Button")
   async def goto_pressed(self, event):
@@ -908,7 +871,7 @@ class TransferWizard(ModalScreen):
       store = self.query_one("#tw-store", Button)
       missing = self.incomplete()
       store.disabled = bool(missing)
-      store.tooltip = f"first: {missing}" if missing else "keep the changes (nothing starts now)"
+      store.tooltip = f"first: {missing}" if missing else TW.SAVE_TIP
 
   def plan_current(self):
     """Is the plan of the check for the sources and the destination chosen now?"""
@@ -917,22 +880,16 @@ class TransferWizard(ModalScreen):
   def step_ok(self, step=None):
     step = self.step if step is None else step
     if step == 0:
-      ok, why = self.side_ok("src")
-      if not ok:
-        return ok, why
-      return bool(self.paths), "" if self.paths else "add what to copy"
+      return TW.source_ok(self.side_ok("src"), self.paths)
     if step == 1:
-      ok, why = self.side_ok("dst")
-      if not ok:
-        return ok, why
-      return bool(self.dest_path.strip()), "" if self.dest_path.strip() else "the destination folder"
+      return TW.dest_ok(self.side_ok("dst"), self.dest_path)
     if step == 2:
       return self.options_ok()
     if step == 3:
       # (a transfer runs only on Run now, which checks first: a route that did not pass will do)
       if self.rebuilding.locked(): # (its choices of where it runs are being built anew)
         return False, "a moment …"
-      return self.how_ok() if self.chosen_route() else (False, "choose a route (also one that did not pass: Run now checks first)")
+      return self.how_ok() if self.chosen_route() else (False, TW.NO_ROUTE)
     return True, ""
 
   def manual(self):
@@ -990,22 +947,15 @@ class TransferWizard(ModalScreen):
       if e.kind in ("globus", *E.RCLONE_KINDS) and state == "not connected" and e.id not in self.tested: # (tested at once)
         self.tested.add(e.id)
         self.app.transfers.test_globus(e) if e.kind == "globus" else self.app.transfers.test_s3(e)
-      mark, style = STATE_MARKS.get(state, ("○", "dim"))
-      text = Text.assemble((mark, style), f" {E.KINDS.get(e.kind, e.kind)}: ", (state if state == words or not words else f"{state} ({words})", style))
-      if e.is_tab and self.globus_only():
-        cid = E.collection_of(self.app.transfers.endpoint_store, {"endpoint": e.id})[0]
-        text.append("  · Globus moves the data: " + ("its linked collection" if cid else "it is not linked to a collection (Endpoints → Globus link…)"),
-                    style="cyan" if cid else "yellow")
+      only = e.is_tab and self.globus_only()
+      linked = only and bool(E.collection_of(self.app.transfers.endpoint_store, {"endpoint": e.id})[0])
+      text = Text.assemble(*TW.side_state_parts(e.kind, state, words, e.is_tab, only, linked))
       self.query_one(f"#tw-{side}-state", Static).update(text)
       connect = self.query_one(f"#tw-{side}-connect", Button)
-      if e.kind in ("globus", *E.RCLONE_KINDS):
-        connect.display = state not in ("connected", "connecting")
-        label = ("Edit…" if e.kind in E.RCLONE_KINDS and state == "not set up" else
-                 "Log in" if state in ("not set up", "expired", "needs consent") else "Connect")
-        if str(connect.label) != icons.label("connect", label):
-          connect.label = icons.label("connect", label)
-      else:
-        connect.display = state in ("not connected",) and cluster is not None
+      label = TW.connect_label(e.kind, state, cluster is not None)
+      connect.display = label is not None
+      if e.kind in TW.DEFINED_KINDS and str(connect.label) != icons.label("connect", label or "Connect"):
+        connect.label = icons.label("connect", label or "Connect")
       self.query_one(f"#tw-{side}-login", Button).display = state == "needs you"
       # (its paths change only while it is there: typed paths need its home, Browse… its listing)
       offline = not self.side_ready(side)[0]
@@ -1013,8 +963,7 @@ class TransferWizard(ModalScreen):
       for wid in ids:
         self.query_one(wid).disabled = offline
       if offline and self.editing is not None:
-        text.append(f"\n  the {'sources' if side == 'src' else 'destination'} can be changed once it is connected; "
-                    "the other steps can be changed now", style="dim")
+        text.append("\n" + TW.offline_note(side), style="dim")
         self.query_one(f"#tw-{side}-state", Static).update(text)
     self.update_next()
 
@@ -1070,23 +1019,11 @@ class TransferWizard(ModalScreen):
       return
     for p in wanted:
       self.sizes[(id(cluster), p)] = "counting"
-    expanded = {p: R.braces(p) for p in wanted} # (a source with braces: all its paths, counted together)
+    expanded, flat = TW.count_paths(wanted) # (a source with braces: all its paths, counted together)
     def done(found):
-      for p in wanted:
-        if found is None:
-          self.sizes[(id(cluster), p)] = "failed"
-          continue
-        parts = [found.get(x) for x in expanded[p]]
-        if len(parts) == 1:
-          self.sizes[(id(cluster), p)] = parts[0]
-          continue
-        there = [c for c in parts if c]
-        total = {k: sum(c[k] for c in there) for k in ("bytes", "files", "dirs", "links")} if there else None
-        if total is not None:
-          total["paths"], total["of"] = len(there), len(parts)
-        self.sizes[(id(cluster), p)] = total
+      for p, count in TW.merge_counts(wanted, expanded, found).items():
+        self.sizes[(id(cluster), p)] = count
       self.show_sources()
-    flat = list(dict.fromkeys(x for p in wanted for x in expanded[p]))
     in_background(self, lambda: P.count(cluster and Host(cluster), flat), done, group=f"tw-count-{len(self.sizes)}",
                   name="counting the sources", connection=cluster.connection if cluster.destination else None)
 
@@ -1095,43 +1032,21 @@ class TransferWizard(ModalScreen):
     if not self.is_mounted:
       return
     if not self.paths:
-      self.query_one("#tw-src-paths", Static).update(Text("  nothing yet: Browse… or type a path", style="dim"))
+      self.query_one("#tw-src-paths", Static).update(Text(TW.NO_SOURCES, style="dim"))
       return
     from rich.cells import cell_len
     width = min(max(cell_len(p) for p in self.paths), 70)
-    text, total, known = Text(), {"bytes": 0, "files": 0, "dirs": 0, "links": 0}, True
-    def what(c):
-      words = (f"{c['paths']:,} of {c['of']:,} paths there · " if "of" in c else "") + (
-        f"{c['matches']:,} match{'es' if c['matches'] != 1 else ''} · " if "matches" in c else "") + (
-        f"{human(c['bytes'])} · {c['files']:,} file{'s' if c['files'] != 1 else ''}")
-      if c["dirs"] > 1 or (c["dirs"] == 1 and c["files"] != 1):
-        words += f" · {c['dirs']:,} folder{'s' if c['dirs'] != 1 else ''}"
-      if c["links"]:
-        words += f" · {c['links']:,} link{'s' if c['links'] != 1 else ''}"
-      return words
-    for p in self.paths:
-      c = self.sizes.get((id(self.src), p))
-      text.append(f"  {short_path(p, width):{width}}  ")
-      if self.src is None or not self.ready(self.src): # (a Globus collection, a tab not connected: not counted)
-        text.append("not counted here (Globus looks at it when it runs)" if self.globus_only() else
-                    "counted at the check (Route)" if self.rclone_pair() else "not counted", style="dim")
-        known = False
-      elif c == "counting":
-        text.append(f"{self.app.spinner()} counting …", style="yellow")
-        known = False
-      elif c is None:
-        text.append("none of its paths is there" if R.has_braces(p) else "nothing matches" if R.is_pattern(p) else "not there", style="red")
-      elif c == "failed":
-        text.append("not counted", style="dim")
-        known = False
-      else:
-        text.append(what(c), style="cyan")
-        for k in total:
-          total[k] += c[k]
+    counted = self.src is not None and self.ready(self.src) # (not: a Globus collection, a tab not connected)
+    rows, total = TW.source_rows(self.paths, {p: self.sizes.get((id(self.src), p)) for p in self.paths}, counted,
+                                 not counted and self.globus_only(), not counted and self.rclone_pair())
+    text = Text()
+    for row in rows:
+      text.append(f"  {short_path(row['path'], width):{width}}  ")
+      text.append((f"{self.app.spinner()} " if row["counting"] else "") + row["text"], style=row["style"])
       text.append("\n")
-    if len(self.paths) > 1 or not known:
+    if total is not None:
       text.append(f"  {'in all':{width}}  ", style="bold")
-      text.append(what(total) + ("" if known else " so far"), style="bold cyan" if known else "dim")
+      text.append(total[0], style=total[1])
     self.query_one("#tw-src-paths", Static).update(text)
 
   @on(Input.Submitted, "#tw-src-path")
@@ -1139,13 +1054,12 @@ class TransferWizard(ModalScreen):
     event.stop()
     if event.value.strip() and self.side("src") is not None:
       path = self.expand("src", event.value)
-      try:
-        many = len(R.braces(path))
-      except R.TooMany as e:
-        self.app.notify(f"{e}: at most {R.MAX_EXPANDED:,}", severity="warning", timeout=8)
+      many, note = TW.typed_source(path)
+      if many is None: # (its braces make too many paths)
+        self.app.notify(note, severity="warning", timeout=8)
         return
-      if many > 1:
-        self.app.notify(f"{path}: {many:,} paths (its braces expanded)", timeout=4)
+      if note:
+        self.app.notify(note, timeout=4)
       if path not in self.paths:
         self.paths.append(path)
       event.input.value = ""
@@ -1253,36 +1167,19 @@ class TransferWizard(ModalScreen):
     if not self.is_mounted:
       return
     preview = self.query_one("#tw-dst-preview", Static)
-    if not self.paths or not self.dest_path or self.side("dst") is None:
-      preview.update("")
-      return
-    name = self.side_name("dst")
-    lines = [(f"  {os.path.basename(p)} (each of its {len(R.braces(p)):,} paths)  →  {name}:{self.dest_path.rstrip('/')}/" if R.has_braces(p) else
-              f"  {os.path.basename(p)} (each match)  →  {name}:{self.dest_path.rstrip('/')}/" if R.is_pattern(p) else
-              f"  {os.path.basename(p.rstrip('/'))}  →  {name}:{os.path.join(self.dest_path, os.path.basename(p.rstrip('/')))}")
-             for p in self.paths[:6]]
-    preview.update(Text("\n".join(["What goes where:", *lines, *(["  …"] if len(self.paths) > 6 else [])])))
+    lines = TW.preview_lines(self.paths, self.dest_path, self.side_name("dst") if self.side("dst") is not None else None)
+    preview.update(Text("\n".join(lines)) if lines else "")
 
   # ---- 3: the check
   def draft(self):
     """A transfer of what the wizard says so far (its id stays)"""
-    base = self.editing
     src, dst = self.endpoint(self.src_id), self.endpoint(self.dst_id)
     source, dest = E.ref_of(src, paths=list(self.paths)), E.ref_of(dst, path=self.dest_path)
-    t = M.Transfer(self.tid, base.name if base else M.default_name(self.paths, source.get("tab") or {"name": src.name},
-                                                                   dest.get("tab") or {"name": dst.name}), source, dest)
-    if base:
-      for key in ("runs", "log", "created", "progress", "state", "message", "errors", "secrets_to"):
-        setattr(t, key, getattr(base, key))
     route = self.chosen_route() if self.is_mounted and self.query("#tw-route") else None
-    if route:
-      t.route = route
-      if route in DIRECT and self.chosen_login() != "own":
-        t.options = {"login": self.chosen_login()}
-    return t
+    return TW.draft(self.tid, source, dest, self.editing, route, self.chosen_login() if route else "own")
 
   def start_check(self, force=False):
-    key = (self.src_id, tuple(self.paths), self.dst_id, self.dest_path)
+    key = TW.check_key(self.src_id, self.paths, self.dst_id, self.dest_path)
     missing = [self.side_name(s) for s in ("src", "dst") if not self.side_ready(s)[0]]
     self.offline = missing if self.editing is not None else []
     if self.checking is not None or (key == self.checked_for and self.plan.get("done") and not force) or self.offline:
@@ -1304,15 +1201,7 @@ class TransferWizard(ModalScreen):
     if not self.is_mounted:
       return
     spinner = self.app.spinner() if self.checking is not None else ""
-    general = dict(self.plan, steps={k: v for k, v in self.plan.get("steps", {}).items() if k in ("facts", "paths", "remaining", "globus", "rclone")})
-    steps = plan_text(general, spinner) # (the routes: on their choices)
-    if self.checking is not None and not self.plan.get("steps"):
-      steps = Text(f" {spinner} starting the check …", style="yellow")
-    if self.offline and self.checking is None:
-      steps.append(f" ⓘ Not checked again: {' and '.join(self.offline)} {'is' if len(self.offline) == 1 else 'are'} not connected. "
-                   "This is what the last check found; Run now checks first.\n", style="yellow")
-    if self.plan.get("done") and self.plan.get("remaining_bytes") == 0:
-      steps.append(" Nothing to copy: the destination has all of it already (a run would only compare).\n", style="green")
+    steps = text_of(TW.check_parts(self.plan, self.checking is not None, self.offline, spinner)) # (the routes: on their choices)
     self.query_one("#tw-check-steps", Static).update(steps)
     self.query_one("#tw-globus", Static).update(globus_text(self.plan))
     self.refresh_routes()
@@ -1328,26 +1217,12 @@ class TransferWizard(ModalScreen):
     rs = self.query_one("#tw-route", RadioSet)
     buttons = {b.route: b for b in rs.query(RadioButton).results(RadioButton)}
     only, possible, rclone = self.globus_only(), self.globus_possible(), self.rclone_routes()
-    for route, b in buttons.items(): # (Globus: where both ends have a collection; between Globus endpoints only it; S3: rclone)
-      if rclone:
-        b.display = route in rclone
-      else:
-        b.display = (route == "globus" and possible) or (route not in ("globus", "rclone-here", "rclone-cluster") and not only)
+    shown = TW.shown_routes(only, possible, rclone) # (Globus: where both ends have a collection; between Globus endpoints only it; S3: rclone)
     for route, b in buttons.items():
-      info = routes.get(route)
-      name = M.ROUTES[route]
-      if info is None:
-        words, usable = (f"{spinner} {name}: checking …" if checking else f"· {name}: not checked"), False
-      elif info.get("ok"):
-        est = info.get("estimate")
-        words = f"✓ {name}" + (f"  {rate_text(info.get('rate'))}" if info.get("rate") else "") + (
-          f"  {P.duration(est[0])} – {P.duration(est[1])}" if est else "") + ("  (recommended)" if route == plan.get("recommended") else "")
-        usable = True
-      elif info.get("keyable") or info.get("askable"):
-        could = " or ".join(w for w, k in (("the temporary key", "keyable"), ("your login", "askable")) if info.get(k))
-        words, usable = f"! {name}: logs in only with {could} (below) · {info.get('why', '')[:50]}", True
-      else:
-        words, usable = f"✗ {name}: {info.get('why', '')[:80]}", False
+      b.display = route in shown
+    for route, b in buttons.items():
+      words, state = TW.route_label(route, plan, checking, spinner)
+      usable = state in ("ok", "warn")
       if str(b.label) != words:
         b.label = words
       usable = (usable or self.manual()) and b.display # (manual: also a route that did not pass, or is not checked yet)
@@ -1358,9 +1233,8 @@ class TransferWizard(ModalScreen):
       select(rs, None) # (it did not pass: no longer chosen)
       chosen = None
     if chosen is None:
-      wanted = (self.editing.route if self.editing else None) if not plan.get("done") else (
-        self.editing.route if self.editing and buttons.get(self.editing.route) and buttons[self.editing.route].usable else plan.get("recommended"))
-      if wanted in buttons and buttons[wanted].usable:
+      wanted = TW.route_wanted(plan, self.editing.route if self.editing else None, [r for r, b in buttons.items() if b.usable])
+      if wanted is not None:
         select(rs, buttons[wanted])
         self.call_later(self.route_changed)
 
@@ -1400,59 +1274,21 @@ class TransferWizard(ModalScreen):
     info = self.plan.get("routes", {}).get(route or "", {})
     login = self.fill_login(route, info)
     client = self.job_client(route)
-    runs = (["slurp"] if route in ("relay", "rclone-here") else ["globus"] if route == "globus" else
-            ["detached"] + (["job"] if P.partition_of(client, site_of) else []))
-    runs = info.get("runs_on") or runs
-    if login == "you": # (a transfer job runs without you: it cannot use your login)
-      runs = [r for r in runs if r != "job"] or ["detached"]
-    found = route == "rclone-cluster" and info.get("runs_on") # (where the check found rclone: only there, e.g. only as a job)
-    if not found and self.editing is not None and route == self.editing.route and self.editing.runs_on not in runs:
-      runs = [*runs, self.editing.runs_on] # (not checked: its tab is not there to say whether its site has a transfer partition)
-    current = self.chosen_runs_on() or (self.editing.runs_on if self.editing else None)
-    if current not in runs:
-      current = "job" if "job" in runs else runs[0]
+    editing = self.editing
+    runs, current = TW.runs_choices(route, info, login, bool(P.partition_of(client, site_of)), editing.route if editing else None,
+                                    editing.runs_on if editing else None, self.chosen_runs_on())
     rs = self.query_one("#tw-runs-on", RadioSet)
     await rs.remove_children()
-    labels = {"slurp": "in slurp (stops when slurp quits; Continue goes on)",
-              "detached": "detached on the cluster's login node (goes on without slurp)",
-              "job": "as a transfer job (Slurm; goes on without slurp)",
-              "globus": "at Globus (goes on without slurp; Pause cancels the task, Continue submits a new one)"}
-    if route == "rclone-here":
-      labels["slurp"] = "on this machine (stops when slurp quits; Continue goes on, a half-copied file starts over)"
     buttons = []
     for kind in runs:
-      b = RadioButton(labels[kind], classes=f"tw-o-{kind}")
+      b = RadioButton(TW.runs_label(kind, route), classes=f"tw-o-{kind}")
       b.kind = kind
       buttons.append(b)
     await rs.mount(*buttons)
     for b in buttons:
       if b.kind == current:
         select(rs, b)
-    note = ""
-    if route == "relay":
-      note = ("The bytes pass through this machine (slurp's): its connections to both clusters set the speed."
-              if all(c is not None and c.destination for c in (self.src, self.dst)) else
-              "One end is this machine: this is a direct copy over slurp's SSH session.")
-    elif route in ("direct-push", "direct-pull"):
-      client = self.src if route == "direct-push" else self.dst
-      note = f"rsync runs on {client.name if client else '?'} and logs in to the other cluster ({M.LOGINS[login].split(' (')[0]})."
-    elif route == "same-fs":
-      note = f"Both see the same filesystem: rsync runs on {self.src.name if self.src else '?'}, no network."
-    elif route == "globus":
-      note = (f"Globus moves the data from {self.side_name('src')} to {self.side_name('dst')} itself: not through this "
-              "machine. What is there already is skipped (by time and size; with checksums: by content).")
-    elif route == "rclone-here":
-      tab = next((self.side(side) for side in ("src", "dst") if getattr(self.side(side), "is_tab", False)
-                  and getattr(getattr(self.side(side), "cluster", None), "destination", None)), None)
-      note = ("rclone copies on this machine: the data passes it (its connection sets the speed). What is there already "
-              "is skipped (size and time; with checksums: the hash); nothing is deleted on the destination.")
-      if tab is not None:
-        note = (f"rclone copies on this machine and reaches {tab.name} over slurp's SSH session (sftp, no new login): "
-                f"for a cluster without rclone. The data passes this machine (its connections set the speed). What is "
-                "there already is skipped (size and time); nothing is deleted on the destination.")
-    elif route == "rclone-cluster":
-      tab = self.side_name("src") if self.src is not None and self.side("src").is_tab else self.side_name("dst")
-      note = f"rclone copies on {tab}, between its files and the bucket: not through this machine."
+    note = TW.route_note(route, login, self.end_values("src"), self.end_values("dst")) if route else ""
     self.query_one("#tw-route-note", Static).update(note)
     self.show_secrets()
 
@@ -1474,19 +1310,10 @@ class TransferWizard(ModalScreen):
     box.display = route in DIRECT
     if route not in DIRECT:
       return "own"
-    client, server = self.login_ends(route)
-    cn, sn = (client.name if client else "?"), (server.name if server else "?")
-    checked = bool(info) and "ok" in info
-    through = info.get("login") or "own" # (the login the check succeeded with)
-    own = bool(info.get("ok")) and through == "own"
-    why = (info.get("why") or "")[:70]
-    manual = self.manual()
-    can = {"own": own or not checked or manual,
-           "key": bool(info.get("keyable") or info.get("ok")) or not checked or manual,
-           "you": bool(info.get("askable")) or not checked or manual}
-    labels = {"own": f"{cn} logs in to {sn} by itself (its own keys or settings)" + ("" if own or not checked else f"  ✗ {why}"),
-              "key": f"with a temporary key: slurp makes it on {cn}; {sn} allows it for rsync only, for a while",
-              "you": f"with your login now: you answer what {sn} asks (a password, a one-time code); not as a transfer job"}
+    cn, sn = TW.login_names(route, self.end_values("src"), self.end_values("dst"))
+    choices = TW.login_choices(route, info, cn, sn, M.login_of(self.editing) if self.editing is not None and self.editing.route == route else None,
+                               strict=not self.manual())
+    labels, can = choices["labels"], choices["can"]
     buttons = {b.login: b for b in self.query("#tw-login RadioButton").results(RadioButton)}
     for login, b in buttons.items():
       if str(b.label) != labels[login]:
@@ -1494,10 +1321,7 @@ class TransferWizard(ModalScreen):
       b.disabled = not can[login]
     chosen = self.chosen_login() if any(b.value for b in buttons.values()) else None
     if chosen is None or not can[chosen]:
-      wanted = M.login_of(self.editing) if self.editing is not None and self.editing.route == route else None
-      if wanted is None or not can[wanted]:
-        wanted = ("own" if own else through if info.get("ok") else "key" if info.get("keyable") else
-                  "you" if info.get("askable") else "own")
+      wanted = choices["default"]
       select(self.query_one("#tw-login", RadioSet), buttons[wanted])
       chosen = wanted
     self.show_login(route, chosen)
@@ -1505,34 +1329,15 @@ class TransferWizard(ModalScreen):
 
   def show_login(self, route, login):
     """What the login chosen means (a warning for the key and your login), Log in now and whether it is open"""
-    client, server = self.login_ends(route)
-    cn, sn = (client.name if client else "?"), (server.name if server else "?")
+    cn, sn = TW.login_names(route, self.end_values("src"), self.end_values("dst"))
     info = self.plan.get("routes", {}).get(route or "", {})
     warning = self.query_one("#tw-key-warning", Static)
     warning.display = login in ("key", "you")
     self.query_one("#tw-login-row").display = login == "you"
-    if login == "key":
-      scope = RN.key_scope(self.draft(), route)
-      push = route == "direct-push"
-      kept = (f"With rrsync on {sn}, the key may only {'write to' if push else 'read in'} {scope}: nothing else of yours there."
-              if info.get("rrsync") and scope else
-              f"⚠ {sn} has no rrsync (rsync's script that keeps a key to one folder): the key may run rsync on all your "
-              f"files there, reading and writing." if "rrsync" in info else "")
-      warning.update(f"⚠ slurp makes a key pair on {cn} (in the run's folder, readable only by you; it never leaves {cn}) "
-                     f"and adds its public half to {sn}:~/.ssh/authorized_keys: rsync only, no shell, no forwarding, "
-                     f"expiring after some hours; slurp removes it when the run ends. {kept} Anyone who can read your "
-                     f"files on {cn} could use it until then. Some sites forbid this, or ignore the file (certificates only). "
-                     "slurp never copies your own keys or passwords to a cluster.")
-    elif login == "you":
-      warning.update(f"You answer what {sn} asks in a terminal on {cn} (slurp keeps no password or code). The connection "
-                     f"then stays open on that login node of {cn} until {RN.PERSIST} unused (Disconnect closes it at once); "
-                     f"rsync runs on that node and goes through it. Meanwhile root on {cn}, and your own programs on that "
-                     "node, could use it too. A transfer job cannot (it runs without you); a repeated run needs your login "
-                     "again once it has closed.")
-      opened = info.get("ok") and info.get("login") == "you"
-      self.query_one("#tw-login-state", Static).update(
-        Text("✓ open (the check logged in through it)", style="green") if opened else
-        Text("not open yet: Log in now (or later: Establish connection, Run now does it first)", style="yellow"))
+    if login in ("key", "you"):
+      warning.update(TW.login_warning(route, login, info, cn, sn, RN.key_scope(self.draft(), route) if login == "key" else None))
+    if login == "you":
+      self.query_one("#tw-login-state", Static).update(Text(*TW.login_open_parts(info)))
 
   @on(RadioSet.Changed, "#tw-login")
   async def login_set(self, event):
@@ -1561,16 +1366,7 @@ class TransferWizard(ModalScreen):
 
   def estimate_words(self, route):
     """The estimate of a route in words (with checksums: their time too), "" while it is not known"""
-    info = self.plan.get("routes", {}).get(route or "", {})
-    checksum = self.query_one("#tw-checksum", Checkbox).value
-    est = P.estimate(route, self.plan.get("remaining_bytes"), self.plan.get("remaining_files"), info.get("rate"),
-                     self.plan.get("total_bytes"), checksum=checksum) if info.get("rate") else info.get("estimate")
-    if not est:
-      return ""
-    size, files = self.plan.get("remaining_bytes"), self.plan.get("remaining_files")
-    what = f" for {human(size)} in {files} file{'s' if files != 1 else ''}" if size is not None else ""
-    return (f"about {P.duration(est[0])} – {P.duration(est[1])}{what}" + (" (with checksums: all of it read on both sides)" if checksum else "")
-            + (", plus the time in the queue" if self.chosen_runs_on() == "job" else ""))
+    return TW.estimate_words(self.plan, route, self.query_one("#tw-checksum", Checkbox).value, self.chosen_runs_on())
 
   def show_flow(self):
     route = self.chosen_route()
@@ -1650,16 +1446,14 @@ class TransferWizard(ModalScreen):
   # (a transfer job: its batch script tested with sbatch --test-only as soon as it is chosen, and when its partition,
   # time limit or account change; refused: Next refuses, and says what Slurm said)
   def job_test_key(self):
-    route = self.chosen_route()
-    if self.chosen_runs_on() != "job" or route is None:
-      return None
     q = self.query_one
-    return route, q("#tw-partition", Input).value.strip(), q("#tw-time", Input).value.strip(), q("#tw-account", Input).value.strip()
+    return TW.job_test_key(self.chosen_route(), self.chosen_runs_on(), q("#tw-partition", Input).value, q("#tw-time", Input).value,
+                           q("#tw-account", Input).value)
 
   def ensure_job_test(self):
     key = self.job_test_key()
     if key is not None and key not in self.job_tests:
-      self.job_tests[key] = ("running", "testing the job script (sbatch --test-only) …")
+      self.job_tests[key] = ("running", TW.JOB_TESTING)
       t = self.draft()
       t.route, t.runs_on, t.options = key[0], "job", self.options()
       def done(result):
@@ -1674,24 +1468,22 @@ class TransferWizard(ModalScreen):
       return
     key = self.job_test_key()
     state, words = self.job_tests.get(key, (None, "")) if key else (None, "")
-    mark, style = {"running": (self.app.spinner(), "yellow"), True: ("✓ sbatch --test-only:", "green"),
-                   False: ("✗ sbatch --test-only:", "red"), None: ("", "")}[state]
-    self.query_one("#tw-job-test", Static).update(Text(f"{mark} {words}", style=style) if words else "")
+    text, style = TW.job_test_parts(state, words, self.app.spinner())
+    self.query_one("#tw-job-test", Static).update(Text(text, style=style) if text else "")
 
   # (a direct route as a transfer job: rsync logs in from a node of the partition, not from the login node the check
   # ran on; some sites accept a key only from some hosts: the login is checked there too, before Next)
   def node_check_key(self):
     route = self.chosen_route()
     info = self.plan.get("routes", {}).get(route or "", {})
-    if route not in ("direct-push", "direct-pull", "rclone-cluster") or self.chosen_runs_on() != "job" or not info.get("ok"):
-      return None
-    return route, self.query_one("#tw-partition", Input).value.strip(), self.query_one("#tw-account", Input).value.strip()
+    return TW.node_check_key(route, self.chosen_runs_on(), info, self.query_one("#tw-partition", Input).value,
+                             self.query_one("#tw-account", Input).value)
 
   def ensure_node_check(self):
     key = self.node_check_key()
     if key is not None and key[1] and key not in self.node_checks:
       route, partition, account = key
-      self.node_checks[key] = ("running", f"checking {'rclone on' if route == 'rclone-cluster' else 'the login from'} a node of {partition} (srun) …")
+      self.node_checks[key] = ("running", TW.node_checking(route, partition))
       def done(result):
         self.node_checks[key] = result
         self.show_node_check()
@@ -1709,10 +1501,8 @@ class TransferWizard(ModalScreen):
       return
     key = self.node_check_key()
     state, words = self.node_checks.get(key, (None, "")) if key else (None, "")
-    if key is not None and not key[1]:
-      state, words = None, f"no partition: {'rclone' if key[0] == 'rclone-cluster' else 'the login'} is not checked on a node of it"
-    mark, style = {"running": (self.app.spinner(), "yellow"), True: ("✓", "green"), False: ("✗", "red"), None: ("ⓘ", "dim")}[state]
-    self.query_one("#tw-node-check", Static).update(Text(f"{mark} {words}", style=style) if words else "")
+    text, style = TW.node_check_parts(key, state, words, self.app.spinner())
+    self.query_one("#tw-node-check", Static).update(Text(text, style=style) if text else "")
 
   @on(Input.Changed, "#tw-partition, #tw-account, #tw-time")
   def job_place_typed(self, event):
@@ -1731,31 +1521,18 @@ class TransferWizard(ModalScreen):
       self.show_options()
 
   def checksum_note(self):
-    note = self.query_one("#tw-checksum-note", Static)
-    total = self.plan.get("total_bytes")
-    if not self.query_one("#tw-checksum", Checkbox).value:
-      note.update("")
-      return
-    rate = self.plan.get("routes", {}).get(self.chosen_route() or "", {}).get("rate")
-    seconds = P.checksum_seconds(total, rate)
-    note.update(f"Each run reads all {human(total)} on both sides to compare them" + (f" (about {P.duration(seconds)})" if seconds else "")
-                + ", even when nothing changed; rsync shows no progress meanwhile. Size and time find almost every change.")
+    self.query_one("#tw-checksum-note", Static).update(
+      TW.checksum_note(self.plan, self.chosen_route(), self.query_one("#tw-checksum", Checkbox).value))
 
   def show_secrets(self):
     """rclone on a cluster needs the secrets of the endpoint (keys, a password, a token) there: asked, with what it means"""
     route = self.chosen_route()
     box, warning = self.query_one("#tw-secrets", Checkbox), self.query_one("#tw-secrets-warning", Static)
-    needed = route == "rclone-cluster"
-    box.display = warning.display = needed
-    if needed:
-      tab_side = "src" if self.src is not None and self.side("src").is_tab else "dst"
-      s3_side = "dst" if tab_side == "src" else "src"
-      tab, s3 = self.side_name(tab_side), self.side_name(s3_side)
-      box.label = f"Send the secrets of {s3} to {tab} for each run"
-      warning.update(f"⚠ rclone on {tab} needs the secrets of {s3} (its keys, password or token). For each run they are written to the run's folder there "
-                     "(~/.cache/slurp/transfers/…, readable only by you), read when the run starts and deleted at once "
-                     f"(and when it ends, in any case). Root and the administrators of {tab} could read them meanwhile. "
-                     "Without it: choose a route through this machine, where one is possible.")
+    texts = TW.secrets_texts(route, self.end_values("src"), self.end_values("dst"))
+    box.display = warning.display = texts is not None
+    if texts is not None:
+      box.label = texts[0]
+      warning.update(texts[1])
     self.update_next()
 
   @on(Checkbox.Changed, "#tw-secrets")
@@ -1772,63 +1549,29 @@ class TransferWizard(ModalScreen):
       return False, "choose a route"
     info = self.plan.get("routes", {}).get(route, {})
     strict = not self.manual()
-    login = self.chosen_login() if route in DIRECT else "own"
-    if strict and not info.get("ok") and not (info.get("keyable") and login == "key") and not (info.get("askable") and login == "you"):
-      could = [w for w, k in (("the temporary key", "keyable"), ("your login now", "askable")) if info.get(k)]
-      return False, ("choose how it logs in: " + " or ".join(could)) if could else "this route did not pass the check"
-    if login == "you" and self.chosen_runs_on() == "job":
-      return False, "a transfer job cannot use your login (it runs without you)"
-    if route == "rclone-cluster" and not self.query_one("#tw-secrets", Checkbox).value:
-      return False, "agree to send the secrets of the endpoint to the cluster (or choose another route)"
-    if self.chosen_runs_on() is None:
-      return False, "where it runs"
-    if self.chosen_runs_on() == "job" and not self.query_one("#tw-time", Input).value.strip():
-      return False, "the time limit of the job"
-    test = self.job_test_key()
-    if test is not None and not test[3]:
-      client = self.job_client(test[0])
-      if client is not None and client.accounts: # (the user has accounts there: the job is charged to one of them)
-        return False, f"the account of the job (one of yours on {client.name})"
-    if test is not None and strict:
-      state, words = self.job_tests.get(test, ("running", ""))
-      if state == "running":
-        return False, "testing the job script (sbatch --test-only)"
-      if state is False:
-        return False, f"sbatch --test-only: {words}"
-    key = self.node_check_key()
-    if key is not None and key[1] and strict:
-      state, words = self.node_checks.get(key, ("running", ""))
-      if state == "running":
-        return False, f"checking {'rclone on' if key[0] == 'rclone-cluster' else 'the login from'} a node of {key[1]}"
-      if state is False:
-        return False, words
-    return True, ""
+    runs_on, q = self.chosen_runs_on(), self.query_one
+    client = self.job_client(route) if runs_on == "job" else None
+    test, key = self.job_test_key(), self.node_check_key()
+    return TW.how_ok(route, info, self.chosen_login() if route in DIRECT else "own", runs_on, q("#tw-secrets", Checkbox).value,
+                     q("#tw-time", Input).value, q("#tw-account", Input).value, client.name if client is not None else None,
+                     client.accounts if client is not None else None,
+                     job_test=self.job_tests.get(test, ("running", "")) if strict and test is not None else None,
+                     node_check=(key[1], *self.node_checks.get(key, ("running", ""))) if strict and key is not None and key[1] else None,
+                     strict=strict)
 
   # ---- 4: options
   def options_ok(self):
-    n = self.query_one("#tw-transfers", Input).value.strip()
-    if n and (not n.isdigit() or not 1 <= int(n) <= 64):
-      return False, "files at a time: a number from 1 to 64 (or empty)"
-    bw = self.query_one("#tw-bwlimit", Input).value.strip()
-    if bw:
-      try:
-        if float(bw) <= 0:
-          raise ValueError
-      except ValueError:
-        return False, "the speed limit: a number of MB/s (or empty)"
-    return True, ""
+    return TW.options_ok(self.query_one("#tw-transfers", Input).value, self.query_one("#tw-bwlimit", Input).value)
 
   def show_options(self):
     """The options as they suit the route chosen (compression only for the relay), and the estimate with them"""
     route = self.chosen_route()
-    only, possible = self.globus_only(), self.globus_possible()
-    rclone = self.rclone_pair()
-    self.query_one("#tw-verify", Checkbox).display = possible and not rclone
-    self.query_one("#tw-bwlimit-row").display = not only
-    self.query_one("#tw-compress-row").display = self.query_one("#tw-compress-note", Static).display = not only and not rclone
-    self.query_one("#tw-transfers-row").display = rclone
-    self.query_one("#tw-compress-note", Static).update(
-      "(used only on the relay through slurp; on the other routes it would slow rsync down: there it is left out)")
+    shown = TW.options_shown(self.globus_only(), self.globus_possible(), self.rclone_pair())
+    self.query_one("#tw-verify", Checkbox).display = shown["verify"]
+    self.query_one("#tw-bwlimit-row").display = shown["bwlimit"]
+    self.query_one("#tw-compress-row").display = self.query_one("#tw-compress-note", Static).display = shown["compress"]
+    self.query_one("#tw-transfers-row").display = shown["transfers"]
+    self.query_one("#tw-compress-note", Static).update(TW.COMPRESS_NOTE)
     self.checksum_note()
     words = self.estimate_words(route) if route else ""
     self.query_one("#tw-options-flow", Static).update(f"⏱ {words}" if words else "")
@@ -1848,88 +1591,32 @@ class TransferWizard(ModalScreen):
   def options(self):
     q = self.query_one
     route = self.chosen_route()
-    o = {"checksum": q("#tw-checksum", Checkbox).value, "compress": q("#tw-compress", Checkbox).value and route == "relay",
-         "bwlimit": q("#tw-bwlimit", Input).value.strip(),
-         "login": self.chosen_login() if route in DIRECT and self.chosen_login() != "own" else "",
-         "no_verify": route == "globus" and not q("#tw-verify", Checkbox).value}
-    if route == "globus":
-      o["bwlimit"] = ""
-    if route in ("rclone-here", "rclone-cluster") and q("#tw-transfers", Input).value.strip().isdigit():
-      o["transfers"] = int(q("#tw-transfers", Input).value.strip())
-    if self.chosen_runs_on() == "job":
-      o.update(partition=q("#tw-partition", Input).value.strip(), time=q("#tw-time", Input).value.strip(),
-               account=q("#tw-account", Input).value.strip(), resubmit=q("#tw-resubmit", Checkbox).value)
-    return {k: v for k, v in o.items() if v not in ("", None, False)}
+    return TW.options_of(route, self.chosen_runs_on(), self.chosen_login(), q("#tw-checksum", Checkbox).value,
+                         q("#tw-compress", Checkbox).value, q("#tw-bwlimit", Input).value, q("#tw-verify", Checkbox).value,
+                         q("#tw-transfers", Input).value, q("#tw-partition", Input).value, q("#tw-time", Input).value,
+                         q("#tw-account", Input).value, q("#tw-resubmit", Checkbox).value)
 
   def build(self):
-    t = self.draft()
-    t.name = self.query_one("#tw-name", Input).value.strip() or t.name
-    t.route, t.runs_on = self.chosen_route(), self.chosen_runs_on()
-    t.options, t.plan = self.options(), dict(self.plan)
-    t.secrets_to = {}
-    if t.route == "rclone-cluster" and self.query_one("#tw-secrets", Checkbox).value: # (agreed: the keys go there for each run)
-      tab, s3 = (t.source, t.dest) if E.is_tab(E.ref_id(t.source)) else (t.dest, t.source)
-      t.secrets_to = {(tab.get("tab") or {}).get("destination") or "": [E.ref_id(s3)]}
-    return t
+    return TW.build(self.draft(), self.query_one("#tw-name", Input).value, self.chosen_route(), self.chosen_runs_on(), self.options(),
+                    self.plan, self.query_one("#tw-secrets", Checkbox).value) # (agreed: the keys go there for each run)
 
   def fill_summary(self):
     name = self.query_one("#tw-name", Input)
     if not name.value:
       name.value = self.editing.name if self.editing else M.default_name(self.paths, {"name": self.side_name("src")}, {"name": self.side_name("dst")})
     t = self.build()
-    info = self.plan.get("routes", {}).get(t.route, {})
-    est = info.get("estimate")
     client = self.job_client(t.route)
     self.query_one("#tw-summary-flow", Static).update(
       flow_diagram(t.route, t.runs_on, self.src, self.dst, self.side_name("src"), self.side_name("dst"),
                    rate=self.plan.get("routes", {}).get(t.route, {}).get("rate"), estimate=self.estimate_words(t.route),
                    **self.kinds(), **self.login_kw(t.route)))
+    rows, tail = TW.summary(t, self.plan, self.side_name("src"), self.side_name("dst"), client.name if client else "",
+                            TW.login_names(t.route, self.end_values("src"), self.end_values("dst"))[0], site_of(client))
     text = Text()
-    def row(label, value, style=""):
+    for label, value, style in rows:
       text.append(f"{label:10}", style="bold")
       text.append(f"{value}\n", style=style)
-    row("From", f"{self.side_name('src')}  " + ", ".join(self.paths))
-    row("To", f"{self.side_name('dst')}  {self.dest_path}")
-    if self.plan.get("remaining_bytes") is not None:
-      row("Moves", f"{human(self.plan['remaining_bytes'])} in {self.plan.get('remaining_files', '?')} files"
-                   + (f" (of {human(self.plan.get('total_bytes'))})" if self.plan.get("total_bytes") else ""))
-    runs = M.RUNS_ON.get(t.runs_on, "?")
-    if t.runs_on == "job":
-      runs += (f" ({t.options.get('partition') or 'the default partition'}, {t.options.get('time')}"
-               + (", then the next one" if t.options.get("resubmit") else "") + ")")
-    row("Route", f"{M.ROUTES[t.route]}, {runs}")
-    if t.options.get("checksum"):
-      est = P.estimate(t.route, self.plan.get("remaining_bytes"), self.plan.get("remaining_files"), info.get("rate"),
-                       self.plan.get("total_bytes"), checksum=True)
-    row("Estimate", (f"{P.duration(est[0])} – {P.duration(est[1])}" if est else "Globus says how far it is as it runs" if t.route == "globus" else "?") + (" (plus the time it waits in the queue)" if t.runs_on == "job" else "")
-        + (" (with checksums: all of it is read on both sides)" if t.options.get("checksum") else ""))
-    row("Runs", "when you click Run now (Copy as a command gives the command for scrontab or cron)")
-    if t.secrets_to:
-      row("Secrets", f"the secrets of the endpoint go to {next(iter(t.secrets_to))} for each run (deleted when it starts)", "yellow")
-    if t.route in DIRECT:
-      row("Login", f"{self.login_ends(t.route)[0].name if self.login_ends(t.route)[0] else '?'} logs in "
-          + M.LOGINS[M.login_of(t)].split(" (")[0], "yellow" if M.login_of(t) != "own" else "")
-    opts = [w for k, w in (("checksum", "checksums"), ("compress", "compressed"),
-                            ("no_verify", "no checksum verification")) if t.options.get(k)]
-    if t.options.get("transfers"):
-      opts.append(f"{t.options['transfers']} files at a time")
-    if t.options.get("bwlimit"):
-      opts.append(f"at most {t.options['bwlimit']} MB/s")
-    row("Options", ", ".join(opts) or "—")
-    text.append("\nIf slurp closes: ", style="bold")
-    text.append(if_slurp_closes(t, client.name if client else "", "", site_of(client)) + "\n")
-    for w in self.plan.get("warnings", []):
-      text.append(f"⚠ {w}\n", style="yellow")
-    login = M.login_of(t)
-    if not info.get("ok") and not (info.get("keyable") and login == "key") and not (info.get("askable") and login == "you"):
-      why = info.get("why") or ("its check is not done" if info == {} else "")
-      text.append(f"⚠ {M.ROUTES.get(t.route, t.route)} did not pass the check" + (f" ({why})" if why else "")
-                  + ": Run now checks again first, and runs only if it passes.\n", style="bold yellow")
-    text.append("\nNothing is deleted on the destination; running it again copies only what is missing or changed.\n", style="dim")
-    g = globus_text(self.plan)
-    if g.plain:
-      text.append("\n")
-      text.append_text(g)
+    text.append_text(text_of(tail))
     self.query_one("#tw-summary", Static).update(text)
 
   @on(Input.Changed, "#tw-name")
