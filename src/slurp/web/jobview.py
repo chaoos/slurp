@@ -36,16 +36,43 @@ def parts_html(parts):
   return out
 
 
-class JobView:
-  """A job's view in one browser"""
+def open_asked_job(panel, jid, title=None):
+  """A job's view in the panel's tab, also when the job is not in the tab's list as it was loaded (a transfer's job:
+  just submitted, or the list is not loaded yet): Slurm is asked for the job itself, in a worker with the tab's
+  connection, as the TUI's open_transfer_job; a job Slurm does not know (any more): said so (title: the caption,
+  the transfer's name)"""
+  from .. import transferview as TV
+  from ..cluster.jobs import annotate, load_jobs
+  from .files import connection, reachable, scheduler
+  from .job_actions import tell
+  cluster = panel.view.core.cluster(panel.uid)
+  if cluster is None:
+    return
+  if f"job {jid}" in panel.views or (cluster.loaded and cluster.jobs.get(jid) is not None):
+    panel.open_job(jid)
+    return
+  if not reachable(panel):
+    return
+  def loaded(jobs):
+    found = next((j for j in jobs or [] if j.jid == jid), None)
+    if found is None:
+      tell(TV.job_unknown(jid, cluster.name), "warning", title)
+    elif not panel.box.is_deleted:
+      panel.open_view(f"job {jid}", lambda box: JobView(panel, jid, box, job=found))
+  remote.in_background(scheduler(panel), lambda: annotate(load_jobs(None, jids=[jid])), loaded, group="transfer-job", name=f"job {jid}",
+                       connection=connection(panel))
 
-  def __init__(self, panel, jid, box):
+
+class JobView:
+  """A job's view in one browser. job: the job, where it is not in the tab's list (open_asked_job)"""
+
+  def __init__(self, panel, jid, box, job=None):
     from nicegui import ui
     from .workers import PageScheduler
     self.panel, self.core, self.uid, self.jid = panel, panel.view.core, panel.uid, jid
     self.client = panel.view.client
     cluster = self.cluster()
-    self.job = cluster.jobs.get(jid) if cluster is not None else None
+    self.job = (cluster.jobs.get(jid) if cluster is not None else None) or job
     self.details = {"files": [], "sstat": {}, "nodes": []}
     self.loading = False
     self.generation = 0 # (of the loads: a newer one replaces the one that runs, as the TUI's exclusive load)

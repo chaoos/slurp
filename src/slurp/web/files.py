@@ -115,6 +115,40 @@ def show(panel, kind, path, **how):
   cls = view_class(kind)
   panel.open_view(key_of(path), lambda box: cls(panel, box, path, **how), label=label_of(path, kind))
 
+def open_transfer_path(panel, path, crumbs=()):
+  """A path of a transfer in the panel's tab (the TUI's open_transfer_path; where: transferview.path_place): a folder
+  in a directory view, a file in its view (one that cannot be shown: its folder, searched for it), a pattern (*.log)
+  as its folder searched for it, a path that is not there (yet: a destination) as the nearest folder that is: said so"""
+  from nicegui import ui
+  from .. import transferview as TV
+  from ..cluster import remote
+  if not reachable(panel):
+    return
+  def work():
+    kinds = {}
+    def shown(p):
+      kinds[p] = files.path_kind(p)
+      return kinds[p] != "binary"
+    return TV.path_place(path, shown), kinds.get(path, "dir")
+  def found(result):
+    if result is None or panel.box.is_deleted:
+      return
+    (place, where, search), kind = result
+    if place == "path":
+      if kind in NOT_YET:
+        ui.notify(NOT_YET[kind].format(path=path), type="info")
+      else:
+        show(panel, kind, where, crumbs=list(crumbs))
+      return
+    notice = TV.path_notice(path, where, search)
+    if notice:
+      cluster = panel.view.core.cluster(panel.uid)
+      ui.notify(notice, caption=cluster.name if cluster is not None else None, timeout=5000)
+    cls = view_class("dir")
+    panel.open_view(key_of(where) + (f" {search}" if search else ""), lambda box: cls(panel, box, where, crumbs=list(crumbs), search=search),
+                    label=label_of(where, "dir"))
+  remote.in_background(scheduler(panel), work, found, group="open", name=f"opening {path}", connection=connection(panel))
+
 def open_text(panel, key, title, text, refresher=None, **how):
   """A text that is not a file (sacct's fields, a step's, a command's output: refresher() runs it again) in the pager,
   in a subtab of its own (key: one per text)"""
