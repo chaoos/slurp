@@ -145,6 +145,7 @@ class Wizard:
 
   async def resolve_missing(self):
     """An end chosen that the app's endpoints do not have (its tab closed, an endpoint deleted): as the app says it"""
+    self.extras = {eid: e for eid, e in self.extras.items() if eid in (self.src_id, self.dst_id)} # (no longer chosen: no longer offered)
     for side in ("src", "dst"):
       eid = self.src_id if side == "src" else self.dst_id
       if eid is None or eid in self.offered:
@@ -500,10 +501,14 @@ class Wizard:
       self.src_id, self.paths = eid, []
     else:
       self.dst_id = eid
+    await self.resolve_missing()
     await self.facts_of(eid)
     if self.gone():
       return
-    self.refresh_sources() if side == "src" else None
+    self.fill_selects()
+    self.ends_seen = self.ends_mark()
+    if side == "src":
+      self.refresh_sources()
     self.refresh_dest()
     if side == "dst" and self.dst_path.value: # (what was typed, as this end reads it)
       await self.dst_typed()
