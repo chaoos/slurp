@@ -206,9 +206,10 @@ class Wizard:
 
   def snapshot_changed(self, ids=None):
     """A new snapshot of the app's: the endpoints as they are now (a tab opened, closed, connected; an endpoint tested)"""
-    if self.closed or self.dialog.is_deleted or ids is not None:
+    snapshot = self.panel.snapshot()
+    if self.closed or self.dialog.is_deleted or ids is not None or snapshot.get("endpoints") is None: # (None: not said yet)
       return
-    self.take(self.panel.snapshot())
+    self.take(snapshot)
     self.later(self.follow())
 
   async def follow(self):
