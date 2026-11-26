@@ -3,6 +3,7 @@ transfer window shows, in its order, from the app's snapshot (slurp/transferview
 with the terminal's rule, question and message, said to this browser; the cards of its endpoints with the button
 their state needs (Connect and Open its tab show the tab in this browser, the terminal stays where it is); a click on a
 path opens it in the tab of its cluster; Its job opens a job that is not in the tab's list."""
+import re
 import time
 
 import pytest
@@ -184,7 +185,7 @@ def test_what_acts_on_it(check, core, monkeypatch):
   async def scenario(user, server):
     core.server = server
     await user.open("/")
-    user.javascript_rules[__import__("re").compile(r".*navigator\.clipboard", __import__("re").S)] = lambda m: True
+    user.javascript_rules[re.compile(r".*navigator\.clipboard", re.S)] = lambda m: True # (the browser takes it)
     # ---- a transfer job that runs
     panel, view = await opened(user, core, job)
     b = view.buttons
@@ -309,7 +310,7 @@ def test_the_cards_buttons_and_the_paths(check, core, monkeypatch):
     core.server = server
     await user.open("/")
     browser = view_of(user)
-    user.javascript_rules[__import__("re").compile(r".*navigator\.clipboard", __import__("re").S)] = lambda m: True
+    user.javascript_rules[re.compile(r".*navigator\.clipboard", re.S)] = lambda m: True # (the browser takes it)
     panel, view = await opened(user, core, gone)
     src, dst = card(view, "src"), card(view, "dst")
     check("a tab that is not open: said, Open its tab; one not connected: Connect", src[0].startswith("Source  ✕ tab not open")

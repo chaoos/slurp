@@ -149,6 +149,12 @@ def test_the_actions_on_the_row_chosen(check, core, monkeypatch):
     wizards.append((source_uid, editing))
     return None
   monkeypatch.setattr(wizard, "open_wizard", open_wizard)
+  import slurp.web.transfer_login as login
+  asked = []
+  async def log_in(view, transfer): # (the login terminal: tests/web/test_transfer_login.py; here: closed without a login)
+    asked.append(transfer)
+    return False
+  monkeypatch.setattr(login, "log_in", log_in)
   async def scenario(user, server):
     core.server = server
     await user.open("/")
@@ -186,8 +192,9 @@ def test_the_actions_on_the_row_chosen(check, core, monkeypatch):
     check("Run now: a run", ok, calls)
     choose(yours)
     click(lst.run_button)
-    await user.should_see("your login of a direct route is not there yet in the web UI", retries=20)
-    check("Run now of a direct route with your login, not open: the login first (not there yet: no run)", calls[-1] == ("run_now", new.id), calls)
+    ok = await until(core, lambda: asked == [yours.id])
+    check("Run now of a direct route with your login, not open: the login terminal first (closed without a login: no run)",
+          ok and calls[-1] == ("run_now", new.id), (asked, calls))
     logins.append((True, "login03"))
     click(lst.run_button)
     ok = await until(core, lambda: calls[-1] == ("run_now", yours.id))

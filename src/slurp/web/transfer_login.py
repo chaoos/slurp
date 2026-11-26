@@ -1,14 +1,160 @@
 """Your login of a direct route, in a browser (the TUI's TransferLoginScreen and open_login): a terminal on the cluster
-that runs rsync, which logs in to the other one (a password, a code); the connection stays open there.
+that runs rsync, which logs in to the other one (a password, a code; slurp keeps nothing of it); the connection stays
+open there. The terminal is this browser's own (a pseudo terminal of the web UI: slurp/shells.py's Pty, as a browser's
+shells, with the connection of that cluster's tab), in a dialog that only its buttons close: Esc goes to the terminal
+(a click beside the dialog does nothing either)."""
 
-NOT THERE YET (a stub with the signature the list, a transfer's view and the wizard call)."""
+import codecs
 
-NOT_YET = "your login of a direct route is not there yet in the web UI: Establish connection in slurp's terminal"
+from .. import transferview as TV
+from ..shells import Pty, shell_argv
+from .joblist import STYLE_CLASS
+
+# where the TUI's texts name its keys, the web names its controls (drafts, for Roman's OK)
+RUNNING = "logging in · answer what it asks in the terminal · Close ends it" # (the TUI's: … (it has the keys) · Ctrl-] closes)
+CLOSE_TIP = ("close", "end the login and close") # (the TUI's: close (Ctrl-] while it runs); here: once it ended, while it runs)
+AGAIN_TIP = "log in once more"
+SIZE = (100, 28) # (columns, rows of its terminal)
+CLOSES_AFTER = 1.2 # seconds "✓ connected" shows before the dialog closes itself
+
+
+class LoginTerminal:
+  """The dialog: its title and note, the state of the login, the terminal (argv runs in it), Again and Close.
+  await answer() -> whether it logged in (the command ended with 0)"""
+
+  def __init__(self, view, title, note, argv):
+    from nicegui import ui
+    self.view, self.client, self.argv = view, view.client, list(argv)
+    self.pty = None
+    self.over = False    # the dialog closed (what a command that ends after it says is dropped)
+    self.closing = None  # (a handle of the loop) it closes itself then: logged in
+    self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
+    # (persistent: neither a click beside it nor Esc closes it: Esc is the terminal's; the two props say it one by one)
+    with ui.dialog().props("persistent no-backdrop-dismiss no-esc-dismiss") as self.dialog, \
+         ui.card().classes("gap-2").style("width: min(110ch, 96vw); max-width: 96vw"):
+      ui.label(title).classes("text-weight-bold")
+      ui.label(note).classes("text-grey-7")
+      self.status = ui.label("").props('data-testid="login-status"')
+      self.term = ui.xterm({"cols": SIZE[0], "rows": SIZE[1], "scrollback": 1000}, on_data=self.typed).mark("transfer-login")
+      with ui.row().classes("w-full justify-end gap-2"):
+        ui.button("Again", on_click=self.again).props("flat no-caps").tooltip(AGAIN_TIP)
+        with ui.button("Close", on_click=self.close, color="primary").props("no-caps"):
+          self.close_tip = ui.tooltip(CLOSE_TIP[1])
+    self.client.on_delete(self.gone) # (its page gone: the login ends with it)
+    self.dialog.open()
+    self.start()
+
+  async def answer(self):
+    from .job_actions import answer_of
+    try:
+      return bool(await answer_of(self.dialog))
+    finally:
+      self.gone()
+
+  # ---- the command in its terminal
+  def start(self):
+    ptys = self.view.server.shells.ptys # (the web UI's: a command still running when it stops is killed)
+    pty = self.pty = Pty(self.argv, lambda data: self.wrote(pty, data), lambda code: self.ended(pty, code))
+    ptys.add(pty)
+    pty.start(*SIZE)
+    self.term.run_terminal_method("focus")
+    self.show_status()
+
+  def wrote(self, pty, data):
+    if pty is not self.pty or self.over or self.client.is_deleted:
+      return
+    text = self.decoder.decode(data)
+    if text:
+      with self.client:
+        self.term.write(text)
+
+  def ended(self, pty, code):
+    self.view.server.shells.ptys.discard(pty)
+    if pty is not self.pty or self.over or self.client.is_deleted:
+      return
+    with self.client:
+      self.show_status()
+    if code == 0 and self.closing is None: # (open: back to where it was asked, after a moment to see it)
+      import asyncio
+      self.closing = asyncio.get_running_loop().call_later(CLOSES_AFTER, self.finish, True)
+
+  def show_status(self):
+    pty = self.pty
+    done = pty is not None and pty.done
+    words, style = TV.login_status(done, pty.code if done else None, RUNNING)
+    self.status.text = words
+    self.status.classes(replace=STYLE_CLASS.get(style, ""))
+    self.close_tip.text = CLOSE_TIP[0 if done else 1]
+
+  def typed(self, e):
+    """Keys (Esc too), a paste, the terminal's answers: to the command"""
+    pty = self.pty
+    if isinstance(e.data, str) and pty is not None and pty.running:
+      pty.write(e.data.encode("utf-8", "replace"))
+
+  # ---- its buttons
+  def again(self):
+    """Again: the login once more, in the same terminal (one that runs is ended)"""
+    if self.over:
+      return
+    if self.closing is not None:
+      self.closing.cancel()
+      self.closing = None
+    if self.pty is not None and not self.pty.done:
+      self.pty.terminate()
+    self.decoder.reset()
+    self.term.run_terminal_method("reset")
+    self.start()
+
+  def close(self):
+    """Close: a login that runs is ended; logged in only if it had ended with 0"""
+    pty = self.pty
+    self.finish(bool(pty is not None and pty.done and pty.code == 0))
+
+  def finish(self, ok):
+    if self.over:
+      return
+    self.gone()
+    if not self.client.is_deleted:
+      with self.client:
+        self.dialog.submit(ok)
+
+  def gone(self):
+    """The dialog closes, or its page went: a command that still runs is ended"""
+    self.over = True
+    if self.closing is not None:
+      self.closing.cancel()
+      self.closing = None
+    if self.pty is not None and not self.pty.done:
+      self.pty.terminate()
 
 
 async def log_in(view, transfer):
   """Your login of the transfer (its id, or the wizard's draft: a Transfer of the page's), in a terminal in a dialog
   -> whether it logged in. view: the BrowserView"""
   from .job_actions import tell
-  tell(NOT_YET, "warning")
-  return False
+  core = view.core
+  entry = core.transfers()["transfers"].get(transfer) if isinstance(transfer, str) else None
+  name = entry["t"].name if entry is not None else getattr(transfer, "name", None) or None
+  try:
+    parts = await core.transfer_login_parts(transfer)
+  except RuntimeError: # (slurp is ending)
+    return False
+  if "error" in parts:
+    tell(parts["error"], parts["severity"], name)
+    return False
+  cluster = core.cluster(parts["uid"])
+  connection = cluster.connection if cluster is not None and cluster.destination else None
+  if cluster is None or cluster.destination and (connection is None or not connection.ready): # (its tab closed, or lost, meanwhile)
+    tell(f"connect {parts['cluster']} first", "warning", name)
+    return False
+  if view.client.is_deleted:
+    return False
+  dialog = LoginTerminal(view, TV.login_title(parts["cluster"], parts["other"]), TV.login_note(parts["cluster"], parts["other"]),
+                         shell_argv(connection, parts["command"]))
+  ok = await dialog.answer()
+  try:
+    await core.transfer_login_done(transfer, ok) # (your login is looked at anew; logged in: in the transfer's log)
+  except RuntimeError:
+    pass
+  return ok
