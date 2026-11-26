@@ -94,7 +94,7 @@ class EndpointsView:
     self.table.add_slot("body-cell-name", NAME_CELL)
     self.table.on("open", lambda e: self.open(e.args))
     self.row = ChosenRow(self.table, self.show_chosen) # (the row chosen: a click on it, its mark; web/chosenrow.py)
-    self.end = panel.subscribe(lambda ids: self.refresh())
+    self.end = panel.subscribe(lambda ids: self.refresh() if ids is None else None) # (None: the endpoints changed; ids: only transfers)
     self.refresh()
 
   def ended(self):
