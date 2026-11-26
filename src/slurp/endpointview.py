@@ -504,11 +504,12 @@ def consent_words(n):
   return f"with the consent for {n} collection{'s' if n != 1 else ''} (their data)" if n else ""
 
 # ---- what Connect, Test and a change of an endpoint do: decided here, each frontend opens its own windows
-def connect_step(e, settings=None, globus=None):
+def connect_step(e, settings=None, globus=None, logged_in_now=False):
   """What Connect (Log in) of an endpoint that is no tab does next: ("edit", kind): its form (its secrets are
   missing); ("login", the collections whose consent to ask for, why: said in the login): the Globus login, then
   again; ("test", "rclone" or "globus"): its test; ("say", message, severity, title, seconds). e: as it is now,
-  settings: its definition's, globus: {"ok", "why", "logged_in"}"""
+  settings: its definition's, globus: {"ok", "why", "logged_in"}; logged_in_now: the login was just made for it: its
+  state is of before the login (expired, needs consent: the test finds out whether it still is)"""
   if e["kind"] in E.RCLONE_KINDS:
     return ("edit", e["kind"]) if e["state"] == "not set up" else ("test", "rclone")
   if e["kind"] != "globus":
@@ -516,7 +517,7 @@ def connect_step(e, settings=None, globus=None):
   if not globus["ok"]:
     return "say", globus["why"], "warning", e["name"], 10
   settings = settings or {}
-  if not globus["logged_in"] or e["state"] in ("expired", "needs consent"):
+  if not globus["logged_in"] or (e["state"] in ("expired", "needs consent") and not logged_in_now):
     wanted = [settings["collection"]] if settings.get("collection") and (settings.get("needs_consent") or e["state"] == "needs consent") else []
     return "login", wanted, e["words"] if e["state"] in ("expired", "needs consent") else ""
   return ("test", "globus")

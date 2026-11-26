@@ -135,12 +135,12 @@ class EndpointCommands:
     return bool(link) and await self.call(lambda: link in self.cloudflare_links())
 
   # ---- Connect, Test, Disconnect
-  async def endpoint_connect(self, eid, tell, quiet=True):
+  async def endpoint_connect(self, eid, tell, quiet=True, logged_in_now=False):
     """Connect (Log in) of an endpoint: what the keyring has is read again, then (endpointview.connect_step) its test
     starts (its end is told: tell(message, severity, title, seconds); quiet: only when it does not connect), or the
     page is to show something first -> ("test", kind): started; ("edit", kind): its form (its secrets are missing);
-    ("login", collections, why): the Globus login, then again; ("say", …): told; ("tab", uid): a tab: its own login,
-    in its tab; None: it is gone"""
+    ("login", collections, why): the Globus login, then again (logged_in_now: after it: the test, also of one whose
+    login had expired); ("say", …): told; ("tab", uid): a tab: its own login, in its tab; None: it is gone"""
     await self.call(S.forget)
     def look():
       e = self.find_endpoint(eid)
@@ -148,7 +148,7 @@ class EndpointCommands:
         return None, None
       if e.is_tab:
         return e, ("tab", self.uid_of(e.cluster) if e.cluster is not None else None)
-      return e, EV.connect_step(EV.data_of(e), e.definition.settings, self.globus_facts() if e.kind == "globus" else None)
+      return e, EV.connect_step(EV.data_of(e), e.definition.settings, self.globus_facts() if e.kind == "globus" else None, logged_in_now)
     e, step = await asyncio.to_thread(look)
     if e is None:
       return None

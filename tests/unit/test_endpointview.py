@@ -257,6 +257,10 @@ def test_what_connect_does_next(check):
         EV.connect_step(expired, {"collection": "c-1"}, yes) == ("login", [], "the Globus login expired: Log in again")
         and EV.connect_step(consent, {"collection": "c-1"}, yes) == ("login", ["c-1"], "the collection needs your consent: Log in to Globus again"))
   check("logged in: its test", EV.connect_step(end("g", "site", "globus"), settings, yes) == ("test", "globus"))
+  check("…just logged in for it: its test, not the login once more (expired, needs consent: its state of before the login)",
+        EV.connect_step(expired, {"collection": "c-1"}, yes, logged_in_now=True) == ("test", "globus")
+        and EV.connect_step(consent, {"collection": "c-1"}, yes, logged_in_now=True) == ("test", "globus")
+        and EV.connect_step(expired, {"collection": "c-1"}, no, logged_in_now=True)[0] == "login")
   check("a kind that is not there", EV.connect_step(end("x", "x", "ftp"))[:3] == ("say", "x: endpoints of the kind ftp are not there yet", "warning"))
   check("what a test's end says: quiet when it connected (Connect), always for Test; a failure always",
         EV.tested_note("b", "connected", "lists 3 entries") is None

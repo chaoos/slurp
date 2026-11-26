@@ -307,6 +307,9 @@ def test_globus(check, monkeypatch, caplog):
         step = await core.endpoint_connect(gid, tell)
         check("…a consent is missing: the login again, with the collection, saying why",
               step == ("login", [SRC], "the collection needs your consent: Log in to Globus again"), step)
+        step = await core.endpoint_connect(gid, tell, logged_in_now=True)
+        ok = await until(pilot, lambda: m.endpoint_status.get(gid, ("",))[0] == "connected")
+        check("…after that login: its test, not the login once more (its state is of before the login)", step == ("test", "globus") and ok, (step, m.endpoint_status))
         await core.globus_logout()
         check("the login forgotten: out of the keyring", S.get(G.TOKEN) is None and not (await core.endpoint_facts())["globus"]["logged_in"])
         # a tab's link
@@ -343,5 +346,36 @@ def test_globus(check, monkeypatch, caplog):
           check(f"neither the code nor the token in {where}", SECRETS[3] not in text and SECRETS[4] not in text, where)
       finally: # (the stand-in server goes before the app ends: it cannot be stopped)
         app.webui.server = None
+      await pilot.press("q")
+  asyncio.run(main())
+
+
+def test_the_terminal_tests_after_a_login_for_an_expired_one(check, monkeypatch):
+  """The terminal's Connect of a Globus endpoint whose login expired: the login, then its test (the login's dialog came
+  back, each time: its state of before the login said expired)"""
+  from slurp.transfer import endpoints as E
+  from slurp.ui.screens.globus import GlobusLoginScreen
+  from textual.widgets import Input
+  fake = FakeGlobus()
+  monkeypatch.setenv("SLURP_GLOBUS_CLIENT_ID", UUID)
+  monkeypatch.setattr(G, "client", lambda: fake)
+  monkeypatch.setattr(G.Login, "finish", lambda self, code: S.put(G.TOKEN, SECRETS[4]))
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(160, 45)) as pilot:
+      await pilot.pause(0.5)
+      m = app.transfers
+      m.endpoint_store.add(E.EndpointDef("g1", "site", "globus", {"collection": SRC, "collection_name": "CSCS scratch", "path": "/data"}, []))
+      S.put(G.TOKEN, "an-old-token")
+      m.endpoint_status["g1"] = ("expired", "the Globus login expired: Log in again")
+      app.connect_endpoint(app.endpoint_named("g1"))
+      ok = await until(pilot, lambda: isinstance(app.screen, GlobusLoginScreen))
+      check("Connect of one whose login expired: the Globus login", ok, app.screen)
+      await until(pilot, lambda: len(app.screen.query("#gl-code")) == 1)
+      app.screen.query_one("#gl-code", Input).value = "a-code"
+      await pilot.click("#gl-done")
+      ok = await until(pilot, lambda: m.endpoint_status.get("g1", ("",))[0] == "connected")
+      check("logged in: its test follows, it is connected; the login's dialog does not come back", ok and not isinstance(app.screen, GlobusLoginScreen)
+            and S.get(G.TOKEN) == SECRETS[4], (m.endpoint_status, app.screen))
       await pilot.press("q")
   asyncio.run(main())

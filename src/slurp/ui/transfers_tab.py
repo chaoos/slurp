@@ -292,8 +292,9 @@ class TransfersTab:
     elif then is not None:
       then()
 
-  def connect_endpoint(self, endpoint, quiet=True):
-    """Connect (Log in) of an endpoint that is no tab: Globus: the login if there is none, then a test"""
+  def connect_endpoint(self, endpoint, quiet=True, logged_in_now=False):
+    """Connect (Log in) of an endpoint that is no tab: Globus: the login if there is none, then a test (logged_in_now:
+    after that login: the test, also of one whose login had expired or lacked a consent)"""
     from .. import endpointview as EV
     from ..transfer import globus as G, secrets as S
     if endpoint is None:
@@ -305,7 +306,7 @@ class TransfersTab:
     if endpoint.kind == "globus":
       ok, why = G.available()
       globus = {"ok": ok, "why": why, "logged_in": ok and G.logged_in()}
-    step = EV.connect_step(EV.data_of(endpoint), endpoint.definition.settings if endpoint.definition is not None else {}, globus)
+    step = EV.connect_step(EV.data_of(endpoint), endpoint.definition.settings if endpoint.definition is not None else {}, globus, logged_in_now)
     if step[0] == "edit":
       self.edit_endpoint(endpoint, step[1]) # (its secrets: in the form, to the keyring)
     elif step[0] == "say":
@@ -314,7 +315,7 @@ class TransfersTab:
     elif step[0] == "login":
       from .screens.globus import GlobusLoginScreen
       self.push_screen(GlobusLoginScreen(step[1], step[2]),
-                       lambda done: self.connect_endpoint(self.endpoint_named(endpoint.id), quiet) if done else None)
+                       lambda done: self.connect_endpoint(self.endpoint_named(endpoint.id), quiet, logged_in_now=True) if done else None)
     else:
       def tested(state, words):
         note = EV.tested_note(endpoint.name, state, words, quiet)

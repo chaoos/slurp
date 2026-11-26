@@ -61,8 +61,8 @@ async def follow(view, eid, step, quiet):
   if step[0] == "edit": # (its secrets are missing: its form; saved: tested)
     await edit_endpoint(view, eid, step[1])
   elif step[0] == "login":
-    if await globus_login(view, step[1], step[2]):
-      await connect_endpoint(view, eid, quiet)
+    if await globus_login(view, step[1], step[2]): # (then its test: its state is of before the login)
+      await follow(view, eid, await view.core.endpoint_connect(eid, panel_of(view).tell, quiet, logged_in_now=True), quiet)
   elif step[0] == "tab": # (a tab: its own login, in its tab)
     tab = view.show_cluster(step[1]) if step[1] is not None else None
     if tab is not None:
