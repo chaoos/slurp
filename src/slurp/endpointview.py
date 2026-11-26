@@ -99,8 +99,11 @@ def not_open(name):
 NOTHING_TO_SET = "this machine has nothing to set"
 TABS_STAY = "this machine and the cluster tabs are endpoints as long as they are open: close a tab to remove it"
 
+def in_use_words(name, why):
+  return f"{name} cannot be deleted: {why}"
+
 def in_use(name, users):
-  return f"{name} cannot be deleted: {E.InUse(list(users))}"
+  return in_use_words(name, E.InUse(list(users)))
 
 def delete_refusal(e, users=()):
   """Why the endpoint cannot be deleted -> (message, severity, title, seconds), or None: it can (after the question)"""
@@ -572,15 +575,24 @@ def set_link(manager, eid, link):
   store.save()
   saved(manager, f"link:{eid}")
 
-def delete(manager, eid):
-  """An endpoint deleted, its keys with it (refused while transfers use it: why)"""
-  d = manager.endpoint_store.get(eid)
+def remove(manager, eid):
+  """An endpoint out of the store (refused while transfers use it) -> (its definition; None: there was none, why not)"""
   try:
-    manager.endpoint_store.remove(eid, manager.transfers)
+    d = manager.endpoint_store.remove(eid, manager.transfers)
   except E.InUse as e:
-    return str(e)
+    return None, str(e)
   manager.endpoint_status.pop(eid, None)
-  for name in (d.secrets if d is not None else []): # (its keys go with it)
-    S.delete(S.user(eid, name))
   manager.changed(None)
-  return ""
+  return d, ""
+
+def delete_keys(definition):
+  """The secrets of an endpoint that was deleted, out of the keyring (they go with it)"""
+  for name in definition.secrets:
+    S.delete(S.user(definition.id, name))
+
+def delete(manager, eid):
+  """An endpoint deleted, its keys with it -> why not ("": it is gone)"""
+  d, why = remove(manager, eid)
+  if d is not None:
+    delete_keys(d)
+  return why

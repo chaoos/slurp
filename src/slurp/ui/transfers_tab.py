@@ -341,7 +341,7 @@ class TransfersTab:
     from .. import endpointview as EV
     why = EV.delete(self.transfers, endpoint.id)
     if why:
-      self.notify(f"{endpoint.name} cannot be deleted: {why}", title=EV.TITLE, severity="warning", timeout=10)
+      self.notify(EV.in_use_words(endpoint.name, why), title=EV.TITLE, severity="warning", timeout=10)
 
   # ---- the wizard, editing, deleting
   def action_transfer_data(self):
