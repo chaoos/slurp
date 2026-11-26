@@ -127,16 +127,11 @@ class TransferLoginScreen(ModalScreen[bool]):
 
   def show_status(self):
     s = self.session
-    status = self.query_one("#tl-status", Static)
-    if s is None or not s.done:
-      status.update(Text("logging in · answer what it asks in the terminal (it has the keys) · Ctrl-] closes", style="yellow"))
-    elif s.code == 0:
-      status.update(Text("✓ connected", style="bold green"))
-      if not self.closing: # (open: back to where it was asked, after a moment to see it)
-        self.closing = True
-        self.set_timer(1.2, lambda: self.dismiss(True) if self.is_attached else None)
-    else:
-      status.update(Text(f"✗ the login did not work (it ended with {s.code}): Again, or Close", style="bold red"))
+    words, style = TV.login_status(s is not None and s.done, s.code if s is not None else None)
+    self.query_one("#tl-status", Static).update(Text(words, style=style))
+    if s is not None and s.done and s.code == 0 and not self.closing: # (open: back to where it was asked, after a moment to see it)
+      self.closing = True
+      self.set_timer(1.2, lambda: self.dismiss(True) if self.is_attached else None)
 
   @on(Button.Pressed, "#tl-again")
   def again(self, event):
@@ -170,16 +165,13 @@ def open_login(app, t, then=None):
   command = ["sh", "-c", script, "sh", *args]
   argv = cluster.connection.command_argv(command, interactive=True) if cluster.destination else command
   other = t.dest_name if t.route == "direct-push" else t.source_name
-  note = (f"A terminal on {cluster.name} (the login node slurp is connected to; rsync runs there too): it logs in to "
-          f"{other}. Answer what it asks; slurp keeps no password or code. The connection stays open there until "
-          f"{RN.PERSIST} unused, or Disconnect.")
   def done(ok):
     app.transfers.logins.pop(t.id, None)
     if ok:
-      t.event(f"your login to {other} opened on {cluster.name}")
+      t.event(TV.login_opened(cluster.name, other))
     if then is not None:
       then(bool(ok))
-  app.push_screen(TransferLoginScreen(f"Log in from {cluster.name} to {other}", argv, note), done)
+  app.push_screen(TransferLoginScreen(TV.login_title(cluster.name, other), argv, TV.login_note(cluster.name, other)), done)
 
 class PickPathsScreen(ModalScreen):
   """Pick paths on a tab: a directory listing (Enter or a click: into a folder), Space marks entries (several:
@@ -505,25 +497,7 @@ def plan_text(plan, spinner=""):
 
 def routes_text(plan):
   """The routes: possible or not, speed, estimate"""
-  text = Text()
-  routes = plan.get("routes", {})
-  for route in ("same-fs", "direct-push", "direct-pull", "relay"):
-    info = routes.get(route)
-    if info is None:
-      continue
-    rec = route == plan.get("recommended")
-    est = info.get("estimate")
-    line = f" {'●' if rec else '○'} {M.ROUTES[route]:28}"
-    if info.get("ok"):
-      text.append(line, style="bold" if rec else "")
-      text.append(f" ✓ {rate_text(info.get('rate')) or 'speed ?':>12}  ")
-      text.append(f"{P.duration(est[0])} – {P.duration(est[1])}" if est else "no estimate", style="bold" if rec else "")
-      text.append("  (recommended)\n" if rec else "\n", style="green")
-    else:
-      text.append(line, style="dim")
-      could = " or ".join(w for w, k in (("the temporary key", "keyable"), ("your login", "askable")) if info.get(k))
-      text.append(f" ✗ {info.get('why', '')[:90]}" + (f"  ({could} could)" if could else "") + "\n", style="dim")
-  return text
+  return text_of(TV.routes_parts(plan))
 
 def globus_text(plan):
   return text_of(TV.globus_parts(plan))
@@ -2238,7 +2212,8 @@ class TransfersScreen(TransfersBase):
 
 class TransferScreen(TransfersBase):
   """A transfer: its state, route, progress (a bar, the rate over time), what happens if slurp closes,
-  the errors of its last run, its runs, its check and its log"""
+  the errors of its last run, its runs, its check and its log (what it says, when a button shows and what its tooltip
+  says: slurp/transferview.py, for the web UI's view too)"""
   DEFAULT_CSS = """
   #xd-body { height: 1fr; padding: 0 1; }
   #xd-body Static { height: auto; }
@@ -2272,6 +2247,7 @@ class TransferScreen(TransfersBase):
     return self.manager.get(self.tid)
 
   def compose_left(self):
+    tip = lambda name: TV.tip(name, keys=True)
     with VerticalScroll(id="xd-body"):
       yield Static(id="xd-status")
       yield Static(id="xd-head")
@@ -2285,21 +2261,17 @@ class TransferScreen(TransfersBase):
       yield Static(id="xd-route")
       yield Static(id="xd-sync")
       with Horizontal(id="xd-actions"):
-        yield Button(icons.label("suspended", "Pause"), id="xd-pause", variant="warning", compact=True, tooltip="stop the run; Continue goes on (p)")
-        yield Button(icons.label("running", "Continue"), id="xd-resume", variant="primary", compact=True, tooltip="a new run: it goes on where it stopped (c)")
-        yield Button(icons.label("reload", "Run now"), id="xd-run", compact=True, tooltip="a run now (s): when its endpoints are connected")
-        yield Button(icons.label("connect", "Establish connection"), id="xd-login", variant="primary", compact=True,
-                     tooltip="your login to the other cluster, in a terminal (a password, a code): Run now does it first if needed")
-        yield Button(icons.label("disconnect", "Disconnect"), id="xd-logout", compact=True, tooltip="close your login to the other cluster")
-        yield Button(icons.label("edit", "Edit…"), id="xd-edit", compact=True, tooltip="its settings, in the wizard (e)")
-        yield Button(icons.label("jobs", "Its job"), id="xd-job", compact=True, tooltip="the job window of its transfer job")
-        yield Button(icons.label("reload", "Reload"), id="xd-reload", classes="xfer-reload", compact=True,
-                     tooltip="ask again now: its run on the cluster or at Globus, its endpoints (r)")
-        yield Button(icons.label("check", "Verify"), id="xd-verify", compact=True,
-                     tooltip="rclone check: is everything of the sources on the destination, the same? (it copies nothing)")
-        yield Button(icons.label("copy", "Copy as a command"), id="xd-copy", compact=True,
-                     tooltip="the command of a run, to put into scrontab or cron by hand")
-        yield Button(icons.label("cancel_job", "Delete"), id="xd-delete", variant="error", compact=True, tooltip="its settings and history (not the files)")
+        yield Button(icons.label("suspended", "Pause"), id="xd-pause", variant="warning", compact=True, tooltip=tip("pause"))
+        yield Button(icons.label("running", "Continue"), id="xd-resume", variant="primary", compact=True, tooltip=tip("resume"))
+        yield Button(icons.label("reload", "Run now"), id="xd-run", compact=True, tooltip=f"{tip('run')}: when its endpoints are connected")
+        yield Button(icons.label("connect", "Establish connection"), id="xd-login", variant="primary", compact=True, tooltip=tip("login"))
+        yield Button(icons.label("disconnect", "Disconnect"), id="xd-logout", compact=True, tooltip=tip("logout"))
+        yield Button(icons.label("edit", "Edit…"), id="xd-edit", compact=True, tooltip=tip("edit"))
+        yield Button(icons.label("jobs", "Its job"), id="xd-job", compact=True, tooltip=tip("job"))
+        yield Button(icons.label("reload", "Reload"), id="xd-reload", classes="xfer-reload", compact=True, tooltip=tip("reload"))
+        yield Button(icons.label("check", "Verify"), id="xd-verify", compact=True, tooltip=tip("verify"))
+        yield Button(icons.label("copy", "Copy as a command"), id="xd-copy", compact=True, tooltip=tip("copy"))
+        yield Button(icons.label("cancel_job", "Delete"), id="xd-delete", variant="error", compact=True, tooltip=tip("delete"))
       with Horizontal(id="xd-progress-row"): # (as the job window's progress: its bar, then the words)
         yield ProgressBar(total=100, show_eta=False, id="xd-bar")
         yield Static(id="xd-progress")
@@ -2311,11 +2283,10 @@ class TransferScreen(TransfersBase):
       yield Static("Errors of the last run", classes="section", id="xd-errors-title")
       yield Static(id="xd-errors")
       yield Static("Runs", classes="section")
-      yield Button("", id="xd-runs", compact=True, tooltip="all its runs: when, how long, how they ended (a click on one: its details)")
+      yield Button("", id="xd-runs", compact=True, tooltip=tip("runs"))
       yield Static("The check", classes="section")
       with Horizontal(id="xd-check-bar"):
-        yield Button(icons.label("reload", "Check again"), id="xd-recheck", compact=True,
-                     tooltip="check it again as it is set up: what remains (in sync?), both sides, the routes and their speed")
+        yield Button(icons.label("reload", "Check again"), id="xd-recheck", compact=True, tooltip=tip("recheck"))
       yield Static(id="xd-check")
       yield Static("Log", classes="section")
       yield Static(id="xd-log")
@@ -2334,14 +2305,11 @@ class TransferScreen(TransfersBase):
     t = self.transfer
     q = self.query_one
     if t is None:
-      q("#xd-head", Static).update(Text("This transfer was deleted.", style="dim"))
+      q("#xd-head", Static).update(Text(TV.DELETED, style="dim"))
       q("#xd-actions", Horizontal).display = False
       return
     src, dst = self.manager.ends(t)
-    head = Text.assemble((t.name, "bold"), "  ", state_text(t))
-    if t.message:
-      head.append(f" · {t.message}")
-    q("#xd-head", Static).update(head)
+    q("#xd-head", Static).update(text_of(TV.head_parts(t)))
     status = q("#xd-status", Static)
     status.update(status_text(t, self.manager, self.app.spinner()))
     status.styles.border = ("round", STATUS_BORDER.get(t.state, "grey"))
@@ -2353,113 +2321,49 @@ class TransferScreen(TransfersBase):
     route = flow_diagram(t.route, t.runs_on, src, dst, t.source_name, t.dest_name, t.run.get("job", ""),
                          moving=self.frame if t.state == "running" else None, src_kind=kind(t.source), dst_kind=kind(t.dest),
                          login=login, scope=RN.key_scope(t, t.route) if login == "key" and rr else None)
-    route.append(f"\n{M.ROUTES.get(t.route, t.route)}, {M.RUNS_ON.get(t.runs_on, t.runs_on)}", style="dim")
-    if t.run.get("job"):
-      route.append(f", job {t.run['job']}", style="dim")
-    if t.run.get("task"):
-      route.append(f", task {t.run['task']}", style="dim")
-    if t.route in ("globus", "rclone-cluster"):
-      route.append(" · not through this machine", style="dim")
-    if t.secrets_to:
-      tab = next(iter(t.secrets_to))
-      route.append(f"\nthe secrets of the endpoint go to {tab} for each run (read and deleted when it starts)", style="yellow")
-    self.show_login(t, route)
+    your_login = self.show_login(t)
+    for words, style in [*TV.route_lines(t), *([your_login["line"]] if your_login["line"] else [])]:
+      route.append(f"\n{words}", style=style)
     q("#xd-route", Static).update(route)
     for side in ("src", "dst"):
       self.show_end(t, side)
-    q("#xd-pause", Button).display = TL.can_pause(t)
-    q("#xd-resume", Button).display = self.can_continue(t)
-    run = q("#xd-run", Button)
-    run.display = TL.can_run_now(t)
-    waits_for = self.waits_for(t)
-    run.disabled = bool(waits_for) # (Run now: when every endpoint the mover needs is connected)
-    run.tooltip = ("first " + " and ".join(waits_for)) if waits_for else "a run now (s)"
-    q("#xd-job", Button).display = bool(t.run.get("job") or (t.runs and t.runs[-1].get("job")))
-    verify = q("#xd-verify", Button)
-    verify.display = t.route == "rclone-here"
-    verify.disabled = t.active or t.id in self.manager.verifying or bool(waits_for) # (the manager's: whichever view started it)
-    p = t.progress
-    lines = Text()
+    waits_for = self.waits_for(t) # (Run now: when every endpoint the mover needs is connected)
+    checking = t.id in self.manager.checking
+    rules = TV.buttons(t, waits_for, checking, t.id in self.manager.verifying, your_login) # (verifying: the manager's, whichever view started it)
+    for name in ("pause", "resume", "run", "login", "logout", "job", "verify"):
+      q(f"#xd-{name}", Button).display = rules[name]["shown"]
+    for name in ("run", "verify", "runs", "recheck"):
+      q(f"#xd-{name}", Button).disabled = not rules[name]["enabled"]
+    q("#xd-run", Button).tooltip = rules["run"]["tip"] if waits_for else TV.tip("run", keys=True)
+    q("#xd-recheck", Button).tooltip = rules["recheck"]["tip"]
+    percent, words = TV.progress_view(t)
     progress_bar = q("#xd-bar", ProgressBar)
-    percent = shown_percent(t) if t.state == "done" else p.get("percent")
     progress_bar.display = percent is not None
     if percent is not None:
-      progress_bar.update(total=100, progress=max(0.0, min(100.0, percent)))
-    if p.get("percent") is not None or p.get("bytes") or t.state == "done":
-      total = p.get("total")
-      lines.append(f"{human(p.get('bytes'))}" + (f" of {human(total)}" if total else ""))
-      if t.state == "running":
-        if p.get("rate"):
-          lines.append(f" · {rate_text(p['rate'])}")
-        if p.get("transport") and t.route == "relay":
-          lines.append(f" (through slurp {rate_text(p['transport'])})", style="dim")
-        if p.get("eta"):
-          lines.append(f" · {P.duration(p['eta'])} left", style="bold")
-      files = p.get("files") or 0
-      if files or p.get("files_total"):
-        lines.append(f" · {files} files" + (f" of {p['files_total']}" if p.get("files_total") else ""))
-      if p.get("errors"):
-        lines.append(f" · {p['errors']} errors", style="yellow")
-    elif t.plan.get("remaining_bytes") is not None:
-      lines.append(f"To copy: {human(t.plan['remaining_bytes'])} in {t.plan.get('remaining_files', '?')} files (at the check)", style="dim")
-    q("#xd-progress", Static).update(lines)
-    if t.state == "running" and p.get("phase") == "comparing":
-      started = t.run.get("started") or time.time()
-      words = "rsync compares the files of both sides" + (
-        f" by their contents (checksums): it reads all {human(t.plan.get('total_bytes'))} on both sides, also when "
-        "nothing changed" if t.options.get("checksum") else "")
-      seconds = P.checksum_seconds(t.plan.get("total_bytes"), (t.plan.get("routes", {}).get(t.route) or {}).get("rate")) if t.options.get("checksum") else None
-      q("#xd-current", Static).update(Text(f"{self.app.spinner()} {words}; for {P.duration(time.time() - started)}"
-                                           + (f" (about {P.duration(seconds)} expected)" if seconds else "")
-                                           + ". Progress comes with the files it copies.", style="yellow"))
-    else:
-      q("#xd-current", Static).update(Text(f"now: {p['current']}", style="dim") if t.state == "running" and p.get("current") else "")
-    q("#xd-rate", TimePlot).set_data(rates(p.get("history") or []))
+      progress_bar.update(total=100, progress=percent)
+    q("#xd-progress", Static).update(text_of(words))
+    q("#xd-current", Static).update(text_of(TV.current_parts(t, self.app.spinner())) or "")
+    q("#xd-rate", TimePlot).set_data(rates(t.progress.get("history") or []))
     client = self.manager.client_cluster(t)
     q("#xd-closes", Static).update(if_slurp_closes(t, client.name if client else "", t.run.get("host", ""), site_of(client)))
-    errors = t.errors or []
-    q("#xd-errors-title", Static).display = q("#xd-errors", Static).display = bool(errors)
-    q("#xd-errors", Static).update(Text("\n".join(errors[-30:]), style="yellow"))
+    q("#xd-errors-title", Static).display = q("#xd-errors", Static).display = bool(t.errors)
+    q("#xd-errors", Static).update(Text(TV.errors_text(t), style="yellow"))
     q("#xd-runs", Button).label = runs_label(t)
-    q("#xd-runs", Button).disabled = not t.runs
-
-    checking = t.id in self.manager.checking
     q("#xd-sync", Static).update(sync_text(t, checking, self.app.spinner()))
-    recheck = q("#xd-recheck", Button)
-    recheck.disabled = checking or t.active
-    recheck.tooltip = ("a run is under way: after it" if t.active else "checking …" if checking else
-                       "check it again as it is set up: what remains (in sync?), both sides, the routes and their speed")
-    check = plan_text(t.plan, self.app.spinner() if checking else "") if t.plan.get("steps") else Text("no check", style="dim")
-    if t.plan.get("ended") and not checking:
-      check.append(f" checked {when_text(t.plan['ended'])}\n", style="dim")
-    if t.plan.get("routes"):
-      check.append_text(routes_text(t.plan))
-    q("#xd-check", Static).update(check)
-    q("#xd-log", Static).update(Text("\n".join(f"{datetime.fromtimestamp(ts).strftime('%m-%d %H:%M:%S')}  {text}" for ts, text in t.log[-25:]), style="dim"))
+    q("#xd-check", Static).update(text_of(TV.check_parts(t, checking, self.app.spinner())))
+    q("#xd-log", Static).update(Text(TV.log_text(t), style="dim"))
 
-  def show_login(self, t, route):
-    """Your login of a direct route: open or not (asked every 20 s), its buttons; under the flow"""
-    q = self.query_one
-    you = TL.needs_login(t)
+  def show_login(self, t):
+    """Your login of a direct route: open or not (asked every 20 s), its buttons -> transferview.your_login's answer
+    (its line under the flow)"""
     known = self.manager.logins.get(t.id)
-    if you and (known is None or time.monotonic() - known[1] > 20) and not getattr(self, "asking_login", False):
+    if TL.needs_login(t) and (known is None or time.monotonic() - known[1] > 20) and not getattr(self, "asking_login", False):
       self.asking_login = True
       def got(_):
         self.asking_login = False
         self.refresh_view()
       self.manager.login_state(t, got)
-    state = known[0] if known else (None, "")
-    q("#xd-login", Button).display = you and state[0] is not True
-    q("#xd-logout", Button).display = you and state[0] is True
-    if not you:
-      return
-    client, server = (t.source_name, t.dest_name) if t.route == "direct-push" else (t.dest_name, t.source_name)
-    if state[0]:
-      route.append(f"\nyour login {client} → {server}: open on {state[1] or client} (until {RN.PERSIST} unused)", style="green")
-    elif state[0] is False:
-      route.append(f"\nyour login {client} → {server}: not open · Establish connection (Run now does it first)", style="yellow")
-    else:
-      route.append(f"\nyour login {client} → {server}: " + (f"not known ({state[1][:80]})" if state[1] else "asking …"), style="dim")
+    return TV.your_login(t, known)
 
   def end(self, t, side):
     """The endpoint of a side ("src", "dst") as it is now"""
@@ -2467,47 +2371,31 @@ class TransferScreen(TransfersBase):
     return E.resolve(self.app, m.endpoint_store, t.source if side == "src" else t.dest, m.endpoint_status)
 
   def waits_for(self, t):
-    """What Run now waits for, in words ("connect jedi", "log in to Globus"); a Globus transfer needs no tab"""
+    """What Run now waits for, in words ("connect jedi", "log in to Globus"); a Globus transfer needs no tab. An
+    endpoint its run needs that was not tested in this session is tested once"""
     ends = [self.end(t, "src"), self.end(t, "dst")]
-    if t.route in ("rclone-here", "rclone-cluster"):
-      out = []
-      for e in ends:
-        if e.kind in E.RCLONE_KINDS and not e.connected:
-          self.manager.ensure_tested(e)
-          out.append(f"{e.name}: {e.words} (Edit…)" if e.state == "not set up" else f"connect {e.name}")
-        elif e.kind == "tab" and not e.connected: # (rclone here reaches a tab over its SSH session: it too)
-          out.append(f"connect {e.name}")
-      if t.route == "rclone-cluster" and not self.manager.secrets_agreed(t):
-        out.append("agree to send the secrets of the endpoint to the cluster (Edit…, Route)")
-      return out
+    logged_in = True
     if t.route == "globus":
       from ...transfer import globus as G
-      out = [] if G.logged_in() else ["log in to Globus"]
-      for e in ends:
-        if e.kind == "globus" and not e.connected and G.logged_in():
-          self.manager.ensure_tested(e)
-          out.append(f"connect {e.name}" if e.state not in ("expired", "needs consent") else f"log in to Globus again ({e.name}: {e.state})")
-      return out
-    return [f"connect {e.name}" for e in ends if not e.connected]
+      logged_in = G.logged_in()
+    for e in ends:
+      if not e.connected and (t.route in ("rclone-here", "rclone-cluster") and e.kind in E.RCLONE_KINDS
+                              or t.route == "globus" and e.kind == "globus" and logged_in):
+        self.manager.ensure_tested(e)
+    return TV.waits_for(t, [as_data(e) for e in ends], t.route != "rclone-cluster" or self.manager.secrets_agreed(t), logged_in)
 
   def show_end(self, t, side):
     """The card of an endpoint: what it is, its state, its paths (links: a click opens one in its tab), and the
     button that fits its state (Connect, Log in in its tab, Open its tab)"""
-    e = self.end(t, side)
-    text = Text.assemble(("Source" if side == "src" else "Destination", "bold"), "  ", endpoint_state_text(e), "\n",
-                         (e.name, "bold"), f" ({E.KINDS.get(e.kind, e.kind)})", (f" · {e.where}" if e.where and e.kind != "local" else "", "dim"), "\n")
-    if t.route == "globus" and e.is_tab:
-      text.append("Globus moves it (the tab need not be connected)\n", style="cyan")
-    rows = [(p, i) for i, p in enumerate(t.source.get("paths", []))] if side == "src" else [(t.dest.get("path", ""), -1)]
-    for path, i in rows:
+    e = as_data(self.end(t, side))
+    text = text_of(TV.card_parts(t, side, e))
+    for path, i in TV.card_paths(t, side):
       text.append(path, style=Style(underline=True) + Style.from_meta({"@click": f"screen.open_end({i})"}))
       text.append("\n")
     self.query_one(f"#xd-{side}-end", Static).update(text)
     button = self.query_one(f"#xd-{side}-connect", Button)
-    label = {"not connected": "Connect", "needs you": "Log in in its tab", "tab not open": "Open its tab",
-             "not set up": "Log in" if e.kind == "globus" else "Edit…", "failed": "Connect", "expired": "Log in",
-             "needs consent": "Log in"}.get(e.state)
-    button.display = label is not None and e.kind != "local" and not (t.route == "globus" and e.is_tab)
+    label = TV.card_button(t, e)
+    button.display = label is not None
     if label and str(button.label) != icons.label("connect", label):
       button.label = icons.label("connect", label)
 
@@ -2526,34 +2414,26 @@ class TransferScreen(TransfersBase):
       self.app.connect_endpoint(e)
 
   def action_open_end(self, index):
-    """A source (index) or the destination (-1), opened in the tab of its cluster"""
+    """A source (index) or the destination (-1), opened in the tab of its cluster (transferview.path_target: an S3,
+    SMB or WebDAV endpoint: its address, to copy; a Globus collection: its folder in Globus's web app)"""
     t = self.transfer
     if t is None:
       return
     src, dst = self.manager.ends(t)
-    if index < 0:
-      cluster, path = dst, t.dest.get("path", "")
+    cluster = dst if index < 0 else src
+    d = self.manager.endpoint_store.get(E.ref_id(t.dest if index < 0 else t.source))
+    target = TV.path_target(t, index, d.kind if d is not None else "", d.settings if d is not None else None, cluster is not None)
+    if target is None:
+      return
+    how, what = target
+    if how == "copy":
+      copy_text(self.app, what, "its address")
+    elif how == "url":
+      self.app.open_url(what)
+    elif how == "closed":
+      self.app.notify(TV.tab_closed(what), title=t.name, severity="warning")
     else:
-      paths = t.source.get("paths", [])
-      if index >= len(paths):
-        return
-      cluster, path = src, R.braces(paths[index])[0] # (braces: the first of its paths)
-    ref = t.dest if index < 0 else t.source
-    d = self.manager.endpoint_store.get(E.ref_id(ref))
-    if d is not None and d.kind in E.RCLONE_KINDS: # (S3, SMB, WebDAV: its address, to copy)
-      from ...transfer import rclone as RC
-      copy_text(self.app, RC.address(d, path), "its address")
-      return
-    if E.is_globus(self.manager.endpoint_store, ref): # (a Globus collection: its folder in Globus's web app)
-      from urllib.parse import quote
-      cid = E.collection_of(self.manager.endpoint_store, ref)[0]
-      folder = path if index < 0 else os.path.dirname(path.rstrip("/")) # (a source: the folder it is in)
-      self.app.open_url(f"https://app.globus.org/file-manager?origin_id={cid}&origin_path={quote(folder or '/~/')}")
-      return
-    if cluster is None:
-      self.app.notify(f"the tab {t.dest_name if index < 0 else t.source_name} is not open", title=t.name, severity="warning")
-      return
-    self.app.open_transfer_path(cluster, path, [t.name])
+      self.app.open_transfer_path(cluster, what, [t.name])
 
   @on(Button.Pressed)
   def pressed(self, event):
@@ -2608,60 +2488,19 @@ class TransferScreen(TransfersBase):
     if self.transfer is not None:
       self.edit(self.transfer)
 
-def sync_state(t):
-  """In sync? From the newer of the last check and the last run that ended well: ("yes" | "no" | "unknown", words)"""
-  plan = t.plan or {}
-  checked = plan.get("done") and plan.get("remaining_bytes") is not None and not plan.get("error")
-  checked_at = plan.get("ended") or plan.get("started") or 0
-  last = next((r for r in reversed(t.runs) if r["result"] in ("done", "done-errors")), None)
-  if last is not None and (not checked or last["ended"] >= checked_at):
-    if last["result"] == "done":
-      return "yes", f"as of the last run ({when_text(last['ended'])}): it copied all there was"
-    return "no", (f"the last run ({when_text(last['ended'])}) could not copy {last.get('error_count') or 'some'} "
-                  "files (its errors)")
-  if checked:
-    files, size = plan.get("remaining_files") or 0, plan.get("remaining_bytes") or 0
-    if not files and not size:
-      return "yes", f"as of the check ({when_text(checked_at)}): nothing to copy"
-    return "no", f"as of the check ({when_text(checked_at)}): {human(size)} in {files} file{'s' if files != 1 else ''} to copy"
-  return "unknown", "not checked yet, and no run ended well: Check again (below) finds out"
+def as_data(e):
+  """An endpoint of the moment (endpoints.resolve) as transferview's functions take it"""
+  return {"name": e.name, "kind": e.kind, "where": e.where, "state": e.state, "words": e.words, "connected": e.connected, "is_tab": e.is_tab}
 
-SYNC_LOOK = {"yes": ("● in sync", "bold green"), "no": ("● not in sync", "bold yellow"), "unknown": ("○ in sync?", "bold dim")}
+# (a transfer's view, its runs: what they say is slurp/transferview.py's, for the web UI too; here its names, as Rich Text)
+sync_state, SYNC_LOOK, STATUS_BORDER = TV.sync_state, TV.SYNC_LOOK, TV.STATUS_BORDER
 
 def sync_text(t, checking=False, spinner=""):
-  if checking:
-    return Text.assemble((f"{spinner} checking …", "bold cyan"), "  what remains, both sides, the routes", style="")
-  state, words = sync_state(t)
-  mark, style = SYNC_LOOK[state]
-  return Text.assemble((mark, style), f"  {words}" + ("; the source may have changed since" if state == "yes" else ""))
-
-STATUS_BORDER = {"running": "green", "starting": "green", "queued": "cyan", "checking": "cyan",
-                 "waiting": "yellow", "pausing": "yellow", "paused": "yellow", "done": "green", "done-errors": "orange",
-                 "failed": "red", "new": "grey"}
+  return text_of(TV.sync_parts(t, checking, spinner))
 
 def status_text(t, manager, spinner=""):
   """The state of a transfer in big, with what it means now"""
-  p = t.progress or {}
-  mark = icons.icon(STATE_ICONS.get(t.state, "")) or "●"
-  word = M.STATES.get(t.state, t.state).upper()
-  last = t.runs[-1] if t.runs else None
-  if t.state == "running":
-    if p.get("phase") == "comparing":
-      more = f"{spinner} comparing the files of both sides"
-    else:
-      more = (f"{p['percent']:.0f} %" if p.get("percent") is not None else "") + (f" · {rate_text(p.get('rate'))}" if p.get("rate") else "") + (
-        f" · {P.duration(p['eta'])} left" if p.get("eta") else "")
-  elif t.state in ("starting", "pausing", "checking"):
-    more = f"{spinner} {t.message}" if t.message else spinner
-  elif t.state == "paused":
-    more = "Continue goes on where it stopped" + (f" ({t.message})" if t.message and t.message != "paused" else "")
-  elif t.state in ("done", "done-errors", "failed"):
-    more = (f"{when_text(last['ended'])}" if last else "") + (f": {t.message}" if t.message else "")
-  elif t.state == "new":
-    more = t.message or "Run now starts it"
-  else: # (queued, waiting)
-    more = t.message
-  return Text.assemble((f"{mark} {word}", STATE_STYLES.get(t.state, "bold")), ("  " + more if more else "", ""))
+  return text_of(TV.status_parts(t, spinner), lambda name: icons.icon(name) or "●")
 
 def fill_table(table, rows):
   """Show rows ([(key, [cells])]) in a table that is refreshed while it is looked at: the same rows, new values: the
@@ -2695,28 +2534,7 @@ def fill_table(table, rows):
     table.move_cursor(row=row, scroll=False)
   table.call_after_refresh(table.scroll_to, x, y, animate=False)
 
-def runs_label(t):
-  """The Runs field: how many times it ran, how they ended, the last one"""
-  if not t.runs:
-    return "never ran yet"
-  counts = {}
-  for r in t.runs:
-    counts[r["result"]] = counts.get(r["result"], 0) + 1
-  parts = ", ".join(f"{n} {M.STATES.get(k, k)}" for k, n in sorted(counts.items(), key=lambda kv: -kv[1]))
-  last = t.runs[-1]
-  shown = f" (the last {len(t.runs)}: {parts})" if t.run_count > len(t.runs) else f" ({parts})"
-  return (f"ran {t.run_count} time{'s' if t.run_count != 1 else ''}{shown} · last: {when_text(last['ended'])} "
-          f"{M.STATES.get(last['result'], last['result'])} · show all …")
-
-def took(r):
-  return P.duration(max(r["ended"] - r["started"], 0))
-
-def stamp(epoch):
-  return datetime.fromtimestamp(epoch).strftime("%Y-%m-%d %H:%M:%S") if epoch else "—"
-
-RUN_COLUMNS = [("n", "#"), ("started", "Started"), ("ended", "Ended"), ("took", "Took"), ("result", "Result"),
-               ("bytes", "Copied"), ("files", "Files"), ("rate", "Rate"), ("how", "Route"), ("where", "Job / host"),
-               ("message", "Message")]
+runs_label, took, stamp, RUN_COLUMNS, rates = TV.runs_label, TV.took, TV.stamp, TV.RUN_COLUMNS, TV.rates
 
 class TransferRunsScreen(TransfersBase):
   """The runs of a transfer, the last first: when, how long, how they ended, how much; a click on one: its details"""
@@ -2749,25 +2567,15 @@ class TransferRunsScreen(TransfersBase):
       return
     t = self.manager.get(self.tid)
     if t is None:
-      self.query_one("#xr-title", Static).update(Text("This transfer was deleted.", style="dim"))
+      self.query_one("#xr-title", Static).update(Text(TV.DELETED, style="dim"))
       return
-    self.query_one("#xr-title", Static).update(Text.assemble((t.name, "bold"), f": {runs_label(t).removesuffix(' · show all …')}"
-                                                             " · Enter or a click: the details of a run"))
+    self.query_one("#xr-title", Static).update(text_of(TV.runs_title(t)))
     keys = [str(r["started"]) for r in t.runs]
     if keys == self.shown_keys: # (only when the runs changed: the cursor stays)
       return
     self.shown_keys = keys
-    table = self.query_one("#xr-list", ClickTable)
-    first = t.run_count - len(t.runs) + 1
-    rows = []
-    for i, r in reversed(list(enumerate(t.runs))):
-      where = (f"job {r['job']}" if r.get("job") else "") or r.get("host", "")
-      rows.append((str(r["started"]), [str(r.get("number") or first + i), stamp(r["started"]), stamp(r["ended"]), took(r),
-                                       Text(M.STATES.get(r["result"], r["result"]), style=STATE_STYLES.get(r["result"], "")),
-                                       human(r.get("bytes")), str(r.get("files") or 0), rate_text(r.get("rate")),
-                                       how_text(r.get("route", ""), r.get("runs_on", ""), relayed(t) and r.get("route") == t.route),
-                                       where, (r.get("message") or "")[:80]]))
-    fill_table(table, rows)
+    fill_table(self.query_one("#xr-list", ClickTable),
+               [(row["key"], [Text(*row[key]) if key == "result" else row[key] for key, _ in RUN_COLUMNS]) for row in TV.run_rows(t)])
 
   @on(ClickTable.RowSelected, "#xr-list")
   def selected(self, event):
@@ -2798,7 +2606,7 @@ class TransferRunScreen(TransfersBase):
     with VerticalScroll(id="xu-body"):
       yield Static(id="xu-head")
       with Horizontal(id="xu-actions"):
-        yield Button(icons.label("jobs", "Its job"), id="xu-job", compact=True, tooltip="the job window of this run's transfer job")
+        yield Button(icons.label("jobs", "Its job"), id="xu-job", compact=True, tooltip=TV.tip("run-job"))
       yield Static(id="xu-facts")
       yield Static("rsync's statistics", classes="section")
       yield Static(id="xu-stats")
@@ -2809,8 +2617,7 @@ class TransferRunScreen(TransfersBase):
 
   def run_and_transfer(self):
     t = self.manager.get(self.tid)
-    r = next((r for r in (t.runs if t else []) if r["started"] == self.started), None)
-    return t, r
+    return t, TV.run_of(t, self.started)
 
   def refresh_view(self):
     if not self.is_mounted:
@@ -2818,56 +2625,25 @@ class TransferRunScreen(TransfersBase):
     t, r = self.run_and_transfer()
     q = self.query_one
     if r is None:
-      q("#xu-head", Static).update(Text("This run is no longer in the history.", style="dim"))
+      q("#xu-head", Static).update(Text(TV.RUN_GONE, style="dim"))
       return
-    head = Text.assemble((f"Run {r.get('number') or '?'} of {t.name}", "bold"), "  ",
-                         (M.STATES.get(r["result"], r["result"]), STATE_STYLES.get(r["result"], "")))
-    if r.get("message"):
-      head.append(f" · {r['message']}")
-    q("#xu-head", Static).update(head)
+    q("#xu-head", Static).update(text_of(TV.run_head(t, r)))
     q("#xu-job", Button).display = bool(r.get("job"))
     facts = Text()
-    def row(label, value, style=""):
+    for label, value, style in TV.run_facts(r):
       facts.append(f"{label:12}", style="bold")
       facts.append(f"{value}\n", style=style)
-    row("Started", stamp(r["started"]))
-    row("Ended", stamp(r["ended"]))
-    row("Took", took(r))
-    row("Copied", human(r.get("bytes")) + (f" of {human(r['total'])}" if r.get("total") else "") + f", {r.get('files') or 0} files"
-        + (f", {rate_text(r['rate'])} on average" if r.get("rate") else ""))
-    row("Route", f"{M.ROUTES.get(r.get('route'), r.get('route', ''))}, {M.RUNS_ON.get(r.get('runs_on'), r.get('runs_on', ''))}")
-    if r.get("job") or r.get("host"):
-      row("Ran on", ", ".join(x for x in (f"job {r['job']}" if r.get("job") else "", r.get("host", "")) if x))
-    if r.get("folder"):
-      row("Its folder", r["folder"], "dim")
-    if r.get("sources"):
-      row("From", ", ".join(r["sources"]))
-      row("Into", r.get("dest", ""))
-    ro = r.get("options") or {}
-    opts = [w for k, w in (("checksum", "checksums"), ("compress", "compressed"), ("temp_key", "temporary key")) if ro.get(k)]
-    if ro.get("login") in ("key", "you"):
-      opts.append({"key": "temporary key", "you": "your login"}[ro["login"]])
-    if (r.get("options") or {}).get("bwlimit"):
-      opts.append(f"at most {r['options']['bwlimit']} MB/s")
-    row("Options", ", ".join(opts) or "—")
     q("#xu-facts", Static).update(facts)
-    stats = r.get("stats") or {}
-    names = {"files": "files and folders", "transferred": "files copied", "created": "files created", "total_size": "total size",
-             "to_transfer": "size of the files copied", "literal": "data sent as is", "sent": "bytes sent", "received": "bytes received"}
-    text = Text()
-    for key, label in names.items():
-      if key in stats:
-        value = stats[key]
-        text.append(f"{label:26}", style="dim")
-        text.append((human(value) if key in ("total_size", "to_transfer", "literal", "sent", "received") else str(value)) + "\n")
-    q("#xu-stats", Static).update(text if stats else Text("none (it ended before rsync said them)", style="dim"))
-    errors = r.get("errors") or []
-    q("#xu-errors-title", Static).display = q("#xu-errors", Static).display = bool(errors or r.get("error_count"))
-    q("#xu-errors", Static).update(Text((f"{r.get('error_count')} errors" + (f", the first {len(errors)}:" if len(errors) < (r.get("error_count") or 0) else ":")
-                                         + "\n" + "\n".join(errors)), style="yellow"))
-    events = r.get("events") or []
-    q("#xu-events", Static).update(Text("\n".join(f"{stamp(ts)}  {words}" for ts, words in events), style="dim")
-                                   if events else Text("none", style="dim"))
+    stats = Text()
+    for label, value in TV.run_stats(r):
+      stats.append(f"{label:26}", style="dim")
+      stats.append(f"{value}\n")
+    q("#xu-stats", Static).update(stats if r.get("stats") else Text(TV.NO_STATS, style="dim"))
+    errors = TV.run_errors(r)
+    q("#xu-errors-title", Static).display = q("#xu-errors", Static).display = bool(errors)
+    q("#xu-errors", Static).update(Text(errors, style="yellow"))
+    events = TV.run_events(r)
+    q("#xu-events", Static).update(Text(events or "none", style="dim"))
 
   @on(Button.Pressed, "#xu-job")
   def job_pressed(self, event):
@@ -2878,14 +2654,6 @@ class TransferRunScreen(TransfersBase):
 
   def action_back(self):
     self.app.pop_screen()
-
-def rates(history):
-  """[(time, bytes per second)] from the progress history ([[time, bytes]])"""
-  out = []
-  for (t0, b0), (t1, b1) in zip(history, history[1:]):
-    if t1 > t0:
-      out.append((t1, max(b1 - b0, 0) / (t1 - t0)))
-  return out
 
 # ---- the endpoints: the second fixed subtab of the Transfers tab
 STATE_MARKS = TV.STATE_MARKS

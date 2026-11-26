@@ -5,7 +5,6 @@ connection of its own: what acts on a cluster (the job list, a shell, …) goes 
 Transfers are set up with Menu → Transfer data… (T), or New transfer in the list: the wizard, then Go."""
 
 import os
-import re
 
 from rich.text import Text
 
@@ -438,14 +437,14 @@ class TransfersTab:
 
   def open_transfer_job(self, t, jid=""):
     """The job window of a transfer's job (of its run under way or its last one, or jid), in the tab of its cluster"""
-    jid = jid or t.run.get("job") or next((r.get("job") for r in reversed(t.runs) if r.get("job")), "")
+    jid = TV.job_of(t, jid)
     cluster = self.transfers.client_cluster(t)
     if not jid or cluster is None:
       if cluster is None:
-        self.notify(f"job {jid}: its tab is not open", title=t.name, severity="warning")
+        self.notify(TV.job_tab_closed(jid), title=t.name, severity="warning")
       return
     if cluster.destination and not (cluster.connection and cluster.connection.ready):
-      self.notify(f"job {jid}: connect {cluster.name} first", title=t.name, severity="warning")
+      self.notify(TV.job_not_connected(jid, cluster.name), title=t.name, severity="warning")
       return
     self.in_transfers = False
     self.activate_cluster(self.clusters.index(cluster), connect=False)
@@ -459,7 +458,7 @@ class TransfersTab:
     def loaded(jobs):
       found = next((j for j in jobs or [] if j.jid == jid), None)
       if found is None:
-        self.notify(f"job {jid} is not known to Slurm on {cluster.name} (any more)", title=t.name, severity="warning")
+        self.notify(TV.job_unknown(jid, cluster.name), title=t.name, severity="warning")
       elif self.cluster is cluster:
         self.open_job_subtab(found)
     in_background(self, lambda: annotate(load_jobs(None, jids=[jid])), loaded, group="transfer-job", name=f"job {jid}")
@@ -476,21 +475,10 @@ class TransfersTab:
       self.connect_cluster(cluster)
       return
     from ..cluster.paths import is_binary
-    from ..cluster.remote import fs_isdir, fs_isfile, in_background
+    from ..cluster.remote import in_background
     from .screens.files import DirScreen, FILE_VIEWS, open_path
-    def work():
-      folder, name = os.path.dirname(path.rstrip("/")) or "/", os.path.basename(path.rstrip("/"))
-      if re.search(r"[*?\[]", name):
-        return "dir", folder, name
-      if fs_isdir(path):
-        return "path", path, ""
-      if fs_isfile(path):
-        if any(view.matches(path) for view in FILE_VIEWS) or not is_binary(path):
-          return "path", path, ""
-        return "dir", folder, name # (it cannot be shown: its folder, searched for it)
-      while folder not in ("/", "") and not fs_isdir(folder):
-        folder = os.path.dirname(folder)
-      return "dir", folder or "/", ""
+    def work(): # (where it opens: transferview.path_place, for the web UI too; a file its views or the pager can show)
+      return TV.path_place(path, lambda p: any(view.matches(p) for view in FILE_VIEWS) or not is_binary(p))
     def found(result):
       if result is None:
         return
@@ -502,9 +490,9 @@ class TransfersTab:
       if kind == "path":
         open_path(self, crumbs, where)
         return
-      if search or where != os.path.normpath(path):
-        self.notify(f"{path}: " + (f"its folder, searched for {search}" if search else f"not there (yet): {where}"),
-                    title=cluster.name, timeout=5)
+      notice = TV.path_notice(path, where, search)
+      if notice:
+        self.notify(notice, title=cluster.name, timeout=5)
       self.in_new_subtab(lambda: self.open_window(DirScreen(crumbs, where, search=search)),
                          key=f"path {os.path.normpath(where)}" + (f" {search}" if search else ""))
     in_background(self, work, found, group="open", name=f"opening {path}",
