@@ -27,7 +27,7 @@ def top(user):
 
 def button(box, text):
   from nicegui import ui
-  return next((b for b in box.descendants() if isinstance(b, ui.button) and b.text == text and b.visible), None)
+  return next((b for b in box.descendants() if isinstance(b, ui.button) and b.text == text and seen(b, box)), None)
 
 def field(box, label):
   """The field of a dialog with that label (or placeholder)"""
@@ -39,9 +39,17 @@ def text_of(box):
   out = []
   for e in box.descendants():
     text = getattr(e, "text", None)
-    if isinstance(text, str) and e.visible:
+    if isinstance(text, str) and seen(e, box):
       out.append(text)
   return "".join(out)
+
+def seen(e, box=None):
+  """Shown: it and every element it is in (up to box)"""
+  while e is not None and e is not box:
+    if not e.visible:
+      return False
+    e = e.parent_slot.parent if e.parent_slot is not None else None
+  return True
 
 def by_testid(box, name):
   return next((e for e in box.descendants() if e.props.get("data-testid") == name), None)
