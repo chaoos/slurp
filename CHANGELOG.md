@@ -64,8 +64,13 @@ version may need the helper of the same version).
   direct relay's texts, Cloudflare's note and the question before cloudflared is downloaded, *Map a directory*
   (**On the machine slurp runs on (host)**, Mount at), the connection window's **Drive on the machine slurp runs
   on**, what sshfs or FUSE is missing where, an endpoint's and the Globus login's notes on the keyring, and some
-  refusals of transfers, the Globus route's picture (*not through the machine slurp runs on*), and the link's state
-  while cloudflared is installed. Labels stay (*Local (this machine)*, *rclone … on this machine*).
+  refusals of transfers, the Globus route's picture (*not through the machine slurp runs on*), the link's state
+  while cloudflared is installed, why the local tab has no drive (*its files are already on the machine slurp runs
+  on*; it said *already here*), and what is said when a page is opened *with the browser of the machine slurp runs
+  on* (*with this machine's browser*). Labels stay (*Local (this machine)*, *rclone … on this machine*), and so do,
+  for now, the line under a transfer's picture (*· not through this machine*), the wizard's *on this machine (stops
+  when slurp quits; …)* and its note on a job with rclone (*not through this machine*), and a local shell's name
+  (*shell on this machine*).
 - Map a directory, on the machine slurp runs on: a directory of the cluster with a comma in its name is mounted as it
   is. What followed the comma was read by sshfs as an option of its own (*,ssh_command=…* names a program that it
   then runs on the machine slurp runs on: the directory can be typed in a browser now). A tab whose destination

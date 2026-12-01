@@ -1174,7 +1174,7 @@ class Slurp(TransfersTab, App):
     return "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[self.spinner_frame % 10]
 
   def open_page(self, url):
-    """A web page (a site's status page, …): in the browser when slurp is shown in one, else with this machine's"""
+    """A web page (a site's status page, …): in the browser when slurp is shown in one, else with that of the machine slurp runs on"""
     if self.on_client():
       self.open_on_client(url, lambda ok, why: None if ok else self.notify(f"{url}: {why}", severity="warning"))
       return
@@ -1182,7 +1182,7 @@ class Slurp(TransfersTab, App):
       self.open_url(url)
     except Exception as e:
       log.debug(f"opening {url}: {e!r}")
-    self.notify(f"opening {url} with this machine's browser (none? in a terminal that knows links, Ctrl+click on it "
+    self.notify(f"opening {url} with the browser of the machine slurp runs on (none? in a terminal that knows links, Ctrl+click on it "
                 "opens it there; or copy it)", timeout=10)
 
   def status_hint(self, cluster):
@@ -1417,7 +1417,7 @@ class Slurp(TransfersTab, App):
       out, dirs = result or ("", [])
       path = (out or "").strip().splitlines()[0] if (out or "").strip() else ""
       cluster.sftp_server = path
-      local_reason = ("this is the local tab: its files are already here" if not cluster.destination else mounts.available())
+      local_reason = LV.local_reason(cluster) # (the local tab: the words every view says it in)
       def chosen(where):
         if where == "link":
           link_setup(path, dirs)

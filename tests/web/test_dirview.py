@@ -197,7 +197,7 @@ def test_shell_here_and_download(check, core, local, tree, monkeypatch):
     user.find("❯ Shell here").click()
     ok = await until(lambda: started)
     check("Shell here: a browser shell started in the directory, named by it", ok and started[0][0][-1] == str(tree / "run")
-          and started[0][1] == "shell in run on this machine", started)
+          and started[0][1] == "shell in run on the machine slurp runs on", started)
     view.go(str(tree))
     await until(lambda: "▯ data ü.bin" in names(view))
     check("no Download for a directory", not next(r for r in view.table.rows if r["key"] == "run")["file"])

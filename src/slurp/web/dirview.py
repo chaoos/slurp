@@ -326,7 +326,7 @@ class DirView:
     if cluster is None:
       return
     name = os.path.basename(self.path.rstrip("/")) or self.path
-    where = cluster.name if cluster.destination else "this machine"
+    where = cluster.name if cluster.destination else "the machine slurp runs on" # (in a browser "this machine" is the browser's)
     background_tasks.create(open_in(self.panel, files.shell_in(self.path), f"shell in {name} on {where}"), name="shell here",
                             context=self.panel.view.client)
 
