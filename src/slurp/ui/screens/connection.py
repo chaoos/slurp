@@ -205,7 +205,8 @@ class ConnectionScreen(ModalScreen):
     if not links:
       return
     rows = [(key, tuple(rich(TV.with_icons(cell, icons.icon)) if cell else "" for cell in cells))
-            for key, cells in LV.link_table(links, this_view_link=self.app.this_view_link, this_view=self.app.this_view)]
+            for key, cells in LV.link_table(links, this_view_link=self.app.this_view_link, this_view=self.app.this_view,
+                                            pages=self.app.webui.link_pages())]
     signature = [(k, tuple(str(v) for v in values)) for k, values in rows]
     if signature == self.links_shown:
       return

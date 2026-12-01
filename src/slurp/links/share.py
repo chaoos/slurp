@@ -519,9 +519,15 @@ def client_commands(link, web_ui=True):
                                                  if link.kind == "drive" else "")))
   return out
 
+def by_whom(by):
+  """Who made, extended or revoked a link, or gave it a new password, for the log: by None: the user at slurp's
+  terminal; else a page of the web UI, by the id of the web link its browser came through ("": not known)"""
+  return "" if by is None else f" (from the web UI, a browser that came through web link {by})" if by else " (from the web UI)"
+
 class ShareManager:
   """The links of the app and their sessions. events(kind, link, session, message) is called on the event loop for
-  "login", "failure", "locked", "ended", "relay", "closed". end_web(link) (a coroutine, the app's): a web link ended
+  "login", "failure", "locked", "ended", "relay", "closed", and for what someone did to a link: "created", "extended",
+  "password" (a new one), "revoked" (message: by, who did it: see by_whom). end_web(link) (a coroutine, the app's): a web link ended
   (revoked, expired, or nothing left of it); it runs before the link's sessions and tunnel are ended, so that the pages
   of the web UI that came through it can say so first, and the holder forgets its token."""
 
@@ -531,7 +537,7 @@ class ShareManager:
     self.end_web = end_web
 
   # ---- links
-  def create(self, link):
+  def create(self, link, by=None):
     """Start a link: its server and its relay tunnel (in the background)"""
     if link.cloudflare:
       if link.kind != "web":
@@ -545,8 +551,9 @@ class ShareManager:
     audit(f"link {link.id} created: {link.kind} '{link.title}' (tab {link.tab}), relay {link.relay}, "
           f"{'once' if link.uses == 1 else f'{link.uses} logins' if link.uses else 'any number of logins'}, "
           f"expires {'never' if link.expiry is None else datetime.fromtimestamp(link.expires).isoformat(timespec='seconds')}, "
-          f"{link.auth} login" + (", read only" if link.read_only else ""))
+          f"{link.auth} login" + (", read only" if link.read_only else "") + by_whom(by))
     link.task = asyncio.ensure_future(self._run(link))
+    self.events("created", link, None, by)
     return link
 
   async def _run(self, link):
@@ -805,9 +812,10 @@ class ShareManager:
       now = time.monotonic()
       session.latency, session.last_heard, session.ping_sent = now - session.ping_sent, now, None
 
-  def revoke(self, link, end_sessions=True):
+  def revoke(self, link, end_sessions=True, by=None):
     link.revoked = True
-    audit(f"link {link.id} revoked")
+    audit(f"link {link.id} revoked" + by_whom(by))
+    self.events("revoked", link, None, by)
     if end_sessions and (link.kind != "web" or self.end_web is None): # (a web link's: once end_web told its pages)
       for s in link.live_sessions:
         s.close()
@@ -842,19 +850,21 @@ class ShareManager:
     audit(f"session {session.id} of link {session.link.id} disconnected by the user")
     session.close()
 
-  def new_password(self, link):
+  def new_password(self, link, by=None):
     link.password = make_password()
     link.failures = 0
-    audit(f"link {link.id}: new password")
+    audit(f"link {link.id}: new password" + by_whom(by))
+    self.events("password", link, None, by)
 
-  def extend(self, link, seconds):
+  def extend(self, link, seconds, by=None):
     """A longer lifetime: seconds more, from its end (from now, if it has ended). Not for a web link that ended: its
     token is gone (it opens nothing any more) -> False"""
     if link.kind == "web" and (link.web_ended or link.web_ending is not None):
       return False
     if link.expiry is not None:
       link.expiry = int(max(link.expires, time.time()) - link.created) + seconds
-      audit(f"link {link.id}: extended to {datetime.fromtimestamp(link.expires).isoformat(timespec='seconds')}")
+      audit(f"link {link.id}: extended to {datetime.fromtimestamp(link.expires).isoformat(timespec='seconds')}" + by_whom(by))
+      self.events("extended", link, None, by)
     return True
 
   def active(self):

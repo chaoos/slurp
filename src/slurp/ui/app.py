@@ -281,6 +281,7 @@ class Slurp(TransfersTab, App):
     from .webui import WebUI
     self.webui = WebUI(self) # slurp in a browser as a web page (slurp.web), with the web view
     self.link_manager.end_web = self.webui.end_link # (a web link that ends: its pages say so first)
+    self.web_setup_pages = set() # the pages of the web UI that have the setup of a web link open (as web_setup_open)
     # the tabs of the last run (from the config; a local tab the first time)
     saved = load_config()
     from .restore import last_run_ended_badly, placeholders, session_started
@@ -1089,6 +1090,7 @@ class Slurp(TransfersTab, App):
           old = c.drive.state
           if c.drive.poll() != old:
             self.refresh_status()
+            self.webui.core.links_changed()
     if self.spinner_frame % (4 * LOGIN_CHECK_EVERY) == 4 * 30: # (every 5 minutes, first after 30 s) B09
       self.check_login_nodes()
     if self.spinner_frame % 8 == 0 and (self.web_port is not None or self.web_links()): # (every 2 s) the web view
@@ -1377,15 +1379,31 @@ class Slurp(TransfersTab, App):
       if link is not None:
         if dirs:
           link.dirs = list(dirs)
-        if kind == "drive": # (its name on the user's machine: user@cluster:/path)
-          import getpass
-          import socket
-          user = (cluster.connection.user if cluster.destination and cluster.connection else "") or getpass.getuser()
-          where = cluster.name.split("@")[-1] if cluster.destination else socket.gethostname().split(".")[0]
-          link.origin = f"{user}@{where}"
+        if kind == "drive":
+          link.origin = self.link_origin(cluster)
         self.push_screen(LinkScreen(link))
         self.refresh_status()
     self.push_screen(LinkSetupScreen(kind, title, cluster.name, argv, path=path, read_only_argv=read_only_argv), created)
+
+  def link_origin(self, cluster):
+    """A drive link's name on the user's machine: user@cluster (the drive: user@cluster:/path)"""
+    import getpass
+    import socket
+    user = (cluster.connection.user if cluster.destination and cluster.connection else "") or getpass.getuser()
+    where = cluster.name.split("@")[-1] if cluster.destination else socket.gethostname().split(".")[0]
+    return f"{user}@{where}"
+
+  def drive_argv(self, cluster, path, home, read_only):
+    """() -> the argv of a drive link's session on the tab's cluster: its sftp-server at path, starting in home (read
+    only: -R), or without one found the cluster's standard SFTP (no read only, no start directory)"""
+    if path:
+      return self.link_argv(cluster, [path, *(["-R"] if read_only else []), "-d", home], interactive=False)
+    def subsystem():
+      c = cluster.connection
+      if c is None or not c.ready:
+        raise RuntimeError(f"the connection to {cluster.name} is not ready")
+      return c.subsystem_argv("sftp")
+    return subsystem
 
   def action_cluster_drive(self, cluster=None):
     """The login directory of the tab (None: the current one) as a drive for the user's own machine (SFTP)"""
@@ -1408,17 +1426,8 @@ class Slurp(TransfersTab, App):
       if not path and not cluster.destination:
         self.notify(LV.NO_SFTP, severity="error")
         return
-      def make(read_only):
-        if path:
-          return self.link_argv(cluster, [path, *(["-R"] if read_only else []), "-d", home], interactive=False)
-        def subsystem(): # (the cluster's standard SFTP: no read only, no start directory)
-          c = cluster.connection
-          if c is None or not c.ready:
-            raise RuntimeError(f"the connection to {cluster.name} is not ready")
-          return c.subsystem_argv("sftp")
-        return subsystem
-      self.open_link_setup("drive", f"{cluster.name} {home}", cluster, make(False), path=home,
-                           read_only_argv=make(True) if path else None, dirs=dirs)
+      self.open_link_setup("drive", f"{cluster.name} {home}", cluster, self.drive_argv(cluster, path, home, False), path=home,
+                           read_only_argv=self.drive_argv(cluster, path, home, True) if path else None, dirs=dirs)
     def probe_all(): # the sftp-server, and the folders the helper offers ($HOME, $SCRATCH, ...)
       from ..cluster.storage import drive_dirs
       out = run(["sh", "-c", probe, "sh", *SFTP_SERVERS])
@@ -1431,6 +1440,16 @@ class Slurp(TransfersTab, App):
 
   def link_event(self, kind, link, session, message):
     """Logins, wrong passwords and the state of the links, as notifications (they must not go unnoticed)"""
+    self.webui.core.links_changed() # (the web UI's pages show the links: ui/webcore_links.py)
+    if kind in LV.CHANGES:
+      # someone made, extended or revoked it, or gave it a new password (message: who, share.by_whom): every view hears
+      # it but the one that did it (the terminal: it shows what it did; a browser: the notice is its answer)
+      text, severity, seconds = LV.change_notice(kind, link, message)
+      if message is not None:
+        self.notify(text, title=link.tab, severity=severity, timeout=seconds)
+      self.webui.publish(None, "link-notice", (link.tab, text, severity, seconds))
+      self.refresh_status()
+      return
     cluster = next((c for c in self.clusters if c.name == link.tab), None) # (its tab: the browsers showing it hear it too)
     said = LV.link_notice(kind, link, session, message)
     if kind == "relay":
@@ -1442,7 +1461,11 @@ class Slurp(TransfersTab, App):
         link.warned = False
         if link.cloudflare and link.kind == "web": # (its address, new with each tunnel: the holder takes it)
           in_background(self, lambda: self.webui.link_changed(link), lambda _: None, group="web-link", connection=None)
-    if said is not None:
+    if said is not None and link.kind == "web": # (a web link is of no tab, the whole slurp's: to every browser)
+      text, severity, seconds = said
+      self.notify(text, title=link.tab, severity=severity, timeout=seconds)
+      self.webui.publish(None, "link-notice", (link.tab, text, severity, seconds))
+    elif said is not None:
       text, severity, seconds = said
       self.notice(cluster, text, title=link.tab, severity=severity, timeout=seconds)
     self.refresh_status()
@@ -1453,8 +1476,9 @@ class Slurp(TransfersTab, App):
       cluster.drive = mounts.LocalDrive(cluster, self.drive_event)
     return cluster.drive
 
-  def drive_task(self, cluster, coro, done=None, quiet=False):
-    """Run a mount or unmount on the event loop; its error as a notification (quiet: only logged)"""
+  def drive_task(self, cluster, coro, done=None, quiet=False, tell=None):
+    """Run a mount or unmount on the event loop; its error as a notification (quiet: only logged), also to the
+    browser that asked for it (tell: ui/webcore_links.py)"""
     async def run():
       try:
         err = await coro
@@ -1464,21 +1488,35 @@ class Slurp(TransfersTab, App):
       if err and quiet:
         log.debug(f"drive of {cluster.name}: {err}")
       elif err:
-        self.notify(f"drive of {cluster.name}: {err}", title=cluster.name, severity="error", timeout=10)
+        self.drive_said(cluster, LV.drive_error(cluster.name, err), "error", 10, tell)
       elif done:
         done()
       self.refresh_status()
+      self.webui.core.links_changed()
     asyncio.ensure_future(run())
 
-  def mount_drive(self, cluster, path, read_only, remote=None):
-    """remote: the directory of the cluster (None: as before; "": the login directory)"""
-    self.drive_task(cluster, self.drive_of(cluster).mount(path, read_only, getattr(cluster, "sftp_server", ""), remote))
+  def drive_said(self, cluster, message, severity, seconds, tell):
+    """What a mount or unmount someone asked for says: here, and to the browser that asked (tell)"""
+    self.notify(message, title=cluster.name, severity=severity, timeout=seconds)
+    if tell is not None:
+      tell(message, severity, cluster.name, seconds)
 
-  def unmount_drive(self, cluster, lazy=False):
-    self.drive_task(cluster, self.drive_of(cluster).unmount(lazy))
+  def mount_drive(self, cluster, path, read_only, remote=None, tell=None):
+    """remote: the directory of the cluster (None: as before; "": the login directory); tell: of the browser that
+    asked (how it went is said there too)"""
+    drive = self.drive_of(cluster)
+    drive.asked_by = tell
+    self.drive_task(cluster, drive.mount(path, read_only, getattr(cluster, "sftp_server", ""), remote), tell=tell)
 
-  def remount_drive(self, cluster):
-    self.drive_task(cluster, self.drive_of(cluster).remount())
+  def unmount_drive(self, cluster, lazy=False, tell=None):
+    drive = self.drive_of(cluster)
+    drive.asked_by = tell
+    self.drive_task(cluster, drive.unmount(lazy), tell=tell)
+
+  def remount_drive(self, cluster, tell=None):
+    drive = self.drive_of(cluster)
+    drive.asked_by = tell
+    self.drive_task(cluster, drive.remount(), tell=tell)
 
   def drive_event(self, kind, drive, message):
     # (what happens to a drive by itself: also to the browsers of its tab; mounted or unmounted as asked: here)
@@ -1494,12 +1532,13 @@ class Slurp(TransfersTab, App):
     elif kind == "mounted" and message:
       self.notice(drive.cluster, f"drive mounted again at {drive.path}", timeout=5)
     elif kind == "mounted":
-      self.notify(f"drive mounted at {drive.path}", title=drive.cluster.name, timeout=5)
+      self.drive_said(drive.cluster, f"drive mounted at {drive.path}", "information", 5, getattr(drive, "asked_by", None))
     elif kind == "ended" and message:
       self.notice(drive.cluster, f"drive at {drive.path} ended: {message}", severity="error", timeout=10)
     elif kind == "ended":
-      self.notify(f"drive at {drive.path} unmounted", title=drive.cluster.name, timeout=4)
+      self.drive_said(drive.cluster, f"drive at {drive.path} unmounted", "information", 4, getattr(drive, "asked_by", None))
     self.refresh_status()
+    self.webui.core.links_changed()
 
   def links_text(self):
     """For the footer: open links and sessions (they must stay visible)"""
@@ -1728,7 +1767,7 @@ class Slurp(TransfersTab, App):
 
   def stop_web_if_unused(self):
     """No web link takes logins or has a session any more: the web view stops (the port closes)"""
-    if self.web_port is None or self.web_setup_open or any(l.open() or l.live_sessions for l in self.web_links()):
+    if self.web_port is None or self.web_setup_open or self.web_setup_pages or any(l.open() or l.live_sessions for l in self.web_links()):
       return
     if any(l.web_ending is not None and not l.web_ended for l in self.web_links()): # (its pages are told first)
       return

@@ -15,6 +15,7 @@ from .webcore_cancel import CancelCommands
 from .webcore_checks import CheckCommands
 from .webcore_diagnostics import DiagnosticCommands
 from .webcore_endpoints import EndpointCommands
+from .webcore_links import LinkCommands, empty as no_links
 from .webcore_shells import ShellCommands
 from .webcore_transfers import TransferCommands, empty as no_transfers
 from .webcore_transferwizard import TransferWizardCommands
@@ -23,7 +24,7 @@ log = logging.getLogger("slurp")
 
 
 class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands, ShellCommands, TransferCommands,
-              TransferWizardCommands, EndpointCommands):
+              TransferWizardCommands, EndpointCommands, LinkCommands):
   """What the web UI gets of the app (web/ imports nothing of slurp.ui: the app hands it this). On NiceGUI's loop it
   reads plain data the app builds on Textual's loop (update) and the tabs' shared objects (ClusterState: read only), and
   hears what the app publishes (WebServer.push, web/hub.py). What changes the app's state runs on Textual's loop:
@@ -41,6 +42,14 @@ class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands,
     self.transfer_flush = False # a snapshot is due in this turn of the loop
     self.transfer_asking = set() # ids whose login is being looked at
     self.transfer_kept = {}     # what was asked of the keyring, kept (the kinds of endpoints)
+    # the links and the drives (webcore_links.py)
+    self.link_data = no_links() # the last snapshot: replaced as a whole on Textual's loop, only read elsewhere
+    self.link_mark = None       # what it was built of: (what every page shows, what only a list or a window shows)
+    self.link_flush = False     # a snapshot is due in this turn of the loop
+    self.link_viewers = {}      # (a page's client id, a view's name) -> the tab whose drive it shows with the links
+    self.link_pages = {}        # a page's client id -> the web link it came through (WebServer.pages, as of the last second)
+    self.link_probes = {}       # a tab's uid -> (its sftp-server, the folders a drive link offers), as last looked up
+    self.link_making = set()    # the web links being made for a page (each a marker: the web view stays meanwhile)
 
   def tabs(self):
     return list(self.rows)
@@ -343,6 +352,11 @@ class WebUI:
     """The pages of the web UI open now (blocking: a second at most)"""
     return self.server.browsers() if self.running else 0
 
+  def link_pages(self):
+    """(on Textual's loop) {a web link's id: the pages of the web UI open through it}, as of the last second (the
+    connection window's table says it in the link's row)"""
+    return dict(self.core.links()["pages"]) if self.running else {}
+
   def publish(self, cluster, topic, data=None):
     """(on Textual's loop) What changed of a tab (cluster None: of every tab), to the pages that show it (web/hub.py's
     topics); nothing without the web UI"""
@@ -357,14 +371,18 @@ class WebUI:
       if self.core.update():
         self.publish(None, "tabs", self.core.tabs())
       self.core.transfers_update(tuple(self.server.pages)) # (after the tabs: an endpoint's state reads its tab's row)
+      self.core.links_update(dict(self.server.pages))
       self.app.show_warnings() # (also those of a browser's work: to the views showing their tab)
       self.server.keep_fresh()
       if not self.healing and not self.server.socket_ok():
         self.healing = True
         from ..cluster.remote import in_background
         in_background(self.app, self.heal, lambda _: None, group="web-ui", connection=None)
-    elif self.core.transfer_viewers: # (it stopped: its pages are gone, whether or not each said so)
-      self.core.transfers_unshown()
+    else: # (it stopped: its pages are gone, whether or not each said so)
+      if self.core.transfer_viewers:
+        self.core.transfers_unshown()
+      if self.core.link_viewers or self.core.link_pages or self.app.web_setup_pages:
+        self.core.links_gone()
 
 # W of a slurp started in a shell of another slurp: its session holder is that one's, which takes the web commands only
 # from its own app

@@ -578,6 +578,9 @@ REVOKE_THIS_VIEW = ("The browser you are using now is connected through this lin
                     "It goes blank, and you get back to slurp only from a terminal or through a new web link.")
 DISCONNECT_THIS_VIEW = ("This is the session of the browser you are using now: disconnecting it ends this very view. "
                         "It loses slurp until you log in through a web link again (this one, if it takes more logins) or use a terminal.")
+# (what is copied in a browser passes Cloudflare's servers when its page came through a Cloudflare web link)
+CLOUDFLARE_COPY = ("This page came through a Cloudflare web link: Cloudflare carries what is copied here, and can read it "
+                   "(it ends the HTTPS). An SSH web link, or slurp's terminal, passes it only between this browser and slurp.")
 TIPS = {"password": "the old one stops working", "extend": "how much longer it takes logins",
         "revoke": "no more logins, and its sessions end", "close": "the link stays (see the connection window)"}
 

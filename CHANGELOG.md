@@ -39,6 +39,11 @@ version may need the helper of the same version).
   browser. A secret typed in a form goes to slurp and the keyring of the machine slurp runs on, and is never sent
   back to a browser; a page that came through a Cloudflare link says that Cloudflare carries what is typed. In the
   terminal only: New endpoint… → SSH, a tab's connection window and its SSH settings.
+- Links with the web UI: a link made, extended, revoked or given a new password in a browser is said in the terminal
+  (*link … made from a browser (through web link …)*) and written to the log of links with who did it; what is done
+  in the terminal is said to the browsers. What a web link says (a login, its relay lost) goes to every browser,
+  whatever tab it shows. The connection window's table of links says how many pages of the web UI are open through a
+  web link (*2 pages of the web UI open*).
 - Wording: where a text of links, drives, transfers or endpoints means the machine slurp runs on, it says so (*the
   machine slurp runs on*) and no longer *this machine* or *here*, which in a browser reads as the browser's: the
   direct relay's texts, Cloudflare's note and the question before cloudflared is downloaded, *Map a directory*
