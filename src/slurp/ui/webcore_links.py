@@ -441,7 +441,7 @@ class LinkCommands:
     "address" (a Cloudflare link's URL)"""
     def text():
       link = self.link_of(link_id)
-      return None if link is None or not isinstance(what, str) else LV.copy_text(link, what, True)
+      return None if link is None or not isinstance(what, str) else LV.copy_text(link, what, True, web=True)
     return await self.call(text)
 
   async def link_extend(self, link_id, seconds, by=""):
@@ -491,7 +491,7 @@ class LinkCommands:
     def read():
       from ..links import linux as linhelper
       from ..links.windows import winhelper
-      return {**LV.helper_setup(system), "command": (winhelper if system == "Windows" else linhelper).setup_command()}
+      return {**LV.helper_setup(system, web=True), "command": (winhelper if system == "Windows" else linhelper).setup_command()}
     return await asyncio.to_thread(read)
 
   async def helper_file(self, system):

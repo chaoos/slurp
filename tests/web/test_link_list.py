@@ -110,7 +110,7 @@ def test_the_table_of_links_and_sessions(check, core):
     await until(core, lambda: "1 page" in cells(rows_of(found)[f"link|{web.id}"])[7])
     c = cells(rows_of(found)[f"link|{web.id}"])
     check("the link this page came through: marked; the pages of the web UI open through a web link: counted (decision 5)",
-          c[0] == f"{web.id} ◀ this view" and c[7] == "the address opens it (no logins) · 1 page of the web UI open", c)
+          c[0] == f"{web.id} ◀ this page" and c[7] == "the address opens it (no logins) · 1 page of the web UI open", c)
     check("nothing secret in the page: the rows come from the masked copies", shell.password and shell.password not in page_text(user)
           and drive.password not in page_text(user) and "SECRET-TOKEN" not in page_text(user))
     # it follows the snapshot, and counts time itself
@@ -145,7 +145,7 @@ def test_the_table_of_links_and_sessions(check, core):
 
 def test_the_row_chosen_open_and_disconnect(check, core, monkeypatch):
   from test_pages import simulate
-  from slurp.web import linklist, linkwindow
+  from slurp.web import linkwindow
   with_tabs(core)
   windows = []
   async def open_link(view, link_id):
@@ -207,13 +207,13 @@ def test_the_row_chosen_open_and_disconnect(check, core, monkeypatch):
     found.draw()
     check("the link this page came through (an SSH web link: the page knows its link, not its session): marked in its row, its note says so",
           text_of(found.note) == f"Link {web.id}: web · this slurp on testhost · this page came through this link"
-          and cells(rows_of(found)[f"link|{web.id}"])[0] == f"{web.id} ◀ this view" and "this view" not in cells(rows_of(found)[f"session|{web.id}|{w1.id}"])[0]
-          and "this view" not in cells(rows_of(found)[f"link|{shell.id}"])[0], (text_of(found.note), cells(rows_of(found)[f"link|{web.id}"])[0]))
+          and cells(rows_of(found)[f"link|{web.id}"])[0] == f"{web.id} ◀ this page" and "this page" not in cells(rows_of(found)[f"session|{web.id}|{w1.id}"])[0]
+          and "this page" not in cells(rows_of(found)[f"link|{shell.id}"])[0], (text_of(found.note), cells(rows_of(found)[f"link|{web.id}"])[0]))
     choose(found, f"session|{web.id}|{w1.id}")
     check("…a session of it: Disconnect may end this page", text_of(found.note).endswith("this page came through this link: Disconnect may end this page"), text_of(found.note))
     click(found.buttons["disconnect"])
     await until(core, lambda: len(dialogs(user)) == 2, 2)
-    check("…its question warns that this may end this page", linklist.MAY_END_PAGE in text_of(top(user)) and "may end this page" in linklist.MAY_END_PAGE
+    check("…its question warns that this may end this page", LV.DISCONNECT_THIS_PAGE in text_of(top(user)) and "may end this page" in LV.DISCONNECT_THIS_PAGE
           and "this very view" not in text_of(top(user)), text_of(top(user)))
     told = len(notes(user))
     real = core.session_disconnect

@@ -456,7 +456,7 @@ def client_commands(link, web_ui=True):
     url = f"http://localhost:{local}/?token={link.web_token}"
     out.append(("1. The tunnel: Linux, macOS, Windows (OpenSSH)",
                 shlex.join(["ssh", "-L", f"{local}:127.0.0.1:{link.web_port}", *ssh_opts, f"{user}@{host}"]),
-                f"paste it into a terminal, cmd or PowerShell on your machine. It asks for the password (below), then "
+                f"paste it into a terminal, cmd or PowerShell on your machine. It asks for the password (above), then "
                 f"says that the tunnel is open and shows the URL: keep that window open while you use the web view "
                 f"(Ctrl-C there closes it). If port {local} is taken on your machine, use another one, here and in the URL"))
     if web_ui:

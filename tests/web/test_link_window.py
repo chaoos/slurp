@@ -317,7 +317,7 @@ def test_web_links_windows_and_the_page_that_came_through_one(check, core):
     core.cloudflare = {cloud.id}
     dialog, task = await window_of(user, core, view, cloud)
     note = by_testid(dialog, "cloudflare-note")
-    check("the page came through the Cloudflare link: said at its address", state_of(dialog)["Address"] == address + LV.THIS_VIEW_LINK, state_of(dialog)["Address"])
+    check("the page came through the Cloudflare link: said at its address", state_of(dialog)["Address"] == address + LV.THIS_PAGE_ROW, state_of(dialog)["Address"])
     check("…and that Cloudflare carries what is copied here", note is not None and note.text == LV.CLOUDFLARE_COPY
           and note.text.startswith("This page came through a Cloudflare web link: Cloudflare carries what is copied here"), note and note.text)
     click(button(dialog, "Close"))

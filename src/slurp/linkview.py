@@ -581,21 +581,49 @@ DISCONNECT_THIS_VIEW = ("This is the session of the browser you are using now: d
 # (what is copied in a browser passes Cloudflare's servers when its page came through a Cloudflare web link)
 CLOUDFLARE_COPY = ("This page came through a Cloudflare web link: Cloudflare carries what is copied here, and can read it "
                    "(it ends the HTTPS). An SSH web link, or slurp's terminal, passes it only between this browser and slurp.")
+# In a page of the web UI (web=True in the functions below): what the terminal says of itself ("this terminal", "this
+# very screen", "this view", the browser as another view than the one that looks) a page says of slurp's terminal and
+# of itself. A page knows the link it came through, not its session (decision 8 of M4): it says so of the link, in the
+# same words wherever it does (the table's mark is their short form).
+THIS_PAGE = "this page came through this link"
+THIS_PAGE_MARK = " ◀ this page" # (the table's row of that link)
+THIS_PAGE_ROW = "  ◀ " + THIS_PAGE # (a link's window: at a Cloudflare link's address, else at its sessions)
+REVOKE_THIS_PAGE = ("This page came through this link: revoking it may end this page, and every other page that came "
+                    "through it. You get back to slurp only in its terminal or through another web link.")
+DISCONNECT_THIS_PAGE = ("This page came through this link: disconnecting this session may end this page (if it is the session "
+                        "of the browser you are using). The page then loses slurp until you log in through a web link again "
+                        "(this one, if it takes more logins) or use slurp's terminal.")
+WEB_WORDS = (("beside this terminal", "beside slurp's terminal"), # (decision 13 of M4)
+             (share.TERMINAL_PAGE[0], "Or the terminal page: slurp's terminal in the browser"),
+             (share.TERMINAL_PAGE[1], "one view of slurp's terminal is active at a time: as long as the terminal itself is, the browser "
+                                      "shows a lock screen with Take over; a click on it (and Yes) makes the browser the active view"))
+HELPER_WEB_WORDS = ((" (when slurp is open in your browser)", ""), # (the helper's setup: it is)
+                    ("From a terminal (not the browser):", "Where the browser does not open it:"),
+                    ("From a terminal (not\nthe browser):", "Where the browser does not\nopen it:"))
+
+def web_words(text, words=WEB_WORDS):
+  """A text of the terminal's as a page of the web UI says it"""
+  for old, new in words:
+    text = text.replace(old, new)
+  return text
+
 TIPS = {"password": "the old one stops working", "extend": "how much longer it takes logins",
         "revoke": "no more logins, and its sessions end", "close": "the link stays (see the connection window)"}
 
 def link_title(link):
   return f"Link {link.id}: {link.kind} · {link.title}" + (" · read only" if link.read_only else "")
 
-def link_rows(link, this_view=False, session_here=False, now=None, host_key=None):
+def link_rows(link, this_view=False, session_here=False, now=None, host_key=None, web=False):
   """The state of a link, for its window: [(label, parts)]. this_view: the browser that looks came through it (a
   Cloudflare link: said at its address); session_here: one of its sessions is that browser's; host_key: (fingerprint,
-  alias) of slurp's SSH server (None: asked here)"""
+  alias) of slurp's SSH server (None: asked here). web: for a page of the web UI: this_view: the page came through
+  this link, said in the page's words at the address of a Cloudflare link, at the sessions of another (the page does
+  not know which session is its own)"""
   relay, logins = link_state(link, now)
   started, valid = link_times(link, now)
   rows = [("Started", [started]), ("Valid", [valid]), ("Relay", [relay]), ("Logins", [logins])]
   if link.cloudflare:
-    rows.append(("Address", [(link.url(), "bold"), *([(THIS_VIEW_LINK, "bold")] if this_view else [])] if link.ready()
+    rows.append(("Address", [(link.url(), "bold"), *([(THIS_PAGE_ROW if web else THIS_VIEW_LINK, "bold")] if this_view else [])] if link.ready()
                  else one("comes when the tunnel is ready", "dim")))
   elif link.auth == "password":
     rows.append(("Password", one(link.password, "bold")))
@@ -606,7 +634,7 @@ def link_rows(link, this_view=False, session_here=False, now=None, host_key=None
     rows.append(("Host key", one(f"{fingerprint}  (your ssh shows it on the first connect, as {alias})")))
     live = link.live_sessions
     rows.append(("Sessions", [(f"{len(live)} open, {link.logins} logins so far" + (f", {link.failures} wrong passwords" if link.failures else ""), ""),
-                              *([(THIS_VIEW_SESSION, "bold")] if session_here else [])]))
+                              *([(THIS_PAGE_ROW, "bold")] if web and this_view else [(THIS_VIEW_SESSION, "bold")] if session_here else [])]))
   return rows
 
 def commands_key(link):
@@ -614,7 +642,13 @@ def commands_key(link):
   it is ready; a new password)"""
   return (link.ready(), link.relay_port, link.password)
 
-def helper_note(link):
+def helper_note(link, web=False):
+  """What the helper's box says under its title (web: in a page of the web UI, which opens the link itself: decision
+  11 of M4)"""
+  if web:
+    return (f"It {HELPER_DOES[link.kind]}. Open on my computer hands the link to this browser, which starts the helper on "
+            "the computer the browser runs on. Nothing happens? Then the helper is not set up there: Set up the helper… "
+            "(once), or Copy helper link and open it there by hand: Win+R on Windows, xdg-open 'link' on Linux.")
   return (f"It {HELPER_DOES[link.kind]}. In slurp's web view, Open on my computer hands the link to your browser, "
           "which starts the helper; from a terminal, copy the link and open it: Win+R on Windows, xdg-open 'link' "
           "on Linux. Set it up once on your computer: Set up the helper.")
@@ -628,23 +662,23 @@ def shown_command(text):
   """A command as its box shows it: a long one cut (Copy has all of it)"""
   return text if len(text) <= 400 else f"{text[:90]} … ({len(text)} characters: use Copy)"
 
-BESIDE = ("beside this terminal", "beside slurp's terminal") # (what a command's note says of the web UI: in a browser)
-
 def link_commands(link, web_ui=True, web=False):
   """What a link's window shows to copy, once the link is ready: [(what, title, the text as shown, note)]: its password
   ("password"), then the commands for the user's own machine ("command 0", …: share.client_commands). what: the name
-  a Copy asks its text by (copy_text). web: for a page of the web UI (decision 13 of M4: "beside slurp's terminal")"""
+  a Copy asks its text by (copy_text). web: for a page of the web UI (web_words: "beside slurp's terminal", the
+  terminal page as "slurp's terminal in the browser")"""
   out = []
   if link.auth == "password":
     out.append(("password", "Password", link.password, ""))
   for i, (title, text, note) in enumerate(share.client_commands(link, web_ui)):
-    out.append((f"command {i}", title, shown_command(text), note.replace(*BESIDE) if web else note))
+    out.append((f"command {i}", web_words(title) if web else title, shown_command(text), web_words(note) if web else note))
   return out
 
-def copy_text(link, what, web_ui=True):
+def copy_text(link, what, web_ui=True, web=False):
   """What a Copy of a link's window puts on the clipboard -> (text, what it is called: "copied …"), or None: not
   there (any more). what: "password", "command <n>" (link_commands), "helper" (the slurp:// link of the slurp helper),
-  "address" (a Cloudflare link's). Of the link itself: its masked copy gives dots"""
+  "address" (a Cloudflare link's). Of the link itself: its masked copy gives dots. web: for a page of the web UI (a
+  command is called what link_commands calls it there)"""
   if what == "password":
     return (link.password, f"the password of link {link.id}") if link.auth == "password" else None
   if what == "helper":
@@ -658,7 +692,7 @@ def copy_text(link, what, web_ui=True):
       title, text, _ = commands[int(what.split(" ", 1)[1])]
     except (ValueError, IndexError):
       return None
-    return text, title
+    return text, web_words(title) if web else title
   return None
 
 def helper_label(link, why=None):
@@ -667,21 +701,25 @@ def helper_label(link, why=None):
     return f"the helper link of link {link.id} ({why}: open it with Win+R, paste, Enter on Windows; xdg-open 'link' on Linux)"
   return f"the helper link of link {link.id} (Windows: Win+R, paste, Enter; Linux: xdg-open 'link')"
 
-def revoke_question(link, this_view=False):
-  """Revoke asks -> (title, the message as parts, the button's label)"""
+def revoke_question(link, this_view=False, web=False):
+  """Revoke asks -> (title, the message as parts, the button's label). this_view: the browser that looks came through
+  the link (web: asked in a page of the web UI: this page did)"""
   live = len(link.live_sessions)
   message = [("No more logins with it" + (f", and its {live} open session{'s' if live != 1 else ''} end." if live else "."), "")]
   if this_view:
-    message.append(("\n\n" + REVOKE_THIS_VIEW, "bold red"))
+    message.append(("\n\n" + (REVOKE_THIS_PAGE if web else REVOKE_THIS_VIEW), "bold red"))
   return f"Revoke link {link.id}", message, "Revoke"
 
-def helper_setup(system):
-  """The helper's setup for "Windows" or "Linux" -> {"text": Markdown (with the host key of this slurp's server),
+def helper_setup(system, web=False):
+  """The helper's setup for "Windows" or "Linux" (web: as a page of the web UI says it: slurp is open in the browser
+  there) -> {"text": Markdown (with the host key of this slurp's server),
   "name": the setup file's, "where": what the setup command is pasted into, "copied": what the copied command is
   called, "downloading": what is said when the browser downloads the file}"""
   from .links import linux as linhelper
   from .links.windows import winhelper
   text, name, where = (HELPER_TEXT, winhelper.SETUP_NAME, "PowerShell") if system == "Windows" else (LINUX_TEXT, linhelper.SETUP_NAME, "a terminal")
+  if web:
+    text = web_words(text, HELPER_WEB_WORDS)
   return {"text": text.replace("{fingerprint}", share.host_fingerprint()).replace("{alias}", share.host_alias()), "name": name, "where": where,
           "copied": ("the setup command of the slurp helper (paste it into PowerShell)" if system == "Windows" else
                      "the setup command of the slurp helper for Linux (paste it into a terminal)"),
@@ -710,11 +748,13 @@ def pages_text(n):
   """How many pages of the web UI are open through a web link (decision 5 of M4)"""
   return f"{n} page{'s' if n != 1 else ''} of the web UI open"
 
-def link_table(links, now=None, this_view_link=None, this_view=None, pages=None):
+def link_table(links, now=None, this_view_link=None, this_view=None, pages=None, web=False):
   """The rows of the table of links and sessions: [(key, cells)], each cell parts, in LINK_COLUMNS' order. A link's
   row: key "link|<id>"; under it its sessions, "session|<link id>|<session id>" (a drive: one row per folder, its
   newest session; the ones before it are its reconnects). this_view_link(link), this_view(session): the browser that
-  looks came through it (None: no browser); pages: {a web link's id: the pages of the web UI open through it}"""
+  looks came through it (None: no browser); pages: {a web link's id: the pages of the web UI open through it}. web:
+  for a page of the web UI: this_view_link(link): the page came through it, marked in the link's row whatever its relay
+  (the page does not know its session: this_view None); no "click: disconnect" (a page has a button for it)"""
   import humanize
   now = now or time.time()
   this_view_link, this_view = this_view_link or (lambda link: False), this_view or (lambda session: False)
@@ -728,7 +768,8 @@ def link_table(links, now=None, this_view_link=None, this_view=None, pages=None)
     sessions = ("the address opens it (no logins)" if link.cloudflare else
                 f"{len(link.live_sessions)} open, {link.logins} logins" + (f", {link.failures} wrong" if link.failures else ""))
     rows.append((f"link|{link.id}", [
-      [(link.id, ""), *([(" ◀ this view", "bold green")] if link.cloudflare and this_view_link(link) else [])],
+      [(link.id, ""), *([(THIS_PAGE_MARK, "bold green")] if web and this_view_link(link) else
+                         [(" ◀ this view", "bold green")] if not web and link.cloudflare and this_view_link(link) else [])],
       [health_part(*share.link_health(link))],
       [(link.kind if link.kind in ("drive", "shell", "web") else "", "icon"), (what + (" (read only)" if link.read_only else ""), "")],
       [started], [valid], [relay], [logins],
@@ -759,7 +800,7 @@ def link_table(links, now=None, this_view_link=None, this_view=None, pages=None)
         [(f"{clock(s.started, now)}", dim)], [],
         [(f"{s.client or 'client ?'}" + (f", key {s.key[:20]}…" if s.key else ""), dim)],
         [(f"{humanize.naturalsize(s.bytes_in)} in, {humanize.naturalsize(s.bytes_out)} out" + (f", {s.term} {s.size[0]}×{s.size[1]}" if s.term else ""), dim)],
-        [("click: disconnect", "red")] if s.ended is None else []]))
+        [("click: disconnect", "red")] if s.ended is None and not web else []]))
   return rows
 
 def row_of(key):
@@ -767,13 +808,14 @@ def row_of(key):
   kind, link_id, *rest = key.split("|")
   return kind, link_id, rest[0] if rest else None
 
-def disconnect_question(session, this_view=False):
-  """Disconnect of a session asks -> (title, the message as parts, the button's label)"""
+def disconnect_question(session, this_view=False, web=False):
+  """Disconnect of a session asks -> (title, the message as parts, the button's label). this_view: it is the session
+  of the browser that looks (web: asked in a page of the web UI: the page came through the session's link)"""
   link = session.link
   message = [(f"End the {session.kind} of link {link.id} ({link.title}) from {session.client or 'a client'}?"
               + (" A mounted drive fails until it is unmounted." if session.kind == "drive" else ""), "")]
   if this_view:
-    message.append(("\n\n" + DISCONNECT_THIS_VIEW, "bold red"))
+    message.append(("\n\n" + (DISCONNECT_THIS_PAGE if web else DISCONNECT_THIS_VIEW), "bold red"))
   return f"Disconnect session {session.id}", message, "Disconnect"
 
 # ---- what happens to a link, as notifications

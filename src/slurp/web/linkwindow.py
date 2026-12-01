@@ -21,20 +21,11 @@ from ..links import share
 from . import links
 from .joblist import STYLE_CLASS
 
-# where the TUI's texts name its keys, its windows or "this view", the web names its own (drafts, for Roman's OK)
-HELPER_NOTE = ("It {does}. Open on my computer hands the link to this browser, which starts the helper on the computer "
-               "the browser runs on. Nothing happens? Then the helper is not set up there: Set up the helper… (once), or "
-               "Copy helper link and open it there by hand: Win+R on Windows, xdg-open 'link' on Linux.")
-THIS_PAGE = "  ◀ this page came through this link" # (the TUI's: ◀ one is this view (the browser you are using))
-REVOKE_THIS_PAGE = ("This page came through this link: revoking it may end this page, and every other page that came "
-                    "through it. You get back to slurp only in its terminal or through another web link.")
+# where the TUI's texts name its keys or its windows, the web names its own (drafts, for Roman's OK); what a page says
+# of the terminal and of itself in the link's own texts is linkview's (web=True)
 CLOSE_TIP = "the link stays (the header's ⇄: the list of links)" # (the TUI's: … (see the connection window))
 DOWNLOAD_TIP = "{name}: this browser downloads it" # (the TUI's: …, in the browser that shows slurp now)
 NOT_THERE = "that is not there (any more)"
-# (a web link's terminal page: the TUI's words say "this very screen" and "as long as this one is" of its own terminal)
-WEB_TEXTS = {share.TERMINAL_PAGE[0]: "Or the terminal page: slurp's terminal in the browser",
-             share.TERMINAL_PAGE[1]: "one view of slurp's terminal is active at a time: as long as the terminal itself is, the browser shows "
-                                     "a lock screen with Take over; a click on it (and Yes) makes the browser the active view"}
 
 # the helper's link is opened in a frame nobody sees: a browser without the helper shows nothing, and the page stays
 # (a browser that does not know slurp:// would put the link, with a web link's token, into its address bar, or an
@@ -52,9 +43,6 @@ windows = itertools.count(1) # (a window's name as a viewer of the links: one pa
 def now():
   """The clock the window's texts are counted with"""
   return time.time()
-
-def helper_note(link):
-  return HELPER_NOTE.format(does=LV.HELPER_DOES[link.kind])
 
 def gone(view):
   """The page is gone (its link revoked, its browser closed): nothing of it is touched any more"""
@@ -137,10 +125,8 @@ class LinkWindow:
     title = LV.link_title(link)
     if title != self.shown_title:
       self.title.text = self.shown_title = title
-    here = links.this_view(self.view, link)
-    rows = LV.link_rows(link, this_view=here and link.cloudflare and link.ready(), now=now(), host_key=snapshot["host_key"])
-    if here and not link.cloudflare: # (the page knows its link, not its session: decision 8)
-      rows = [(label, [*items, (THIS_PAGE, "bold")] if label == "Sessions" else items) for label, items in rows]
+    # (the link the page came through: said in its rows; the page knows its link, not its session: decision 8)
+    rows = LV.link_rows(link, this_view=links.this_view(self.view, link), now=now(), host_key=snapshot["host_key"], web=True)
     self.shown_rows = show_rows(self.state, rows, self.shown_rows)
     self.password.visible = link.auth == "password" and link.open()
     self.extend.visible = LV.can_extend(link)
@@ -163,7 +149,7 @@ class LinkWindow:
       if LV.helper_possible(link):
         with ui.column().classes("w-full gap-1 q-pa-sm rounded-borders").style("border: 1px solid #1976d2").props('data-testid="link-helper"'):
           ui.label(LV.HELPER_TITLE).classes("text-weight-bold")
-          ui.label(helper_note(link)).classes("text-grey-7")
+          ui.label(LV.helper_note(link, web=True)).classes("text-grey-7")
           with ui.row().classes("gap-2"):
             ui.button("Open on my computer", on_click=self.open_helper, color="primary").props("no-caps dense").classes("q-px-sm")
             ui.button(sym("copy", "Copy helper link"), on_click=lambda: self.copy("helper")).props("no-caps dense outline").classes("q-px-sm")
@@ -172,7 +158,6 @@ class LinkWindow:
           self.helper_said = ui.label("").classes("text-green-8").props('data-testid="link-helper-said"')
           self.helper_said.visible = False
       for what, title, shown, note in LV.link_commands(link, web_ui, web=True):
-        title, note = WEB_TEXTS.get(title, title), WEB_TEXTS.get(note, note)
         with ui.column().classes("w-full gap-0").props(f'data-testid="link-{what.replace(" ", "-")}"'):
           ui.label(title).classes("text-weight-bold")
           with ui.row().classes("w-full items-start no-wrap gap-2"):
@@ -233,9 +218,7 @@ async def revoke(view, link_id):
   if link is None:
     tell(links.GONE, "warning")
     return False
-  title, message, label = LV.revoke_question(link)
-  if links.this_view(view, link):
-    message = [*message, ("\n\n" + REVOKE_THIS_PAGE, "bold red")]
+  title, message, label = LV.revoke_question(link, links.this_view(view, link), web=True)
   with asking() as dialog, ui.card().classes("w-full max-w-2xl"):
     ui.label(title).classes("text-weight-bold")
     show_parts(ui.element("div").props('data-testid="revoke-text"'), message)

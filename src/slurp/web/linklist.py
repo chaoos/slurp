@@ -21,15 +21,8 @@ TITLE = LV.LINKS_TITLE.replace(" (click one)", "")
 WEB_TITLE = "Links: web views of this slurp (a tab's list has its shells and drives too)"
 NO_LINKS = "Links: none. Shell on the cluster → From your own terminal…, Map a directory… or This slurp in your browser… makes one."
 NO_WEB_LINKS = "Links: no web link. This slurp in your browser… makes one."
-SESSION_HINT = "click: disconnect" # (the terminal's last cell of an open session: the web's bar has Disconnect)
 TIPS = {"open": "the link's window: its commands, Copy, Extend, New password, Revoke (also: a click on its id)",
         "disconnect": "end the session chosen"}
-# decision 8: the page knows the link it came through, not its session
-THIS_VIEW = (" ◀ this view", "bold green") # (linkview.link_table's mark of a Cloudflare link, for an SSH web link too)
-PAGE_LINK = "this page came through this link"
-MAY_END_PAGE = ("This page came through this link: disconnecting this session may end this page (if it is the session "
-                "of the browser you are using). The page then loses slurp until you log in through a web link again "
-                "(this one, if it takes more logins) or use slurp's terminal.")
 ENDED = "that session has ended already"
 
 COLUMNS = [(f"c{i}", label) for i, label in enumerate(LV.LINK_COLUMNS)]
@@ -58,16 +51,14 @@ def browser_rows(view, links, now=None):
   """The terminal's rows of links and sessions (linkview.link_table) as the table takes them"""
   from ..transferview import with_icons
   from .links import this_view
-  out, by_id = [], {link.id: link for link in links}
-  for key, cells in LV.link_table(links, now, this_view_link=lambda link: this_view(view, link), pages=view.core.links()["pages"]):
+  out = []
+  # (the link the page came through is marked in its row: a page knows its link, not its session: decision 8)
+  for key, cells in LV.link_table(links, now, this_view_link=lambda link: this_view(view, link), pages=view.core.links()["pages"], web=True):
     kind, link_id, session_id = LV.row_of(key)
-    if kind == "link" and not by_id[link_id].cloudflare and this_view(view, by_id[link_id]):
-      # (the terminal marks the session of an SSH web link; a page knows its link, not its session: decision 8)
-      cells = [[*cells[0], THIS_VIEW], *cells[1:]]
     row = {"id": key, "kind": kind, "link": link_id, "session": session_id,
            "title": f"link {link_id}" if kind == "link" else f"session {session_id} of link {link_id}"}
     for (name, _), cell in zip(COLUMNS, cells):
-      row[name] = parts(with_icons([p for p in cell if p[0] != SESSION_HINT], symbol))
+      row[name] = parts(with_icons(cell, symbol))
     out.append(row)
   return out
 
@@ -171,11 +162,11 @@ class LinkList:
     if link is not None:
       own = this_view(self.view, link)
       if kind == "link":
-        note = [(LV.link_title(link), "bold"), *([(f" · {PAGE_LINK}", "bold green")] if own else [])]
+        note = [(LV.link_title(link), "bold"), *([(f" · {LV.THIS_PAGE}", "bold green")] if own else [])]
       elif session is not None:
         live = session.ended is None
         note = [(f"Session {session.id} of link {link.id} ({link.title})" + ("" if live else " · ended"), "bold" if live else "dim"),
-                *([(f" · {PAGE_LINK}: Disconnect may end this page", "bold red")] if own and live else [])]
+                *([(f" · {LV.THIS_PAGE}: Disconnect may end this page", "bold red")] if own and live else [])]
     if note != self.shown_note:
       self.shown_note = note
       show_parts(self.note, note)
@@ -214,9 +205,7 @@ class LinkList:
     if session is None or session.ended is not None:
       tell(ENDED, "warning")
       return
-    title, message, label = LV.disconnect_question(session)
-    if this_view(self.view, link):
-      message = [*message, ("\n\n" + MAY_END_PAGE, "bold red")]
+    title, message, label = LV.disconnect_question(session, this_view(self.view, link), web=True)
     if not await question(title, message, label):
       return
     ok, why = await self.core.session_disconnect(link.id, session.id)

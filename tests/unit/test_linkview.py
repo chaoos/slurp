@@ -107,6 +107,30 @@ def test_a_links_window(check):
   check("…its address to copy", LV.copy_text(w, "address") == (w.url(), f"the address of link {w.id}") and LV.copy_text(w, "password") is None)
   web = LV.link_commands(w, web_ui=True, web=True)
   check("in a page of the web UI: beside slurp's terminal (decision 13)", "beside slurp's terminal" in web[0][3] and "beside this terminal" in LV.link_commands(w, web_ui=True)[0][3], web[0][3])
+  check("…the terminal page: slurp's terminal in the browser, not \"this very screen\"; so is what a Copy of it is called",
+        web[1][1] == "Or the terminal page: slurp's terminal in the browser" and web[1][3].startswith("one view of slurp's terminal is active at a time: as long as the terminal itself is")
+        and LV.copy_text(w, "command 1", web=True) == (w.url("/terminal"), web[1][1]) and LV.copy_text(w, "command 1")[1] == sh.TERMINAL_PAGE[0]
+        and not any("this very screen" in c[1] + c[3] or "this one is" in c[3] or "this terminal" in c[3] for c in web), web[1])
+  rows = dict(LV.link_rows(w, this_view=True, now=now, web=True))
+  check("…the link the page came through: said in the page's words, at a Cloudflare link's address", rows["Address"][1] == ("  ◀ this page came through this link", "bold"), rows["Address"])
+  sw = link("web", web_token="SECRET-TOKEN", web_port=8001); sw.relay_state = "ready"
+  rows = dict(LV.link_rows(sw, this_view=True, now=now, host_key=("f", "a"), web=True))
+  check("…at the sessions of an SSH web link (a page knows its link, not its session), in the same words", rows["Sessions"][1:] == [(LV.THIS_PAGE_ROW, "bold")]
+        and dict(LV.link_rows(sw, this_view=True, now=now, host_key=("f", "a")))["Sessions"][1:] == [], rows["Sessions"])
+  table = dict(LV.link_table([w, sw, l], now, this_view_link=lambda link: link is sw, web=True))
+  check("…in the table: that link's row is marked, whatever its relay; no \"click: disconnect\" (a page has a button)", table[f"link|{sw.id}"][0] == [(sw.id, ""), (" ◀ this page", "bold green")]
+        and table[f"link|{w.id}"][0] == [(w.id, "")] and table[f"session|{l.id}|{l.sessions[0].id}"][7] == []
+        and dict(LV.link_table([l], now))[f"session|{l.id}|{l.sessions[0].id}"][7] == [("click: disconnect", "red")], table[f"link|{sw.id}"][0])
+  check("…Revoke and Disconnect of that link: that this may end this page", LV.revoke_question(sw, True, web=True)[1][-1] == ("\n\n" + LV.REVOKE_THIS_PAGE, "bold red")
+        and LV.disconnect_question(l.sessions[0], True, web=True)[1][-1] == ("\n\n" + LV.DISCONNECT_THIS_PAGE, "bold red")
+        and "may end this page" in LV.REVOKE_THIS_PAGE and "may end this page" in LV.DISCONNECT_THIS_PAGE and len(LV.revoke_question(sw, False, web=True)[1]) == 1)
+  check("…the helper's box and its setup: the page opens the link itself, slurp is open in the browser",
+        "hands the link to this browser" in LV.helper_note(l, web=True) and "In slurp's web view" in LV.helper_note(l)
+        and all("when slurp is open in your browser" in LV.helper_setup(s)["text"] and "(not" in LV.helper_setup(s)["text"]
+                and "when slurp is open" not in LV.helper_setup(s, web=True)["text"] and "the browser):" not in LV.helper_setup(s, web=True)["text"]
+                and "Where the browser does not" in LV.helper_setup(s, web=True)["text"] for s in ("Windows", "Linux")))
+  tunnel = sh.client_commands(sw)[0]
+  check("a web link's tunnel: the password it asks for is above the commands", "It asks for the password (above)" in tunnel[2], tunnel[2])
   title, message, button = LV.revoke_question(l, this_view=True)
   check("Revoke asks: its open sessions end; the browser's own link: said in red", title == f"Revoke link {l.id}" and button == "Revoke"
         and message == [("No more logins with it, and its 1 open session end.", ""), ("\n\n" + LV.REVOKE_THIS_VIEW, "bold red")], message)
