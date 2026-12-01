@@ -2,11 +2,9 @@
 lab: a local tab added from one browser (it shows it; a second browser and slurp's terminal get the tab and keep
 showing their own), ✕ of a tab (the click does not choose it; its question says who else shows the tab; a click beside
 it does not close it, Esc does), Close tab while slurp's terminal shows that tab (the terminal goes back to the tab it
-showed before, the second browser moves on), every view told who did it. Run in the logged-in app of a UI session
-(ui_scenarios.UISession), as web_link_setup_scenarios.py's.
-
-The form of a new tab is part A's (web/sshform.py: new_tab), stood in for here: it adds a local tab called Extra
-through the app's command, as the form's Add does with nothing but the name filled in."""
+showed before, the second browser moves on), every view told who did it. The form of a new tab is the real one
+(web/sshform.py): + opens it, the name Extra filled in and nothing else, Add: a local tab. Run in the logged-in app of
+a UI session (ui_scenarios.UISession), as web_link_setup_scenarios.py's."""
 import asyncio
 import os
 
@@ -38,7 +36,6 @@ async def t_web_tabsbar(app, pilot):
   """M5 stage 1, part B, as far as a browser's own part goes (the rest: tests/web/test_tabsbar.py, test_tabs_together.py
   with NiceGUI's simulated browser)"""
   from slurp import sshform as SF
-  from slurp.web import sshform as web_form, tabs as web_tabs
   failed_before = len(uis.CURRENT.failed)
   await until(pilot, lambda: app.cluster.loader is None, 30)
   lab = app.cluster
@@ -46,11 +43,6 @@ async def t_web_tabsbar(app, pilot):
   browser = await asyncio.to_thread(BrowserThread(BROWSER, uis.OUT).start)
   holder = HolderThread().start()
   holder.attach_app()
-  real_form = web_form.new_tab
-  async def new_tab(view): # (part A's form, stood in for: Add with the name filled in)
-    added = await view.core.tab_add({**SF.empty_values(), "name": NAME}, by=web_tabs.by(view))
-    return added.get("uid")
-  web_form.new_tab = new_tab
   try:
     await to_job_list(app, pilot)
     link = await web_link(app, pilot, holder) # (the web link the browsers come through: made in slurp's terminal)
@@ -70,9 +62,14 @@ async def t_web_tabsbar(app, pilot):
 
     # ---- + in one browser
     await browser.run(lambda: plus(page).click())
+    form = lambda: page.get_by_role("dialog").filter(has_text=SF.NEW_TITLE).filter(visible=True)
+    check("+: the form of a new tab", await visible(browser, form) and await visible(browser, lambda: form().get_by_label("Name", exact=True)))
+    await browser.run(lambda: form().get_by_label("Name", exact=True).fill(NAME))
+    await browser.run(lambda: form().get_by_role("button", name="Add", exact=True).click())
     ok = await until(pilot, lambda: len(app.clusters) == len(before) + 1, 15)
     extra = app.clusters[-1] if ok else None
-    check("+ → Add: a local tab, added by the app; slurp's terminal keeps showing its own", ok and extra.name == NAME and not extra.destination and app.cluster is lab,
+    check("Add with nothing but the name: a local tab, added by the app; the form closes; slurp's terminal keeps showing its own", ok and await absent(browser, form)
+          and extra.name == NAME and not extra.destination and app.cluster is lab,
           (len(app.clusters), app.cluster.name))
     if extra is None:
       return
@@ -119,7 +116,6 @@ async def t_web_tabsbar(app, pilot):
           uis.notes(app)[-3:])
     check("…the lab's tab still works in the browser", "● SSH" in await row(browser, page, "lab", "● SSH"))
   finally:
-    web_form.new_tab = real_form
     await to_job_list(app, pilot)
     await browser.finish(keep=len(uis.CURRENT.failed) > failed_before, label="web_tabsbar")
     browser.stop()
