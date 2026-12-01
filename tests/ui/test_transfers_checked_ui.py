@@ -80,6 +80,6 @@ def test_a_refused_save_keeps_what_the_wizard_had(check):
       app.transfers.add(other)
       app.transfers.delete_transfer(other.id)
       app.wizard_done({"transfer": M.Transfer(other.id, "two, edited", dict(t.source), dict(t.dest))}, other); await pilot.pause(0.3)
-      check("a Save of one deleted meanwhile: nothing is kept", app.wizard_edit is None)
+      check("a Save of one deleted meanwhile: nothing is kept", not app.wizard_edit)
       await pilot.press("q")
   asyncio.run(main())

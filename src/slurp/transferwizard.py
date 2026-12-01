@@ -338,6 +338,13 @@ def check_key(src_id, paths, dst_id, dest_path):
   """What a plan is made for: the ends and their paths (not the options, the route or the login)"""
   return src_id, tuple(paths), dst_id, dest_path
 
+def same_check(a, b):
+  """Is a check of the transfer a one of b too: the same ends with the same paths (check_key)?"""
+  from .transfer import endpoints as E
+  def key(t):
+    return check_key(E.ref_id(t.source), t.source.get("paths", []), E.ref_id(t.dest), t.dest.get("path", ""))
+  return key(a) == key(b)
+
 def check_parts(plan, checking=False, offline=(), spinner=""):
   """The check's general steps as they came (the routes' are on their choices), its error and warnings; then: an end
   that is not connected (editing: not checked again), nothing to copy"""

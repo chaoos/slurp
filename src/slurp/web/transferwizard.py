@@ -87,6 +87,9 @@ class Wizard:
     self.on_page = lambda fn: on_page(self.client, fn)
     self.step = 0
     self.plan = dict(editing.plan) if editing else {}
+    # editing: the transfer's plan as it was when the wizard's own was made (opened, its last check): another one by
+    # Save means that a check of the transfer ended since (another view's Check again, Run now's check)
+    self.plan_seen = editing.plan if editing else None
     self.checking = None    # the check under way: {"stop": its stop event (None: not started yet)}
     self.checked_for = None # what the plan was made for: source, paths, destination
     self.offline = []       # editing: the names of the ends not connected, so not checked again
@@ -798,6 +801,7 @@ class Wizard:
     def done(plan):
       if self.checking is run:
         self.plan, self.checking = plan, None
+        self.plan_seen = self.plan_now() # (the wizard's own check: newer than what the transfer has now)
         if not self.gone():
           self.show_plan()
     async def start():
@@ -1111,6 +1115,21 @@ class Wizard:
     return TW.build(self.draft(), self.name.value or "", self.route.value, self.runs_on.value, self.options(), self.plan,
                     self.secrets.value) # (agreed: the keys go there for each run)
 
+  def plan_now(self):
+    """Editing: the plan the transfer has now (the snapshot's; None: it is gone, or a new transfer)"""
+    entry = self.panel.entry(self.editing.id) if self.editing is not None else None
+    return entry["t"].plan if entry is not None else None
+
+  def newest_plan(self, t):
+    """Save: a check of the transfer that ended after the wizard's plan was made (its Save refused meanwhile: it was
+    being checked; another view's Check again) is not written over by the older one: the transfer's own plan, where
+    the wizard's sources and destination are the transfer's (else the wizard's is the one for them)"""
+    import copy
+    entry = self.panel.entry(self.editing.id) if self.editing is not None else None
+    if entry is not None and entry["t"].plan != self.plan_seen and TW.same_check(t, entry["t"]):
+      t.plan = copy.deepcopy(entry["t"].plan)
+    return t
+
   def fill_summary(self):
     from nicegui import ui
     if not self.name.value:
@@ -1149,7 +1168,7 @@ class Wizard:
     from .job_actions import tell
     if self.saving:
       return
-    t = self.build_transfer()
+    t = self.newest_plan(self.build_transfer())
     why = TW.validate(t)
     if why:
       tell(why, "warning", t.name[:60] if isinstance(t.name, str) else None, 10)

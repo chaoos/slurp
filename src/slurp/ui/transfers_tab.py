@@ -28,8 +28,8 @@ class TransfersTab:
     self.transfer_views = []    # its subtabs besides the list (View, key "transfer <id>")
     self.transfers_current = TRANSFERS_MODE # the mode it shows
     self.wizard_draft = None    # what a wizard that stepped aside for a login had (T brings it back)
-    self.wizard_edit = None     # what a wizard's Save had that was refused (its transfer ran or was checked by then):
-                                # Edit… of that transfer brings it back
+    self.wizard_edit = {}       # what a wizard's Save had that was refused (its transfer ran or was checked by then):
+                                # Edit… of that transfer brings it back. Its id -> (the draft, the transfer's plan then)
     self.transfers = Manager(self)
     # the web UI's pages (ui/webcore_transfers.py): told what changed, and what a transfer says that nobody caused
     # (every browser shows it); nothing while the web UI does not run
@@ -357,10 +357,15 @@ class TransfersTab:
 
   def edit_transfer(self, t):
     from .screens.transfers import TransferWizard
-    kept, self.wizard_edit = self.wizard_edit, None
+    from .. import transferwizard as TW
+    kept, plan_then = self.wizard_edit.pop(t.id, (None, None)) # (another transfer's stays for its own Edit…)
     shown = t
-    if kept is not None and kept.id == t.id: # (its last Save was refused: the wizard as it was then)
+    if kept is not None: # (its last Save was refused: the wizard as it was then)
       shown = kept
+      if t.plan is not plan_then and TW.same_check(kept, t):
+        # (a check of the transfer ended since, of the same sources and destination: its result, not the older one the
+        # wizard had: Save would write that over it)
+        kept.plan = dict(t.plan)
       self.notify("the wizard as you left it: what you set then was not saved", title=t.name, timeout=8)
     self.push_screen(TransferWizard(self, editing=shown), lambda result: self.wizard_done(result, t))
 
@@ -373,11 +378,12 @@ class TransfersTab:
     # unless the transfer runs by now or was deleted meanwhile, by another view)
     t, why = self.transfers.save_transfer(new, editing.id if editing is not None else None)
     if t is None:
-      if editing is not None and self.transfers.get(editing.id) is not None:
-        self.wizard_edit = new # (not saved now, it runs or is checked: what the wizard had is kept for its next Edit…)
+      stored = self.transfers.get(editing.id) if editing is not None else None
+      if stored is not None: # (not saved now, it runs or is checked: what the wizard had is kept for its next Edit…)
+        self.wizard_edit[stored.id] = (new, stored.plan)
       self.notify(why, title=new.name, severity="warning", timeout=10)
       return
-    self.wizard_edit = None
+    self.wizard_edit.pop(t.id, None)
     self.open_transfer(t)
 
   def delete_transfer(self, t):
@@ -396,6 +402,7 @@ class TransfersTab:
     view = self.transfer_view(t)
     if view is not None:
       self.close_transfer_view(view)
+    self.wizard_edit.pop(t.id, None) # (what a refused Save of it had)
     if not self.transfers_tab_wanted() and self.in_transfers: # (no transfers, no endpoints: no tab)
       self.leave_transfers()
     self.refresh_status()

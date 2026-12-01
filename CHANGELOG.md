@@ -62,7 +62,8 @@ version may need the helper of the same version).
   runs on ,*, Pause of its job *on ?*, Its job *its tab is not open*).
 - Save in the wizard of a transfer that runs by now, is being checked, or was deleted meanwhile is refused and said
   (it was written over the running one, or put one back that was gone); **Edit…** then brings the wizard back as it
-  was left, once. A transfer that is being checked is not deleted or changed meanwhile (a check started by Run now
+  was left, once (each transfer its own; with the result of a check of the transfer that ended meanwhile, not the
+  older one the wizard had). A transfer that is being checked is not deleted or changed meanwhile (a check started by Run now
   outlived a Delete and ran a transfer that was gone).
 - The wizard: a speed limit of `nan` or `inf` is no number. A transfer job is not submitted with a line break or a
   control character in its partition, account or time limit (what followed it became a line of the batch script).
