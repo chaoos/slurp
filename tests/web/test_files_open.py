@@ -1,13 +1,13 @@
 """A path opens in its view (web/files.py), in a subtab of this browser's on the tab, decided in a worker: a directory,
 a text file; a binary file and a missing one are said so, without a subtab; one opened again shows its subtab"""
 import asyncio
-import gc
 
 import pytest
 
 pytest.importorskip("nicegui")
 
 from slurp.state import ClusterState  # noqa: E402
+from nicekit import of_page
 
 
 async def until(cond, t=3):
@@ -36,7 +36,7 @@ def test_a_path_opens_in_its_view(check, core, monkeypatch, tmp_path):
   async def scenario(user, server):
     await user.open("/")
     await user.should_see("Jobs")
-    panel = next(o for o in gc.get_objects() if isinstance(o, TabPanel))
+    panel = of_page(TabPanel)
     panel.open_path(str(tmp_path / "run"))
     panel.open_path(str(tmp_path / "out.log"), at_end=True, follow=True)
     ok = await until(lambda: len(made) == 2)

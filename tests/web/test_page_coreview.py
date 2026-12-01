@@ -2,7 +2,6 @@
 core is from (gdb --batch's info proc, a stand-in here, with the tab's connection), its size and date; Open with GDB:
 the command, editable (with the program when it is there), then GDB in a shell of this browser's"""
 import asyncio
-import gc
 from types import SimpleNamespace
 
 import pytest
@@ -12,6 +11,7 @@ pytest.importorskip("nicegui")
 from slurp import coreview  # noqa: E402
 from slurp.cluster import remote  # noqa: E402
 from slurp.state import ClusterState  # noqa: E402
+from nicekit import of_page
 
 SEE = 30
 
@@ -55,7 +55,7 @@ def test_a_core_dump(check, core, monkeypatch, tmp_path):
   async def scenario(user, server):
     await user.open("/")
     await user.should_see("Jobs")
-    panel = next(o for o in gc.get_objects() if isinstance(o, TabPanel))
+    panel = of_page(TabPanel)
     panel.open_path(str(dump))
     await user.should_see("ELF core dump", retries=SEE)
     await user.should_see(str(app), retries=SEE)
@@ -93,7 +93,7 @@ def test_no_gdb_and_a_tab_not_connected(check, core, monkeypatch):
   async def scenario(user, server):
     await user.open("/")
     await user.should_see("Jobs")
-    panel = next(o for o in gc.get_objects() if isinstance(o, TabPanel))
+    panel = of_page(TabPanel)
     with user.client:
       files.show(panel, "core", "/scratch/core.1")
     await user.should_see("not connected to daint", retries=SEE)

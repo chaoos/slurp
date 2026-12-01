@@ -7,7 +7,7 @@ from datetime import datetime
 
 import pytest
 
-from nicekit import emit
+from nicekit import emit, of_page
 
 pytest.importorskip("nicegui")
 
@@ -78,10 +78,9 @@ def test_a_job(check, core, monkeypatch, tmp_path):
           ok and [r["name"] for r in steps.rows] == ["no steps"], (loads, steps.rows))
     label = list(user.find(str(out)).elements)[0]
     emit(label.parent_slot.parent, "click", {}) # (a click on the entry: its row has it, the label's click goes to it)
-    import gc
     from slurp.web.jobview import JobView
     from slurp.web.pager import Pager
-    view = next(o for o in gc.get_objects() if isinstance(o, JobView))
+    view = of_page(JobView)
     def pager(key):
       entry = view.panel.views.get(key)
       return entry[2] if entry and isinstance(entry[2], Pager) else None
@@ -248,7 +247,6 @@ def test_no_reload_while_hidden(check, core, monkeypatch):
 
 def test_a_reload_replaces_the_one_that_runs(check, core, monkeypatch):
   """A load asked while one runs (after a cancel, a progress file chosen) replaces it: the view shows the newer one"""
-  import gc
   import threading
   from slurp.cluster import details
   from slurp.web.jobview import JobView
@@ -273,7 +271,7 @@ def test_a_reload_replaces_the_one_that_runs(check, core, monkeypatch):
     table = [t for t in user.find(ui.table).elements if any(c["name"] == "jobid" for c in t.columns)][0]
     emit(table, "rowClick", [{}, {"key": "9001", "kind": "job"}, 0])
     await until(lambda: len(loads) == 1)
-    view = next(o for o in gc.get_objects() if isinstance(o, JobView))
+    view = of_page(JobView)
     view.load() # (as a cancel does, while the first load runs)
     def seen(text):
       from nicegui import ui
@@ -324,8 +322,7 @@ def test_notes_and_links(check, core, monkeypatch, tmp_path):
     check("…a path that exists: a link (once looked up), one that does not: plain", ok and f"(<{tmp_path}/gone.txt>)" not in notes[0].content,
           notes[0].content)
     from slurp.web.jobview import JobView
-    import gc
-    view = next(o for o in gc.get_objects() if isinstance(o, JobView))
+    view = of_page(JobView)
     emit(notes[0], "click", out) # (the browser sends a link that is not a web address)
     ok = await until(lambda: f"path {out}" in view.panel.views)
     check("…a click on it: opened in slurp, in a subtab", ok, list(view.panel.views))

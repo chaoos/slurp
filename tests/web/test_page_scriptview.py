@@ -5,7 +5,6 @@ Fixed copy (written, opened); Test and Submit (sbatch as the TUI runs it: stand-
 tests/e2e/test_web_script.py), the job list loaded again; a change of the file checked again by itself; on a remote tab
 all of it with the tab's connection."""
 import asyncio
-import gc
 from types import SimpleNamespace
 
 import pytest
@@ -16,6 +15,7 @@ from slurp import scriptview as sv  # noqa: E402
 from slurp.checks import engine as checks  # noqa: E402
 from slurp.cluster import remote  # noqa: E402
 from slurp.state import ClusterState  # noqa: E402
+from nicekit import of_page
 
 SCRIPT = ("#!/bin/bash\n#SBATCH --nodes=1\n#SBATCH --mem=64\n#SBATCH --time=01:00:00\nsrun /bin/true\n"
           "#SBATCH --account=late\n") # (R01 on line 3, S03 on line 6)
@@ -64,7 +64,7 @@ def click(user, text):
 
 def the_panel():
   from slurp.web.view import TabPanel
-  return next(o for o in gc.get_objects() if isinstance(o, TabPanel))
+  return of_page(TabPanel)
 
 
 def view_of(panel, path):

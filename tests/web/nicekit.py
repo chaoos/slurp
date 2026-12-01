@@ -172,6 +172,17 @@ async def raw_get(port, path):
   return int(line.split()[1]) if line.startswith(b"HTTP/") else 0
 
 
+def of_page(kind):
+  """The object of that class (a TabPanel, a JobView) of a page that is open now: not one of an earlier test's page,
+  which Python has not freed yet (which of them a walk of all objects meets first is chance)"""
+  import gc
+  from nicegui import Client
+  def open_now(o):
+    view = o.view if hasattr(getattr(o, "view", None), "client") else o.panel.view
+    return view.client.id in Client.instances
+  return next(o for o in gc.get_objects() if isinstance(o, kind) and open_now(o))
+
+
 def emit(element, kind, args):
   """What the browser sends for an element (an event of its, e.g. a table's custom "sort"), as NiceGUI hands it over"""
   from nicegui.events import GenericEventArguments, handle_event

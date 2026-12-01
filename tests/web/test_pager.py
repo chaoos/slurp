@@ -4,11 +4,10 @@ tests/ui/test_file_pager.py): a window of it shown, never the whole file, read o
 a line or a %, the search in the rest of the file; the line numbers are the file's. Following a growing log, a click on
 a path in it."""
 import asyncio
-import gc
 
 import pytest
 
-from nicekit import emit
+from nicekit import emit, of_page
 
 pytest.importorskip("nicegui")
 
@@ -56,7 +55,7 @@ async def opened(user, path, **how):
   from slurp.web.view import TabPanel
   await user.open("/")
   await user.should_see("Jobs")
-  panel = next(o for o in gc.get_objects() if isinstance(o, TabPanel))
+  panel = of_page(TabPanel)
   panel.open_path(path, **how)
   key = f"path {path}"
   await until(lambda: key in panel.views)

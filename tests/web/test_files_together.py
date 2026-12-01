@@ -2,13 +2,13 @@
 a job script and a core dump each open in their own view, in subtabs of the browser's; a file clicked in the directory
 view opens in its view too"""
 import asyncio
-import gc
 
 import pytest
 
 pytest.importorskip("nicegui")
 
 from slurp.state import ClusterState  # noqa: E402
+from nicekit import of_page
 
 
 async def until(cond, t=5):
@@ -40,7 +40,7 @@ def test_each_file_in_its_view(check, core, tmp_path, monkeypatch):
   async def scenario(user, server):
     await user.open("/")
     await user.should_see("Jobs")
-    panel = next(o for o in gc.get_objects() if isinstance(o, TabPanel))
+    panel = of_page(TabPanel)
     wanted = {"run": DirView, "run/slurm-1.out": Pager, "README.md": MarkdownView, "job.sh": ScriptView, "core.42": CoreView}
     for name in wanted:
       panel.open_path(str(tmp_path / name))
