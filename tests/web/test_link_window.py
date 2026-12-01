@@ -25,6 +25,10 @@ FRAME = re.compile(r".*slurp-helper-frame.*", re.S)
 TOKEN = "SECRET-TOKEN" # (fake_links.py: a web link's)
 KEEP = "no-backdrop-dismiss"
 STATE = ["Started", "Valid", "Relay", "Logins"]
+# a time of day as the window says it, with the day once it is not today's (a link made in the hour before midnight
+# ends tomorrow: linkview.clock in its rows, linkview.end_text in Extend's line)
+CLOCK = r"(?:\d{4}-\d\d-\d\d )?\d\d:\d\d"
+END = r"(?:\w{3} \d\d \w{3} )?\d\d:\d\d"
 
 
 class Browser:
@@ -138,8 +142,8 @@ def test_a_shell_links_window_in_its_states(check, core, monkeypatch):
     check("waiting for its relay: said, in yellow; no commands yet, nothing to copy, no helper",
           state["Relay"] == "connecting to the relay ssh-j.com" and "text-amber-9" in style_of(dialog, "Relay")
           and text_of(by_testid(dialog, "link-commands")) == LV.COMMANDS_WAIT and commands_of(dialog) == {} and by_testid(dialog, "link-helper") is None, state["Relay"])
-    check("…it takes logins: once, for an hour; started now", re.fullmatch(r"takes logins: once, for 59:\d\d more \(until \d\d:\d\d\)", state["Logins"]) is not None
-          and re.fullmatch(r"\d\d:\d\d \(0:0\d ago\)", state["Started"]) is not None and "text-green-8" in style_of(dialog, "Valid"), (state["Logins"], state["Started"], state["Valid"]))
+    check("…it takes logins: once, for an hour; started now", re.fullmatch(rf"takes logins: once, for 59:\d\d more \(until {CLOCK}\)", state["Logins"]) is not None
+          and re.fullmatch(rf"{CLOCK} \(0:0\d ago\)", state["Started"]) is not None and "text-green-8" in style_of(dialog, "Valid"), (state["Logins"], state["Started"], state["Valid"]))
     check("…its password: dots; the host key of slurp's server; no session",
           state["Password"] == LV.MASK and state["Host key"].startswith("SHA256:") and state["Sessions"] == "0 open, 0 logins so far", {k: state[k] for k in ("Host key", "Sessions")})
     warning = by_testid(dialog, "link-warning")
@@ -489,10 +493,10 @@ def test_extend_lifetime(check, core):
           and choice.value == 3600, choice.options)
     until_text = lambda: text_of(by_testid(ask, "extend-until"))
     first = until_text()
-    check("…until when it is valid now, and with that much more", re.fullmatch(r"now until \d\d:\d\d → until \d\d:\d\d", first) is not None, first)
+    check("…until when it is valid now, and with that much more", re.fullmatch(rf"now until {END} → until {END}", first) is not None, first)
     choice.set_value(7 * 86400)
     await eventually(lambda: until_text() != first)
-    check("…it follows the choice (a week: with the day)", re.fullmatch(r"now until \d\d:\d\d → until \w{3} \d\d \w{3} \d\d:\d\d", until_text()) is not None, until_text())
+    check("…it follows the choice (a week: with the day)", re.fullmatch(rf"now until {END} → until \w{{3}} \d\d \w{{3}} \d\d:\d\d", until_text()) is not None, until_text())
     click(button(ask, "Cancel"))
     await until(core, lambda: len(dialogs(user)) == 1)
     check("Cancel: nothing extended, the window stays", link.expires == end and top(user) is dialog and not any("extended" in m for m in notes(user)))
