@@ -26,6 +26,7 @@ WEB_CLOUDFLARE = ("This slurp in your browser, from anywhere, through Cloudflare
 CREATING = "creating the link…"
 FIELD = "dense outlined stack-label"
 WIDE = "width: min(104ch, 96vw); max-width: 96vw"
+OPEN = set() # the pages (their client ids) with a setup open or being opened
 BORDERS = {True: "1px solid #f2c037", False: "1px solid #9e9e9e"} # (the warning's box: a relay of a third party, any other)
 
 
@@ -45,8 +46,17 @@ def relay_labels(relays):
 async def open_setup(view, kind, uid=None, job=None, node=None):
   """The setup of a link, asked in a dialog: kind "shell" (of the tab uid; job, node: on that node of the running
   job), "drive" (of the tab uid) or "web" (this slurp; uid: the tab the page shows, None: none) -> the id of the link
-  made (its window is open then), None: none made"""
-  made = await LinkSetup(view, kind, uid, job, node).ask()
+  made (its window is open then), None: none made. One at a time in a page: a second click while the first one's
+  setup is asked of the app or open does nothing (two dialogs, and the first to close said for the page that no web
+  link's setup is open any more: the web view could stop under the second)"""
+  key = view.client.id
+  if key in OPEN:
+    return None
+  OPEN.add(key)
+  try:
+    made = await LinkSetup(view, kind, uid, job, node).ask()
+  finally:
+    OPEN.discard(key)
   if made is None or view.client.is_deleted:
     return made
   from .linkwindow import open_link

@@ -165,6 +165,36 @@ def test_a_web_links_setup(check, core, windows, cloudflared):  # noqa: F811
   simulate(core, scenario)
 
 
+def test_two_quick_clicks_open_one_setup(check, core, windows, cloudflared):  # noqa: F811
+  """A second click on This slurp in your browser… while the first one's setup is asked of the app or open: one dialog
+  (two were opened, and closing the first told the app that the page has no setup open: the web view could stop)"""
+  from test_pages import simulate
+  from slurp.web import linksetup
+  with_tabs(core)
+  async def scenario(user, server):
+    await page(user, server, core)
+    setups = lambda: set(core.xfer.web_setup_pages)  # noqa: E731
+    control = control_of(user)
+    click(control.web)
+    click(control.web) # (before the first one's dialog is there)
+    dialog = await opened(user, core)
+    await until(core, lambda: len(dialogs(user)) > 1, 0.5)
+    check("two quick clicks: one setup", len(dialogs(user)) == 1 and setups() == {user.client.id}, (len(dialogs(user)), setups()))
+    click(control.web) # (while it is open)
+    await until(core, lambda: len(dialogs(user)) > 1, 0.5)
+    check("a click while it is open: still one, and the web view still held", len(dialogs(user)) == 1 and setups() == {user.client.id}, (len(dialogs(user)), setups()))
+    click(button(dialog, "Cancel"))
+    await closed(user, core)
+    await until(core, lambda: not setups())
+    check("closed: nothing held, for the page or in the module", setups() == set() and getattr(linksetup, "OPEN", None) == set(), setups())
+    click(control.web)
+    dialog = await opened(user, core)
+    check("…and it opens again", dialog is not None and setups() == {user.client.id})
+    click(button(dialog, "Cancel"))
+    await closed(user, core)
+  simulate(core, scenario)
+
+
 def test_the_web_intro_follows_the_terminals():
   from slurp.web import linksetup
   text = linksetup.web_intro(LV.web_intro(False, True), False)
