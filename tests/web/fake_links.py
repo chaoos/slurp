@@ -102,7 +102,10 @@ class LinkApp:
     if server is not None:
       await server._end_pages(link.id, None, delete=False)
 
-  # ---- as ui/app.py
+  # ---- as ui/app.py, in short: the app's own link_event (a relay's loss said once, who hears a web link and who a
+  # tab's), its drive_task, mount/unmount/remount_drive and drive_event (who asked is told until the work ended) are
+  # tested against the real app (tests/ui/test_web_core_links_events.py, test_web_core_links_drive_asker.py); these
+  # stand-ins say the plain cases, for the pages' tests
   def refresh_status(self):
     pass
 
