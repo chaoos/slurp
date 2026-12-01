@@ -1,5 +1,5 @@
 """The endpoints of the web UI, in a real browser (Playwright) through the session holder, against the lab: the
-Endpoints subtab (the app's tabs as endpoints), New endpoint… (SSH cannot be chosen: in slurp's terminal), a WebDAV
+Endpoints subtab (the app's tabs as endpoints), New endpoint… (SSH: the form of a new tab), a WebDAV
 endpoint added with a password typed in the browser (it is in the keyring, and nowhere in the page after), its window
 (the secret only as there), Edit… (its field empty), a URL with a password refused, the Globus login over the Globus
 form (its page a link that opens a new tab which does not get at this one), Delete. The keyring is one in memory for
@@ -97,7 +97,7 @@ async def t_web_endpoints(app, pilot):
     kinds = lambda: dialog("This machine and the cluster tabs are endpoints already.")
     check("New endpoint…: which kind", await visible(browser, kinds))
     ssh = await browser.run(lambda: kinds().get_by_role("radio", name=re.compile("SSH: a cluster")).get_attribute("aria-disabled"))
-    check("…SSH cannot be chosen: a tab is added in slurp's terminal", ssh == "true" and await visible(browser, lambda: kinds().get_by_text("in slurp's terminal: its + adds a tab")), ssh)
+    check("…SSH can be chosen (the form of a new tab, as the header's +)", ssh != "true", ssh)
     await browser.run(lambda: kinds().get_by_role("radio", name=re.compile("WebDAV")).click())
     await browser.run(lambda: kinds().get_by_role("button", name="Next").click())
     form = lambda: dialog("A new WebDAV endpoint")

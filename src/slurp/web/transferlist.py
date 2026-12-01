@@ -12,7 +12,7 @@ from .. import joblist, transferlist as TL, transferview as TV
 from .joblist import HEADER_CELL, PARTS_CELL, parts, symbol
 
 # where the TUI's texts name its keys, the web names its controls or says nothing (drafts, for Roman's OK)
-HINTS = {"summary": "", "tabs": " (+ in slurp's terminal)"}
+HINTS = {"summary": "", "tabs": TL.HINTS["tabs"]} # (+ is in the header here too)
 
 NAME_CELL = ('<q-td :props="props"><a role="link" tabindex="0" class="cursor-pointer text-primary text-weight-bold" '
              'style="text-decoration: underline" @click.stop="$parent.$parent.$emit(\'open\', props.row.id)" '

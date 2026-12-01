@@ -74,14 +74,21 @@ def test_the_list_and_what_acts_on_the_row_chosen(check, core, monkeypatch):
     click(view.buttons["test"])
     await until(core, lambda: "daint: connected (12 ms)" in user.notify.messages, 2)
     check("Test of a tab says how it is, to this browser", user.notify.messages[-1:] == ["daint: connected (12 ms)"] and core.xfer.notes == [], user.notify.messages)
+    from slurp.web import connwindow, sshform
+    opened_windows = []
+    async def open_connection(v, uid):
+      opened_windows.append(("window", v, uid))
+    async def edit_settings(v, uid):
+      opened_windows.append(("settings", v, uid))
+    monkeypatch.setattr(connwindow, "open_connection", open_connection)
+    monkeypatch.setattr(sshform, "edit_settings", edit_settings)
     emit(table, "open", "tab:daint")
-    await until(core, lambda: any("connection window" in m for m in user.notify.messages), 2)
-    check("its name (its window): a tab's is its connection window, which is in slurp's terminal: said, no dialog",
-          user.notify.messages[-1] == "daint: the connection window of a tab is in slurp's terminal" and top(user) is None, user.notify.messages)
+    await until(core, lambda: opened_windows, 2)
+    check("its name (its window): a tab's is its connection window, as in the terminal",
+          opened_windows == [("window", panel.view, 11)] and top(user) is None, opened_windows)
     click(view.buttons["edit"])
-    await until(core, lambda: any("SSH settings" in m for m in user.notify.messages), 2)
-    check("Edit… of a tab: its SSH settings are in slurp's terminal: said", user.notify.messages[-1] == "daint: the SSH settings of a tab are in slurp's terminal"
-          and top(user) is None, user.notify.messages)
+    await until(core, lambda: len(opened_windows) == 2, 2)
+    check("Edit… of a tab: its SSH settings (the form)", opened_windows[1:] == [("settings", panel.view, 11)], opened_windows)
     click(view.buttons["disconnect"])
     ok = await until(core, lambda: ("disconnect", 11) in core.calls and texts(rows_of(view)["daint"]["state"]).startswith("○ not connected"), 3)
     check("Disconnect of a tab: the app ends its session; every view sees it", ok and can() == ["connect", "edit", "globus", "open", "test"], (core.calls, can()))

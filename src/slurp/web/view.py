@@ -81,7 +81,8 @@ class TabPanel(SubtabPanel):
       with ui.row().classes("items-center gap-3") as self.connect_bar:
         self.connect_note = ui.markdown("")
         self.connect_button = ui.button("Connect", on_click=self.connect).props("no-caps")
-      self.login = LoginView(view.core, view.hub, view.client, uid, on_change=self.refresh)
+      from .tabs import through_cloudflare # (a passphrase, a password, a code is typed in it: said in a page that came through Cloudflare)
+      self.login = LoginView(view.core, view.hub, view.client, uid, on_change=self.refresh, cloudflare=lambda: through_cloudflare(view))
       self.login.card.visible = False
       # the subtabs: the job list, and what this browser opened on the tab (a job, an array): one each; its shells
       with ui.row().classes("items-center w-full no-wrap gap-2"):
@@ -238,22 +239,27 @@ class BrowserView:
       with self.tabs: # (always there, first, as the terminal's: New transfer and the endpoints are in it)
         with ui.tab(name=TRANSFERS, label=self.transfers_label()).classes("q-mr-md") as self.transfers_tab:
           ui.tooltip("the transfers of data between the tabs") # (in the tab: beside it, it would be a child of the tabs)
+      from . import tabsbar
+      tabsbar.add_button(self) # (+: a new tab, as the terminal's)
       ui.space()
       from .links import LinksControl
       self.links = LinksControl(self) # (the footer's words of links and drives, ⏱: of the tab shown)
-      self.connection = ui.label("").classes("text-sm").props('data-testid="connection"')
+      # (the state of the shown tab's connection; a click: its connection window, as on the terminal's footer)
+      self.connection = ui.label("").classes("text-sm cursor-pointer").props('data-testid="connection"').on("click", self.open_connection)
+      with self.connection:
+        ui.tooltip("the connection of the tab shown: a click opens its window")
       self.status_page = ui.link("", "#", new_tab=True).classes("text-sm text-white") # (its site's, while the login fails)
       self.status_page.visible = False
     self.area = ui.column().classes("w-full")
-    with self.area: # (the TUI's words; a browser adds no tabs: a draft, for Roman's OK)
-      self.no_tabs = ui.label("No tabs. The + button in slurp's terminal adds a connection (blank for the machine slurp runs "
-                              "on, or an SSH destination).").classes("q-pa-lg text-grey-7")
+    with self.area: # (the TUI's words)
+      self.no_tabs = ui.label(tabsbar.NO_TABS).classes("q-pa-lg text-grey-7")
     self.update(self.core.tabs())
     self.hub.subscribe(self.client, None, "tabs", self.update) # (the app pushes them when they change)
     self.hub.subscribe(self.client, None, "notice", self.notice, every_tab=True)
     self.hub.subscribe(self.client, None, "transfers", self.transfers_changed)
     self.hub.subscribe(self.client, None, "transfer-notice", self.transfer_notice)
     self.hub.subscribe(self.client, None, "link-notice", self.link_notice)
+    self.hub.subscribe(self.client, None, "tab-notice", self.link_notice) # (what someone did to a tab: shown the same way)
     self.client.on_delete(self.ended) # (the page gone: its work stops)
 
   def ended(self):
@@ -262,9 +268,18 @@ class BrowserView:
     if self.links is not None:
       self.links.ended()
 
+  async def open_connection(self):
+    """A click on the header's words of the connection: the connection window of the tab shown (web/connwindow.py);
+    none while it shows Transfers or no tab"""
+    if self.in_transfers or self.shown not in self.rows:
+      return
+    from .connwindow import open_connection
+    await open_connection(self, self.shown)
+
   def link_notice(self, data):
-    """What someone did to a link (made, extended, revoked, a new password), what a web link says: every browser
-    shows it, whatever it shows, titled with the link's tab"""
+    """What someone did to a link (made, extended, revoked, a new password), what a web link says, and what someone
+    did to a tab (added, its SSH settings saved, closed): every browser shows it, whatever it shows, titled with the
+    tab"""
     from .links import said
     title, message, severity, seconds = data
     said(message, severity, title, seconds) # (clear of the buttons of a link's window, which may be open)
@@ -356,6 +371,8 @@ class BrowserView:
       if item is None:
         with self.tabs:
           item = self.tab_items[row["id"]] = ui.tab(name=str(row["id"]), label=label)
+        from . import tabsbar
+        tabsbar.tab_made(self, row["id"], item) # (its ✕)
       elif item.label != label:
         item.label = label
         item.update()
@@ -419,6 +436,8 @@ class BrowserView:
     else:
       words = f"{row['where']} · {row['connection']}"
     text = " · ".join(part for part in (words, self.core.transfers()["footer"]) if part)
+    # (which tab this page shows: the app says who else shows a tab when one is closed, ui/webcore_tabs.py)
+    self.server.showing[self.client.id] = None if self.in_transfers else self.shown
     if self.connection.text != text:
       self.connection.text = text
     if self.links is not None: # (of the tab shown now)

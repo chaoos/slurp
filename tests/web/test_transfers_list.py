@@ -250,7 +250,7 @@ def test_the_actions_on_the_row_chosen(check, core, monkeypatch):
     check("New transfer: the wizard", ok, wizards)
     core.rows.clear()
     click(next(b for b in lst.box.descendants() if getattr(b, "text", "") == "✚ New transfer"))
-    await user.should_see("open the tabs of the clusters first (+ in slurp's terminal)")
+    await user.should_see("open the tabs of the clusters first (+)")
     check("…without a cluster tab: said, with where a tab is opened", len(wizards) == 2, wizards)
   simulate(core, scenario)
 

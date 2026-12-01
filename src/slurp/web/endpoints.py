@@ -16,9 +16,6 @@ from .transferlist import NAME_CELL, sym
 
 # where the TUI's texts name its keys, the web names its controls or says nothing (drafts, for Roman's OK)
 HINTS = {"open": "", "untested": " (Test)"}
-# what the terminal opens of a tab and the web UI does not yet (drafts)
-TAB_WINDOW = "{name}: the connection window of a tab is in slurp's terminal"
-TAB_SETTINGS = "{name}: the SSH settings of a tab are in slurp's terminal"
 LEVEL_BORDER = {"good": "#2e7d32", "warn": "#ff8f00", "bad": "#c62828"} # (the window's border, by its level)
 
 
@@ -190,7 +187,7 @@ class EndpointsView:
     self.refresh()
 
   async def open(self, eid):
-    """Its name (or Open): its window; a tab's is its connection window, which the web UI has not yet"""
+    """Its name (or Open): its window; a tab's is its connection window (web/connwindow.py)"""
     from .job_actions import tell
     if eid is None:
       return
@@ -198,8 +195,13 @@ class EndpointsView:
     e = self.current()
     if e is None:
       return
-    if e["is_tab"]:
-      tell(TAB_WINDOW.format(name=e["name"]), "information", EV.TITLE, 6)
+    if e["is_tab"]: # (a tab's window is its connection window, as the terminal's)
+      from .connwindow import open_connection
+      uid = e["uid"]
+      if uid is None:
+        tell(EV.not_open(e["name"]), "warning", EV.TITLE)
+      else:
+        await open_connection(self.panel.view, uid)
       return
     await EndpointWindow(self.panel, eid).show()
 
@@ -231,8 +233,13 @@ class EndpointsView:
     e = self.current()
     if e is None:
       return
-    if e["kind"] == "tab":
-      tell(TAB_SETTINGS.format(name=e["name"]), "information", EV.TITLE, 6)
+    if e["kind"] == "tab": # (a tab's Edit…: its SSH settings, as the terminal's)
+      from .sshform import edit_settings
+      uid = e["uid"]
+      if uid is None:
+        tell(EV.not_open(e["name"]), "warning", EV.TITLE)
+      else:
+        await edit_settings(self.panel.view, uid)
     elif e["kind"] == "local":
       tell(EV.NOTHING_TO_SET, "information", EV.TITLE, 4)
     else:

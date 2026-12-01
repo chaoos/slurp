@@ -171,6 +171,7 @@ class WebServer:
     self.version = ""     # NiceGUI's (the holder passes the paths of its own code for that version only)
     self.pages = {} # NiceGUI client id -> the web link its page came through (the holder's X-Slurp-Link)
     self.away = set() # the pages (client ids) without a socket (not connected yet, or dropped: kept for RECONNECT seconds): open in no browser now
+    self.showing = {} # NiceGUI client id -> the tab (its uid) the page shows now (none while it shows Transfers): BrowserView keeps it
     self.downloads = {} # key -> the file a page offered its browser (web/download.py)
     self.told = (0, 0) # the last end of pages: (pages told, pages that answered)
     self.lock = threading.Lock()
@@ -299,6 +300,7 @@ class WebServer:
     self.server = self.thread = self.path = self.inode = None
     self.pages.clear()
     self.away.clear()
+    self.showing.clear()
     log.info("web UI stopped")
 
   def end_link(self, link, message=SESSION_ENDED):
@@ -396,4 +398,5 @@ class WebServer:
     def deleted():
       self.pages.pop(client.id, None)
       self.away.discard(client.id)
+      self.showing.pop(client.id, None)
     client.on_delete(deleted)

@@ -6,6 +6,8 @@ Topics (data):
   tabs        the tabs and the state of their connections (None: every tab)
   jobs        the job list of the tab changed (listed, loaded, checked, its categories, its load started or ended)
   login       the tab's login: ("data", bytes) its output, ("new", None) a new login (start again from its snapshot)
+  connection  the snapshot of the tab's connection window is a new one (core.connection(uid): ui/webcore_tabs.py);
+              data None; published while some page shows that window
   notice      a notification nobody caused (an automatic reconnect, "connected to", a link event): (title, message,
               severity)
 Of no tab (published with the tab None, to every page that subscribed with uid ANY), besides tabs:
@@ -16,6 +18,8 @@ Of no tab (published with the tab None, to every page that subscribed with uid A
   links       the snapshot of the links and drives is a new one (core.links(): ui/webcore_links.py); data None
   link-notice what someone did to a link (made, extended, revoked, a new password) and what a web link says (a login,
               its relay lost): (title, message, severity, seconds), shown by every page whatever it shows
+  tab-notice  what someone did to a tab (added it, saved its SSH settings, closed it), with who did it: (the tab's
+              name, message, severity, seconds), shown by every page whatever it shows
 Subscribers must be quick: they run on NiceGUI's loop, which serves every browser."""
 
 import logging

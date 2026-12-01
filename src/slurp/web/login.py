@@ -14,10 +14,12 @@ ANSWERS = re.compile(r"\x1b\[[?>][\d;]*c|\x1b\[\d+;\d+R|\x1b\]\d+;rgb:[0-9a-fA-F
 class LoginView:
   """One browser's view of a tab's login (core: the app's WebCore, hub: the pages' subscriptions)"""
 
-  def __init__(self, core, hub, client, uid, on_change=None):
+  def __init__(self, core, hub, client, uid, on_change=None, cloudflare=None):
+    """cloudflare: a coroutine function -> whether the page came through a Cloudflare web link (asked when a login is
+    first shown: what is typed in it passes Cloudflare then, said over the terminal); None: not asked"""
     from nicegui import background_tasks, core as nicegui, ui # (NiceGUI is imported by server.import_nicegui first)
     from .hub import when_gone
-    self.core, self.client, self.uid, self.on_change = core, client, uid, on_change
+    self.core, self.client, self.uid, self.on_change, self.cloudflare = core, client, uid, on_change, cloudflare
     self.loop = nicegui.loop
     self.session = None  # the login it shows (its id), None: none
     self.done, self.code = False, None
@@ -31,6 +33,9 @@ class LoginView:
         self.again = ui.button("Log in again", on_click=self.log_in_again).props("flat dense no-caps")
         self.again.visible = False
         ui.button("✕", on_click=self.give_up).props("flat dense").tooltip("close the login: this gives up the connection")
+      from .tabs import cloudflare_note # (a passphrase, a password, a one-time code is typed below: decision L1.10 of M5)
+      self.note = cloudflare_note()
+      self.note.visible = False
       self.term = ui.xterm({"cols": 100, "rows": 30, "scrollback": 1000}, on_data=self.typed)
     self.unsubscribe = hub.subscribe(client, uid, "login", self.login_event)
     # (its page gone: the app no longer sends it the login's output; until end(), which says so itself)
@@ -86,6 +91,11 @@ class LoginView:
     ahead of its output that follows)"""
     if self.over:
       return False
+    if self.cloudflare is not None: # (once: a page's link does not change)
+      ask, self.cloudflare = self.cloudflare, None
+      self.note.visible = bool(await ask())
+      if self.client.is_deleted or self.over:
+        return False
     got = await self.core.login_view(self.uid, self.sink)
     if self.client.is_deleted:
       return False

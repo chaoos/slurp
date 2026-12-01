@@ -32,6 +32,7 @@ def test_web_imports_no_textual(check):
               "slurp.web.transfer_runs", "slurp.web.transferwizard", "slurp.web.pathpick", "slurp.web.endpoints", "slurp.web.endpoint_forms"] # (the Transfers tab)
   modules += ["slurp.web.jobview", "slurp.web.clipboard"] # (a job's view, the browser's clipboard)
   modules += ["slurp.linkview", "slurp.web.links", "slurp.web.linksetup", "slurp.web.linkwindow", "slurp.web.linklist", "slurp.web.drive"] # (links, drives)
+  modules += ["slurp.sshform", "slurp.connview", "slurp.web.tabs", "slurp.web.sshform", "slurp.web.tabsbar", "slurp.web.connwindow"] # (the tabs themselves)
   import pathlib
   import slurp.web
   there = {f"slurp.web.{f.stem}" for f in pathlib.Path(slurp.web.__file__).parent.glob("*.py") if f.stem != "__init__"}

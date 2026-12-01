@@ -1,5 +1,5 @@
 """The endpoints' forms in the web UI (NiceGUI's simulated browser): New endpoint… (which kind; a kind that cannot be
-made says why, SSH is in slurp's terminal), the form of an S3, SMB or WebDAV endpoint (the terminal's fields, texts and
+made says why, SSH is the form of a new tab), the form of an S3, SMB or WebDAV endpoint (the terminal's fields, texts and
 checks; Test asks the app; Save: refused, the form stays open and says why; saved, it is tested), Edit… (a secret the
 keyring has is said to be there, never shown), the form of a Globus endpoint and of a tab's link (Search, the
 collection chosen, Test, Remove the link). What is typed into a secret's field goes to the app and the keyring only: its
@@ -59,15 +59,26 @@ def test_new_endpoint_and_the_s3_form(check, core, monkeypatch, caplog):
     check("New endpoint…: a dialog that asks (a click beside it does not close it), the terminal's kinds in its order",
           dialog.props.get("no-backdrop-dismiss") is True and "New endpoint" in text_of(dialog) and list(labels) == ["ssh", "s3", "globus", "smb", "webdav"]
           and "This machine and the cluster tabs are endpoints already." in text_of(dialog), list(labels))
-    check("…SSH (a tab) is in slurp's terminal: cannot be chosen, says so; a kind that cannot be made here says why",
-          labels["ssh"]["label"] == "SSH: a cluster (it opens as a tab)  (in slurp's terminal: its + adds a tab)" and labels["ssh"].get("disable") is True
+    check("…SSH (a tab) is chosen at first, as in the terminal; a kind that cannot be made here says why",
+          labels["ssh"]["label"] == "SSH: a cluster (it opens as a tab)" and not labels["ssh"].get("disable")
           and labels["smb"]["label"].endswith("(needs rclone on this machine (rclone.org/install))") and labels["smb"].get("disable") is True
-          and not labels["s3"].get("disable") and kinds.value == "s3", labels)
+          and not labels["s3"].get("disable") and kinds.value == "ssh", labels)
     click(button(dialog, "Cancel"))
     await closed(user, core)
     check("…Cancel: nothing", top(user) is None and len(core.manager.endpoint_store.defs) == 1)
+    from slurp.web import tabsbar
+    added = []
+    async def add_tab(view):
+      added.append(view)
+    monkeypatch.setattr(tabsbar, "add_tab", add_tab)
     click(new)
     click(button(await opened(user, core), "Next"))
+    await until(core, lambda: added, 3)
+    check("…SSH → Next: the form of a new tab (the header's +), no endpoint's form", len(added) == 1 and top(user) is None, added)
+    click(new)
+    dialog = await opened(user, core)
+    radio(dialog).set_value("s3")
+    click(button(dialog, "Next"))
     await until(core, lambda: top(user) is not None and "A new S3 endpoint" in text_of(top(user)), 3)
     form = top(user)
     words = text_of(form)

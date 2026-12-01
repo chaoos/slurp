@@ -16,12 +16,13 @@ from slurp.transfer.manager import Manager
 from slurp.ui.webcore_transfers import TransferCommands
 
 from fake_links import LinkApp
+from fake_tabs import TabApp
 
 
-class TransferApp(LinkApp):
+class TransferApp(TabApp, LinkApp):
   """The app, as the manager and the transfers' commands ask it: the tabs (the core's ClusterState objects, in the
   order of its rows), the manager, notify (kept: notes), call_from_thread (queued: pump), what it publishes; and as the
-  links' commands ask it (fake_links.LinkApp)"""
+  links' commands ask it (fake_links.LinkApp) and the tabs' (fake_tabs.TabApp: a tab added, changed, closed)"""
   def __init__(self, core):
     self.core = core
     self.calls = queue.Queue()
@@ -32,6 +33,7 @@ class TransferApp(LinkApp):
     self.kinds = {"ssh": "", "globus": "", "s3": "", "smb": "", "webdav": ""}
     self.webui = types.SimpleNamespace(running=True, publish=self.publish)
     self.setup_links()
+    self.setup_tabs()
     self.transfers = Manager(self, M.Store(), E.EndpointStore())
     self.transfers.listeners.append(core.transfers_changed)
     self.transfers.notices.append(lambda t, message, severity, seconds:
@@ -61,24 +63,6 @@ class TransferApp(LinkApp):
 
   def transfer_deleted(self, t):
     self.deleted.append(t.id)
-
-  def add_cluster(self, destination, activate=True):
-    """A tab opened again (Open its tab): a row and its ClusterState"""
-    from nicekit import tab
-    from slurp.state import ClusterState
-    where = (destination.get("ssh") or {}).get("host") or destination.get("destination") or ""
-    cluster = ClusterState(where, where)
-    # (a uid of its own: the app's counter gives small numbers, which may be those the tests gave their tabs' rows)
-    cluster.uid = max([1000, *self.core.clusters, *(row["id"] for row in self.core.rows)]) + 1
-    cluster.pre_login = destination.get("pre_login", "")
-    self.core.rows.append(tab(cluster.uid, where, where, "○ not connected", "warn", where, "new", ready=False, needs_login=True))
-    self.core.clusters[cluster.uid] = cluster
-    self.core.calls.append(("add_cluster", where, activate))
-    return cluster
-
-  def connect_from_view(self, cluster):
-    self.core.calls.append(("connect", cluster.uid))
-    return True
 
   def pump(self):
     while True:

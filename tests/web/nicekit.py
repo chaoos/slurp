@@ -10,6 +10,7 @@ from fake_diagnostics import FakeDiagnosticCommands
 from fake_endpoints import FakeEndpointCommands
 from fake_links import FakeLinkCommands
 from fake_shells import FakeShellCommands
+from fake_tabs import FakeTabCommands
 from fake_transfers import FakeTransferCommands
 from fake_transferwizard import FakeTransferWizardCommands
 
@@ -24,7 +25,7 @@ TABS = [tab(10, "Local", "this machine", "● local", "good"),
 
 
 class FakeCore(FakeCheckCommands, FakeDiagnosticCommands, FakeActionCommands, FakeCancelCommands, FakeShellCommands,
-               FakeLinkCommands, FakeTransferCommands, FakeTransferWizardCommands, FakeEndpointCommands):
+               FakeTabCommands, FakeLinkCommands, FakeTransferCommands, FakeTransferWizardCommands, FakeEndpointCommands):
   """What the app gives the web UI (ui/webui.py's WebCore): the tabs as plain data, the commands (recorded), a login
   (login_view's answer: login; its sink: sinks)"""
   def __init__(self, rows=()):
@@ -35,6 +36,7 @@ class FakeCore(FakeCheckCommands, FakeDiagnosticCommands, FakeActionCommands, Fa
     self.clusters = {} # uid -> ClusterState (the tabs' shared objects, as the app has them)
     self.setup_transfers() # (fake_transfers.py: the transfers' snapshot, a real manager on first use)
     self.setup_links() # (fake_links.py: the links' snapshot, the knobs; a real ShareManager with the stand-in app)
+    self.setup_tabs() # (fake_tabs.py: the connection windows' snapshots, the knobs)
 
   def tabs(self):
     return list(self.rows)

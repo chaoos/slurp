@@ -16,7 +16,6 @@ from .. import endpointview as EV
 from .joblist import STYLE_CLASS
 
 # what the terminal says with its keys, or of its own medium, and the web says in its own way (drafts, for Roman's OK)
-SSH_IN_TERMINAL = "in slurp's terminal: its + adds a tab"
 DEVELOPERS_OPENED = f"opened in a new browser tab (nothing opened? Copy its link: {EV.DEVELOPERS})"
 LOGIN_OPENED = "opened in a new browser tab (nothing opened? Copy its link into a browser)"
 SECRET = 'dense outlined stack-label autocomplete="new-password"' # (a secret's field: no browser's password manager offers to keep it)
@@ -86,7 +85,7 @@ async def new_endpoint(view):
   panel = panel_of(view)
   try:
     snapshot = await panel.need_endpoints("new endpoint")
-    offered = EV.kind_choices({**(snapshot["kinds"] or {}), "ssh": SSH_IN_TERMINAL}) # (a browser adds no tabs)
+    offered = EV.kind_choices(snapshot["kinds"] or {})
     first = next((kind for kind, _, why in offered if not why), None)
     with asking() as dialog, ui.card().classes("w-full max-w-2xl"):
       ui.label(EV.NEW_TITLE).classes("text-weight-bold")
@@ -98,6 +97,10 @@ async def new_endpoint(view):
     kind = await answer_of(dialog)
   finally:
     panel.release_endpoints("new endpoint")
+  if kind == "ssh": # (SSH: a cluster, which opens as a tab: the form of a new tab, as the terminal's)
+    from .tabsbar import add_tab
+    await add_tab(view)
+    return None
   return await edit_endpoint(view, None, kind) if kind else None
 
 

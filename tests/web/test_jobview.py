@@ -108,12 +108,12 @@ def test_a_job(check, core, monkeypatch, tmp_path):
     check("a step: all its fields in the pager", p is not None and p.lines[:3] == ["JobID    9001.0", "JobName  app", "State    COMPLETED"]
           and p.refresher is None and "9001 · step 9001.0" in subtab_labels(user), p and p.lines)
     for b in user.find(ui.button).elements:
-      if b.props.get("size") == "xs" and b.parent_slot.parent.label != "job 9001": # (the texts' ✕: the job's stays)
+      if b.props.get("size") == "xs" and b.props.get("data-testid") != "tab-close" and b.parent_slot.parent.label != "job 9001": # (the texts' ✕: the job's stays)
         emit(b, "click.stop", {})
     ok = await until(lambda: subtab_labels(user) == ["Jobs", "job 9001"])
     check("✕ closes a file's subtab", ok, subtab_labels(user))
     for b in user.find(ui.button).elements:
-      if b.props.get("size") == "xs": # (the subtab's ✕)
+      if b.props.get("size") == "xs" and b.props.get("data-testid") != "tab-close": # (the subtab's ✕, not a tab's in the header)
         emit(b, "click.stop", {})
     ok = await until(lambda: subtab_labels(user) == ["Jobs"])
     check("✕ closes its subtab: the job list again", ok)
