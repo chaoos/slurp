@@ -680,7 +680,7 @@ def copy_text(link, what, web_ui=True, web=False):
   """What a Copy of a link's window puts on the clipboard -> (text, what it is called: "copied …"), or None: not
   there (any more). what: "password", "command <n>" (link_commands), "helper" (the slurp:// link of the slurp helper),
   "address" (a Cloudflare link's). Of the link itself: its masked copy gives dots. web: for a page of the web UI (a
-  command is called what link_commands calls it there)"""
+  command is called what link_commands calls it there). A command only of a link that is ready (COMMANDS_WAIT)"""
   if what == "password":
     return (link.password, f"the password of link {link.id}") if link.auth == "password" else None
   if what == "helper":
@@ -689,6 +689,8 @@ def copy_text(link, what, web_ui=True, web=False):
   if what == "address":
     return (link.url(), f"the address of link {link.id}") if link.cloudflare and link.ready() else None
   if what.startswith("command "):
+    if not link.ready(): # (its relay was lost meanwhile: a command with no port, or with the address that is gone)
+      return None
     commands = share.client_commands(link, web_ui)
     try:
       title, text, _ = commands[int(what.split(" ", 1)[1])]

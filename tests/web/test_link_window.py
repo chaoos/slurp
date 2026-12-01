@@ -406,6 +406,13 @@ def test_copy_hands_the_real_text_to_the_clipboard_only(check, core, monkeypatch
     click(copy_of(dialog, "link-command-0"))
     await until(core, lambda: len(browser.copied) == 5)
     check("…a Cloudflare link's address: the same", browser.copied[4:] == [f"https://words-{cloud.id}.trycloudflare.com/?token={TOKEN}"] and browser.leaks(*secrets) == [])
+    # a relay lost since the window drew its commands (within the last second: the page does not know yet)
+    cloud.relay_state, n = "broken", len(browser.copied)
+    click(copy_of(dialog, "link-command-0"))
+    await eventually(lambda: LV.COMMANDS_WAIT in notes(user))
+    check("a Copy of a command whose link is not ready any more: refused in the terminal's words, nothing copied, nothing said to be",
+          len(browser.copied) == n and notes(user)[-1] == LV.COMMANDS_WAIT and browser.leaks(*secrets) == [], notes(user)[-1:])
+    cloud.relay_state = "ready"
     # what is not there any more
     core.manager_links.links.remove(cloud) # (the app dropped it; the page's snapshot does not know yet)
     click(copy_of(dialog, "link-command-0"))

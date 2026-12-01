@@ -451,12 +451,17 @@ class LinkCommands:
 
   async def link_copy(self, link_id, what):
     """What a Copy of a link puts on the clipboard: the real text, for the page to hand to the browser's clipboard and
-    never to show -> (text, what it is called) or None (the link is gone, it has no such thing). what: "password",
-    "command <n>" (linkview.link_commands), "helper" (its slurp:// link: also what Open on my computer opens),
-    "address" (a Cloudflare link's URL)"""
+    never to show -> (text, what it is called), None (the link is gone, it has no such thing), or (None, why not): a
+    command of a link that is not ready (its relay was lost since the page drew it: the terminal's words). what:
+    "password", "command <n>" (linkview.link_commands), "helper" (its slurp:// link: also what Open on my computer
+    opens), "address" (a Cloudflare link's URL)"""
     def text():
       link = self.link_of(link_id)
-      return None if link is None or not isinstance(what, str) else LV.copy_text(link, what, True, web=True)
+      if link is None or not isinstance(what, str):
+        return None
+      if what.startswith("command ") and not link.ready():
+        return None, LV.COMMANDS_WAIT
+      return LV.copy_text(link, what, True, web=True)
     return await self.call(text)
 
   async def link_extend(self, link_id, seconds, by=""):

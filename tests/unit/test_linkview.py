@@ -99,6 +99,10 @@ def test_a_links_window(check):
   check("a Copy's text and what it is called", LV.copy_text(l, "password") == (l.password, f"the password of link {l.id}")
         and LV.copy_text(l, "command 0") == (sh.client_commands(l)[0][1], sh.client_commands(l)[0][0]) and LV.copy_text(l, "command 99") is None
         and LV.copy_text(l, "nonsense") is None and LV.copy_text(l, "address") is None)
+  l.relay_state = "broken"
+  check("…no command of a link whose relay is not ready (it would have no port, or the address that is gone); its password still",
+        not l.ready() and LV.copy_text(l, "command 0") is None and LV.copy_text(l, "password") == (l.password, f"the password of link {l.id}"))
+  l.relay_state = "ready"
   check("a long command: cut, Copy has all of it", LV.shown_command("x" * 401) == "x" * 90 + " … (401 characters: use Copy)" and LV.shown_command("x" * 400) == "x" * 400)
   w = link("web", relay="cloudflare", web_token="SECRET-TOKEN", web_port=8001); w.auth, w.uses, w.relay_state, w.public_host, w.relay_port = "token", None, "ready", "a-b.trycloudflare.com", 443
   rows = dict(LV.link_rows(w, this_view=True, now=now))
