@@ -265,6 +265,12 @@ def test_a_web_link_from_a_browser(check, monkeypatch):
         ok = await until(pilot, lambda: core.links()["pages"] == {link.id: 2})
         check("the pages of the web UI open through it: counted (decision 5), in the terminal's table too", ok and app.webui.link_pages() == {link.id: 2}
               and LV.plain(LV.link_table([link], pages=app.webui.link_pages())[0][1][7]).endswith(" · 2 pages of the web UI open"), core.links()["pages"])
+        server.away = {"p1"} # (its socket dropped: loaded again, or its browser tab closed; NiceGUI keeps it for some seconds)
+        ok = await until(pilot, lambda: core.links()["pages"] == {link.id: 1})
+        check("…a page whose socket dropped is not counted while it is kept (a page loaded again is one page, not two)", ok, core.links()["pages"])
+        server.away = set()
+        ok = await until(pilot, lambda: core.links()["pages"] == {link.id: 2})
+        check("…back: counted again", ok, core.links()["pages"])
         check("…a page that went has no setup open any more", app.web_setup_pages == {"p2"})
         server.pages.pop("p2")
         ok = await until(pilot, lambda: app.web_setup_pages == set())

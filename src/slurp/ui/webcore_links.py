@@ -113,15 +113,17 @@ class LinkCommands:
     self.link_flush = False
     self.links_update()
 
-  def links_update(self, pages=None):
+  def links_update(self, pages=None, away=()):
     """(on Textual's loop: each second while the web UI runs, and when something changed) The snapshot again,
     published when it differs. pages: {a page's client id: the web link it came through} of the pages open now (None:
-    not known): a page that went without saying so shows nothing any more, and has no setup open"""
+    not known): a page that went without saying so shows nothing any more, and has no setup open. away: those of
+    them whose socket dropped (a page loaded again, a closed browser tab: NiceGUI keeps it for some seconds, in case
+    it comes back): not counted as open through their link"""
     try:
       if pages is not None:
         self.link_viewers = {v: uid for v, uid in self.link_viewers.items() if v[0] in pages}
         self.app.web_setup_pages = {p for p in self.app.web_setup_pages if p in pages or p in self.link_making}
-        self.link_pages = dict(pages)
+        self.link_pages = {p: link for p, link in pages.items() if p not in away}
       new, mark = self.links_snapshot()
       old, self.link_data, self.link_mark = self.link_mark, new, mark
       if old is None or old[0] != mark[0] or self.link_viewers and old[1] != mark[1]:

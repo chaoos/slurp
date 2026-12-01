@@ -170,6 +170,7 @@ class WebServer:
     self.own_dir = False  # (its directory was made for it: removed with it)
     self.version = ""     # NiceGUI's (the holder passes the paths of its own code for that version only)
     self.pages = {} # NiceGUI client id -> the web link its page came through (the holder's X-Slurp-Link)
+    self.away = set() # the pages (client ids) whose socket dropped: kept for RECONNECT seconds, but open in no browser now
     self.downloads = {} # key -> the file a page offered its browser (web/download.py)
     self.told = (0, 0) # the last end of pages: (pages told, pages that answered)
     self.lock = threading.Lock()
@@ -297,6 +298,7 @@ class WebServer:
         pass
     self.server = self.thread = self.path = self.inode = None
     self.pages.clear()
+    self.away.clear()
     log.info("web UI stopped")
 
   def end_link(self, link, message=SESSION_ENDED):
@@ -380,8 +382,16 @@ class WebServer:
     link = request.headers.get("x-slurp-link", "")
     self.pages[client.id] = link
     def connected():
+      self.away.discard(client.id)
       if socket_header(client, b"x-slurp-link") != link:
         log.info("a page's socket came through another web link than the page: loaded again")
         client.run_javascript("location.reload()")
     client.on_connect(connected)
-    client.on_delete(lambda: self.pages.pop(client.id, None))
+    def disconnected(): # (a reload, a closed tab: not counted as open while NiceGUI keeps it)
+      if not client.has_socket_connection:
+        self.away.add(client.id)
+    client.on_disconnect(disconnected)
+    def deleted():
+      self.pages.pop(client.id, None)
+      self.away.discard(client.id)
+    client.on_delete(deleted)

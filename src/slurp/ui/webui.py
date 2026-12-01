@@ -188,7 +188,7 @@ class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands,
     for cluster in self.app.clusters:
       c = cluster.connection
       if not cluster.destination:
-        where, level, words = "this machine", "good", "local"
+        where, level, words = "the machine slurp runs on", "good", "local" # (in a page "this machine" is the browser's computer)
       elif c is None:
         where, level, words = cluster.destination, "warn", "not connected"
       else:
@@ -371,7 +371,7 @@ class WebUI:
       if self.core.update():
         self.publish(None, "tabs", self.core.tabs())
       self.core.transfers_update(tuple(self.server.pages)) # (after the tabs: an endpoint's state reads its tab's row)
-      self.core.links_update(dict(self.server.pages))
+      self.core.links_update(dict(self.server.pages), set(getattr(self.server, "away", ()))) # (a test's stand-in server has no away)
       self.app.show_warnings() # (also those of a browser's work: to the views showing their tab)
       self.server.keep_fresh()
       if not self.healing and not self.server.socket_ok():
