@@ -123,7 +123,10 @@ class LinkList:
   # ---- the rows
   def draw(self):
     """The drive and the table from the snapshot of the moment. The rows are sent to the browser only when they
-    changed, by their keys: it keeps where the table is scrolled to and what has the focus"""
+    changed, by their keys: it keeps where the table is scrolled to and what has the focus. While a link with an end
+    or an open session is listed they change each second (how long it is valid, how long the session lasts): a few
+    rows of text, sent while the list is open; counted in the browser instead, the terminal's words would be made a
+    second time, in JavaScript"""
     if self.dialog.is_deleted:
       return
     if self.draw_drive is not None:
