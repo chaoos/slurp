@@ -3,7 +3,7 @@
 `W` (**This slurp in your browser**) and its web links open slurp as a **web page**: the same slurp as in the
 terminal, with its tabs, their connections and their jobs, beside the terminal (both work at the same time), and in
 any number of browsers, each with its own view. How a browser gets there (the links, the token, Cloudflare) is in
-[One slurp, several views](web-access.md); the terminal page (this very screen in the browser) stays at `/terminal`.
+[One slurp, several views](web-access.md); the terminal page (slurp's terminal in the browser) stays at `/terminal`.
 
 The web UI needs the Python package `nicegui` 4.1 or newer (`pip install "slurp-ui[web]"`). It has no keys of its
 own: what the job list, the job window, the array window and the file windows reach by a key is a button, a checkbox
@@ -12,9 +12,11 @@ The categories window, the guides and the rest of the terminal's windows follow;
 terminal is said under [Transfers](#transfers).
 
 A dialog that asks for something (Notes…, Categorize…, Cancel job's why, Restart, Run array, a progress file, where
-a shell opens, which node, the transfer wizard, its path picker, an endpoint's form, the Globus login) closes only by
-its buttons or Esc, as the terminal's windows: a click beside it leaves it open, with what you typed. One that only
-shows something (a file's end, a help, ids to copy, an endpoint's window) closes also by a click beside it. A dialog
+a shell opens, which node, the transfer wizard, its path picker, an endpoint's form, the Globus login, the setup of
+a link, Extend lifetime…, Revoke's and Disconnect's questions, the warning before a web link ends, Map a directory…)
+closes only by its buttons or Esc, as the terminal's windows: a click beside it leaves it open, with what you typed.
+One that only shows something (a file's end, a help, ids to copy, an endpoint's window, a link's window, the list of
+links, the helper's setup) closes also by a click beside it. A dialog
 with a login's terminal in it gives its keys to that login, Esc too: only its buttons close it.
 
 ## Shared, and each browser's own
@@ -25,12 +27,14 @@ one browser shows in the others and in the terminal. Each browser has its own vi
 browser starts on the terminal's), the subtabs it opened, the job list's sort, filter, **Only problems**, marks,
 **group arrays** and opened arrays, and its own shells. The transfers and their endpoints are slurp's too; a
 browser's own are whether it shows the Transfers tab, the subtabs it opened there, the sort of the list and the row
-chosen in it.
+chosen in it. The links and the tabs' drives are slurp's as well ([Links](#links)); a browser's own is only the row
+chosen in their list.
 
-Notifications go to the view that caused them; those nobody caused (an automatic reconnect, `connected to …`, a
-web link's logins and losses, the rules of the categories, a drive's own events, the warnings slurp's threads log)
-go to the terminal and to every browser that shows their tab. What a transfer says on its own (a run ended: `done`,
-`failed: …`, `paused`) goes to the terminal and to every browser, whatever it shows.
+Notifications go to the view that caused them; those nobody caused (an automatic reconnect, `connected to …`, the
+logins and losses of a tab's shell and drive links, the rules of the categories, a drive's own events, the warnings
+slurp's threads log) go to the terminal and to every browser that shows their tab. What a transfer says on its own (a
+run ended: `done`, `failed: …`, `paused`), what a web link says (a login, its relay lost) and what someone did to a
+link (made, extended, a new password, revoked) go to the terminal and to every browser, whatever it shows.
 
 ## Tabs and connecting
 
@@ -269,10 +273,79 @@ In slurp's terminal only, each said so where the browser would open it: **New en
 the terminal's `+` adds it), a tab's connection window (the name of a tab's row in Endpoints) and a tab's SSH
 settings (**Edit…** of a tab's row). A transfer's **Open its tab** does work from a browser.
 
+## Links
+
+The terminal's links ([Shells and drives on your own machine](links.md), the web links of
+[One slurp, several views](web-access.md)) are made, shown and ended in a browser too, with the terminal's windows,
+texts and questions. They are slurp's, the same in every view. What someone does to a link (made, extended, a new
+password, revoked) is said in the terminal and in every browser, whatever it shows, with who did it (*in slurp's
+terminal*, *from a browser (through web link …)*), and written to the log of links. A browser may do what the
+terminal may: also make a web link, which gives all of slurp as the link it came through did.
+
+**In the header**, on every tab: **This slurp in your browser…** (the setup of a web link; not there where slurp
+cannot make one), **⏱ 59:12**, the time left of the web link that ends first (marked in its last five minutes; a click
+opens that link's window), and what the terminal's footer says of the shown tab's links and its drive
+(`⇄ 2 links, 1 session open  ⛁ ~/mnt/daint`, red while the drive does not answer; `⇄ Links` while there is nothing;
+on the Transfers tab: of the web links). A click on these words opens the list.
+
+**Making a link.** **Shell on the cluster** and **Shell…** of a running job ask where: **In slurp**, or **From your
+own terminal…** (it cannot be clicked, and says why, where the machine slurp runs on cannot make links). **⏏ Map a
+directory…** (next to Shell on the cluster) has **Make a link…** for a drive on your own machine. Each opens the
+terminal's setup, as does **This slurp in your browser…**: the relays, the fields of the one chosen and the box that
+says what it means (typing `ssh-j.com` or `direct://host:port` into the custom relay's field picks that choice),
+**Logins**, **Expires after**, **Login with** a password or your public key, **Read only** for a drive; for a web
+link also Cloudflare, which has no logins and no password, and asks before cloudflared is downloaded. **Create link**
+makes the link; what slurp refuses is said in the dialog, which stays open with what was typed. Then the link's
+window opens (also when the setup was closed while slurp still made the link). A reload of the page loses a setup
+that is not created yet.
+
+**A link's window** shows its state, counted each second (Started, Valid, Relay, Logins, Host key, Sessions), what
+its relay means if a third party runs it, and, once the relay is ready, the commands for your own machine, each with
+**Copy**. **The link's password and the token in a web link's URL are dots in the page.** They are never text in it,
+nor in a tooltip, a notification or anything else sent to the browser: **Copy** puts the real password, command or
+URL on the clipboard of the browser that clicked, and says only what it copied. A browser that does not let the page
+write its clipboard (it does over https and on localhost) is told so, and the secret is not shown instead: open slurp
+at such an address, or copy it in slurp's terminal. On a page that came through a Cloudflare web link, a note in the
+window says that Cloudflare carries what is copied there, and can read it. The link the page came through says
+**◀ this page came through this link**. **New password** (the old one stops working), **Extend lifetime…** (how much
+longer, from 1 hour to 1 week), **Revoke** (asked first) and **Close** (the link stays) are the terminal's; what they
+did is said by slurp to every view. Revoke of the link the page came through warns that this may end this page, and
+every other page that came through it: such a page then says *Session ended.*
+
+**The slurp helper** ([The slurp helper](helper.md)) in a link's window: **Open on my computer** hands the helper's
+link to the browser the page is in, which starts the helper on its computer (nothing happens where the helper is not
+set up); **Copy helper link** to open it by hand; **Set up the helper…** shows how, for Windows and Linux, with
+**Copy the setup command** and **Download the setup** (the setup file, as a download of this browser).
+
+**Before a web link ends**, five minutes ahead, the pages that came through it show the terminal's warning (the
+terminal shows it too): **Not now**, **Its window**, **Extend lifetime…**. A relay that ends its tunnel (pinggy's free
+hour) is said the same way, and cannot be extended. The countdown is in every browser.
+
+**The list** (a click on the header's words) is the links' part of the terminal's connection window: first the drive
+of the tab shown, then the table of that tab's links and the web links, each with its sessions under it (a drive
+link: its folders), their health, times, relay or client, logins and traffic. The link the page came through is
+marked **◀ this page**; a web link's row counts the pages of the web UI open through it (*2 pages of the web UI
+open*, in the terminal's table too). A click chooses a row, the note under the table says what it is, and the bar
+above acts on it: **Open** (or a click on a link's id) opens the link's window over the list, **Disconnect** ends the
+session chosen, after the terminal's question. A page knows the link it came through, not which session is its own:
+for a session of that link the question warns that disconnecting it may end this page. On the Transfers tab the list
+has the web links only, and no drive.
+
+**A tab's drive** ([Shells and drives on your own machine](links.md)) is mounted **on the machine slurp runs on**, not on the browser's computer:
+the list's section (*Drive of daint · On the machine slurp runs on (host)*) and the window **⏏ Map a directory…**
+say so. The section shows its state, where its files come from and sshfs's messages, with the buttons that fit:
+**Mount…** (the window), **Unmount**, **Remount**, **Force unmount** (asked first). The window: **Directory** (the
+tab's places, or a path of the cluster typed in), **Mount at** (a path on the machine slurp runs on), **Read only**,
+**Mount here** or **Unmount**; while it is mounted the fields cannot be changed, and on the local tab it is not
+possible (its files are there already). How a mount went is told to the browser that asked, and to the terminal.
+
+What a page is told of links and drives is shown at its bottom left, clear of the buttons of their dialogs.
+
 ## Shells in the browser
 
 **Shell on the cluster** (next to the subtabs) opens a shell on the tab's login node in a subtab of this browser's
-(asked where, as in the terminal), **Shell…** of a running job one on a node of the job. They are this browser's own,
+(asked where, as in the terminal: **In slurp**, or **From your own terminal…**, a link: see [Links](#links)),
+**Shell…** of a running job one on a node of the job. They are this browser's own,
 not the terminal's: **Start again** after it ended, **ⓘ Help** (copying and pasting, the keys a browser keeps for
 itself, **Copy the screen**), ✕ closes it. A shell stays a while after its page goes (a reload of the same browser
 tab gets it back, as it was): *Browser shells* in Options (5 minutes; 0: it ends with its page). It ends with its tab,

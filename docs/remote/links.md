@@ -26,6 +26,11 @@ PuTTY, …). **Map a directory…** (in the menu, `F`) asks where your login dir
 
 The node of a job only gets shells, never a drive.
 
+The web UI has all of this in a page ([The web UI: Links](web-ui.md#links)): **From your own terminal…** where a
+shell opens, **Map a directory…**, the setup, a link's window and the list of links and sessions. There a link's
+password is shown as dots, and **Copy** puts it on the browser's clipboard; a drive mounted from a page is mounted on
+the machine slurp runs on, as from the terminal.
+
 It works wherever your machine is, also when slurp runs behind several hops:
 slurp runs a small SSH server for each link (on `127.0.0.1` only) and connects
 out to a **relay**; your `ssh` connects out to the same relay and jumps through
@@ -103,7 +108,9 @@ minutes), red *no answer* or *relay lost*. A drive is one row, and under it one
 row per folder its clients mounted (`/scratch/…`, the login directory, …, as
 the client's first request names it), with how often that folder's
 connection was made again (sshfs and the helper reconnect by themselves).
-Logins, wrong passwords and lost relays are notified, the footer shows open
+Logins, wrong passwords and lost relays are notified, and so is a link made,
+extended, revoked or given a new password, with who did it (in slurp's terminal, or from a browser through which web
+link); the footer shows open
 links and sessions, and quitting with open sessions asks first. Every link and
 session is written to `~/.local/state/slurp/links.log` (never a password);
 slurp's host key is `~/.config/slurp/link_host_key`.

@@ -15,7 +15,7 @@ version may need the helper of the same version).
   its pending tasks), and the browser's own shells, on the tab or on a job's node: they stay a while after their page
   goes (Options: *Browser shells*, 5 minutes) and come back with a reload of the same browser tab. What the job list,
   the job window, the array window and the file windows reach by a key is a button there; the categories window, the
-  guides and the rest follow. See [The web UI](remote/web-ui.md). The terminal page (this very screen in
+  guides and the rest follow. See [The web UI](remote/web-ui.md). The terminal page (slurp's terminal in
   the browser, with Take over) is at `/terminal`. It needs `nicegui`, now in the `web` and `all` extras; without it the
   web links open the terminal page, as before.
 - **The web UI**'s files: a directory in a subtab, as the terminal's directory window (the places, Shell here, the
@@ -39,6 +39,20 @@ version may need the helper of the same version).
   browser. A secret typed in a form goes to slurp and the keyring of the machine slurp runs on, and is never sent
   back to a browser; a page that came through a Cloudflare link says that Cloudflare carries what is typed. In the
   terminal only: New endpoint… → SSH, a tab's connection window and its SSH settings.
+- **The web UI**'s links: the header says what the terminal's footer says of the shown tab's links and its drive (a
+  click: the list of links and sessions, as the connection window's, with the tab's drive) and counts down to the web
+  link that ends first (⏱), with the terminal's warning five minutes before in the pages that came through it.
+  **From your own terminal…** where a shell opens, **Map a directory…** beside Shell on the cluster and **This slurp
+  in your browser…** in the header open the setup of a link (the relays with what each means, logins, expiry, a
+  password or a key, Cloudflare for a web link); then the link's window: its state, the commands with **Copy**, the
+  slurp helper (**Open on my computer** by the browser itself, **Set up the helper…** with the setup as a download),
+  **New password**, **Extend lifetime…**, **Revoke**. A link's password and the token of a web link's URL are dots in
+  the page and never sent to it as text: only **Copy** puts the real one on the browser's clipboard; a page that came
+  through a Cloudflare link says that Cloudflare carries what is copied. In the list, **Open** and **Disconnect** act
+  on the row chosen, the link a page came through is marked (**◀ this page**; revoking it or disconnecting a session
+  of it warns that this may end this page), and a tab's drive is mounted, unmounted and remounted **on the machine
+  slurp runs on**, said so in its titles. A browser may make, extend and revoke links as the terminal, web links
+  included. See [The web UI: Links](remote/web-ui.md#links).
 - Links with the web UI: a link made, extended, revoked or given a new password in a browser is said in the terminal
   (*link … made from a browser (through web link …)*) and written to the log of links with who did it; what is done
   in the terminal is said to the browsers. What a web link says (a login, its relay lost) goes to every browser,
@@ -49,7 +63,10 @@ version may need the helper of the same version).
   direct relay's texts, Cloudflare's note and the question before cloudflared is downloaded, *Map a directory*
   (**On the machine slurp runs on (host)**, Mount at), the connection window's **Drive on the machine slurp runs
   on**, what sshfs or FUSE is missing where, an endpoint's and the Globus login's notes on the keyring, and some
-  refusals of transfers. Labels stay (*Local (this machine)*, *rclone … on this machine*).
+  refusals of transfers, the Globus route's picture (*not through the machine slurp runs on*), and the link's state
+  while cloudflared is installed. Labels stay (*Local (this machine)*, *rclone … on this machine*).
+- A web link's window: the tunnel's note says that ssh asks for the password *(above)*; it said *(below)*, and the
+  password is above the commands.
 - Transfers, in the terminal too: the automatic reload is shared by the views of the transfers (a view's reload
   counts for the others: every endpoint was tested once per view), and the countdown counts from the last reload by
   any of them.

@@ -81,7 +81,9 @@ without being told (its link got a new address, its connection is down) says so 
 When no web link is left (revoked, expired), the web view stops listening.
 In the connection window's Links, the session of the browser you are on is
 marked **◀ this view**. Disconnecting it, or revoking its link, warns first
-that this ends the very view you are using.
+that this ends the very view you are using. The web UI has the same in a page ([Links](web-ui.md#links)): the
+countdown and the warning, a web link's setup and window, the list; there the link a page came through is marked
+**◀ this page**, and a web link's row counts the pages of the web UI open through it.
 
 `--serve` ([Browser access](../remote/browser.md)) is different: every browser tab gets its own new slurp.
 
@@ -94,7 +96,11 @@ a login node. Only the holder does, and it passes a browser's requests on to it 
 UI's own code, the same for everyone, to anyone who reaches the holder):
 
 - **The page needs the token of a live web link in its URL, every time.** The token is not passed on to the web UI,
-  and it is not in the page. A web link's token opens nothing once the link ended. (Until no link has a token of its
+  and the page it opens does not have it. A link's window in the web UI ([Links](web-ui.md#links)) shows a link's
+  password and the token of a web link's URL as dots: they are no text in the page, and only **Copy** sends the real
+  one to the browser that clicked, for its clipboard. That Copy travels the way the page does: through an SSH web
+  link only that browser and slurp can read it; a page that came through a Cloudflare link says that Cloudflare
+  carries what is copied, and can read it (it ends the HTTPS). A web link's token opens nothing once the link ended. (Until no link has a token of its
   own, the web view's first token does; it is never shown.)
 - **Then a ticket for this browser** (a cookie, `slurp_web_<port>`, or `__Host-slurp_web` over HTTPS: HttpOnly,
   SameSite=Strict, no expiry date), for that link, shared by the browser's tabs. It is live until the page's socket
