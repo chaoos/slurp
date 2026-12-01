@@ -741,6 +741,8 @@ def help_text(shell):
           + HELP_CLOSE.replace("{kept}", kept))
 
 # ---- opening (from the tab's panel: TabPanel.open_shell, open_node_shell)
+OWN_TERMINAL = "From your own terminal…"
+
 def registry(panel):
   return panel.view.server.shells
 
@@ -750,10 +752,12 @@ def panel_made(panel):
   if page.tab is not None:
     page.show_shells(panel)
 
-async def ask_where(title, nodes=None, node=None):
-  """Where a shell opens (the TUI's ShellChoiceScreen; From your own terminal is a later step): with nodes (a job's),
-  also on which one -> "slurp" (with nodes: ("slurp", node)), None: cancelled"""
+async def ask_where(title, nodes=None, node=None, missing=""):
+  """Where a shell opens (the TUI's ShellChoiceScreen): in slurp (a subtab of this page), or from the user's own
+  terminal (a link: missing: why none can be made here, the links' snapshot's "can_link"); with nodes (a job's), also on
+  which one -> "slurp" or "own" (with nodes: (where, node)), None: cancelled"""
   from nicegui import ui
+  from .. import linkview as LV
   from .job_actions import asking
   nodes = list(nodes) if nodes else None
   chosen = {"node": node if node in (nodes or []) else (nodes or [None])[0]}
@@ -762,9 +766,13 @@ async def ask_where(title, nodes=None, node=None):
     if nodes:
       ui.label(f"The node ({len(nodes)} of the job):")
       ui.radio(nodes, value=chosen["node"], on_change=lambda e: chosen.update(node=e.value)).mark("shell-node")
-    ui.label("In slurp: a subtab with the shell, as before.")
+    ui.label(LV.shell_choice_text(missing or None)).style("white-space: pre-wrap")
     with ui.row().classes("w-full justify-end"):
       ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
+      own = ui.button(OWN_TERMINAL, on_click=lambda: dialog.submit("own")).props("flat no-caps")
+      if missing:
+        own.disable()
+        own.tooltip(missing)
       ui.button("In slurp", on_click=lambda: dialog.submit("slurp")).props("no-caps")
   where = await dialog
   if not dialog.is_deleted:
@@ -772,6 +780,10 @@ async def ask_where(title, nodes=None, node=None):
   if where is None:
     return None
   return (where, chosen["node"]) if nodes else where
+
+def can_link(panel):
+  """"" if a link can be made here, else why not (the links' snapshot: asyncssh on the machine slurp runs on)"""
+  return panel.view.core.links()["can_link"]
 
 async def open_in(panel, args, title):
   """A shell of this browser tab on the panel's tab, in a subtab of its own (shown), started at the size of its
@@ -803,19 +815,26 @@ async def open_in(panel, args, title):
   return shell
 
 async def open_tab_shell(panel):
-  """Shell on the cluster: asked where (in slurp), then the tab's shell (its login shell over the tab's connection,
-  or one on this machine)"""
+  """Shell on the cluster: asked where, then the tab's shell (its login shell over the tab's connection, or one on
+  this machine) in slurp -> the Shell; or, from the user's own terminal, the setup of a link to it (web/linksetup.py)
+  -> None"""
   cluster = panel.view.core.cluster(panel.uid)
   if cluster is None:
     return None
   args, title = tab_shell(cluster)
-  if await ask_where(f"Shell on {shell_place(cluster)}") != "slurp":
+  where = await ask_where(f"Shell on {shell_place(cluster)}", missing=can_link(panel))
+  if where == "own":
+    from .linksetup import open_setup
+    await open_setup(panel.view, "shell", panel.uid)
+    return None
+  if where != "slurp":
     return None
   return await open_in(panel, args, title)
 
 async def open_node_shell(panel, job):
   """Shell… of a running job's view (job: the job, or its JobView): on which of its nodes (the one chosen in Run on the
-  nodes first, else the first), then a shell there, as an extra step of the job"""
+  nodes first, else the first) and where, then a shell there, as an extra step of the job, in slurp -> the Shell; or,
+  from the user's own terminal, the setup of a link to it -> None"""
   from nicegui import ui
   view = job if hasattr(job, "details") else None
   if view is not None:
@@ -833,7 +852,11 @@ async def open_node_shell(panel, job):
     ui.notify("the nodes of the job are not known yet, try again in a moment", type="warning")
     return None
   picked = getattr(getattr(getattr(view, "nodes", None), "node", None), "value", None) # (Run on the nodes' node)
-  result = await ask_where(f"Shell on a node of job {job.jid}", nodes, picked if picked in nodes else nodes[0])
+  result = await ask_where(f"Shell on a node of job {job.jid}", nodes, picked if picked in nodes else nodes[0], missing=can_link(panel))
+  if result and result[0] == "own":
+    from .linksetup import open_setup
+    await open_setup(panel.view, "shell", panel.uid, job=job.jid, node=result[1])
+    return None
   if not result or result[0] != "slurp":
     return None
   args, title = node_shell(job, result[1])

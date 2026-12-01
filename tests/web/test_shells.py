@@ -138,8 +138,8 @@ def test_the_tabs_shell(check, core, daint, written):
     click(user, "Shell on the cluster")
     await user.should_see("Shell on me@daint", retries=SEE)
     await user.should_see("In slurp", retries=SEE)
-    await user.should_not_see("From your own terminal")
-    check("Shell on the cluster asks where, as the TUI (In slurp; your own terminal is a later step)", True)
+    await user.should_see("From your own terminal…", retries=SEE)
+    check("Shell on the cluster asks where, as the TUI (In slurp, or From your own terminal…)", True)
     click(user, "Cancel")
     await asyncio.sleep(0.2)
     check("…Cancel: no shell", not shells_of(server) and subtab_labels(user) == ["Jobs"], subtab_labels(user))
@@ -411,3 +411,53 @@ def test_replay():
   assert web.modes_text(m) == "\x1b[?25l\x1b[?1000h\x1b[?1006h"
   web.track_modes(m, b"\x1bc")
   assert m == {}
+
+
+def test_from_your_own_terminal(check, core, daint, written, monkeypatch):
+  """From your own terminal… of the where-a-shell-opens dialog: the setup of a link (web/linksetup.py: its own tests
+  are test_link_setup.py) for the tab's shell and for a job's node shell, with the tab of the panel; no shell in slurp"""
+  from slurp.cluster import details
+  from slurp.web import linksetup
+  nodes = ["nid001", "nid002", "nid003"]
+  monkeypatch.setattr(details, "load_details", lambda job: {"files": [], "sstat": {}, "nodes": list(nodes), "progress": None})
+  job = a_job()
+  daint.jobs = {job.jid: job}
+  daint.loaded, daint.updated = True, datetime(2026, 11, 16, 10, 30)
+  setups = []
+  async def open_setup(view, kind, uid=None, job=None, node=None):
+    setups.append((view, kind, uid, job, node))
+    return "abcd1234"
+  monkeypatch.setattr(linksetup, "open_setup", open_setup)
+  async def scenario(user, server):
+    from nicegui import ui
+    await user.open("/")
+    await user.should_see("Shell on the cluster", retries=SEE)
+    panel = next(iter(server.shells.pages.values())).view.panels[11]
+    task = panel.open_shell()
+    await user.should_see("From your own terminal…", retries=SEE)
+    await user.should_see("From your own terminal: slurp makes a one-time link", retries=SEE)
+    own = list(user.find(kind=ui.button, content="From your own terminal…").elements)[0]
+    check("Shell on the cluster: From your own terminal… can be clicked (links can be made here)", own.enabled)
+    click(user, "From your own terminal…")
+    check("…it opens the setup of a link to the tab's shell (the panel's tab), and no shell in slurp",
+          await task is None and setups == [(panel.view, "shell", 11, None, None)] and not shells_of(server) and subtab_labels(user) == ["Jobs"], setups)
+    table = [t for t in user.find(ui.table).elements if any(c["name"] == "jobid" for c in t.columns)][0]
+    emit(table, "rowClick", [{}, {"key": "9001", "kind": "job"}, 0])
+    await user.should_see("9001  sim", retries=SEE)
+    view = panel.views["job 9001"][2]
+    await until(lambda: not view.loading and view.details.get("nodes") == nodes)
+    task = panel.open_node_shell(job)
+    await user.should_see("The node (3 of the job):", retries=SEE)
+    list(user.find(marker="shell-node").elements)[0].value = "nid002"
+    click(user, "From your own terminal…")
+    check("Shell… of a running job: the node chosen, From your own terminal…: the setup of a link to a shell on that node of the job",
+          await task is None and setups[1:] == [(panel.view, "shell", 11, "9001", "nid002")] and not shells_of(server), setups[1:])
+    core.link_data = {**core.link_data, "can_link": "needs the Python package asyncssh (pip install asyncssh)"}
+    task = panel.open_node_shell(job)
+    await user.should_see("(Own terminal: needs the Python package asyncssh (pip install asyncssh))", retries=SEE)
+    own = [b for b in user.find(kind=ui.button, content="From your own terminal…").elements if b.client is user.client][-1]
+    check("no link can be made on the machine slurp runs on: From your own terminal… cannot be clicked, In slurp can", not own.enabled)
+    click(user, "In slurp")
+    ok = await until(lambda: shells_of(server) and shells_of(server)[0].pty is not None)
+    check("…In slurp: the shell on the node, as before", ok and await task is shells_of(server)[0] and shells_of(server)[0].kind == "node" and len(setups) == 2, setups)
+  simulate(core, scenario)
