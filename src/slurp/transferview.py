@@ -197,7 +197,7 @@ def flow(route, runs_on, src, dst, src_name, dst_name, job="", src_kind="", dst_
     return tab(e, name, caption) if e is not None else collection(name, caption)
   two_clusters = src is not None and dst is not None and src["remote"] and dst["remote"]
   if route == "globus":
-    boxes = [collection(src_name, "a Globus collection"), mover("Globus", "moves the data (not through this machine)"),
+    boxes = [collection(src_name, "a Globus collection"), mover("Globus", "moves the data (not through the machine slurp runs on)"),
              collection(dst_name, "a Globus collection")]
     arrows = ["Globus", "Globus"]
   elif route == "rclone-here": # (an end that is no tab: S3, an SMB share, WebDAV; a cluster: over slurp's SSH)

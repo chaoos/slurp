@@ -89,7 +89,7 @@ class TabPanel(SubtabPanel):
           .classes("min-w-0")
         from .shells import SHELL_ICON
         ui.button(f"{SHELL_ICON} Shell on the cluster", on_click=self.open_shell).props("no-caps dense flat") \
-          .tooltip("a shell of this browser's on the tab (on this machine for a local tab), in a subtab")
+          .tooltip("a shell of this browser's on the tab (on the machine slurp runs on for a local tab), in a subtab")
         from ..resources.icons import ICONS
         ui.button(f"{ICONS['folder'][0]} Open a directory…", on_click=self.open_directory).props("no-caps dense flat") \
           .tooltip("your home, $SCRATCH, $PROJECT, … or a path: in a new subtab")
@@ -246,8 +246,8 @@ class BrowserView:
       self.status_page.visible = False
     self.area = ui.column().classes("w-full")
     with self.area: # (the TUI's words; a browser adds no tabs: a draft, for Roman's OK)
-      self.no_tabs = ui.label("No tabs. The + button in slurp's terminal adds a connection (blank for this machine, or an "
-                              "SSH destination).").classes("q-pa-lg text-grey-7")
+      self.no_tabs = ui.label("No tabs. The + button in slurp's terminal adds a connection (blank for the machine slurp runs "
+                              "on, or an SSH destination).").classes("q-pa-lg text-grey-7")
     self.update(self.core.tabs())
     self.hub.subscribe(self.client, None, "tabs", self.update) # (the app pushes them when they change)
     self.hub.subscribe(self.client, None, "notice", self.notice, every_tab=True)

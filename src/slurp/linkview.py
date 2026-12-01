@@ -523,7 +523,7 @@ def link_state(link, now=None):
            f"via {link.relay_host}" + (f" port {link.relay_port}" if link.relay_port else ""))
   relay = {"starting": ("starting", "yellow"),
            "downloading": ("downloading cloudflared" + (f": {link.relay_note}" if link.relay_note else " …"), "yellow"),
-           "installing": ("installing cloudflared (checking that it runs here) …", "yellow"),
+           "installing": ("installing cloudflared on the machine slurp runs on (checking that it runs) …", "yellow"),
            "connecting": (f"connecting to Cloudflare{': ' + link.relay_note if link.relay_note else ''}" if link.cloudflare else
                           f"connecting to the relay {link.relay_host}", "yellow"),
            "ready": (f"ready, {route}", "green"),
