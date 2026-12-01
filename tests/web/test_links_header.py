@@ -106,6 +106,43 @@ def test_the_countdown_and_the_warning(check, core, monkeypatch):
   simulate(core, scenario)
 
 
+def test_a_page_is_warned_for_its_own_link(check, core, monkeypatch):
+  """Two web links that end shortly after each other: the page that came through the second is warned at ITS time
+  (it was warned only once the first was gone: seconds before its own end, in place of minutes)"""
+  from test_pages import simulate
+  from slurp.web import linkwindow
+  with_tabs(core)
+  warned = []
+  async def warn_ending(view, link_id, what, left):
+    warned.append((link_id, what, round(left / 10)))
+  monkeypatch.setattr(linkwindow, "warn_ending", warn_ending)
+  async def scenario(user, server):
+    await opened(user, server, core)
+    control = control_of(user)
+    first, second = core.link("web", "daint", expiry=200), core.link("web", "daint", expiry=220)
+    came_through(user, server, second)
+    await until(core, lambda: control.timer.visible and bool(warned))
+    check("the countdown is to the one that ends first, as the terminal's", control.timer.text.startswith("⏱ 3:1"), control.timer.text)
+    check("the page that came through the one that ends 20 s later is warned now, for its own link and its own time", warned == [(second.id, "expiry", 22)], warned)
+    control.tick()
+    await until(core, lambda: len(warned) > 1, 0.3)
+    check("…once", len(warned) == 1, warned)
+    came_through(user, server, first)
+    control.tick()
+    await until(core, lambda: len(warned) > 1)
+    check("a page that came through the first: for that one", warned[1:] == [(first.id, "expiry", 20)], warned)
+    far = core.link("web", "daint", expiry=7200)
+    came_through(user, server, far)
+    control.tick(); control.tick()
+    await until(core, lambda: len(warned) > 2, 0.3)
+    check("a page whose own link ends in hours: no warning, though the countdown is in its last minutes",
+          len(warned) == 2 and "text-yellow-4" in control.timer.classes, warned)
+    came_through(user, server, "")
+    control.tick()
+    check("a page that came through none: none", len(warned) == 2, warned)
+  simulate(core, scenario)
+
+
 def test_what_every_browser_hears(check, core):
   from test_pages import simulate
   with_tabs(core)

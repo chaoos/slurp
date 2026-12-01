@@ -134,29 +134,36 @@ class LinksControl:
     left = found["when"] - self.now()
     return (left, found["link"], found["what"]) if left > 0 else None
 
+  def own_deadline(self):
+    """(seconds left, its masked copy, what) of the web link this page came through, None: it does not end (or the
+    page came through none that is known)"""
+    link = find(self.view, page_link(self.view)) if page_link(self.view) else None
+    return LV.web_deadline([link], self.now()) if link is not None else None
+
   def tick(self):
-    """(each second) The countdown, counted here from the link's end; the warning, once, in a page that came through
-    the link that ends (decision 9)"""
+    """(each second) The countdown, counted here from the end of the web link that ends first (as the terminal's);
+    the warning, once, in a page that came through a link that ends (decision 9): for the page's OWN link, at its
+    time (another link that ends some seconds before it does not put it off until that one is gone)"""
     found = self.deadline()
     self.timer.visible = found is not None
-    if found is None:
+    if found is not None:
+      left = found[0]
+      text = LV.timer_text(left)
+      if self.timer.text != text:
+        self.timer.text = text
+      ending = left <= LV.WEB_WARN
+      self.timer.classes(add="text-yellow-4" if ending else "", remove="" if ending else "text-yellow-4")
+    own = self.own_deadline()
+    if own is None or own[0] > LV.WEB_WARN:
       return
-    left, link_id, what = found
-    text = LV.timer_text(left)
-    if self.timer.text != text:
-      self.timer.text = text
-    ending = left <= LV.WEB_WARN
-    self.timer.classes(add="text-yellow-4" if ending else "", remove="" if ending else "text-yellow-4")
-    link = find(self.view, link_id)
-    if not ending or link is None or not this_view(self.view, link):
-      return
+    left, link, what = own
     key = LV.warn_key(link, what)
     if key in self.warned:
       return
     self.warned.add(key)
     from nicegui import background_tasks
     from .linkwindow import warn_ending
-    background_tasks.create(warn_ending(self.view, link_id, what, left), name="a web link ends", context=self.view.client)
+    background_tasks.create(warn_ending(self.view, link.id, what, left), name="a web link ends", context=self.view.client)
 
   async def open_deadline(self):
     found = self.deadline()
