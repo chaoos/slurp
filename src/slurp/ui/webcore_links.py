@@ -58,10 +58,7 @@ NODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,254}")
 KINDS = ("shell", "drive", "web")
 
 
-def empty():
-  """The snapshot before the first one is built"""
-  return {"links": (), "pages": {}, "drives": {}, "footer": {None: []}, "deadline": None, "host_key": None, "host": "",
-          "can_link": "", "can_web": "", "web_ui": True}
+empty = LV.no_links # (the snapshot before the first one is built)
 
 def find(snapshot, link_id):
   """A link's copy in a snapshot (None: gone)"""

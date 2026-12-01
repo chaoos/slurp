@@ -923,6 +923,11 @@ def no_directory(remote, name):
 def drive_error(name, err):
   return f"drive of {name}: {err}"
 
+def no_links():
+  """The snapshot of links and drives (ui/webcore_links.py) before the first one is built, or of a core without links"""
+  return {"links": (), "pages": {}, "drives": {}, "footer": {None: []}, "deadline": None, "host_key": None, "host": "",
+          "can_link": "", "can_web": "", "web_ui": True}
+
 # ---- the footer: open links and sessions, the drives (they must stay visible)
 def footer_parts(active, live, drives):
   """active: the links still taking logins or with sessions, live: their open sessions (their numbers), drives:

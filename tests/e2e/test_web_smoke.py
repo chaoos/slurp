@@ -47,6 +47,10 @@ class LabCore:
     from slurp import transferlist
     return transferlist.no_snapshot() # (no transfers here: the Transfers tab is there, empty)
 
+  def links(self):
+    from slurp import linkview
+    return linkview.no_links() # (no links here: the header's control is there, empty)
+
   async def reload(self, uid):
     from slurp import headless
     cluster = self.cluster(uid)

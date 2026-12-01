@@ -51,8 +51,8 @@ if importlib.util.find_spec("nicegui"): # (the code where the web UI imports thi
       from slurp import transferlist
       return transferlist.no_snapshot()
     def links(self):
-      return {"links": (), "pages": {}, "drives": {}, "footer": {None: []}, "deadline": None, "host_key": None, "host": "",
-              "can_link": "", "can_web": "", "web_ui": True}
+      from slurp import linkview
+      return linkview.no_links()
   server = WebServer(Core())
   path = server.start()
   import slurp.web.pagertext # (the pager's text in the page: with nicegui)
