@@ -7,6 +7,7 @@ folder, and New folder… (made in the folder shown, shown to be writable, then 
 The end is listed by the app (core.wizard_list: ui/webcore_transferwizard.py), with that end's own connection, whatever
 tab this browser shows: a tab's folder on its cluster, a bucket with rclone, a collection through Globus."""
 
+import threading
 import time
 
 from .. import transferview as TV, transferwizard as TW
@@ -38,6 +39,7 @@ class PathPicker:
     self.entries, self.marked = [], set() # (marked: names in the folder shown)
     self.made = set() # folders made here: shown in their folder also while a listing does not have them (S3)
     self.asked = None # the latest listing asked for (an earlier one that comes later is dropped)
+    self.abort = threading.Event() # set when it closes or its page goes: what the app asks its end for it stops
     self.pattern_field = self.new_row = self.marked_button = self.pattern_button = None
     with asking() as self.dialog, ui.card().classes("w-full max-w-5xl").style("height: 85vh"):
       ui.label(TW.pick_title(self.name, multi)).classes("text-weight-bold")
@@ -82,11 +84,17 @@ class PathPicker:
 
   async def answer(self):
     from nicegui import background_tasks
+    from .hub import when_gone
     from .job_actions import answer_of
     background_tasks.create(self.go(self.path), name="listing a folder", context=self.client)
     if not self.lister:
       background_tasks.create(self.show_places(), name="the places", context=self.client)
-    return await answer_of(self.dialog)
+    forget = when_gone(self.client, self.abort.set)
+    try:
+      return await answer_of(self.dialog)
+    finally:
+      self.abort.set()
+      forget()
 
   def gone(self):
     return self.dialog.is_deleted or self.client.is_deleted
@@ -97,7 +105,7 @@ class PathPicker:
 
   async def show_places(self):
     from nicegui import ui
-    places = await self.core.wizard_places(self.eid)
+    places = await self.core.wizard_places(self.eid, abort=self.abort)
     if self.gone():
       return
     self.places.clear()
@@ -110,7 +118,7 @@ class PathPicker:
     self.say(f"listing {path} …")
     self.asked = asked = object()
     before = self.path_field.value # (what the path field had: typed into since, it is not overwritten by the listing)
-    where, entries, error = await self.core.wizard_list(self.eid, path)
+    where, entries, error = await self.core.wizard_list(self.eid, path, abort=self.abort)
     if self.gone() or self.asked is not asked:
       return
     if where is None: # (it stays where it was)
@@ -205,7 +213,7 @@ class PathPicker:
       await self.go(path)
       return
     self.say(f"creating {path} …", "yellow")
-    error, note = await self.core.wizard_mkdir(self.eid, path)
+    error, note = await self.core.wizard_mkdir(self.eid, path, abort=self.abort)
     if self.gone():
       return
     if error:

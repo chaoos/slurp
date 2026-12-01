@@ -10,9 +10,9 @@ from slurp.ui.webcore_transferwizard import TransferWizardCommands
 def recorded(name):
   method = getattr(TransferWizardCommands, name)
   @functools.wraps(method)
-  async def call(self, *args):
+  async def call(self, *args, **how): # (how: the abort of who asks: not recorded)
     self.calls.append((name, *args))
-    return await method(self, *args)
+    return await method(self, *args, **how)
   return call
 
 

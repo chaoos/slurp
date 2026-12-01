@@ -217,12 +217,12 @@ def test_a_bucket_is_listed_by_the_app(check, core, monkeypatch):
   from test_pages import simulate
   with_tabs(core)
   listed, made = [], []
-  async def wizard_list(eid, path):
+  async def wizard_list(eid, path, abort=None):
     listed.append((eid, path))
     if path == "/gone":
       return None, None, "the bucket has no such folder"
     return path, [{"name": "in", "dir": True, "size": 0, "mtime": 0.0}, {"name": "x.dat", "dir": False, "size": 2048, "mtime": 0.0}] if path in ("/", "/~/") else [], ""
-  async def wizard_mkdir(eid, path):
+  async def wizard_mkdir(eid, path, abort=None):
     made.append((eid, path))
     return "", "S3 keeps no empty folders: it is there once something is copied into it"
   monkeypatch.setattr(core, "wizard_list", wizard_list, raising=False)

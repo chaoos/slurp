@@ -22,6 +22,19 @@ log = logging.getLogger("slurp")
 ANY = None # (the "tab" of a topic of no tab: the tabs themselves)
 
 
+def when_gone(client, fn):
+  """fn() when the page goes, until the returned function is called: it takes fn off the page's list again (what
+  ends before its page does not stay with the page: NiceGUI keeps every handler of client.on_delete until then)"""
+  client.on_delete(fn)
+  handler = client.delete_handlers[-1] # (NiceGUI's wrapper of fn: the one to take off)
+  def forget():
+    try:
+      client.delete_handlers.remove(handler)
+    except ValueError: # (taken off already, or the page went: its handlers ran)
+      pass
+  return forget
+
+
 class Hub:
   def __init__(self):
     self.subscribers = {} # (tab uid, ANY, or "*": every tab, topic) -> [(client, fn)]

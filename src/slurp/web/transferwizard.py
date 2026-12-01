@@ -16,6 +16,7 @@ is. Connect / Log in / Edit… of an endpoint that is no tab, and your login of 
 own dialogs (web/endpoint_forms.py, web/transfer_login.py)."""
 
 import itertools
+import threading
 
 from .. import transferview as TV, transferwizard as TW
 from ..transfer import model as M
@@ -101,6 +102,7 @@ class Wizard:
     self.filling = False    # the controls are set from code: their handlers wait
     self.saving = False
     self.closed = False
+    self.abort = threading.Event() # set when it ends: what the app asks the tabs for it (a count, the places, the accounts) stops
     self.ends_seen = None   # the ends as they were when their tabs were last asked (ends_mark)
     self.take(snapshot)
     if editing:
@@ -411,11 +413,13 @@ class Wizard:
       self.ended()
 
   def ended(self):
-    """It closed (a button, Esc, its page gone): its check stops, it hears no more of the app"""
+    """It closed (a button, Esc, its page gone): its check stops and what the app asks the tabs for it (the count of
+    its sources: minutes, on a big folder), it hears no more of the app"""
     if self.closed:
       return
     self.closed = True
     self.end()
+    self.abort.set()
     if self.place_timer is not None:
       self.place_timer.cancel()
     if self.checking is not None and self.checking["stop"] is not None:
@@ -609,7 +613,7 @@ class Wizard:
       self.sizes[(eid, p)] = "counting"
     expanded, flat = TW.count_paths(wanted) # (a source with braces: all its paths, counted together)
     async def count():
-      found = await self.core.wizard_count(eid, flat)
+      found = await self.core.wizard_count(eid, flat, abort=self.abort)
       for p, counted in TW.merge_counts(wanted, expanded, found).items():
         self.sizes[(eid, p)] = counted
       if not self.gone():
@@ -700,7 +704,7 @@ class Wizard:
       eid = self.dst_id
       async def places():
         from nicegui import ui
-        found = await self.core.wizard_places(eid)
+        found = await self.core.wizard_places(eid, abort=self.abort)
         if self.gone() or eid != self.dst_id:
           return
         self.dst_places.clear()
@@ -992,7 +996,7 @@ class Wizard:
     pick.visible, field.visible = True, False
     pick.disable()
     async def look_up():
-      accounts = await self.core.wizard_accounts(eid)
+      accounts = await self.core.wizard_accounts(eid, abort=self.abort)
       if accounts is not None and eid in self.facts:
         self.facts[eid]["accounts"] = list(accounts)
       if not self.gone() and self.job_client(self.route.value) is not None and self.job_client(self.route.value)["id"] == eid:

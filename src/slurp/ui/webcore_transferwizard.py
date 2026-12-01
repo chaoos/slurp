@@ -9,7 +9,11 @@ endpoint's), whatever tab the browser or the terminal shows: what its tab knows 
 places, your Slurm accounts there, what the sources hold, a folder's listing, a new folder. What waits for a cluster
 runs in a thread with THAT END's connection (remote.run_with: never the active tab's, never on a loop); an S3, SMB or
 WebDAV endpoint is listed with rclone on this machine and a Globus collection through Globus, as the terminal's picker
-does (their secrets are read from the keyring here, in the thread: they never go to a page)."""
+does (their secrets are read from the keyring here, in the thread: they never go to a page).
+
+What a tab is asked stops with who asked: a wizard or a picker passes its abort (a threading.Event of its own, set when
+it closes or its page goes): the command the thread waits for is given up and killed on the cluster (remote.run_with:
+a count of the sources may take minutes). rclone's and Globus's own calls are not stopped (they end by themselves)."""
 
 import asyncio
 import logging
@@ -22,6 +26,8 @@ log = logging.getLogger("slurp")
 
 LIST_LIMIT = 20000 # entries of a folder the picker lists (the terminal's)
 
+
+STOPPED = "stopped: who asked is gone"
 
 class NotThere(Exception):
   """An end that cannot be asked now: said to the page"""
@@ -93,13 +99,16 @@ class TransferWizardCommands:
       return True
     return await self.call(test)
 
-  async def in_thread(self, eid, work):
+  async def in_thread(self, eid, work, abort=None):
     """work() in a thread with the end's connection -> its result; NotThere, OSError and the engines' errors are the
-    caller's"""
+    caller's. abort: the event of who asks (set: the command it waits for is stopped; NotThere)"""
     cluster, connection = self.end_connection(eid)
-    return cluster, await asyncio.to_thread(remote.run_with, connection, lambda: work(cluster))
+    try:
+      return cluster, await asyncio.to_thread(remote.run_with, connection, lambda: work(cluster), abort)
+    except remote.Cancelled: # (a BaseException: it would pass every except Exception up to the page's task)
+      raise NotThere(STOPPED) from None
 
-  async def wizard_places(self, eid):
+  async def wizard_places(self, eid, abort=None):
     """The places of an end's tab: [(label, path)] of its home, $SCRATCH, $PROJECT, … (looked up once, then kept with
     the tab: the terminal's too); [] where there is none to ask"""
     try:
@@ -110,9 +119,10 @@ class TransferWizardCommands:
     if cluster.places is not None or not home:
       return [tuple(p) for p in cluster.places or ([("Home", home)] if home else [])]
     try:
-      _, places = await self.in_thread(eid, lambda c: files.find_places(home))
+      _, places = await self.in_thread(eid, lambda c: files.find_places(home), abort)
     except Exception as e:
-      log.warning(f"looking up the directories of {cluster.name} failed: {e}")
+      if str(e) != STOPPED:
+        log.warning(f"looking up the directories of {cluster.name} failed: {e}")
       places = []
     def keep():
       if places and cluster.places is None:
@@ -120,7 +130,7 @@ class TransferWizardCommands:
       return [tuple(p) for p in cluster.places or [("Home", home)]]
     return await self.call(keep)
 
-  async def wizard_accounts(self, eid):
+  async def wizard_accounts(self, eid, abort=None):
     """Your Slurm accounts on an end's cluster (sacctmgr; looked up once per tab, then kept with it) -> the list, None:
     they could not be looked up (not kept: asked again next time), or there is no cluster to ask"""
     from ..cluster.jobs import slurm_accounts
@@ -130,16 +140,17 @@ class TransferWizardCommands:
     if cluster.accounts is not None:
       return list(cluster.accounts)
     try:
-      _, accounts = await self.in_thread(eid, lambda c: slurm_accounts())
+      _, accounts = await self.in_thread(eid, lambda c: slurm_accounts(), abort)
     except Exception as e:
-      log.warning(f"looking up your Slurm accounts on {cluster.name} failed: {e}")
+      if str(e) != STOPPED:
+        log.warning(f"looking up your Slurm accounts on {cluster.name} failed: {e}")
       return None
     def keep():
       cluster.accounts = list(accounts)
       return list(cluster.accounts)
     return await self.call(keep)
 
-  async def wizard_count(self, eid, paths):
+  async def wizard_count(self, eid, paths, abort=None):
     """What paths of an end's tab hold (one find through each; a pattern: its matches) -> {path: {"bytes", "files",
     "dirs", "links"[, "matches"]} or None: not there}; None: it could not be counted (its tab is not connected, the
     count failed)"""
@@ -147,9 +158,10 @@ class TransferWizardCommands:
     from ..transfer.host import Host
     paths = [p for p in paths if isinstance(p, str) and not TW.has_control(p)]
     try:
-      _, found = await self.in_thread(eid, lambda c: P.count(Host(c), paths))
+      _, found = await self.in_thread(eid, lambda c: P.count(Host(c), paths), abort)
     except Exception as e:
-      log.warning(f"counting the sources failed: {e}")
+      if str(e) != STOPPED:
+        log.warning(f"counting the sources failed: {e}")
       return None
     return found
 
@@ -157,7 +169,7 @@ class TransferWizardCommands:
     """(on Textual's loop) How an end that is no tab is listed: its definition -> None: it is a tab"""
     return self.app.transfers.endpoint_store.get(eid)
 
-  async def wizard_list(self, eid, path):
+  async def wizard_list(self, eid, path, abort=None):
     """A folder of an end, for the path picker -> (the folder as it is named, its entries: [{"name", "dir", "size",
     "mtime"}], "") or (None, None, why not). A tab: listed with its connection; S3, SMB, WebDAV: with rclone here;
     Globus: through Globus"""
@@ -171,7 +183,7 @@ class TransferWizardCommands:
         entries = await asyncio.to_thread(self.defined_list, definition, path)
         return TW.pick_where(path, True), plain(entries), ""
       from ..cluster.listing import listing
-      _, entries = await self.in_thread(eid, lambda c: listing(path, LIST_LIMIT)[1])
+      _, entries = await self.in_thread(eid, lambda c: listing(path, LIST_LIMIT)[1], abort)
       return path, plain(entries), ""
     except (OSError, NotThere) as e:
       return None, None, str(e)
@@ -199,7 +211,7 @@ class TransferWizardCommands:
       note = G.call(G.client().operation_mkdir, definition.settings.get("collection"), path) # (its mkdir is the write test)
     return note if isinstance(note, str) else ""
 
-  async def wizard_mkdir(self, eid, path):
+  async def wizard_mkdir(self, eid, path, abort=None):
     """New folder… of the picker: the folder made on the end and shown to be writable (a tab: mkdir and a marker
     written and deleted in it; S3, SMB, WebDAV: rclone's; Globus: its mkdir) -> (why not: "" made, a note for people)"""
     if not isinstance(path, str) or TW.has_control(path) or not path.startswith("/"):
@@ -211,6 +223,6 @@ class TransferWizardCommands:
     try:
       if definition is not None:
         return "", EV.without_password(await asyncio.to_thread(self.defined_mkdir, definition, path))
-      return (await self.in_thread(eid, make))[1], ""
+      return (await self.in_thread(eid, make, abort))[1], ""
     except Exception as e:
       return EV.without_password(getattr(e, "words", None) or str(e)), ""
