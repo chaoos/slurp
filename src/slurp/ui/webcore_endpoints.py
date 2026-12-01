@@ -164,6 +164,10 @@ class EndpointCommands:
           if note is not None:
             tell(*note)
         m = self.app.transfers
+        if quiet and (m.endpoint_status.get(now.id) or ("",))[0] == "connecting":
+          # (a test of it is under way: a transfer's view shown tests an endpoint that was just saved by itself, before
+          # the form's own test after Save comes here: not a second rclone or Globus round at once; its state shows)
+          return True
         (m.test_s3 if step[1] == "rclone" else m.test_globus)(now, tested)
         return True
       if not await self.call(start):
