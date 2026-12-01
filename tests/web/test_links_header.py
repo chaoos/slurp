@@ -184,30 +184,57 @@ def test_copy_shows_nothing(check, core):
   simulate(core, scenario)
 
 
-def test_the_stubs_and_the_entries(check, core):
+def test_the_entries(check, core):
+  """The header's control and countdown, This slurp in your browser… and a tab's Map a directory… open the parts as
+  they are (web/linklist.py, linkwindow.py, linksetup.py, drive.py; each has its own tests, and test_links_together.py
+  runs them together)"""
   from test_pages import simulate
   from nicegui import ui
-  from slurp.web import drive, linksetup, linkwindow
+  from endpointkit import button, by_testid, click, closed, dialogs, text_of, top
   with_tabs(core)
   async def scenario(user, server):
     view = await opened(user, server, core)
     control = control_of(user)
     shell = core.link("shell", "daint")
+    await until(core, lambda: control.button.text == "⇄ 1 link")
     emit(control.button, "click", {})
-    await user.should_see("the list is not there yet")
-    check("a click on the header's words: the list's dialog (a stub: it says so)", True)
-    for d in [e for e in user.client.elements.values() if isinstance(e, ui.dialog) and e.value]:
-      d.submit(None)
-    check("the entries: This slurp in your browser… in the header, Map a directory… beside Shell on a tab", control.web.visible
-          and any(isinstance(e, ui.button) and "Map a directory…" in (e.text or "") for e in user.client.elements.values()))
-    with view.area: # (as a click's handler: in the page)
-      check("…each a stub that says so", await linksetup.open_setup(view, "web") is None and await linkwindow.extend(view, shell.id) is False)
-      await linkwindow.open_link(view, shell.id)
-      await linkwindow.helper_setup(view)
-      await drive.open_drive(view, 11)
-      check("…in this page", any(m == "a web link from the browser is not there yet: make it in slurp's terminal" for m in notes(user))
-            and any(f"the window of link {shell.id} (shell · shell on daint) is not there yet" in m for m in notes(user))
-            and any("Map a directory… is not there yet" in m for m in notes(user)), notes(user))
+    await until(core, lambda: len(dialogs(user)) == 1)
+    found = top(user)
+    table = next((e for e in found.descendants() if isinstance(e, ui.table)), None) if found is not None else None
+    check("a click on the header's words: the list of links and sessions, with the link of the tab shown and that tab's drive",
+          table is not None and [r["id"] for r in table.rows] == [f"link|{shell.id}"] and by_testid(found, "links-title").text.startswith("Links: shells and drives from your own terminal")
+          and by_testid(found, "drive-title").text == f"Drive of daint · On the machine slurp runs on ({core.links()['host']})", found and text_of(found)[:200])
+    click(button(found, "Close"))
+    check("…Close closes it; the app hears that nobody looks any more", await closed(user, core) and await until(core, lambda: not core.link_viewers), core.link_viewers)
+    mapper = next((e for e in view.panels[11].box.descendants() if isinstance(e, ui.button) and "Map a directory…" in (e.text or "")), None)
+    check("the entries: This slurp in your browser… in the header, Map a directory… beside Shell on a tab", control.web.visible and mapper is not None)
+    emit(control.web, "click", {})
+    await until(core, lambda: len(dialogs(user)) == 1)
+    setup = top(user)
+    check("This slurp in your browser…: the setup of a web link, which keeps the web view while it is open",
+          setup is not None and text_of(setup).startswith("Remote web access: this slurp on") and by_testid(setup, "link-setup-intro") is not None
+          and button(setup, "Create link") is not None and core.xfer.web_setup_pages == {user.client.id}, core.xfer.web_setup_pages)
+    click(button(setup, "Cancel"))
+    check("…Cancel: no link, and the web view is not kept for it any more", await closed(user, core) and await until(core, lambda: not core.xfer.web_setup_pages)
+          and [l.id for l in core.manager_links.links] == [shell.id], core.xfer.web_setup_pages)
+    emit(mapper, "click", {})
+    await until(core, lambda: len(dialogs(user)) == 1)
+    window = top(user)
+    check("Map a directory…: the window of that tab's drive, which says where it mounts", window is not None
+          and by_testid(window, "drive-window-title").text.endswith("Map a directory: daint") and f"On the machine slurp runs on ({core.links()['host']})" in text_of(window)
+          and button(window, "Mount here") is not None and button(window, "Make a link…") is not None, window and text_of(window)[:200])
+    click(button(window, "Close"))
+    await closed(user, core)
+    web = core.link("web", "daint", expiry=7200)
+    await until(core, lambda: control.timer.visible)
+    emit(control.timer, "click", {})
+    await until(core, lambda: len(dialogs(user)) == 1)
+    window = top(user)
+    check("a click on the countdown: the window of the web link that ends first, its password as dots", window is not None
+          and by_testid(window, "link-title").text == f"Link {web.id}: web · this slurp on testhost" and web.password not in text_of(window)
+          and "••••••••" in text_of(window) and button(window, "Extend lifetime…") is not None, window and text_of(window)[:200])
+    click(button(window, "Close"))
+    check("…Close closes it", await closed(user, core))
   simulate(core, scenario)
 
 
