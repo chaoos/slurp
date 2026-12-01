@@ -141,7 +141,12 @@ def test_save_connect_test_delete(check, monkeypatch, caplog):
         m.endpoint_status.pop(eid, None)
         step = await core.endpoint_connect(eid, tell)
         check("Connect of one whose secret is missing: the page is to show its form", step == ("edit", "s3"), step)
-        check("…of one that is gone: nothing", await core.endpoint_connect("nope", tell) is None and await core.endpoint_test("nope", tell) is None)
+        del told[:]
+        gone = ("say", "this endpoint was deleted", "warning", "Endpoints", None)
+        check("…of one that was deleted (a transfer's card still names it): said, as the terminal says it", await core.endpoint_connect("nope", tell) == gone
+              and await core.endpoint_test("nope", tell) == gone and told == [gone[1:], gone[1:]], told)
+        check("…of a tab that is gone: nothing", await core.endpoint_connect("tab:nope", tell) is None and await core.endpoint_test("tab:nope", tell) is None
+              and len(told) == 2, told)
         del told[:]
         step = await core.endpoint_test("local", tell)
         check("Test of this machine (a tab): how it is, said", step[0] == "say" and told == [("Local: connected (always)", "information", "Endpoints", 5)], told)

@@ -140,7 +140,8 @@ class EndpointCommands:
     starts (its end is told: tell(message, severity, title, seconds); quiet: only when it does not connect), or the
     page is to show something first -> ("test", kind): started; ("edit", kind): its form (its secrets are missing);
     ("login", collections, why): the Globus login, then again (logged_in_now: after it: the test, also of one whose
-    login had expired); ("say", …): told; ("tab", uid): a tab: its own login, in its tab; None: it is gone"""
+    login had expired); ("say", …): told (also: it was deleted, the card of a transfer that still names it); ("tab",
+    uid): a tab: its own login, in its tab; None: its tab is gone"""
     await self.call(S.forget)
     def look():
       e = self.find_endpoint(eid)
@@ -151,7 +152,9 @@ class EndpointCommands:
       return e, EV.connect_step(EV.data_of(e), e.definition.settings, self.globus_facts() if e.kind == "globus" else None, logged_in_now)
     e, step = await asyncio.to_thread(look)
     if e is None:
-      return None
+      if E.is_tab(eid):
+        return None
+      step = EV.connect_step(EV.data_of(E.deleted(eid))) # (deleted: said, as the terminal says it)
     if step[0] == "say":
       tell(*step[1:])
     elif step[0] == "test":

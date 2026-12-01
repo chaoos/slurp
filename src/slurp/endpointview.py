@@ -512,6 +512,8 @@ def connect_step(e, settings=None, globus=None, logged_in_now=False):
   state is of before the login (expired, needs consent: the test finds out whether it still is)"""
   if e["kind"] in E.RCLONE_KINDS:
     return ("edit", e["kind"]) if e["state"] == "not set up" else ("test", "rclone")
+  if e["kind"] == "?": # (the end of a transfer whose endpoint was deleted: endpoints.deleted)
+    return "say", e["words"], "warning", TITLE, None
   if e["kind"] != "globus":
     return "say", f"{e['name']}: endpoints of the kind {e['kind']} are not there yet", "warning", TITLE, None
   if not globus["ok"]:

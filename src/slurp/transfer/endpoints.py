@@ -311,6 +311,10 @@ def globus_only(store, source, dest):
   """Only Globus can move it (an end is a Globus endpoint)"""
   return is_globus(store, source) or is_globus(store, dest)
 
+def deleted(eid):
+  """The endpoint of an end whose endpoint was deleted"""
+  return Endpoint(eid, "(deleted)", "?", "", "failed", "this endpoint was deleted")
+
 def resolve(app, store, ref, statuses=None):
   """The endpoint of a transfer's end; a tab that is not open: one in the state "tab not open" (with its name)"""
   eid = ref_id(ref)
@@ -324,7 +328,7 @@ def resolve(app, store, ref, statuses=None):
     return Endpoint(eid, name, "tab", eid[4:], state, words, cluster=cluster)
   d = store.get(eid)
   if d is None:
-    return Endpoint(eid, "(deleted)", "?", "", "failed", "this endpoint was deleted")
+    return deleted(eid)
   state, words = (statuses or {}).get(eid) or kept_state(d)
   return Endpoint(d.id, d.name, d.kind, d.where(), state, words, definition=d)
 
