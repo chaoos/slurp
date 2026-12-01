@@ -16,6 +16,7 @@ class LoginView:
 
   def __init__(self, core, hub, client, uid, on_change=None):
     from nicegui import background_tasks, core as nicegui, ui # (NiceGUI is imported by server.import_nicegui first)
+    from .hub import when_gone
     self.core, self.client, self.uid, self.on_change = core, client, uid, on_change
     self.loop = nicegui.loop
     self.session = None  # the login it shows (its id), None: none
@@ -32,7 +33,8 @@ class LoginView:
         ui.button("✕", on_click=self.give_up).props("flat dense").tooltip("close the login: this gives up the connection")
       self.term = ui.xterm({"cols": 100, "rows": 30, "scrollback": 1000}, on_data=self.typed)
     self.unsubscribe = hub.subscribe(client, uid, "login", self.login_event)
-    client.on_delete(lambda: background_tasks.create(self.core.login_unview(self.sink), name="login view gone"))
+    # (its page gone: the app no longer sends it the login's output; until end(), which says so itself)
+    self.forget = when_gone(client, lambda: background_tasks.create(self.core.login_unview(self.sink), name="login view gone"))
 
   # ---- from the app (the sink is called on Textual's loop: hand it over to NiceGUI's)
   def sink(self, kind, data):
@@ -46,6 +48,7 @@ class LoginView:
     app no longer sends it the login's output"""
     self.over, self.on_change = True, None
     self.unsubscribe()
+    self.forget() # (the page no longer keeps it, nor tells the app again when it goes)
     try:
       await self.core.login_unview(self.sink)
     except RuntimeError: # (slurp is ending)

@@ -40,7 +40,8 @@ class LoginTerminal:
         ui.button("Again", on_click=self.again).props("flat no-caps").tooltip(AGAIN_TIP)
         with ui.button("Close", on_click=self.close, color="primary").props("no-caps"):
           self.close_tip = ui.tooltip(CLOSE_TIP[1])
-    self.client.on_delete(self.gone) # (its page gone: the login ends with it)
+    from .hub import when_gone
+    self.forget = when_gone(self.client, self.gone) # (its page gone: the login ends with it)
     self.dialog.open()
     self.start()
 
@@ -123,6 +124,7 @@ class LoginTerminal:
   def gone(self):
     """The dialog closes, or its page went: a command that still runs is ended"""
     self.over = True
+    self.forget() # (the page no longer keeps it)
     if self.closing is not None:
       self.closing.cancel()
       self.closing = None

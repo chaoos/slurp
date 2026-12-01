@@ -120,8 +120,9 @@ class Wizard:
       self.paths, self.dest_path = [], ""
       self.tid = M.new_id() # (one id for the draft: its probe folder on the cluster, and Add twice adds one)
     self.build()
+    from .hub import when_gone
     self.end = panel.subscribe(self.snapshot_changed)
-    self.client.on_delete(self.ended)
+    self.forget = when_gone(self.client, self.ended) # (its page gone: it ends with it)
 
   # ---- the endpoints, live
   def take(self, snapshot):
@@ -422,6 +423,7 @@ class Wizard:
       return
     self.closed = True
     self.end()
+    self.forget() # (the page no longer keeps it)
     self.abort.set()
     if self.place_timer is not None:
       self.place_timer.cancel()

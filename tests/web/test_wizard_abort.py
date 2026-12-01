@@ -71,10 +71,10 @@ def test_a_listing_stops_with_the_picker(check, core, monkeypatch, tmp_path):
     picker = await picker_opened(user, core, end, str(tmp_path), True, answers)
     ok = await until(core, lambda: started)
     check("the picker lists its folder", ok and not ended, (started, ended))
-    handlers = len(picker.client.delete_handlers)
+    from slurp.web.hub import open_ends
+    kept = open_ends(picker.client)
     press(picker, "Cancel")
     ok = await until(core, lambda: ended, 3)
     check("the picker closed: the listing is stopped", ok and ended == ["Cancelled"] and answers == [None], (ended, answers))
-    check("…and the page no longer keeps the picker for its own end", len(picker.client.delete_handlers) == handlers - 1,
-          (handlers, len(picker.client.delete_handlers)))
+    check("…and the page no longer keeps the picker for its own end", open_ends(picker.client) == kept - 1, (kept, open_ends(picker.client)))
   simulate(core, scenario)

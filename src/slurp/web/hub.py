@@ -22,17 +22,32 @@ log = logging.getLogger("slurp")
 ANY = None # (the "tab" of a topic of no tab: the tabs themselves)
 
 
+ENDS = "slurp_ends" # (a page's client keeps there what ends with it: {a token: fn}, when_gone)
+
 def when_gone(client, fn):
-  """fn() when the page goes, until the returned function is called: it takes fn off the page's list again (what
-  ends before its page does not stay with the page: NiceGUI keeps every handler of client.on_delete until then)"""
-  client.on_delete(fn)
-  handler = client.delete_handlers[-1] # (NiceGUI's wrapper of fn: the one to take off)
-  def forget():
-    try:
-      client.delete_handlers.remove(handler)
-    except ValueError: # (taken off already, or the page went: its handlers ran)
-      pass
-  return forget
+  """fn() when the page goes, until the returned function is called: what ends before its page (a subscription of a
+  subtab that closed, a wizard, a dialog) does not stay with the page. NiceGUI keeps every handler of client.on_delete
+  until the page goes, with all it holds: so the page has ONE handler, which calls what is still open then"""
+  fns = getattr(client, ENDS, None)
+  if fns is None:
+    fns = {}
+    setattr(client, ENDS, fns)
+    def gone():
+      for token in list(fns): # (one that ends may end others: each once, while it is still there)
+        end = fns.pop(token, None)
+        if end is not None:
+          try:
+            end()
+          except Exception:
+            log.exception("the web UI: ending what a page had open failed")
+    client.on_delete(gone)
+  token = object()
+  fns[token] = fn
+  return lambda: fns.pop(token, None)
+
+def open_ends(client):
+  """How many things of the page end with it now (when_gone)"""
+  return len(getattr(client, ENDS, None) or ())
 
 
 class Hub:
@@ -49,7 +64,8 @@ class Hub:
       entries = self.subscribers.get(("*" if every_tab else uid, topic), [])
       if entry in entries:
         entries.remove(entry)
-    client.on_delete(end)
+      forget() # (ended before its page: the page no longer keeps it, nor the view it belongs to)
+    forget = when_gone(client, end)
     return end
 
   def dispatch(self, uid, topic, data):
