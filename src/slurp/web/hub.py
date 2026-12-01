@@ -13,6 +13,9 @@ Of no tab (published with the tab None, to every page that subscribed with uid A
               transfers that changed ([]: only the tab's label or the footer), None: the list itself, the endpoints
   transfer-notice  what a transfer says that nobody caused (a run ended: done, failed: …, paused): (its id, its name,
               message, severity, seconds), shown by every page whatever it shows
+  links       the snapshot of the links and drives is a new one (core.links(): ui/webcore_links.py); data None
+  link-notice what someone did to a link (made, extended, revoked, a new password) and what a web link says (a login,
+              its relay lost): (title, message, severity, seconds), shown by every page whatever it shows
 Subscribers must be quick: they run on NiceGUI's loop, which serves every browser."""
 
 import logging

@@ -1,0 +1,158 @@
+"""Links (shells and drives for the user's own terminal, web links) and a tab's drive in a browser: the header's
+control (what the terminal's footer says of the shown tab's links and its drive; a click: the list of links and
+sessions with the drive, web/linklist.py), the countdown to the web link that ends first (⏱; a click: its window,
+web/linkwindow.py) with the warning a few minutes before, in the pages that came through that link, and what the
+parts share: which link a page came through, a Copy, the snapshot and its topic.
+
+What they show is the app's snapshot of the links (core.links(): ui/webcore_links.py), heard of by the topic "links";
+linkview.py says it in words (the terminal's). A link's password and the token of its URL are dots in the snapshot
+(decision 3 of M4): only copy() asks the app for the real text, hands it to the browser's clipboard, and shows it
+nowhere."""
+
+import time
+
+from .. import linkview as LV
+
+NO_LINKS = "⇄ Links" # (the control when nothing is open: it is always there)
+GONE = "that link is gone"
+
+
+def page_link(view):
+  """The id of the web link the view's page came through ("": not known: no session holder in front)"""
+  return view.server.pages.get(view.client.id, "")
+
+def this_view(view, link):
+  """The page came through this link (per link, not per session: the page knows its link's id; decision 8)"""
+  return bool(link is not None and link.kind == "web" and page_link(view) == link.id)
+
+def find(view, link_id):
+  """A link's masked copy in the snapshot of the moment (None: gone)"""
+  return next((l for l in view.core.links()["links"] if l.id == link_id), None)
+
+def subscribe(view, fn):
+  """fn() at each new snapshot of the links, in the page's context, until the page is gone or the returned function
+  is called (a dialog: call it when it closes)"""
+  return view.hub.subscribe(view.client, None, "links", lambda _data=None: fn())
+
+def teller(view):
+  """The tell to pass to a command of the core: what it says later is shown in this page"""
+  from .cancel import notify, on_page
+  return on_page(view.client, notify)
+
+async def through_cloudflare(view):
+  """The page came through a Cloudflare web link: Cloudflare carries what is copied or typed in it (a dialog that
+  hands out a secret says so: linkview.CLOUDFLARE_COPY)"""
+  return await view.core.link_is_cloudflare(page_link(view))
+
+async def copy(view, link_id, what, parent=None):
+  """Copy of a link: its password ("password"), a command ("command <n>": linkview.link_commands), its helper link
+  ("helper"), a Cloudflare link's address ("address"): the app's real text to this browser's clipboard, shown
+  nowhere (a browser that does not let the page: said, not shown) -> whether it was copied"""
+  from nicegui import ui
+  from .clipboard import copy_secret
+  found = await view.core.link_copy(link_id, what)
+  if view.client.is_deleted:
+    return False
+  if found is None:
+    ui.notify(GONE if find(view, link_id) is None else "that is not there (any more)", type="warning")
+    return False
+  text, label = found
+  return await copy_secret(text, label, parent=parent)
+
+async def helper_url(view, link_id):
+  """The slurp:// link of the slurp helper for a link (None: none): for Open on my computer, which the page opens
+  itself (decision 11); never shown"""
+  found = await view.core.link_copy(link_id, "helper")
+  return None if found is None else found[0]
+
+
+class LinksControl:
+  """The header's part for links: the footer's words of the tab shown, the countdown; built in the header (the
+  current slot)"""
+
+  def __init__(self, view):
+    from nicegui import ui
+    self.view = view
+    self.warned = set() # what this page was warned about (linkview.warn_key)
+    self.now = time.time # (the clock the countdown is counted with)
+    self.web = ui.button("This slurp in your browser…", on_click=self.web_setup).props("flat dense no-caps text-color=white") \
+      .tooltip("a web link: this slurp in a browser, from anywhere")
+    self.timer = ui.button("", on_click=self.open_deadline).props('flat dense no-caps text-color=white data-testid="web-timer"') \
+      .tooltip("until the web link that ends first ends (a click: its window)")
+    self.timer.visible = False
+    self.button = ui.button(NO_LINKS, on_click=self.open_list).props('flat dense no-caps text-color=white data-testid="links"') \
+      .tooltip("links (shells and drives from your own terminal, web links) and the tab's drive: the list")
+    self.ticker = ui.timer(1.0, self.tick)
+    self.end = subscribe(view, self.refresh)
+    self.refresh()
+
+  def ended(self):
+    self.end()
+    self.ticker.cancel()
+
+  def text(self):
+    """What the terminal's footer says of the links of the tab shown (Transfers: of the web links) and its drive"""
+    footer = self.view.core.links()["footer"]
+    uid = None if self.view.in_transfers else self.view.shown
+    parts = footer.get(uid, footer.get(None, []))
+    return LV.plain(parts).removeprefix(" · ").replace(" · ⛁", "  ⛁") or NO_LINKS
+
+  def alarming(self):
+    footer = self.view.core.links()["footer"]
+    parts = footer.get(None if self.view.in_transfers else self.view.shown, [])
+    return any("red" in style for _, style in parts)
+
+  def refresh(self):
+    """A new snapshot, or another tab shown"""
+    text = self.text()
+    if self.button.text != text:
+      self.button.text = text
+    self.button.classes(add="text-red-3" if self.alarming() else "", remove="" if self.alarming() else "text-red-3")
+    self.web.visible = not self.view.core.links()["can_web"]
+    self.tick()
+
+  def deadline(self):
+    """(seconds left, the link's id, what) of the web link that ends first, None: none"""
+    found = self.view.core.links()["deadline"]
+    if found is None:
+      return None
+    left = found["when"] - self.now()
+    return (left, found["link"], found["what"]) if left > 0 else None
+
+  def tick(self):
+    """(each second) The countdown, counted here from the link's end; the warning, once, in a page that came through
+    the link that ends (decision 9)"""
+    found = self.deadline()
+    self.timer.visible = found is not None
+    if found is None:
+      return
+    left, link_id, what = found
+    text = LV.timer_text(left)
+    if self.timer.text != text:
+      self.timer.text = text
+    ending = left <= LV.WEB_WARN
+    self.timer.classes(add="text-yellow-4" if ending else "", remove="" if ending else "text-yellow-4")
+    link = find(self.view, link_id)
+    if not ending or link is None or not this_view(self.view, link):
+      return
+    key = LV.warn_key(link, what)
+    if key in self.warned:
+      return
+    self.warned.add(key)
+    from nicegui import background_tasks
+    from .linkwindow import warn_ending
+    background_tasks.create(warn_ending(self.view, link_id, what, left), name="a web link ends", context=self.view.client)
+
+  async def open_deadline(self):
+    found = self.deadline()
+    if found is not None:
+      from .linkwindow import open_link
+      await open_link(self.view, found[1])
+
+  async def open_list(self):
+    from .linklist import open_links
+    await open_links(self.view)
+
+  async def web_setup(self):
+    from .linksetup import open_setup
+    await open_setup(self.view, "web", self.view.shown)

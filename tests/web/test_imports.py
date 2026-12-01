@@ -31,6 +31,7 @@ def test_web_imports_no_textual(check):
   modules += ["slurp.web.transfers", "slurp.web.transferlist", "slurp.web.chosenrow", "slurp.web.flow", "slurp.web.transferview", "slurp.web.transfer_login",
               "slurp.web.transfer_runs", "slurp.web.transferwizard", "slurp.web.pathpick", "slurp.web.endpoints", "slurp.web.endpoint_forms"] # (the Transfers tab)
   modules += ["slurp.web.jobview", "slurp.web.clipboard"] # (a job's view, the browser's clipboard)
+  modules += ["slurp.linkview", "slurp.web.links", "slurp.web.linksetup", "slurp.web.linkwindow", "slurp.web.linklist", "slurp.web.drive"] # (links, drives)
   import pathlib
   import slurp.web
   there = {f"slurp.web.{f.stem}" for f in pathlib.Path(slurp.web.__file__).parent.glob("*.py") if f.stem != "__init__"}
@@ -49,6 +50,9 @@ if importlib.util.find_spec("nicegui"): # (the code where the web UI imports thi
     def transfers(self):
       from slurp import transferlist
       return transferlist.no_snapshot()
+    def links(self):
+      return {"links": (), "pages": {}, "drives": {}, "footer": {None: []}, "deadline": None, "host_key": None, "host": "",
+              "can_link": "", "can_web": "", "web_ui": True}
   server = WebServer(Core())
   path = server.start()
   import slurp.web.pagertext # (the pager's text in the page: with nicegui)

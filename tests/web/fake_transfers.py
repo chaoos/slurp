@@ -15,10 +15,13 @@ from slurp.transfer import endpoints as E, model as M
 from slurp.transfer.manager import Manager
 from slurp.ui.webcore_transfers import TransferCommands
 
+from fake_links import LinkApp
 
-class TransferApp:
+
+class TransferApp(LinkApp):
   """The app, as the manager and the transfers' commands ask it: the tabs (the core's ClusterState objects, in the
-  order of its rows), the manager, notify (kept: notes), call_from_thread (queued: pump), what it publishes"""
+  order of its rows), the manager, notify (kept: notes), call_from_thread (queued: pump), what it publishes; and as the
+  links' commands ask it (fake_links.LinkApp)"""
   def __init__(self, core):
     self.core = core
     self.calls = queue.Queue()
@@ -28,6 +31,7 @@ class TransferApp:
     self.in_transfers = False
     self.kinds = {"ssh": "", "globus": "", "s3": "", "smb": "", "webdav": ""}
     self.webui = types.SimpleNamespace(running=True, publish=self.publish)
+    self.setup_links()
     self.transfers = Manager(self, M.Store(), E.EndpointStore())
     self.transfers.listeners.append(core.transfers_changed)
     self.transfers.notices.append(lambda t, message, severity, seconds:

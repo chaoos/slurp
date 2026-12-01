@@ -93,6 +93,8 @@ class TabPanel(SubtabPanel):
         from ..resources.icons import ICONS
         ui.button(f"{ICONS['folder'][0]} Open a directory…", on_click=self.open_directory).props("no-caps dense flat") \
           .tooltip("your home, $SCRATCH, $PROJECT, … or a path: in a new subtab")
+        ui.button(f"{ICONS['drive'][0]} Map a directory…", on_click=self.map_directory).props("no-caps dense flat") \
+          .tooltip("a directory of the cluster as a drive: on the machine slurp runs on, or on your own (a link)")
       with self.subtabs:
         ui.tab(name="jobs", label="Jobs")
       self.area = ui.column().classes("w-full")
@@ -179,6 +181,13 @@ class TabPanel(SubtabPanel):
     from .dirview import open_directory
     return background_tasks.create(open_directory(self), name="open a directory", context=self.view.client)
 
+  def map_directory(self):
+    """Map a directory… (the TUI's F): the tab's drive on the machine slurp runs on, or a link for the user's own
+    (web/drive.py) -> the task that shows its window"""
+    from nicegui import background_tasks
+    from .drive import open_drive
+    return background_tasks.create(open_drive(self.view, self.uid), name="map a directory", context=self.view.client)
+
   def open_path(self, path, **how):
     """A file or a directory of the tab in its view, in a subtab (web/files.py)"""
     from .files import open_path
@@ -217,6 +226,7 @@ class BrowserView:
     self.in_transfers = False # it shows the Transfers tab
     self.transfers_panel = None # web/transfers.py's TransfersPanel (made when first shown)
     self.begun = False # the tabs were shown once (what it starts on is decided)
+    self.links = None # web/links.py's LinksControl: the header's words of the links and the drive, the countdown
 
   def build(self):
     from nicegui import ui
@@ -229,6 +239,8 @@ class BrowserView:
         with ui.tab(name=TRANSFERS, label=self.transfers_label()).classes("q-mr-md") as self.transfers_tab:
           ui.tooltip("the transfers of data between the tabs") # (in the tab: beside it, it would be a child of the tabs)
       ui.space()
+      from .links import LinksControl
+      self.links = LinksControl(self) # (the footer's words of links and drives, ⏱: of the tab shown)
       self.connection = ui.label("").classes("text-sm").props('data-testid="connection"')
       self.status_page = ui.link("", "#", new_tab=True).classes("text-sm text-white") # (its site's, while the login fails)
       self.status_page.visible = False
@@ -241,11 +253,21 @@ class BrowserView:
     self.hub.subscribe(self.client, None, "notice", self.notice, every_tab=True)
     self.hub.subscribe(self.client, None, "transfers", self.transfers_changed)
     self.hub.subscribe(self.client, None, "transfer-notice", self.transfer_notice)
+    self.hub.subscribe(self.client, None, "link-notice", self.link_notice)
     self.client.on_delete(self.ended) # (the page gone: its work stops)
 
   def ended(self):
     for panel in [*self.panels.values(), *([self.transfers_panel] if self.transfers_panel is not None else [])]:
       panel.ended()
+    if self.links is not None:
+      self.links.ended()
+
+  def link_notice(self, data):
+    """What someone did to a link (made, extended, revoked, a new password), what a web link says: every browser
+    shows it, whatever it shows, titled with the link's tab"""
+    from .cancel import notify
+    title, message, severity, seconds = data
+    notify(message, severity, title, seconds)
 
   SEVERITY = {"warning": "warning", "error": "negative"}
 
@@ -398,6 +420,8 @@ class BrowserView:
     text = " · ".join(part for part in (words, self.core.transfers()["footer"]) if part)
     if self.connection.text != text:
       self.connection.text = text
+    if self.links is not None: # (of the tab shown now)
+      self.links.refresh()
     url = (row or {}).get("status_page")
     self.status_page.visible = bool(url)
     if url and self.status_page.props.get("href") != url:
