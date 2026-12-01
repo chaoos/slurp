@@ -186,8 +186,9 @@ def test_the_window_map_a_directory(check, core, monkeypatch):
     # Mount here and its refusals
     type_in(path, "  ")
     click(button(window, "Mount here"))
-    await until(core, lambda: LV.NO_PATH in notes(user), 2)
-    check("Mount here without a path: refused, said here", LV.NO_PATH in notes(user) and 11 not in core.xfer.drives or core.xfer.drives[11].calls == [], notes(user))
+    ok = await until(core, lambda: LV.NO_PATH in notes(user), 2)
+    check("Mount here without a path: refused, said here; nothing was mounted", ok and LV.NO_PATH in notes(user)
+          and (11 not in core.xfer.drives or core.xfer.drives[11].calls == []), notes(user))
     type_in(path, "/home/me/mnt/x")
     type_in(remote, "/nowhere")
     click(button(window, "Mount here"))

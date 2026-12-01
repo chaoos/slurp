@@ -172,9 +172,14 @@ def test_links_from_a_browser(check):
         await pilot.pause(2.2)
         check("its traffic: not published while no page shows a list", len(said(pushed, "links")) == n and copy_of(core, link.id).sessions[0].bytes_in == 4096, said(pushed, "links"))
         snapshot = await core.links_shown(("p1", "list"), local.uid)
+        check("a page says that it shows the list: it gets the snapshot of the moment, and is a viewer", [l.id for l in snapshot["links"]] == [link.id]
+              and snapshot["links"][0].sessions[0].bytes_in == 4096 and core.link_viewers == {("p1", "list"): local.uid}, core.link_viewers)
+        await pilot.pause(1.2) # (what its opening published is behind)
+        n = len(said(pushed, "links"))
         session.bytes_in = 8192
-        ok = await until(pilot, lambda: len(said(pushed, "links")) > n)
-        check("…a page shows the list: published", ok and snapshot is core.links() or snapshot["links"] and core.link_viewers == {("p1", "list"): local.uid})
+        ok = await until(pilot, lambda: len(said(pushed, "links")) > n, 4)
+        check("…its traffic is published now, while a page shows the list", ok and len(said(pushed, "links")) > n and copy_of(core, link.id).sessions[0].bytes_in == 8192
+              and core.link_viewers == {("p1", "list"): local.uid}, (len(said(pushed, "links")), n, core.link_viewers))
         await core.links_unshown(("p1", "list"))
         await core.links_shown(("gone", "list"))
         await pilot.pause(1.3)
