@@ -362,8 +362,7 @@ class LinkCommands:
     web = None
     making = object()
     if kind == "web": # (the web view stays while its link is made, as while the terminal's setup is open)
-      self.link_making.add(making)
-      self.app.web_setup_pages.add(making)
+      await self.web_making(making)
     try:
       if kind == "web":
         reply = await asyncio.to_thread(self.app.webui.request, "web_start") # (it runs: its port, its own token)
@@ -414,8 +413,21 @@ class LinkCommands:
       why = await self.call(create)
       return {"error": why} if why else {"link": link.id}
     finally:
-      self.link_making.discard(making)
-      self.app.web_setup_pages.discard(making)
+      if kind == "web":
+        await self.web_making(making, on=False)
+
+  async def web_making(self, making, on=True):
+    """A web link is being made for a page (or no more). On Textual's loop, as every change of the app's state: its
+    tick walks these sets and replaces them (links_update, links_gone), a change from NiceGUI's loop meanwhile was
+    "Set changed size during iteration", or an entry lost with the set replaced"""
+    def keep():
+      for pages in (self.link_making, self.app.web_setup_pages):
+        (pages.add if on else pages.discard)(making)
+    try:
+      await self.call(keep)
+    except RuntimeError: # (slurp is ending: its loop is closed)
+      if on:
+        raise
 
   async def web_setup_open(self, client_id, on=True):
     """A page has the setup of a web link open (or no more): the web view does not stop meanwhile (the terminal's
