@@ -50,7 +50,7 @@ from .screens.array import ArrayScreen
 from .screens.storage import QuotaScreen, ScratchScreen
 from ..cluster import remote
 from ..config import load_config, update_config
-from ..links.share import ShareManager, SFTP_SERVERS, MAX_FAILURES, available as share_available
+from ..links.share import ShareManager, SFTP_SERVERS, available as share_available
 from .screens.links import ShellChoiceScreen, LinkSetupScreen, LinkScreen, DriveScreen
 from .screens.script import ScriptScreen # (registers the view of batch scripts)
 from .transfers_tab import CLUSTER_ACTIONS, TransfersTab
@@ -58,6 +58,7 @@ from .workers import call_from_thread
 from ..links import mounts
 from ..checks.engine import check_jobs
 from .. import joblist
+from .. import linkview as LV
 from ..joblist import job_has_problems # noqa: F401 (also the TUI's)
 
 LOGIN_CHECK_EVERY = 300 # seconds between the checks of your processes on the login nodes (B09)
@@ -1430,28 +1431,20 @@ class Slurp(TransfersTab, App):
 
   def link_event(self, kind, link, session, message):
     """Logins, wrong passwords and the state of the links, as notifications (they must not go unnoticed)"""
-    what = f"link {link.id} ({link.title})"
     cluster = next((c for c in self.clusters if c.name == link.tab), None) # (its tab: the browsers showing it hear it too)
-    def notify(message, **kw):
-      self.notice(cluster, message, **kw)
-    if kind == "login":
-      notify(f"{session.kind} opened through {what}" + (f", key {session.key}" if session.key else ""), title=link.tab, timeout=8)
-    elif kind == "failure":
-      notify(f"{what}: {message}", title=link.tab, severity="warning", timeout=8)
-    elif kind == "locked":
-      notify(f"{what} locked after {MAX_FAILURES} wrong passwords", title=link.tab, severity="error", timeout=15)
-    elif kind == "ended" and session is not None and session.kind:
-      notify(f"{session.kind} through {what} ended", title=link.tab, timeout=4)
-    elif kind == "relay":
-      if link.relay_state == "broken" and not getattr(link, "warned", False):
+    said = LV.link_notice(kind, link, session, message)
+    if kind == "relay":
+      if link.relay_state == "broken" and getattr(link, "warned", False):
+        said = None # (said once per loss)
+      elif link.relay_state == "broken":
         link.warned = True
-        notify(f"{what}: relay lost: {message}", title=link.tab, severity="warning", timeout=10)
       elif link.relay_state == "ready":
         link.warned = False
         if link.cloudflare and link.kind == "web": # (its address, new with each tunnel: the holder takes it)
           in_background(self, lambda: self.webui.link_changed(link), lambda _: None, group="web-link", connection=None)
-    elif kind == "closed" and message != "revoked":
-      notify(f"{what} takes no more logins: {message}", title=link.tab, timeout=5)
+    if said is not None:
+      text, severity, seconds = said
+      self.notice(cluster, text, title=link.tab, severity=severity, timeout=seconds)
     self.refresh_status()
 
   # ---- the login directory as a drive on this machine (links/mounts.py)
@@ -1510,18 +1503,9 @@ class Slurp(TransfersTab, App):
 
   def links_text(self):
     """For the footer: open links and sessions (they must stay visible)"""
-    active, live = self.link_manager.active(), self.link_manager.live_sessions()
-    drives = [c.drive for c in self.clusters if c.drive is not None and c.drive.state in ("mounting", "mounted", "broken", "reconnecting")]
-    if not active and not drives:
-      return None
-    text = Text()
-    if active:
-      text.append(f" · ⇄ {len(active)} link{'s' if len(active) != 1 else ''}" + (f", {len(live)} session{'s' if len(live) != 1 else ''} open" if live else ""),
-                  style="bold magenta")
-    for d in drives:
-      text.append(f" · ⛁ {d.path}" + {"mounting": " …", "broken": " (not answering)", "reconnecting": " (reconnecting)"}.get(d.state, ""),
-                  style="bold red" if d.state in ("broken", "reconnecting") else "bold magenta")
-    return text
+    parts = LV.footer_parts(len(self.link_manager.active()), len(self.link_manager.live_sessions()),
+                            [(c.drive.path, c.drive.state) for c in self.clusters if c.drive is not None])
+    return Text.assemble(*parts) if parts else None
 
   @on(Button.Pressed, "#menu")
   def menu_pressed(self, event):
@@ -1668,22 +1652,14 @@ class Slurp(TransfersTab, App):
   def web_links(self):
     return [l for l in self.link_manager.links if l.kind == "web"]
 
-  WEB_WARN = 5 * 60 # seconds before a web link ends: the user is warned (and can extend it)
+  WEB_WARN = LV.WEB_WARN # seconds before a web link ends: the user is warned (and can extend it)
   web_warned = None # {(link id, what, deadline)} warned about already
 
   def web_deadline(self):
     """(seconds left, link, what) of the web link that ends first, None if none does: "expiry" (it takes no more
     logins; it can be extended) or "relay" (its relay ends the tunnel: a new address, e.g. pinggy's free hour). Only
     links that are open or have sessions."""
-    now, first = time.time(), None
-    for link in self.web_links():
-      if link.finished or not (link.open() or link.live_sessions):
-        continue
-      for when, what in ((link.expires if link.open() else None, "expiry"),
-                         (link.relay_until if link.relay_state == "ready" else None, "relay")):
-        if when and when > now and (first is None or when - now < first[0]):
-          first = (when - now, link, what)
-    return first
+    return LV.web_deadline(self.web_links())
 
   def show_web_timer(self):
     """The countdown in the title bar (left of ?), and the warning a few minutes before"""
@@ -1692,15 +1668,14 @@ class Slurp(TransfersTab, App):
       timer.display = deadline is not None
       if deadline is not None:
         left, link, what = deadline
-        text = f"⏱ {int(left) // 3600}:{int(left) % 3600 // 60:02d}:{int(left) % 60:02d}" if left >= 3600 else \
-               f"⏱ {int(left) // 60}:{int(left) % 60:02d}"
+        text = LV.timer_text(left)
         if timer.label != text:
           timer.label = text
         timer.set_class(left <= self.WEB_WARN, "-ending")
     if deadline is None:
       return
     left, link, what = deadline
-    key = (link.id, what, round(link.expires if what == "expiry" else link.relay_until))
+    key = LV.warn_key(link, what)
     self.web_warned = self.web_warned or set()
     if left <= self.WEB_WARN and key not in self.web_warned:
       self.web_warned.add(key)

@@ -2,8 +2,6 @@
 view (commands, password, state)"""
 
 import socket
-import time
-from datetime import datetime
 
 from rich.table import Table
 from rich.text import Text
@@ -18,163 +16,28 @@ from ...resources import icons
 from ...links import share
 from ...links import linux as linhelper
 from ...links.windows import winhelper
-from ...config import load_config, update_config
+from ...config import load_config
 from .dialogs import ConfirmScreen, copy_text
 
-# the relay choices of the setup panel: (id, label, what it is in short); the details below when chosen
-RELAYS = [
-  ("direct", "direct", "no relay: your machine reaches this one itself"),
-  ("cloudflare", "Cloudflare", "an HTTPS address, nothing on your side, no account"), # (web links only)
-  ("sshj", "ssh-j.com", "public, no account, the default: ssh jumps through"),
-  ("serveo", "serveo.net", "public, no account: the same way as ssh-j.com"),
-  ("pinggy", "pinggy.io", "public TCP port, no account; 60 minutes an address"),
-  ("sshreach", "sshreach.me", "a service with an account (a trial, then paid)"),
-  ("custom", "custom / own relay", "an SSH server both ends log in to (no third party)"),
-]
+# what both frontends show of links (the terminal here, the web UI in web/link*.py): linkview.py. The names the
+# screens and the tests use stay here
+from ... import linkview as LV
+from ...linkview import (CLOUDFLARE_NOTE, DIRECT_NOTE, EXTEND_CHOICES, HELPER_DOES, HELPER_TEXT, LINUX_TEXT, OTHER_PLACE, # noqa: F401
+                         OWN_NOTE, PUBLIC_INTRO, PUBLIC_POINTS, RELAYS, WEB_INTRO, WEB_INTRO_CLOUDFLARE, WEB_UI_INTRO,
+                         WEB_UI_INTRO_CLOUDFLARE, WEB_UI_STEP, clock, direct_setting, end_text, machine, relay_choice,
+                         relay_setting, span, web_intro)
 
-PUBLIC_POINTS = (
-  "• The relay cannot read the session: it stays SSH encrypted from your terminal to slurp. Check the host key "
-  "fingerprint below when your ssh asks on the first connect.\n"
-  "• Anyone who has the command and the password gets {what} as you on the cluster: do not share or post them, "
-  "prefer one use and a short expiry.\n"
-  "• The relay sees that a connection happens, when, from where and how much data flows; it may go offline at any "
-  "time.\n"
-  "• Your site's rules may not allow access through third-party relays.\n"
-  "A relay is just an SSH host both ends reach: your own (custom) does the same without a third party; direct needs "
-  "none, if your machine reaches this one itself.")
-PUBLIC_INTRO = {
-  "ssh-j": ("{relay}: a PUBLIC relay run by a third party, made for exactly this. No account on either end: slurp "
-            "registers this link there under a random name, your ssh jumps through {relay} to that name (ssh -J)."),
-  "serveo": ("serveo.net: a PUBLIC relay run by a third party, used like ssh-j.com: slurp registers this link there "
-             "under a random name (anonymously: no account, none of your keys are sent), your ssh jumps through "
-             "serveo.net to that name (ssh -J)."),
-  "pinggy": ("pinggy.io: a PUBLIC TCP tunnel run by a third party (free, no account). It gives slurp's server for this "
-             "link a port on the internet; your ssh connects to that host and port itself, no jump. Anyone on the "
-             "internet can reach that port and try the password (5 wrong ones lock the link: a scanner may lock it). "
-             "A free tunnel lasts 60 minutes, then slurp opens a new one at another address (copy the command, or "
-             "open the link in the helper, again). The address names the public IP of this machine's network."),
-  "sshreach": ("sshreach.me: a service run by a third party, with an account (a 10-day trial, then paid). Create a "
-               "client in its web interface; its page \"manual control\" shows the client's user, the forwarding "
-               "server and the port: give them as user@fw1.sshreach.me:10248. slurp logs in there with your key (the "
-               "one registered for the client) and forwards that port to itself; your ssh connects to that server "
-               "and port, no jump. Whoever reaches that port can try the password."),
-}
-OWN_NOTE = ("Relay {relay}: a plain OpenSSH jump host that both ends reach, no third party. slurp logs in to it with "
-            "your keys (no prompts) and asks it for a free port (it must allow forwarding, the default); your "
-            "terminal logs in there too and jumps through it to slurp. Or sshj://host: a relay that works like "
-            "ssh-j.com.")
-
-CLOUDFLARE_NOTE = (
-  "Cloudflare: a free quick tunnel (no account). slurp runs Cloudflare's tunnel client, cloudflared, here; it gets a "
-  "random public HTTPS address (https://<words>.trycloudflare.com) that leads to this slurp's web view. On your side "
-  "nothing at all: open the address in any browser, anywhere. No ssh, no password, no helper.\n"
-  "• The address (with its token) is the key: anyone who has it gets this slurp itself, with all its tabs, shells "
-  "and drives, as you on the cluster. Do not share or post it; prefer a short expiry; revoke the link when done.\n"
-  "• Cloudflare ends the HTTPS: unlike an SSH relay it can read everything that passes (the screen, your keys).\n"
-  "• A quick tunnel is meant for testing: no uptime guarantee. When it is lost slurp opens a new one, at a new "
-  "address.\n"
-  "• The first time slurp asks, then downloads cloudflared (about 40 MB, from Cloudflare's releases on GitHub) into "
-  "~/.local/share/slurp/bin, unless one is on PATH or set in the config (\"cloudflared\").\n"
-  "• Your site's rules may not allow access through third-party services.")
-
-WEB_INTRO = ("This slurp in your browser, from anywhere: an ssh tunnel through the relay (only to the web view, nothing "
-             "else), then a URL. How it goes, once the link is made:\n"
-             "  1. On your machine, paste the ssh command of the link into a terminal (cmd or PowerShell on Windows) and "
-             "give the link's password.\n"
-             "  2. It says that the tunnel is open and shows the URL. Keep that window open: it carries the browser's "
-             "connection (Ctrl-C there ends it).\n"
-             "  3. Open the URL in your browser. It shows this same slurp: one view is active at a time, so while this "
-             "one is, the browser shows a lock screen with Take over.")
-WEB_INTRO_CLOUDFLARE = ("This slurp in your browser, from anywhere, through Cloudflare: once the link is made, it shows an "
-                        "https:// address; open it in any browser. It shows this same slurp: one view is active at a "
-                        "time, so while this one is, the browser shows a lock screen with Take over.")
-# with the web UI (slurp.web): the URL opens it, /terminal the terminal page
-WEB_UI_STEP = ("  3. Open the URL in your browser: slurp's web UI, beside this terminal (both work at the same time). "
-               "With /terminal in place of / it shows this very screen instead: one view is active at a time, so while "
-               "this one is, the browser shows a lock screen with Take over.")
-WEB_UI_INTRO = WEB_INTRO[:WEB_INTRO.index("  3. ")] + WEB_UI_STEP
-WEB_UI_INTRO_CLOUDFLARE = ("This slurp in your browser, from anywhere, through Cloudflare: once the link is made, it shows an "
-                           "https:// address; open it in any browser: slurp's web UI, beside this terminal (both work at "
-                           "the same time). With /terminal in place of / it shows this very screen instead: one view is "
-                           "active at a time, so while this one is, the browser shows a lock screen with Take over.")
+def rich(parts):
+  """Parts (linkview.py: [(text, style)]) as a Text; one part: a Text of that style"""
+  parts = list(parts)
+  return Text(parts[0][0], style=parts[0][1]) if len(parts) == 1 else Text.assemble(*parts)
 
 def web_ui_on(app):
   """The app's web UI runs (W started it): a web link's URL opens it (else the terminal page)"""
   return bool(getattr(getattr(app, "webui", None), "running", False))
 
-def web_intro(cloudflare, web_ui):
-  """What the Web dialog says about how it goes (web_ui: the URL opens the web UI)"""
-  if web_ui:
-    return WEB_UI_INTRO_CLOUDFLARE if cloudflare else WEB_UI_INTRO
-  return WEB_INTRO_CLOUDFLARE if cloudflare else WEB_INTRO
-
-DIRECT_NOTE = ("Direct, no relay: your machine connects to {host} port {port} itself, so it must reach this machine (the "
-               "same network, a VPN; no firewall in between). For this link slurp listens on that port on every "
-               "interface of this machine (with an address as the host: only on that one); whoever reaches it can "
-               "try the password (5 wrong ones lock the link). Host: the name your machine knows this one by (a "
-               "fully qualified name, an alias, an address); slurp remembers it, and the port, for this machine.")
-
-def relay_choice(relay):
-  """The radio button of a relay setting: (id, the text of its field)"""
-  kind, rest = share.parse_relay(relay)
-  if kind == share.DIRECT:
-    return "direct", ""
-  if kind == "ssh-j":
-    return ("sshj", "") if rest == share.PUBLIC_RELAY else ("custom", f"sshj://{rest}")
-  if kind == "sshreach":
-    return "sshreach", rest
-  if kind in ("serveo", "pinggy", share.CLOUDFLARE):
-    return kind, ""
-  return "custom", rest
-
-def relay_setting(kind=None):
-  """The relay last used (web links: their own, as only they can go through Cloudflare)"""
-  config = load_config()
-  relay = (config.get("link_relay_web") if kind == "web" else None) or config.get("link_relay") or share.DEFAULT_RELAY
-  if kind != "web" and share.parse_relay(relay)[0] == share.CLOUDFLARE:
-    return share.DEFAULT_RELAY
-  return relay
-
-def machine():
-  """The key of this machine in "link_direct" (a home directory, and so the config, is often shared by many nodes)"""
-  return socket.gethostname()
-
-def direct_setting():
-  """(host, port) of direct links from this machine: what the relay setting names (direct://host:port), else what
-  was stored for this machine, else its fully qualified name and a free port ("")"""
-  kind, rest = share.parse_relay(relay_setting())
-  if kind == share.DIRECT and rest:
-    host, _, port = rest.partition(":")
-    return host, port
-  entry = (load_config().get("link_direct") or {}).get(machine())
-  if isinstance(entry, dict) and entry.get("host"):
-    return str(entry["host"]), str(entry.get("port") or "")
-  return socket.getfqdn(), ""
-
 def warning_text(relay, kind):
-  what = ("a shell" if kind == "shell" else "this slurp itself, with all its tabs, shells and drives" if kind == "web"
-          else "your files (read and write, unless read only)")
-  try:
-    share.check_relay(relay)
-  except ValueError as e:
-    return Text(str(e), style="red")
-  rtype, rest = share.parse_relay(relay)
-  if rtype == share.CLOUDFLARE:
-    return Text(CLOUDFLARE_NOTE, style="yellow")
-  if share.is_public(relay):
-    return Text(PUBLIC_INTRO[rtype].format(relay=rest) + "\n" + PUBLIC_POINTS.format(what=what), style="yellow")
-  if rtype == share.DIRECT:
-    host, port = share.direct_address(relay)
-    return Text(DIRECT_NOTE.format(host=host, port=port or "(a free one)"), style="yellow")
-  return Text(OWN_NOTE.format(relay=f"sshj://{rest}" if rtype == "ssh-j" else relay), style="dim")
-
-EXTEND_CHOICES = [("1 hour", 3600), ("2 hours", 2 * 3600), ("4 hours", 4 * 3600), ("8 hours", 8 * 3600),
-                  ("12 hours", 12 * 3600), ("1 day", 86400), ("2 days", 2 * 86400), ("1 week", 7 * 86400)]
-
-def end_text(timestamp):
-  """When a link ends, with the day when it is not today"""
-  when = datetime.fromtimestamp(timestamp)
-  return f"{when:%H:%M}" if when.date() == datetime.now().date() else f"{when:%a %d %b %H:%M}"
+  return rich(LV.warning_text(relay, kind))
 
 class ExtendScreen(ModalScreen[int | None]):
   """How much longer a link lives: a choice of durations, added to its end (from now, if it ended); dismissed with
@@ -198,7 +61,7 @@ class ExtendScreen(ModalScreen[int | None]):
 
   def compose(self) -> ComposeResult:
     with Vertical(id="ex-dialog"):
-      yield Static(f"Extend the lifetime of link {self.link.id}", id="ex-title", markup=False)
+      yield Static(LV.extend_title(self.link), id="ex-title", markup=False)
       with Horizontal(id="ex-row"):
         yield Label("Longer by")
         yield Select(EXTEND_CHOICES, value=3600, allow_blank=False, id="ex-for")
@@ -213,12 +76,8 @@ class ExtendScreen(ModalScreen[int | None]):
 
   @on(Select.Changed, "#ex-for")
   def show_until(self, event=None):
-    end = self.link.expires
-    base = max(end or 0, time.time())
     seconds = self.query_one("#ex-for", Select).value
-    self.query_one("#ex-until", Static).update(Text.assemble(
-      (f"now until {end_text(end)}" if end and end > time.time() else "ended", "dim"), " → ",
-      (f"until {end_text(base + seconds)}", "bold")))
+    self.query_one("#ex-until", Static).update(rich(LV.extend_text(self.link, seconds)))
 
   @on(Button.Pressed, "#ex-ok")
   def ok(self, event):
@@ -237,9 +96,9 @@ def extend_link(screen, link, done=None):
     if not seconds:
       return
     if not screen.app.link_manager.extend(link, seconds):
-      screen.app.notify(f"link {link.id} cannot be extended: " + "it ended: its URL opens nothing any more (make a new one)", severity="warning", timeout=8)
+      screen.app.notify(LV.not_extended_text(link), severity="warning", timeout=8)
       return
-    screen.app.notify(f"link {link.id} extended: until {end_text(link.expires)}", timeout=5)
+    screen.app.notify(LV.extended_text(link), timeout=5)
     if done is not None:
       done()
   screen.app.push_screen(ExtendScreen(link), chosen)
@@ -262,23 +121,15 @@ class WebEndingScreen(ModalScreen):
     self.link, self.what, self.left = link, what, left
 
   def compose(self) -> ComposeResult:
-    minutes = max(1, round(self.left / 60))
+    texts = LV.ending_texts(self.link, self.what, self.left)
     with Vertical(id="we-dialog"):
-      if self.what == "expiry":
-        yield Static(f"The web link {self.link.id} ends in {minutes} min", id="we-title", markup=False)
-        yield Static(f"\"{self.link.title}\" ends then: a browser that is open loses slurp at once, a reload or a new browser "
-                     "gets nothing. Extend it to keep it usable.", id="we-text", markup=False)
-      else:
-        yield Static(f"The relay of the web link {self.link.id} ends its tunnel in {minutes} min", id="we-title", markup=False)
-        yield Static(f"The free {self.link.relay_type} relay keeps a tunnel for an hour. slurp opens a new one at once, but "
-                     "with a new address: a browser on the old one loses slurp, and the link's commands change (its window "
-                     "shows the new ones). This cannot be extended; a relay without a time limit (Cloudflare, your own) "
-                     "avoids it: make a new link.", id="we-text", markup=False)
+      yield Static(texts["title"], id="we-title", markup=False)
+      yield Static(texts["text"], id="we-text", markup=False)
       with Horizontal(id="we-buttons"):
-        yield Button("Not now" if self.what == "expiry" else "Close", id="we-close", compact=True)
-        yield Button("Its window", id="we-window", compact=True)
-        if self.what == "expiry":
-          yield Button("Extend lifetime…", id="we-extend", variant="primary", compact=True)
+        yield Button(texts["close"], id="we-close", compact=True)
+        yield Button(texts["window"], id="we-window", compact=True)
+        if texts["extend"]:
+          yield Button(texts["extend"], id="we-extend", variant="primary", compact=True)
 
   def on_mount(self):
     self.query_one("#we-extend" if self.what == "expiry" else "#we-close", Button).focus()
@@ -290,10 +141,10 @@ class WebEndingScreen(ModalScreen):
       if not seconds:
         return
       if not self.app.link_manager.extend(self.link, seconds):
-        self.app.notify(f"web link {self.link.id} cannot be extended: " + "it ended: its URL opens nothing any more (make a new one)", severity="warning", timeout=8)
+        self.app.notify(LV.not_extended_text(self.link, web=True), severity="warning", timeout=8)
         self.dismiss()
         return
-      self.app.notify(f"web link {self.link.id} extended: until {end_text(self.link.expires)}", timeout=5)
+      self.app.notify(LV.extended_text(self.link, web=True), timeout=5)
       self.dismiss()
     self.app.push_screen(ExtendScreen(self.link), done)
 
@@ -338,10 +189,7 @@ class ShellChoiceScreen(ModalScreen):
         with RadioSet(id="choice-nodes"):
           for name in self.nodes:
             yield RadioButton(name, value=name == self.node, name=name)
-      yield Static("In slurp: a subtab with the shell, as before.\nFrom your own terminal: slurp makes a one-time "
-                   "link (an ssh command and a password) for your terminal or ssh client on your own machine "
-                   "(OpenSSH, PuTTY, Windows Terminal, …), wherever it is." + (f"\n\n(Own terminal: {missing})" if missing else ""),
-                   id="choice-text", markup=False)
+      yield Static(LV.shell_choice_text(missing), id="choice-text", markup=False)
       with Horizontal(id="choice-buttons"):
         yield Button("Cancel", id="choice-cancel", compact=True)
         yield Button("From your own terminal…", id="choice-own", disabled=bool(missing), compact=True)
@@ -411,61 +259,50 @@ class LinkSetupScreen(ModalScreen):
 
   def compose(self) -> ComposeResult:
     with Vertical(id="setup-dialog"):
-      yield Static({"shell": "Shell from your own terminal: ", "web": "Remote web access: "}.get(self.kind, "Drive for your own machine: ")
-                   + self.what, id="setup-title", markup=False)
+      yield Static(LV.setup_title(self.kind, self.what), id="setup-title", markup=False)
       with VerticalScroll(id="setup-body"):
         if self.kind == "web":
           yield Static(web_intro(False, web_ui_on(self.app)), markup=False, classes="setup-row", id="setup-web-intro")
         if self.kind == "drive":
-          yield Static(f"Your files on the cluster as a drive (SFTP): sshfs on Linux and macOS, SSHFS-Win on Windows, "
-                       f"or WinSCP, Cyberduck, file managers. It starts in {self.path}.", markup=False, classes="setup-row")
+          yield Static(LV.drive_intro(self.path), markup=False, classes="setup-row")
           with Horizontal(classes="setup-row"):
             yield Label("Read only")
             yield Switch(value=False, id="setup-ro", disabled=self.read_only_argv is None,
-                         tooltip=None if self.read_only_argv else "the cluster's sftp-server was not found: not possible")
+                         tooltip=None if self.read_only_argv else LV.NO_READ_ONLY)
         chosen, text = relay_choice(relay_setting(self.kind))
         stored = load_config()
         with Horizontal(classes="setup-row"):
           yield Label("Relay")
           with RadioSet(id="setup-relays"):
-            for rid, label, short in RELAYS:
-              if rid == "cloudflare" and self.kind != "web":
-                continue
+            for rid, label, short in LV.relay_choices(self.kind):
               yield RadioButton(Text.assemble((label.ljust(19), "bold"), (short, "dim")), value=rid == chosen, id=f"setup-relay-{rid}")
         with Horizontal(classes="setup-row setup-for-custom"):
-          yield Label("Relay host")
+          yield Label(LV.FIELDS["custom"][0])
           yield Input(text if chosen == "custom" else str(stored.get("link_relay_custom") or ""), id="setup-relay",
-                      placeholder="user@relay.example.org, or sshj://host",
-                      tooltip="an SSH server you (and your machine) log in to with a key: host or user@host")
+                      placeholder=LV.FIELDS["custom"][1], tooltip=LV.FIELDS["custom"][2])
         with Horizontal(classes="setup-row setup-for-sshreach"):
-          yield Label("sshreach.me")
+          yield Label(LV.FIELDS["sshreach"][0])
           yield Input(text if chosen == "sshreach" else str(stored.get("link_sshreach") or ""), id="setup-sshreach",
-                      placeholder="user@fw1.sshreach.me:10248 (from its page: manual control)",
-                      tooltip="the client's user, the forwarding server and the port, as sshreach.me shows them")
+                      placeholder=LV.FIELDS["sshreach"][1], tooltip=LV.FIELDS["sshreach"][2])
         host, port = direct_setting()
         with Horizontal(classes="setup-row setup-for-direct"):
-          yield Label("Host")
-          yield Input(host, id="setup-direct-host", placeholder=socket.getfqdn(),
-                      tooltip="the name or address your machine connects to: this machine's fully qualified name, "
-                              "or the one it has on your network or VPN")
+          yield Label(LV.FIELDS["host"][0])
+          yield Input(host, id="setup-direct-host", placeholder=socket.getfqdn(), tooltip=LV.FIELDS["host"][2])
         with Horizontal(classes="setup-row setup-for-direct"):
-          yield Label("Port")
-          yield Input(port, id="setup-direct-port", type="integer", placeholder="a free one",
-                      tooltip="a fixed port (e.g. one the firewall lets through), or empty for a free one")
+          yield Label(LV.FIELDS["port"][0])
+          yield Input(port, id="setup-direct-port", type="integer", placeholder=LV.FIELDS["port"][1], tooltip=LV.FIELDS["port"][2])
         yield Static(id="setup-warning")
         with Horizontal(classes="setup-row setup-ssh-only"):
           yield Label("Logins")
-          yield Select([("once", 1), ("any number until it expires", 0)], value=1 if self.kind == "shell" else 0,
-                       allow_blank=False, id="setup-uses")
+          yield Select(LV.USES, value=LV.default_uses(self.kind), allow_blank=False, id="setup-uses")
         with Horizontal(classes="setup-row"):
           yield Label("Expires after")
-          yield Select([(label, -1 if s is None else s) for label, s in share.EXPIRY_CHOICES], value=share.DEFAULT_EXPIRY,
-                       allow_blank=False, id="setup-expiry")
+          yield Select(LV.expiry_choices(), value=share.DEFAULT_EXPIRY, allow_blank=False, id="setup-expiry")
         with Horizontal(classes="setup-row setup-ssh-only"):
           yield Label("Login with")
           with RadioSet(id="setup-auth"):
-            yield RadioButton("a password (made by slurp)", value=True, id="setup-auth-password")
-            yield RadioButton("my public key (paste it below)", id="setup-auth-key")
+            for label, auth in LV.AUTH:
+              yield RadioButton(label, value=auth == "password", id=f"setup-auth-{auth}")
         yield TextArea("", id="setup-key")
       with Horizontal(id="setup-buttons"):
         yield Button("Cancel", id="setup-cancel", compact=True)
@@ -480,29 +317,14 @@ class LinkSetupScreen(ModalScreen):
     pressed = self.query_one("#setup-relays", RadioSet).pressed_button
     return pressed.id.removeprefix("setup-relay-") if pressed is not None else "sshj"
 
+  def fields(self):
+    """The texts of the relay choices' fields"""
+    return {"custom": self.query_one("#setup-relay", Input).value, "sshreach": self.query_one("#setup-sshreach", Input).value,
+            "host": self.query_one("#setup-direct-host", Input).value, "port": self.query_one("#setup-direct-port", Input).value}
+
   def relay(self):
     """The relay setting of the link to make (direct: with the host and port of the fields); ValueError if not valid"""
-    chosen = self.chosen()
-    if chosen == "direct":
-      return share.direct_relay(self.query_one("#setup-direct-host", Input).value or socket.getfqdn(),
-                                self.query_one("#setup-direct-port", Input).value)
-    if chosen == "cloudflare":
-      from ...links import cloudflare
-      if cloudflare.available():
-        raise ValueError(f"Cloudflare: {cloudflare.available()}")
-      return share.CLOUDFLARE
-    if chosen == "sshreach":
-      relay = "sshreach://" + self.query_one("#setup-sshreach", Input).value.strip().removeprefix("sshreach://")
-    elif chosen == "custom":
-      relay = self.query_one("#setup-relay", Input).value.strip()
-      if not relay:
-        raise ValueError("give the relay: user@host of an SSH server both ends log in to (or sshj://host)")
-      if share.parse_relay(relay)[0] != "openssh" and not relay.startswith("sshj://"):
-        raise ValueError(f"{relay}: that is one of the choices above, pick it there")
-    else:
-      relay = {"sshj": share.PUBLIC_RELAY, "serveo": share.SERVEO, "pinggy": "pinggy"}[chosen]
-    share.check_relay(relay)
-    return relay
+    return LV.relay_from(self.chosen(), **self.fields())
 
   @on(RadioSet.Changed, "#setup-relays")
   @on(Input.Changed, "#setup-relay")
@@ -512,34 +334,26 @@ class LinkSetupScreen(ModalScreen):
   def show_warning(self, event=None):
     if isinstance(event, Input.Changed) and event.input.id == "setup-relay" and event.input.has_focus and event.value.strip():
       # (typing ssh-j.com, direct://host:port ... into the custom field: that choice)
-      kind, rest = share.parse_relay(event.value)
-      target = relay_choice(event.value)[0] if kind != "openssh" else "custom"
-      if target == "direct" and rest:
-        host, _, port = rest.partition(":")
+      target, host, port = LV.choice_typed(event.value)
+      if host is not None:
         self.query_one("#setup-direct-host", Input).value, self.query_one("#setup-direct-port", Input).value = host, port
       button = self.query_one(f"#setup-relay-{target}", RadioButton)
       if not button.value:
         button.value = True
     chosen = self.chosen()
+    shown = LV.shown_fields(chosen)
     for rid in ("direct", "sshreach", "custom"):
       for row in self.query(f".setup-for-{rid}"):
-        row.display = chosen == rid
+        row.display = shown[rid]
     for row in self.query(".setup-ssh-only"): # (Cloudflare: no logins, no password; the address is the key)
-      row.display = chosen != "cloudflare"
+      row.display = shown["ssh"]
     self.query_one("#setup-key", TextArea).display = chosen != "cloudflare" and self.query_one("#setup-auth-key", RadioButton).value
     if self.kind == "web":
       self.query_one("#setup-web-intro", Static).update(web_intro(chosen == "cloudflare", web_ui_on(self.app)))
     widget = self.query_one("#setup-warning", Static)
-    try:
-      relay = self.relay()
-    except ValueError as e: # (what the choice is, then what is wrong)
-      about = {"sshreach": PUBLIC_INTRO["sshreach"], "custom": OWN_NOTE.format(relay="(user@host)"),
-               "direct": DIRECT_NOTE.format(host="(the host)", port="(the port)")}.get(chosen, "")
-      widget.update(Text.assemble((about + "\n", "dim") if about else "", (str(e), "red")))
-      relay = ""
-    else:
-      widget.update(warning_text(relay, self.kind))
-    widget.styles.border = ("round", "yellow" if relay and share.is_public(relay) else "gray")
+    parts, public, _relay = LV.setup_warning(self.kind, chosen, **self.fields()) # (not valid: what the choice is, then what is wrong)
+    widget.update(rich(parts))
+    widget.styles.border = ("round", "yellow" if public else "gray")
 
   @on(RadioSet.Changed, "#setup-auth")
   def auth_changed(self, event):
@@ -553,53 +367,26 @@ class LinkSetupScreen(ModalScreen):
     except ValueError as e:
       self.notify(str(e), severity="error")
       return
-    if relay == share.CLOUDFLARE:
-      from ...links import cloudflare
-      if cloudflare.binary() is None: # (nothing is downloaded without asking)
-        def answered(yes):
-          if yes:
-            self.make_link(relay)
-        self.app.push_screen(ConfirmScreen(
-          "Download cloudflared?",
-          f"A web link through Cloudflare needs cloudflared, Cloudflare's tunnel client (one program, {cloudflare.SIZE}). "
-          f"It is not on this machine yet. slurp downloads it from Cloudflare's releases on GitHub "
-          f"({cloudflare.RELEASES}{cloudflare.asset()}) into {cloudflare.data_dir()}, checks that it runs, and uses it "
-          "from there for every Cloudflare link (nothing is installed system-wide; delete the file to remove it). "
-          "The link window shows the download.\n\nOr put cloudflared on PATH, or name it in the config "
-          "(\"cloudflared\": \"/path/to/cloudflared\").", "Download", variant="primary"), answered)
-        return
+    if LV.needs_download(relay): # (nothing is downloaded without asking)
+      def answered(yes):
+        if yes:
+          self.make_link(relay)
+      title, message, button = LV.download_question()
+      self.app.push_screen(ConfirmScreen(title, message, button, variant="primary"), answered)
+      return
     self.make_link(relay)
 
   def make_link(self, relay):
     uses = self.query_one("#setup-uses", Select).value
     expiry = self.query_one("#setup-expiry", Select).value
-    by_key = self.query_one("#setup-auth-key", RadioButton).value and relay != share.CLOUDFLARE
-    key = self.query_one("#setup-key", TextArea).text.strip()
-    if by_key:
-      try:
-        share.asyncssh.import_public_key(key)
-      except Exception:
-        self.notify("paste your public key (one line, e.g. ssh-ed25519 AAAA… from ~/.ssh/id_ed25519.pub)", severity="error")
-        return
-    read_only = self.kind == "drive" and self.query_one("#setup-ro", Switch).value
-    link = share.Link(self.kind, self.what, self.tab, self.read_only_argv if read_only else self.argv, relay=relay,
-                      uses=uses or None, expiry=None if expiry == -1 else expiry, auth="key" if by_key else "password",
-                      public_key=key if by_key else "", path=self.path, read_only=read_only,
-                      web_port=self.web[0] if self.web else 0, web_token=self.web[1] if self.web else "")
-    # (the relay is a setting: the next link uses it too; what the fields of the others say is kept as well)
-    rtype = share.parse_relay(relay)[0]
-    key = "link_relay_web" if self.kind == "web" else "link_relay"
-    if rtype == share.DIRECT: # (the relay "direct"; the host and port for this machine)
-      host, port = share.direct_address(relay)
-      stored = dict(load_config().get("link_direct") or {})
-      stored[machine()] = {"host": host, **({"port": port} if port else {})}
-      update_config(**{key: share.DIRECT}, link_direct=stored)
-    elif rtype == "sshreach":
-      update_config(**{key: relay}, link_sshreach=share.parse_relay(relay)[1])
-    elif self.chosen() == "custom":
-      update_config(**{key: relay}, link_relay_custom=relay)
-    elif relay != relay_setting(self.kind):
-      update_config(**{key: relay})
+    try:
+      link = LV.new_link(self.kind, self.what, self.tab, self.argv, self.read_only_argv, relay=relay, uses=uses, expiry=expiry,
+                         by_key=self.query_one("#setup-auth-key", RadioButton).value, key=self.query_one("#setup-key", TextArea).text,
+                         path=self.path, read_only=self.kind == "drive" and self.query_one("#setup-ro", Switch).value, web=self.web)
+    except ValueError as e: # (no public key)
+      self.notify(str(e), severity="error")
+      return
+    LV.keep_relay(self.kind, self.chosen(), relay) # (the relay is a setting: the next link uses it too)
     webui = getattr(self.app, "webui", None)
     if self.kind != "web" or webui is None:
       self.create_link(link)
@@ -611,7 +398,7 @@ class LinkSetupScreen(ModalScreen):
       token, why = result if result is not None else (None, "the request failed (see the log)")
       create.disabled = False
       if why is not None:
-        self.notify(f"cannot create the link: {why}", severity="error")
+        self.notify(LV.no_link(why), severity="error")
         return
       if token:
         link.web_token = token
@@ -623,7 +410,7 @@ class LinkSetupScreen(ModalScreen):
     try:
       self.app.link_manager.create(link)
     except Exception as e:
-      self.notify(f"cannot create the link: {e}", severity="error")
+      self.notify(LV.no_link(e), severity="error")
       return
     self.dismiss(link)
 
@@ -633,74 +420,15 @@ class LinkSetupScreen(ModalScreen):
       event.stop()
     self.dismiss(None)
 
-def clock(t, now):
-  """A time of day; with the date if it is not today"""
-  when = datetime.fromtimestamp(t)
-  return f"{when:%H:%M}" if when.date() == datetime.fromtimestamp(now).date() else f"{when:%Y-%m-%d %H:%M}"
-
-def span(seconds):
-  """1:02:03, 4:05"""
-  seconds = max(0, int(seconds))
-  return f"{seconds // 3600}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}" if seconds >= 3600 else f"{seconds // 60}:{seconds % 60:02d}"
-
 def link_times(link, now=None):
-  """(started, valid) of a link in words: when it was made (and how long ago); how long it still takes logins (until
-  when; or until slurp quits), and its relay's end if that comes first (pinggy's hour: then a new address); yellow in
-  the last five minutes. For the connection window and the link's window"""
-  now = now or time.time()
-  started = Text(f"{clock(link.created, now)} ({span(now - link.created)} ago)")
-  if not link.open(now):
-    return started, Text(f"no more logins: {link.why_closed()}" + ("; its sessions go on" if link.live_sessions else ""),
-                         style="yellow" if link.live_sessions else "dim")
-  ends = []
-  if link.expires is not None:
-    ends.append((link.expires, f"{span(link.expires - now)} more, until {clock(link.expires, now)}"))
-  if link.relay_state == "ready" and link.relay_until and link.relay_until > now:
-    ends.append((link.relay_until, f"relay until {clock(link.relay_until, now)} ({span(link.relay_until - now)}), then a new address"))
-  if not ends:
-    return started, Text("until slurp quits", style="green")
-  ends.sort()
-  soon = ends[0][0] - now <= 5 * 60
-  text = ends[0][1] + ("" if link.expires is not None else "; the link itself until slurp quits")
-  if len(ends) > 1:
-    text += f" · {ends[1][1]}"
-  return started, Text(text, style="bold yellow" if soon else "green")
+  """(started, valid) of a link in words (linkview.link_times), as Texts"""
+  started, valid = LV.link_times(link, now)
+  return Text(*started), Text(valid[0], style=valid[1])
 
 def link_state(link, now=None):
-  """The state of a link in words, for its view and the connection window"""
-  now = now or time.time()
-  # (the way it went: "ready, via ssh-j.com" while it is up, "closed, was via ssh-j.com" after)
-  route = (f"at https://{link.public_host} (Cloudflare)" if link.cloudflare and link.public_host else
-           "through Cloudflare" if link.cloudflare else
-           f"directly at {link.relay_host} port {link.port}" if link.direct else
-           f"at {link.target()[0]} port {link.target()[1]} ({share.parse_relay(link.relay)[1].split('@')[-1].split(':')[0]})" if link.straight and link.target()[0] else
-           f"via {share.parse_relay(link.relay)[1].split('@')[-1].split(':')[0]}" if link.straight else
-           f"via {link.relay_host}" + (f" port {link.relay_port}" if link.relay_port else ""))
-  relay = {"starting": ("starting", "yellow"),
-           "downloading": ("downloading cloudflared" + (f": {link.relay_note}" if link.relay_note else " …"), "yellow"),
-           "installing": ("installing cloudflared (checking that it runs here) …", "yellow"),
-           "connecting": (f"connecting to Cloudflare{': ' + link.relay_note if link.relay_note else ''}" if link.cloudflare else
-                          f"connecting to the relay {link.relay_host}", "yellow"),
-           "ready": (f"ready, {route}", "green"),
-           "broken": (f"relay lost: {link.relay_error} (trying again)", "red"), "closed": (f"closed, was {route}", "dim")}[link.relay_state]
-  if link.cloudflare: # (no logins to count)
-    if not link.open(now):
-      return Text(relay[0], style=relay[1]), Text(f"opens no more: {link.why_closed()}", style="dim")
-    rest = int(link.expires - now) if link.expires is not None else None
-    return Text(relay[0], style=relay[1]), Text("the address opens it" + (
-      f", for {rest // 60}:{rest % 60:02d} more (until {datetime.fromtimestamp(link.expires):%H:%M})" if rest is not None
-      else ", until slurp quits"), style="green")
-  if link.open(now):
-    left = "once" if link.uses == 1 else f"{link.uses - link.logins} more logins" if link.uses else "any number of logins"
-    if link.expires is not None:
-      rest = int(link.expires - now)
-      left += f", for {rest // 60}:{rest % 60:02d} more (until {datetime.fromtimestamp(link.expires):%H:%M})"
-    else:
-      left += ", until slurp quits"
-    logins = Text(f"takes logins: {left}", style="green")
-  else:
-    logins = Text(f"takes no more logins: {link.why_closed()}", style="yellow" if link.live_sessions else "dim")
-  return Text(relay[0], style=relay[1]), logins
+  """(relay, logins): the state of a link in words (linkview.link_state), as Texts"""
+  relay, logins = LV.link_state(link, now)
+  return Text(relay[0], style=relay[1]), Text(logins[0], style=logins[1])
 
 class LinkScreen(ModalScreen):
   """A link: its state, the commands for the user's terminal with copy buttons, the password, the host key; New
@@ -734,8 +462,7 @@ class LinkScreen(ModalScreen):
   def compose(self) -> ComposeResult:
     link = self.link
     with Vertical(id="lv-dialog"):
-      yield Static(f"Link {link.id}: {link.kind} · {link.title}" + (" · read only" if link.read_only else ""),
-                   id="lv-title", markup=False)
+      yield Static(LV.link_title(link), id="lv-title", markup=False)
       with VerticalScroll(id="lv-body"):
         yield Static(id="lv-state")
         if share.is_public(link.relay):
@@ -743,10 +470,10 @@ class LinkScreen(ModalScreen):
         yield Vertical(id="lv-commands")
       with Horizontal(id="lv-buttons"):
         if link.auth == "password":
-          yield Button("New password", id="lv-password", tooltip="the old one stops working", compact=True)
-        yield Button("Extend lifetime…", id="lv-extend", compact=True, tooltip="how much longer it takes logins")
-        yield Button(icons.label("revoke", "Revoke"), id="lv-revoke", variant="error", tooltip="no more logins, and its sessions end", compact=True)
-        yield Button("Close", id="lv-close", variant="primary", tooltip="the link stays (see the connection window)", compact=True)
+          yield Button("New password", id="lv-password", tooltip=LV.TIPS["password"], compact=True)
+        yield Button("Extend lifetime…", id="lv-extend", compact=True, tooltip=LV.TIPS["extend"])
+        yield Button(icons.label("revoke", "Revoke"), id="lv-revoke", variant="error", tooltip=LV.TIPS["revoke"], compact=True)
+        yield Button("Close", id="lv-close", variant="primary", tooltip=LV.TIPS["close"], compact=True)
 
   def on_mount(self):
     self.refresh_view()
@@ -756,80 +483,51 @@ class LinkScreen(ModalScreen):
     if not self.is_mounted:
       return
     link = self.link
-    relay, logins = link_state(link)
-    started, valid = link_times(link)
     grid = Table.grid(padding=(0, 2))
     grid.add_column(style="bold", no_wrap=True)
     grid.add_column()
-    grid.add_row("Started", started)
-    grid.add_row("Valid", valid)
+    for label, parts in LV.link_rows(link, this_view=link.cloudflare and link.ready() and self.app.this_view_link(link),
+                                     session_here=any(self.app.this_view(s) for s in link.live_sessions)):
+      grid.add_row(label, rich(parts))
     extend = self.query("#lv-extend")
     if extend:
-      extend.first().display = link.expiry is not None and not link.revoked and not link.web_ended and link.web_ending is None
-    grid.add_row("Relay", relay)
-    grid.add_row("Logins", logins)
-    if link.cloudflare:
-      grid.add_row("Address", Text.assemble((link.url(), "bold"), ("  ◀ this view (the browser you are using came through it)", "bold")
-                                            if self.app.this_view_link(link) else "") if link.ready()
-                   else Text("comes when the tunnel is ready", style="dim"))
-    elif link.auth == "password":
-      grid.add_row("Password", Text(link.password, style="bold"))
-    else:
-      grid.add_row("Login", "with your public key only")
-    if not link.cloudflare:
-      grid.add_row("Host key", f"{share.host_fingerprint()}  (your ssh shows it on the first connect, as {share.host_alias()})")
-    live = link.live_sessions
-    if not link.cloudflare:
-      sessions = Text(f"{len(live)} open, {link.logins} logins so far" + (f", {link.failures} wrong passwords" if link.failures else ""))
-      if any(self.app.this_view(s) for s in live):
-        sessions.append("  ◀ one is this view (the browser you are using)", style="bold")
-      grid.add_row("Sessions", sessions)
+      extend.first().display = LV.can_extend(link)
     self.query_one("#lv-state", Static).update(grid)
     if link.auth == "password":
       self.query_one("#lv-password", Button).display = link.open()
     self.query_one("#lv-revoke", Button).disabled = link.finished
     # the commands, once the relay is ready (an own relay gives its port only then)
-    key = (link.ready(), link.relay_port, link.password)
+    key = LV.commands_key(link)
     if key == self.shown_commands:
       return
     self.shown_commands = key
     box = self.query_one("#lv-commands", Vertical)
     box.remove_children()
     if not link.ready():
-      box.mount(Static(Text("The commands appear when the relay is ready …", style="yellow")))
+      box.mount(Static(Text(LV.COMMANDS_WAIT, style="yellow")))
       return
     widgets = []
-    if winhelper.available(link) is None:
+    if LV.helper_possible(link):
       widgets.append(Vertical(
-        Static("On your computer (Windows or Linux): the slurp helper (one click, then the password)", classes="lv-command-title"),
-        Static(f"It {HELPER_DOES[link.kind]}. In slurp's web view, Open on my computer hands the link to your browser, "
-               "which starts the helper; from a terminal, copy the link and open it: Win+R on Windows, xdg-open 'link' "
-               "on Linux. Set it up once on your computer: Set up the helper.", classes="lv-command-note"),
+        Static(LV.HELPER_TITLE, classes="lv-command-title"),
+        Static(LV.helper_note(link), classes="lv-command-note"),
         Horizontal(Button("Open on my computer", id="lv-helper-open", variant="primary", compact=True),
                    Button(icons.label("copy", "Copy helper link"), id="lv-helper-copy", compact=True),
                    Button("Set up the helper…", id="lv-helper-setup", compact=True)),
         id="lv-helper"))
-    if link.auth == "password":
-      widgets.append(Vertical(Static("Password", classes="lv-command-title"),
-                              Horizontal(Static(link.password, classes="lv-command-text", markup=False),
-                                         Button(icons.label("copy", "Copy"), classes="lv-copy", name="password", compact=True)),
-                              classes="lv-command"))
-    for i, (title, text, note) in enumerate(share.client_commands(link, web_ui_on(self.app))):
-      shown = text if len(text) <= 400 else f"{text[:90]} … ({len(text)} characters: use Copy)"
+    for what, title, shown, note in LV.link_commands(link, web_ui_on(self.app)):
       widgets.append(Vertical(Static(title, classes="lv-command-title", markup=False),
                               Horizontal(Static(shown, classes="lv-command-text", markup=False),
-                                         Button(icons.label("copy", "Copy"), classes="lv-copy", name=str(i), compact=True)),
-                              Static(note, classes="lv-command-note", markup=False), classes="lv-command"))
+                                         Button(icons.label("copy", "Copy"), classes="lv-copy", name=what, compact=True)),
+                              *([] if what == "password" else [Static(note, classes="lv-command-note", markup=False)]), classes="lv-command"))
     box.mount_all(widgets)
 
   @on(Button.Pressed, ".lv-copy")
   def copy_pressed(self, event):
     event.stop()
-    if event.button.name == "password":
-      copy_text(self.app, self.link.password, f"the password of link {self.link.id}")
-    else:
-      title, text, _ = share.client_commands(self.link, web_ui_on(self.app))[int(event.button.name)]
-      copy_text(self.app, text, title)
+    found = LV.copy_text(self.link, event.button.name, web_ui_on(self.app))
+    if found is not None:
+      copy_text(self.app, *found)
 
   @on(Button.Pressed, "#lv-helper-open")
   def helper_open(self, event):
@@ -837,18 +535,15 @@ class LinkScreen(ModalScreen):
     url = winhelper.link_url(self.link)
     def done(ok, why):
       if ok:
-        self.app.notify("Your browser hands the link to the slurp helper (the first time it asks whether to open it). "
-                        "Give the password there: Copy it here.", timeout=10)
+        self.app.notify(LV.HELPER_OPENED, timeout=10)
       else:
-        copy_text(self.app, url, f"the helper link of link {self.link.id} ({why}: open it with Win+R, paste, Enter on Windows; "
-                                 "xdg-open 'link' on Linux)")
+        copy_text(self.app, url, LV.helper_label(self.link, why))
     self.app.open_on_client(url, done)
 
   @on(Button.Pressed, "#lv-helper-copy")
   def helper_copy(self, event):
     event.stop()
-    copy_text(self.app, winhelper.link_url(self.link), f"the helper link of link {self.link.id} (Windows: Win+R, paste, Enter; "
-                                                      "Linux: xdg-open 'link')")
+    copy_text(self.app, winhelper.link_url(self.link), LV.helper_label(self.link))
 
   @on(Button.Pressed, "#lv-helper-setup")
   def helper_setup(self, event):
@@ -873,83 +568,14 @@ class LinkScreen(ModalScreen):
       if yes:
         self.app.link_manager.revoke(self.link)
         self.refresh_view()
-    live = len(self.link.live_sessions)
-    message = Text("No more logins with it" + (f", and its {live} open session{'s' if live != 1 else ''} end." if live else "."))
-    if self.app.this_view_link(self.link):
-      message.append("\n\nThe browser you are using now is connected through this link: revoking it ends this very view. "
-                     "It goes blank, and you get back to slurp only from a terminal or through a new web link.", style="bold red")
-    self.app.push_screen(ConfirmScreen(f"Revoke link {self.link.id}", message, "Revoke"), done)
+    title, message, button = LV.revoke_question(self.link, self.app.this_view_link(self.link))
+    self.app.push_screen(ConfirmScreen(title, Text.assemble(*message), button), done)
 
   @on(Button.Pressed, "#lv-close")
   def action_close(self, event=None):
     if event is not None:
       event.stop()
     self.dismiss()
-
-HELPER_DOES = {"drive": "maps a folder ($HOME, $SCRATCH, $PROJECT, … or one you type) and opens it in Explorer or your file manager",
-               "shell": "opens a terminal window with the shell at once (it asks for the password there)",
-               "web": "opens this slurp in your browser (the tunnel runs in the helper, no window to keep open)"}
-
-HELPER_TEXT = """\
-One click on **Open on my computer** in a link window, the link's password, and the helper does the rest: it maps
-the drive and opens Explorer, opens the web view in your browser, or opens a terminal window with the shell. What is
-open stays in its icon in the tray (^ next to the clock): a click on it shows every connection and its state, with
-Reconnect, Disconnect and more. It is for Windows 10 and 11.
-
-**Set it up once** on your Windows computer (no admin rights needed):
-
-- **Download the setup** (when slurp is open in your browser): run `slurp-helper-setup.cmd` from your downloads.
-  Windows may warn about a file from the internet: *More info → Run anyway*.
-- or **Copy the setup command** and paste it into a PowerShell window (Start → PowerShell).
-
-Then the first link asks your browser whether to open slurp links with it: allow it (*always allow* saves the question).
-From a terminal (not the browser): **Copy helper link** in the link window, then Win+R, paste, Enter.
-
-**What the setup does:** it puts the helper into `%LOCALAPPDATA%\\slurp-helper`, compiles its small launcher there
-(`slurp-open.exe`, from source code in the setup: no program is downloaded), registers `slurp://` links for your
-Windows user, starts the helper with Windows (tray menu: *Start with Windows*), adds a start menu entry, and remembers
-this slurp's host key (`{fingerprint}`, as `{alias}`): a link of another slurp asks first. Setting it up again
-updates it. **Remove it:** tray menu → *Uninstall*.
-
-**It needs** the OpenSSH Client of Windows (an optional feature, there by default on Windows 11: *Settings → Apps →
-Optional features*). A drive also needs WinFsp and SSHFS-Win: the helper offers to install them (winget).
-
-**How it connects** (as the commands of the link window do): a tunnel to the relay (no password), then it checks
-slurp's host key through it against the one in the link, then logs in with the password you give it: in its window (below the
-connection) for a drive or the web view, in the terminal for a shell (ssh asks there). The password is not in the link and not stored:
-the helper types it into ssh's prompt for you for the web view, or gives it to `net use` for a drive.
-"""
-
-LINUX_TEXT = """\
-One click on **Open on my computer** in a link window, the link's password, and the helper does the rest: it mounts
-the drive (in `~/slurp/<link>/<folder>`) and opens your file manager, opens the web view in your browser, or opens a
-terminal window with the shell. It asks with small windows (zenity or kdialog) and says what happened in notifications.
-**slurp helper** in your applications lists what is open (to open it again or end it); in a terminal:
-`slurp-helper list`, `slurp-helper stop ID` (or `all`). Ejecting a drive in the file manager ends it too.
-
-**Set it up once** on your Linux computer (no root needed):
-
-- **Download the setup** (when slurp is open in your browser), then in a terminal: `sh ~/Downloads/slurp-helper-setup.sh`.
-- or **Copy the setup command** and paste it into a terminal (one long line).
-
-Then the first link asks your browser whether to open slurp links with *slurp helper*: allow it. From a terminal (not
-the browser): **Copy helper link** in the link window, then `xdg-open 'slurp://…'` (or
-`~/.local/share/slurp-helper/slurp-helper 'slurp://…'`).
-
-**What the setup does:** it puts the helper (one Python script, readable, nothing compiled or downloaded) into
-`~/.local/share/slurp-helper`, registers `slurp://` links for your user (a `.desktop` file and `xdg-mime`), and
-remembers this slurp's host key (`{fingerprint}`, as `{alias}`): a link of another slurp asks first. Setting it up
-again updates it. **Remove it:** `~/.local/share/slurp-helper/slurp-helper uninstall`.
-
-**It needs** `python3`, OpenSSH (`ssh`, `ssh-keyscan`; 8.4 or newer) and, to ask for the password in a window, zenity
-or kdialog. A drive also needs `sshfs` (e.g. `sudo apt install sshfs`, `sudo dnf install fuse-sshfs`). The setup says
-what is missing.
-
-**How it connects** (as the commands of the link window do): a tunnel to the relay (no password), then it checks
-slurp's host key through it against the one in the link, then logs in with the password you give it (for a shell: in
-the terminal, where ssh asks for it). The password is not in the link and never written to disk: ssh gets it from the
-helper. A drive reconnects when the connection drops; each folder is one connection (open the link again for another).
-"""
 
 class HelperSetupScreen(ModalScreen):
   """How to set up the slurp helper on Windows or Linux: download the setup (web view) or copy the setup command"""
@@ -968,7 +594,7 @@ class HelperSetupScreen(ModalScreen):
 
   def compose(self) -> ComposeResult:
     with Vertical(id="hs-dialog"):
-      yield Static("The slurp helper: links open on your computer with one click", id="hs-title")
+      yield Static(LV.HELPER_SETUP_TITLE, id="hs-title")
       with TabbedContent(id="hs-tabs"):
         for system, text, prefix, name, where in (("Windows", HELPER_TEXT, "hs", winhelper.SETUP_NAME, "PowerShell"),
                                                   ("Linux", LINUX_TEXT, "hs-linux", linhelper.SETUP_NAME, "a terminal")):
@@ -992,40 +618,36 @@ class HelperSetupScreen(ModalScreen):
     event.stop()
     def done(ok, why):
       if ok:
-        self.app.notify(f"Your browser downloads {winhelper.SETUP_NAME}: run it (More info → Run anyway, if Windows warns)",
-                        timeout=10)
+        self.app.notify(LV.helper_setup("Windows")["downloading"], timeout=10)
       else:
-        self.app.notify(f"no download: {why}. Copy the setup command instead.", severity="warning", timeout=10)
+        self.app.notify(LV.no_download(why), severity="warning", timeout=10)
     self.app.deliver_to_client(winhelper.SETUP_NAME, winhelper.setup_file(), done)
 
   @on(Button.Pressed, "#hs-copy")
   def copy_command(self, event):
     event.stop()
-    copy_text(self.app, winhelper.setup_command(), "the setup command of the slurp helper (paste it into PowerShell)")
+    copy_text(self.app, winhelper.setup_command(), LV.helper_setup("Windows")["copied"])
 
   @on(Button.Pressed, "#hs-linux-download")
   def download_linux(self, event):
     event.stop()
     def done(ok, why):
       if ok:
-        self.app.notify(f"Your browser downloads {linhelper.SETUP_NAME}: run it in a terminal: sh ~/Downloads/{linhelper.SETUP_NAME}",
-                        timeout=10)
+        self.app.notify(LV.helper_setup("Linux")["downloading"], timeout=10)
       else:
-        self.app.notify(f"no download: {why}. Copy the setup command instead.", severity="warning", timeout=10)
+        self.app.notify(LV.no_download(why), severity="warning", timeout=10)
     self.app.deliver_to_client(linhelper.SETUP_NAME, linhelper.setup_file(), done)
 
   @on(Button.Pressed, "#hs-linux-copy")
   def copy_linux_command(self, event):
     event.stop()
-    copy_text(self.app, linhelper.setup_command(), "the setup command of the slurp helper for Linux (paste it into a terminal)")
+    copy_text(self.app, linhelper.setup_command(), LV.helper_setup("Linux")["copied"])
 
   @on(Button.Pressed, "#hs-close")
   def action_close(self, event=None):
     if event is not None:
       event.stop()
     self.dismiss()
-
-OTHER_PLACE = "Other: the path →" # (the entry of the place list for a path typed in)
 
 class DriveScreen(ModalScreen):
   """Map a directory: a directory of the tab's cluster as a drive. On this machine (where slurp runs: sshfs through
@@ -1052,24 +674,21 @@ class DriveScreen(ModalScreen):
     self.cluster, self.home, self.local_reason = cluster, home, local_reason
 
   def compose(self) -> ComposeResult:
-    import socket
     drive = self.app.drive_of(self.cluster)
     with Vertical(id="drive-dialog"):
-      yield Static(icons.label("drive", f"Map a directory: {self.cluster.name}"), id="drive-title", markup=False)
-      yield Static(f"On this machine ({socket.gethostname()}, where slurp runs)", classes="drive-section", markup=False)
-      yield Static("sshfs through the session of this tab (no login); slurp shows its state in the connection window "
-                   "and unmounts it when it quits." + (f"\nNot possible: {self.local_reason}" if self.local_reason else ""),
-                   classes="drive-text", markup=False)
+      yield Static(icons.label("drive", LV.drive_title(self.cluster.name)), id="drive-title", markup=False)
+      yield Static(LV.drive_here_title(), classes="drive-section", markup=False)
+      yield Static(LV.drive_here_text(self.local_reason), classes="drive-text", markup=False)
       with Horizontal(classes="drive-row"):
         yield Label("Directory")
         yield Select([("Home", self.home), (OTHER_PLACE, OTHER_PLACE)], id="drive-place", allow_blank=False,
                      value=OTHER_PLACE if drive.remote and drive.remote != self.home else self.home,
-                     disabled=bool(self.local_reason), tooltip="the directory of the cluster: home, scratch, project, …")
+                     disabled=bool(self.local_reason), tooltip=LV.DRIVE_FIELD_TIPS["place"])
         yield Input(drive.remote or self.home, id="drive-remote", disabled=bool(self.local_reason),
-                    tooltip="the directory of the cluster to map (~ and relative paths: in your home); remembered for this tab")
+                    tooltip=LV.DRIVE_FIELD_TIPS["remote"])
       with Horizontal(classes="drive-row"):
         yield Label("Mount at")
-        yield Input(drive.path, id="drive-path", disabled=bool(self.local_reason), tooltip="an empty or new directory here; remembered for this tab")
+        yield Input(drive.path, id="drive-path", disabled=bool(self.local_reason), tooltip=LV.DRIVE_FIELD_TIPS["path"])
       with Horizontal(classes="drive-row"):
         yield Label("Read only")
         yield Switch(value=drive.read_only, id="drive-ro", disabled=bool(self.local_reason))
@@ -1077,9 +696,8 @@ class DriveScreen(ModalScreen):
       with Horizontal(classes="drive-buttons"):
         yield Button("Unmount", id="drive-unmount", variant="error", compact=True)
         yield Button("Mount here", id="drive-mount", variant="primary", disabled=bool(self.local_reason), compact=True)
-      yield Static("On your own machine", classes="drive-section")
-      yield Static("A link: sshfs on Linux and macOS, SSHFS-Win on Windows, WinSCP, file managers; wherever your "
-                   "machine is (through a relay).", classes="drive-text", markup=False)
+      yield Static(LV.DRIVE_OWN_TITLE, classes="drive-section")
+      yield Static(LV.DRIVE_OWN_TEXT, classes="drive-text", markup=False)
       with Horizontal(classes="drive-buttons"):
         yield Button("Close", id="drive-close", compact=True)
         yield Button("Make a link…", id="drive-link", disabled=share.available() is not None,
@@ -1103,10 +721,8 @@ class DriveScreen(ModalScreen):
 
   def match_place(self):
     """The list shows the place of the path typed in, or Other"""
-    remote = self.query_one("#drive-remote", Input).value.strip().rstrip("/") or "/"
-    paths = [path for _, path in (self.places or [("Home", self.home)])]
     select = self.query_one("#drive-place", Select)
-    value = remote if remote in paths else OTHER_PLACE
+    value = LV.place_of(self.query_one("#drive-remote", Input).value, self.places, self.home)
     if select.value != value:
       with self.prevent(Select.Changed): # (only what the user chooses changes the path; a flag cleared after the
         select.value = value             # next refreshes dropped a choice made before them)
@@ -1128,7 +744,7 @@ class DriveScreen(ModalScreen):
     drive = self.app.drive_of(self.cluster)
     text = drive_state_text(drive)
     self.query_one("#drive-state", Static).update(text)
-    ours = drive.state in ("mounting", "mounted", "broken", "unmounting", "reconnecting")
+    ours = LV.drive_ours(LV.drive_data(drive))
     self.query_one("#drive-unmount", Button).display = ours
     self.query_one("#drive-mount", Button).display = not ours
     for widget in self.query("#drive-place, #drive-remote, #drive-path"): # (what is mounted: changed after Unmount)
@@ -1139,7 +755,7 @@ class DriveScreen(ModalScreen):
     event.stop()
     path = self.query_one("#drive-path", Input).value.strip()
     if not path:
-      self.notify("give a path", severity="error")
+      self.notify(LV.NO_PATH, severity="error")
       return
     from .files import expand_path
     from ...cluster.remote import fs_isdir, in_background
@@ -1149,7 +765,7 @@ class DriveScreen(ModalScreen):
       if isdir:
         self.app.mount_drive(cluster, path, read_only, remote)
       elif isdir is not None:
-        self.notify(f"{remote} is no directory on {cluster.name}", severity="error")
+        self.notify(LV.no_directory(remote, cluster.name), severity="error")
     in_background(self, lambda: fs_isdir(remote), checked, group="drive-check",
                   connection=cluster.connection if cluster.destination else None)
 
@@ -1170,26 +786,5 @@ class DriveScreen(ModalScreen):
     self.dismiss(None)
 
 def drive_state_text(drive):
-  """The state of a drive on this machine in words"""
-  now = time.time()
-  if drive.state == "mounted":
-    since = f" since {datetime.fromtimestamp(drive.mounted_at):%H:%M:%S}" if drive.mounted_at else ""
-    return Text(f"mounted at {drive.path}{since}" + (" (read only)" if drive.read_only else ""), style="bold green")
-  if drive.state == "mounting":
-    return Text(f"connecting … {now - drive.started:.0f} s ({drive.path})", style="yellow")
-  if drive.state == "broken":
-    return Text(f"mounted at {drive.path}, but the files do not answer (connection lost? sshfs reconnects when the "
-                "tab is connected again; or Remount)", style="bold red")
-  if drive.state == "unmounting":
-    return Text("unmounting …", style="yellow")
-  if drive.state == "reconnecting":
-    c = drive.cluster.connection
-    waiting = "waiting for the session of the tab" if c is None or not c.ready else f"next attempt in {max(0, drive.retry_at - now):.0f} s"
-    return Text(f"connection lost: mounted again when the tab is connected ({waiting}"
-                + (f", attempt {drive.attempts}" if drive.attempts else "") + ")", style="bold yellow")
-  if drive.state == "failed":
-    return Text(f"failed: {drive.error}", style="red")
-  if drive.state == "foreign":
-    source, kind = drive.foreign or ("?", "?")
-    return Text(f"{drive.path}: mounted, but not by slurp ({source}, {kind})", style="yellow")
-  return Text(f"not mounted (path {drive.path})", style="dim")
+  """The state of a drive on this machine in words (linkview.drive_state_text), as a Text"""
+  return rich(LV.drive_state_text(LV.drive_data(drive)))
