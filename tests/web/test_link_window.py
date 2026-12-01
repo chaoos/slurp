@@ -33,6 +33,7 @@ class Browser:
 
   def __init__(self, user):
     self.user, self.sent, self.copied, self.helper, self.clipboard = user, [], [], [], True
+    self.opens = True # what the helper's frame answers (False: the browser refused it)
     outbox = user.client.outbox
     emit = outbox._emit
     async def record(message):
@@ -48,8 +49,9 @@ class Browser:
     return self.clipboard
 
   def open(self, match):
-    self.helper.append(json.loads(re.search(r"location\.href = (.*); return true;", match.group(0), re.S).group(1)))
-    return True
+    if self.opens:
+      self.helper.append(json.loads(re.search(r"location\.href = (.*); return true;", match.group(0), re.S).group(1)))
+    return self.opens
 
   def leaks(self, *secrets):
     """Which of the secrets (their numbers: a failed check names no secret) are in the page: in an element as it is (its
@@ -329,7 +331,7 @@ def test_web_links_windows_and_the_page_that_came_through_one(check, core):
   simulate(core, scenario)
 
 
-def test_copy_hands_the_real_text_to_the_clipboard_only(check, core):
+def test_copy_hands_the_real_text_to_the_clipboard_only(check, core, monkeypatch):
   from test_pages import simulate
   with_tabs(core)
   async def scenario(user, server):
@@ -359,6 +361,25 @@ def test_copy_hands_the_real_text_to_the_clipboard_only(check, core):
     await until(core, lambda: said.visible, 2)
     check("Open on my computer: the page opens the helper's link itself, in a frame nobody sees; what happens next is said in the helper's box",
           browser.helper == [browser.copied[2]] and len(browser.copied) == 3 and said.visible and said.text == LV.HELPER_OPENED and LV.HELPER_OPENED not in notes(user), said.text)
+    from slurp.web import linkwindow
+    from nicegui import ui
+    answers = ui.run_javascript
+    async def no_answer(code, timeout=1):
+      raise TimeoutError("JavaScript did not respond within 5.0 s")
+    for opens, why in ((False, "it did not let the page"), (None, "it did not answer in time")):
+      browser.opens = opens
+      monkeypatch.setattr(ui, "run_javascript", answers if opens is not None else no_answer)
+      click(button(dialog, "Open on my computer"))
+      await eventually(lambda: said.text != LV.HELPER_OPENED and why in said.text)
+      monkeypatch.setattr(ui, "run_javascript", answers)
+      check(f"…a browser that did not open it ({why}): said so in the helper's box, with the button that copies it; not \"hands the link to the slurp helper\"",
+            said.visible and said.text == linkwindow.HELPER_NOT_OPENED.format(why=why) and "Copy helper link" in said.text and "text-amber-9" in said.classes
+            and "text-green-8" not in said.classes and len(browser.helper) == 1 and len(browser.copied) == 3 and browser.leaks(*secrets) == [], (said.text, said.classes))
+    browser.opens = True
+    click(button(dialog, "Open on my computer"))
+    await eventually(lambda: said.text == LV.HELPER_OPENED)
+    check("…opened after all: said as before", said.text == LV.HELPER_OPENED and "text-green-8" in said.classes and len(browser.helper) == 2, said.text)
+    del browser.helper[1:]
     browser.clipboard = False # (a page not served over https)
     before = len(dialogs(user))
     click(copy_of(dialog, "link-password"))

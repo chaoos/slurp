@@ -27,6 +27,11 @@ from .links import tell
 CLOSE_TIP = "the link stays (the header's ⇄: the list of links)" # (the TUI's: … (see the connection window))
 DOWNLOAD_TIP = "{name}: this browser downloads it" # (the TUI's: …, in the browser that shows slurp now)
 NOT_THERE = "that is not there (any more)"
+# (the TUI copies the link then and says why: "… could not be opened (why): open it with Win+R, …"; a page copies
+# nothing unasked: it names its button)
+HELPER_NOT_OPENED = ("This browser did not open the helper's link ({why}). Copy helper link copies it, to open by hand "
+                     "(Windows: Win+R, paste, Enter; Linux: xdg-open 'link').")
+NO_ANSWER, REFUSED = "it did not answer in time", "it did not let the page"
 
 # the helper's link is opened in a frame nobody sees: a browser without the helper shows nothing, and the page stays
 # (a browser that does not know slurp:// would put the link, with a web link's token, into its address bar, or an
@@ -180,11 +185,12 @@ class LinkWindow:
       tell(links.GONE if self.link() is None else NOT_THERE, "warning")
       return
     try:
-      await ui.run_javascript(OPEN % json.dumps(url), timeout=5)
-    except TimeoutError: # (the browser did not answer: it may have opened it all the same)
-      pass
-    if not self.closed and not self.helper_said.is_deleted:
-      self.helper_said.text, self.helper_said.visible = LV.HELPER_OPENED, True
+      why = "" if await ui.run_javascript(OPEN % json.dumps(url), timeout=5) else REFUSED
+    except TimeoutError:
+      why = NO_ANSWER
+    if not self.closed and not self.helper_said.is_deleted: # (not opened: said, with what to do, as the terminal does)
+      self.helper_said.text, self.helper_said.visible = HELPER_NOT_OPENED.format(why=why) if why else LV.HELPER_OPENED, True
+      self.helper_said.classes(add="text-amber-9" if why else "text-green-8", remove="text-green-8" if why else "text-amber-9")
 
   async def set_up_helper(self):
     with self.dialog: # (not where its button is: the commands are drawn anew when the relay changes, and what was opened there goes with them)

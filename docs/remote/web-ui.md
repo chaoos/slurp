@@ -315,7 +315,7 @@ every other page that came through it: such a page then says *Session ended.*
 
 **The slurp helper** ([The slurp helper](helper.md)) in a link's window: **Open on my computer** hands the helper's
 link to the browser the page is in, which starts the helper on its computer (nothing happens where the helper is not
-set up); **Copy helper link** to open it by hand; **Set up the helper…** shows how, for Windows and Linux, with
+set up; a browser that did not take the link, or did not answer, is said so in the helper's box); **Copy helper link** to open it by hand; **Set up the helper…** shows how, for Windows and Linux, with
 **Copy the setup command** and **Download the setup** (the setup file, as a download of this browser).
 
 **Before a web link ends**, five minutes ahead, the pages that came through it show the terminal's warning (the
