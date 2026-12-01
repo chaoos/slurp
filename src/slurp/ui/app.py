@@ -1491,6 +1491,9 @@ class Slurp(TransfersTab, App):
         self.drive_said(cluster, LV.drive_error(cluster.name, err), "error", 10, tell)
       elif done:
         done()
+      drive = cluster.drive
+      if tell is not None and drive is not None and getattr(drive, "asked_by", None) is tell and (err or drive.proc is None and drive.state != "mounted"):
+        drive.asked_by = None # (refused, or nothing runs that would say how it ended: the asked work is over)
       self.refresh_status()
       self.webui.core.links_changed()
     asyncio.ensure_future(run())
@@ -1499,23 +1502,40 @@ class Slurp(TransfersTab, App):
     """What a mount or unmount someone asked for says: here, and to the browser that asked (tell)"""
     self.notify(message, title=cluster.name, severity=severity, timeout=seconds)
     if tell is not None:
-      tell(message, severity, cluster.name, seconds)
+      try:
+        tell(message, severity, cluster.name, seconds)
+      except Exception: # (its page may be gone: what the terminal was told stands)
+        log.exception(f"drive of {cluster.name}: telling the browser that asked failed")
+
+  def drive_asked(self, drive, tell, until):
+    """A mount or unmount was asked for (tell: of the browser that asked, None: in the terminal): how it ends is said
+    there too, until the event that ends it (until: "mounted" or "ended"); what happens to the drive later, by itself
+    or as slurp quits, is not that browser's any more"""
+    drive.asked_by, drive.asked_until = tell, until
+
+  def drive_asker(self, drive, kind, failed=False):
+    """-> the tell of the browser that asked for what this event (kind) reports, None: nobody did; forgotten once the
+    asked work has ended (its event came, or it failed)"""
+    tell = getattr(drive, "asked_by", None)
+    if failed or kind == getattr(drive, "asked_until", kind):
+      drive.asked_by = None
+    return tell
 
   def mount_drive(self, cluster, path, read_only, remote=None, tell=None):
     """remote: the directory of the cluster (None: as before; "": the login directory); tell: of the browser that
     asked (how it went is said there too)"""
     drive = self.drive_of(cluster)
-    drive.asked_by = tell
+    self.drive_asked(drive, tell, "mounted")
     self.drive_task(cluster, drive.mount(path, read_only, getattr(cluster, "sftp_server", ""), remote), tell=tell)
 
   def unmount_drive(self, cluster, lazy=False, tell=None):
     drive = self.drive_of(cluster)
-    drive.asked_by = tell
+    self.drive_asked(drive, tell, "ended")
     self.drive_task(cluster, drive.unmount(lazy), tell=tell)
 
   def remount_drive(self, cluster, tell=None):
     drive = self.drive_of(cluster)
-    drive.asked_by = tell
+    self.drive_asked(drive, tell, "mounted") # (its unmount is said there too, then its mount)
     self.drive_task(cluster, drive.remount(), tell=tell)
 
   def drive_event(self, kind, drive, message):
@@ -1527,16 +1547,18 @@ class Slurp(TransfersTab, App):
     elif kind == "remount": # (lost before; the session of the tab is there again)
       self.drive_task(drive.cluster, drive.mount(drive.path, drive.read_only, drive.server), quiet=True)
     elif kind == "lost":
+      self.drive_asker(drive, kind, failed=True)
       self.notice(drive.cluster, f"drive at {drive.path} lost its connection: it is mounted again when the session of the "
                   "tab is back", severity="warning", timeout=8)
     elif kind == "mounted" and message:
       self.notice(drive.cluster, f"drive mounted again at {drive.path}", timeout=5)
     elif kind == "mounted":
-      self.drive_said(drive.cluster, f"drive mounted at {drive.path}", "information", 5, getattr(drive, "asked_by", None))
+      self.drive_said(drive.cluster, f"drive mounted at {drive.path}", "information", 5, self.drive_asker(drive, kind))
     elif kind == "ended" and message:
+      self.drive_asker(drive, kind, failed=True)
       self.notice(drive.cluster, f"drive at {drive.path} ended: {message}", severity="error", timeout=10)
     elif kind == "ended":
-      self.drive_said(drive.cluster, f"drive at {drive.path} unmounted", "information", 4, getattr(drive, "asked_by", None))
+      self.drive_said(drive.cluster, f"drive at {drive.path} unmounted", "information", 4, self.drive_asker(drive, kind))
     self.refresh_status()
     self.webui.core.links_changed()
 
