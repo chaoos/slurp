@@ -1174,6 +1174,11 @@ class TransferWizard(ModalScreen):
     """A transfer of what the wizard says so far (its id stays)"""
     src, dst = self.endpoint(self.src_id), self.endpoint(self.dst_id)
     source, dest = E.ref_of(src, paths=list(self.paths)), E.ref_of(dst, path=self.dest_path)
+    for ref in (source, dest): # (a tab that is not open: as the edited transfer names it, to open it again)
+      if "tab" not in ref and E.ref_id(ref).startswith("tab:") and self.editing is not None:
+        kept = next((end["tab"] for end in (self.editing.source, self.editing.dest) if E.ref_id(end) == E.ref_id(ref) and end.get("tab")), None)
+        if kept is not None:
+          ref["tab"] = dict(kept)
     route = self.chosen_route() if self.is_mounted and self.query("#tw-route") else None
     return TW.draft(self.tid, source, dest, self.editing, route, self.chosen_login() if route else "own")
 
@@ -2090,7 +2095,7 @@ class TransferScreen(TransfersBase):
     e = self.end(t, side)
     ref = t.source if side == "src" else t.dest
     if e.state == "tab not open":
-      tab = ref.get("tab") or {}
+      tab = ref.get("tab") or {"destination": E.ref_id(ref)[4:]} # (an end without its tab's reference: its destination, not this machine)
       before = {"pre_login": tab.get("pre_login", ""), "pre_login_fallback": tab.get("pre_login_fallback", False)}
       self.app.add_cluster({"ssh": tab["ssh"], **before} if tab.get("ssh") else {"destination": tab.get("destination") or "", **before})
       return
