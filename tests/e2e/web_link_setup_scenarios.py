@@ -46,14 +46,16 @@ async def t_web_link_setup(app, pilot):
     dialog = lambda text: page.get_by_role("dialog").filter(has_text=text).filter(visible=True)
     made = lambda kind: [l for l in app.link_manager.links if l.kind == kind and l is not first]
     async def close_window(link):
-      """The window of the link made (part C's) is closed, if it opened"""
-      window = dialog(f"Link {link.id}")
+      """The window of the link made (web/linkwindow.py), open in the setup's place after Create link: closed by its
+      Close -> whether it was there"""
+      window = dialog(f"Link {link.id}: {link.kind}")
       try:
-        await window.first.wait_for(state="visible", timeout=3000)
+        await window.first.wait_for(state="visible", timeout=10000)
       except Exception:
-        return
-      await page.keyboard.press("Escape")
+        return False
+      await window.get_by_role("button", name="Close").click()
       await window.first.wait_for(state="hidden", timeout=5000)
+      return True
 
     # ---- a shell from the user's own terminal
     await browser.run(lambda: page.get_by_role("button", name="Shell on the cluster").filter(visible=True).click())
@@ -106,7 +108,7 @@ async def t_web_link_setup(app, pilot):
     check("…said to every view, with the web link the browser came through", await shows(browser, page, f"made from a browser (through web link {first.id})")
           and any(f"link {link.id} " in m and f"made from a browser (through web link {first.id})" in m for _, m in uis.notes(app)), uis.notes(app)[-3:])
     check("…the relay is slurp's setting now (the terminal's next setup starts with it)", load_config().get("link_relay") == "lab-relay", load_config().get("link_relay"))
-    await browser.run(lambda: close_window(link))
+    check("…the link's window is open in the setup's place; Close closes it", await browser.run(lambda: close_window(link)))
     ok = await until(pilot, lambda: link.ready(), 20)
     check("…its relay gets ready", ok, (link.relay_state, link.relay_error))
     client = uis.LinkClient(uis.link_client_argv(link, known), link.password)
@@ -141,7 +143,7 @@ async def t_web_link_setup(app, pilot):
     check("…the setup closed; the web view runs on", await absent(browser, web) and app.webui.running)
     check("…said to every view as a web link made from a browser", await shows(browser, page, f"web link {second.id}")
           and any(f"web link {second.id} " in m and f"made from a browser (through web link {first.id})" in m for _, m in uis.notes(app)), uis.notes(app)[-3:])
-    await browser.run(lambda: close_window(second))
+    check("…its window is open in the setup's place; Close closes it", await browser.run(lambda: close_window(second)))
     async def held():
       html = await page.content()
       values = await page.evaluate("() => [...document.querySelectorAll('input, textarea')].map(e => e.value).join('\\n')")
