@@ -138,7 +138,7 @@ class OverviewScreen(SplitScreen):
   def disconnect_pressed(self, event):
     event.stop()
     if self.cluster.destination:
-      self.app.disconnect(self.cluster)
+      self.app.disconnect(self.cluster, tell=True)
     self.show()
 
   def on_click(self, event):

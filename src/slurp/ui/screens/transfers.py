@@ -2535,7 +2535,7 @@ class EndpointsScreen(TransfersBase):
     if e is None or not e.connected or e.kind == "local":
       return
     if e.is_tab:
-      self.app.disconnect(e.cluster)
+      self.app.disconnect(e.cluster, tell=True)
     else:
       self.manager.endpoint_status[e.id] = ("not connected", "")
     self.refresh_view()

@@ -660,6 +660,7 @@ class AddClusterScreen(ModalScreen):
   def compose(self) -> ComposeResult:
     from ...cluster import sshsetup
     hosts = sshsetup.config_hosts()
+    self.opened_with = SF.mark(self.cluster) if self.cluster is not None else None # (Save looks again: another view may save meanwhile)
     with Vertical(id="cluster-dialog"):
       with VerticalScroll(id="cluster-body"):
         yield Static(SF.title(self.cluster.name if self.cluster else None), id="cluster-title", markup=False)
@@ -955,6 +956,9 @@ class AddClusterScreen(ModalScreen):
       self.notify("; ".join(errors), severity="error")
       return
     if self.missing_refused("Add"):
+      return
+    if self.cluster is not None and SF.mark(self.cluster) != self.opened_with: # (another view saved them meanwhile)
+      self.notify(SF.CHANGED_MEANWHILE.format(name=self.cluster.name), severity="error", timeout=10)
       return
     self.dismiss(self.result())
 

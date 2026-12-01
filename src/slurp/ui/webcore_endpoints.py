@@ -68,7 +68,9 @@ class EndpointCommands:
 
   # ---- what the app is asked (overridden where there is no app: tests/web/fake_endpoints.py)
   def disconnect_tab(self, cluster):
+    from .. import connview as CV
     self.app.disconnect(cluster)
+    self.app.tab_told(cluster, CV.disconnect_notice(cluster.name, ""), "") # (a browser's Disconnect: the views showing the tab are told)
 
   def cloudflare_links(self):
     """(on Textual's loop) The ids of the web links that go through Cloudflare"""

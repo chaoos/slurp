@@ -54,6 +54,13 @@ version may need the helper of the same version).
   of it warns that this may end this page), and a tab's drive is mounted, unmounted and remounted **on the machine
   slurp runs on**, said so in its titles. A browser may make, extend and revoke links as the terminal, web links
   included. See [The web UI: Links](remote/web-ui.md#links).
+- **Tabs and the web UI**: what a browser does to a tab is said in the terminal, with who did it (the web link its
+  page came through) and in the log of links: a tab added, a tab closed, a tab's SSH settings saved (a changed *Run
+  before login*, ProxyCommand or ssh option is in the notice), Reconnect and Disconnect of a tab. What the terminal
+  does to a tab is said to the browsers the same way. A tab's **SSH settings…** are no longer saved over what another
+  view saved while the form was open: Save says that they were changed meanwhile, and the form stays. The connection
+  window of a cluster's tab that has no session yet (one opened from the Endpoints before it was ever shown) says
+  *not connected* in its title; it said *local*.
 - Links with the web UI: a link made, extended, revoked or given a new password in a browser is said in the terminal
   (*link … made from a browser (through web link …)*) and written to the log of links with who did it; what is done
   in the terminal is said to the browsers. What a web link says (a login, its relay lost) goes to every browser,

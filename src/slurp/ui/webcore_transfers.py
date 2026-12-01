@@ -407,7 +407,7 @@ class TransferCommands:
     from .. import joblist
     return await self.call(lambda: self.app.transfers.reload_due(joblist.refresh_seconds(), tids))
 
-  async def transfer_open_tab(self, tid, side):
+  async def transfer_open_tab(self, tid, side, by=""):
     """Open its tab: the tab of an end ("src", "dst") that was closed is opened again as the transfer kept it, and
     logs in (its login shows in a browser once it waits for input, or in the browser that shows its tab and clicks
     Connect). The terminal keeps showing what it shows. -> the tab's id (open already: that one's); None: the
@@ -422,7 +422,7 @@ class TransferCommands:
       if cluster is None:
         before = {"pre_login": tab.get("pre_login", ""), "pre_login_fallback": tab.get("pre_login_fallback", False)}
         cluster = self.app.add_cluster({"ssh": tab["ssh"], **before} if tab.get("ssh") else
-                                       {"destination": tab.get("destination") or "", **before}, activate=False)
+                                       {"destination": tab.get("destination") or "", **before}, activate=False, by=by)
         if cluster is None:
           return None
         self.app.connect_from_view(cluster)

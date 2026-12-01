@@ -462,7 +462,8 @@ class TransferView:
       return
     e = self.details["endpoints"][0 if side == "src" else 1]
     if e["state"] == "tab not open":
-      uid = await self.core.transfer_open_tab(self.tid, side)
+      from .links import page_link
+      uid = await self.core.transfer_open_tab(self.tid, side, by=page_link(self.view))
       if uid is None:
         return
       for _ in range(40): # (the app publishes its tabs: this page has the new one a moment later)

@@ -263,7 +263,7 @@ class ConnectionScreen(ModalScreen):
 
   @on(Button.Pressed, "#conn-disconnect")
   def disconnect_pressed(self):
-    self.app.disconnect(self.cluster)
+    self.app.disconnect(self.cluster, tell=True)
     self.show()
 
   @on(Button.Pressed, "#conn-close")

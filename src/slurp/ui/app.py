@@ -50,7 +50,7 @@ from .screens.array import ArrayScreen
 from .screens.storage import QuotaScreen, ScratchScreen
 from ..cluster import remote
 from ..config import load_config, update_config
-from ..links.share import ShareManager, SFTP_SERVERS, available as share_available
+from ..links.share import audit, ShareManager, SFTP_SERVERS, available as share_available
 from .screens.links import ShellChoiceScreen, LinkSetupScreen, LinkScreen, DriveScreen
 from .screens.script import ScriptScreen # (registers the view of batch scripts)
 from .transfers_tab import CLUSTER_ACTIONS, TransfersTab
@@ -58,7 +58,7 @@ from .workers import call_from_thread
 from ..links import mounts
 from ..checks.engine import check_jobs
 from .. import joblist
-from .. import linkview as LV
+from .. import connview as CV, linkview as LV, sshform as SF
 from ..joblist import job_has_problems # noqa: F401 (also the TUI's)
 
 LOGIN_CHECK_EVERY = 300 # seconds between the checks of your processes on the login nodes (B09)
@@ -876,22 +876,43 @@ class Slurp(TransfersTab, App):
     if not 0 <= index < len(self.clusters):
       return
     cluster = self.clusters[index]
-    what = ["its job list"]
-    if cluster.destination:
-      what.insert(0, "its SSH session")
-    shells = sum(v.session is not None and not v.session.done for v in cluster.view.views)
-    if shells:
-      what.append(f"its {shells} shell{'s' if shells > 1 else ''}")
-    if len(cluster.view.views) > shells:
-      what.append(f"its other subtabs ({len(cluster.view.views) - shells})")
-    moving = self.transfers_for_tab(cluster)
-    if moving:
-      what.append(f"the connection of {len(moving)} transfer{'s' if len(moving) > 1 else ''} under way (they wait for the tab)")
-    self.push_screen(ConfirmScreen(f"Close the tab {cluster.name}?", f"This ends {', '.join(what[:-1])} and {what[-1]}."
-                                   if len(what) > 1 else f"This ends {what[0]}.", "Close tab"),
+    self.push_screen(ConfirmScreen(*SF.close_question(cluster.name, **self.close_facts(cluster))),
                      lambda ok: self.close_cluster(cluster) if ok else None)
 
-  def close_cluster(self, cluster):
+  def close_facts(self, cluster):
+    """What closing a tab ends, as its question says it (sshform.close_question): its SSH session, the terminal's
+    shells and other subtabs of it, the transfers under way that wait for it then"""
+    shells = sum(v.session is not None and not v.session.done for v in cluster.view.views)
+    return {"remote": bool(cluster.destination), "shells": shells, "others": len(cluster.view.views) - shells,
+            "transfers": len(self.transfers_for_tab(cluster))}
+
+  def unsaved_in(self, cluster):
+    """The scripts with unsaved edits in the terminal's subtabs of a tab (their file names): another view cannot close
+    the tab then (the terminal cannot be asked from there)"""
+    return [os.path.basename(s.path) for v in cluster.view.views for s in self.unsaved_scripts(v.mode)]
+
+  def tab_said(self, name, said, by=None):
+    """What someone did to a tab (added it, saved its SSH settings, closed it; said: (message, severity, seconds),
+    sshform.py's notices; by None: here, in the terminal; else from a browser, by the web link its page came through,
+    "": not known): in the log with who did it, and to every view but the one that did it (the terminal shows what it
+    did itself; a browser: the notice is its answer) (decision R1 of M5)"""
+    text, severity, seconds = said
+    log.info(text)
+    audit(text)
+    if by is not None:
+      self.notify(text, title=name, severity=severity, timeout=seconds)
+    self.webui.core.tabs_changed() # (the pages have the tabs as they are now, then what was done to them)
+    self.webui.publish(None, "tab-notice", (name, text, severity, seconds))
+
+  def tab_told(self, cluster, said, by=None):
+    """What someone did to a tab's connection (Reconnect, Disconnect), to the views showing that tab (decision L1.8 of
+    M5): the browsers that show it, and the terminal when a browser did it"""
+    text, severity, seconds = said
+    if by is not None:
+      self.notify(text, title=cluster.name, severity=severity, timeout=seconds)
+    self.webui.publish(cluster, "notice", (cluster.name, text, severity))
+
+  def close_cluster(self, cluster, by=None):
     if cluster.drive is not None:
       cluster.drive.stop() # (its session ends)
     """Close a tab: its loads, shells and SSH session end"""
@@ -934,6 +955,7 @@ class Slurp(TransfersTab, App):
     self.main.set_class(not self.clusters, "-no-tabs")
     self.refresh_status()
     self.save_tabs()
+    self.tab_said(cluster.name, SF.closed_notice(cluster.name, by), by)
 
   def save_tabs(self):
     """The open tabs (and which one is shown, their choices, their subtabs) in the config, for the next start"""
@@ -962,10 +984,11 @@ class Slurp(TransfersTab, App):
       except Exception as e:
         give_up(self, cluster, repr(e))
 
-  def add_cluster(self, destination, activate=True):
+  def add_cluster(self, destination, activate=True, by=None):
     """A new tab: a destination (a Host of ~/.ssh/config, user@host; empty: this machine), or {"ssh": full settings}
-    (the add dialog's); it logs in right away. activate False (another view opened it: a browser's Open its tab): the
-    tab is added, the terminal keeps showing what it shows, and nothing logs in here -> the tab"""
+    (the add dialog's); it logs in right away. activate False (another view opened it: a browser's + or Open its tab):
+    the tab is added, the terminal keeps showing what it shows, and nothing logs in here -> the tab. by: who added it
+    (tab_said: None: here)"""
     if destination is None:
       return None
     settings = sshsetup.clean(destination.get("ssh")) if isinstance(destination, dict) else None
@@ -994,38 +1017,35 @@ class Slurp(TransfersTab, App):
     else:
       self.refresh_status()
     self.save_tabs()
+    self.tab_said(self.clusters[-1].name, SF.added_notice(SF.facts(self.clusters[-1]), by), by)
     return self.clusters[-1]
 
   def edit_ssh_settings(self, cluster):
     """The SSH settings of a tab, to see and change: its destination, or its full settings (the add dialog)"""
     from .screens.dialogs import AddClusterScreen
-    def saved(result):
-      if result is None or cluster not in self.clusters:
-        return
-      settings = sshsetup.clean(result.get("ssh")) if isinstance(result, dict) else None
-      pre_login = str(result.get("pre_login") or "").strip() if isinstance(result, dict) else ""
-      fallback = bool(result.get("pre_login_fallback")) and bool(pre_login) if isinstance(result, dict) else False
-      name = str(result.get("name") or "").strip() if isinstance(result, dict) else ""
-      if isinstance(result, dict) and not settings:
-        result = result.get("destination") or ""
-      destination = settings["host"] if settings else str(result or "").strip()
-      if not destination:
-        self.notify("a tab of a cluster needs a destination (the machine slurp runs on: add a tab with an empty one)", severity="warning")
-        return
-      changed = (destination, settings, pre_login, fallback) != (cluster.destination, cluster.ssh, cluster.pre_login, cluster.pre_login_fallback)
-      cluster.destination, cluster.ssh, cluster.pre_login, cluster.pre_login_fallback = destination, settings, pre_login, fallback
-      cluster.name = sshsetup.label(settings) if settings else (name or destination)
-      c = cluster.connection
-      if c is not None: # (the session takes them at its next login)
-        c.destination, c.ssh_options, c.pre_login, c.pre_login_fallback = destination, sshsetup.ssh_args(settings), pre_login, fallback
-      self.refresh_cluster_tabs()
-      self.save_tabs()
-      self.refresh_status()
-      if changed and c is not None and c.ready:
-        self.notify(f"{cluster.name}: the new SSH settings apply at the next login (Reconnect, R)", timeout=8)
-      elif changed:
-        self.notify(f"{cluster.name}: SSH settings saved", timeout=4)
-    self.push_screen(AddClusterScreen(cluster), saved)
+    self.push_screen(AddClusterScreen(cluster), lambda result: self.apply_ssh_settings(cluster, result))
+
+  def apply_ssh_settings(self, cluster, result, by=None):
+    """A tab takes the SSH settings of its form (result: sshform.result; None: the form was cancelled); its session
+    takes them at its next login -> "" or why not. by: who saved them (tab_said: None: here, the terminal is told how
+    it went; a browser: every view is told what changed)"""
+    if result is None or cluster not in self.clusters:
+      return "" if result is None else "its tab is closed"
+    done = SF.apply(cluster, result)
+    if "error" in done:
+      if by is None:
+        self.notify(done["error"], severity="warning")
+      return done["error"]
+    self.refresh_cluster_tabs()
+    self.save_tabs()
+    self.refresh_status()
+    if done["changed"] and by is None:
+      text, seconds = SF.saved_text(cluster.name, done["ready"])
+      self.notify(text, timeout=seconds)
+    said = SF.settings_notice(done["before"], done["after"], by, done["ready"] and done["changed"])
+    if said is not None:
+      self.tab_said(cluster.name, said, by)
+    return ""
 
   RECONNECT_DELAYS = remote.RECONNECT_DELAYS # seconds before the 1st, 2nd, ... attempt to reconnect a broken session
 
@@ -1038,24 +1058,38 @@ class Slurp(TransfersTab, App):
     if self.shell is not None and self.shell is self.cluster.login_terminal and not self.shell.done:
       self.call_after_refresh(self.focus_terminal)
 
-  def reconnect(self, cluster):
-    """End the session of a tab (if any) and log in again"""
+  def reconnect(self, cluster, show=True, by=None):
+    """End the session of a tab (if any) and log in again. show False (another view asked: a browser's Reconnect): the
+    login does not take the terminal's pane; it shows here once it waits for input, as an automatic reconnect's. The
+    views showing the tab are told (by: who asked, tab_told)"""
     if cluster.connection is not None:
       cluster.connection.event("reconnect requested")
     if cluster.login_terminal is not None:
       cluster.login_terminal.terminate()
     cluster.attempts, cluster.broken_at = 0, None
-    self.login(cluster, show=True)
+    self.login(cluster, show=show)
     if cluster is self.cluster:
       remote.ssh_connection = cluster.connection
       self.show_tab_shell()
     self.refresh_status()
+    self.tab_told(cluster, CV.reconnect_notice(cluster.name, by), by)
 
-  def disconnect(self, cluster):
-    """End the session of a tab; it stays disconnected until Connect or Reconnect is pressed"""
+  def reconnect_from_view(self, cluster, by=""):
+    """Reconnect from another view (a browser, through ui/webcore_tabs.py): the login shows in the browser that asked,
+    here only once it waits for input (decision L1.7 of M5) -> whether a login started"""
+    if not cluster.destination:
+      return False
+    self.reconnect(cluster, show=False, by=by)
+    return True
+
+  def disconnect(self, cluster, by=None, tell=False):
+    """End the session of a tab; it stays disconnected until Connect or Reconnect is pressed. tell: someone asked for
+    it (Disconnect): the views showing the tab are told (by: who, tab_told)"""
     c = cluster.connection
     if c is None:
       return
+    if tell:
+      self.tab_told(cluster, CV.disconnect_notice(cluster.name, by), by)
     c.wanted = False
     c.close()
     if cluster.login_terminal is not None:
