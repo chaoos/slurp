@@ -165,8 +165,9 @@ runs it in its shell pane.
 ## Transfers
 
 **Transfers** is always the first tab in the header ([Transfers](../guide/transfers.md)), also while there are no
-transfers yet, labelled as the terminal's (`⇅ Transfers · 1 running · 42 %`, `· 2 waiting`). While a browser shows it,
-the header says `Transfers` and what runs (`⇅ 1 · 42 % · 12.0 MiB/s`) in place of a tab's connection. A new browser
+transfers yet, labelled as the terminal's (`⇅ Transfers · 1 running · 42 %`, `· 2 waiting`). The header says what
+runs (`· ⇅ 1 · 42 % · 12.0 MiB/s`) after a tab's connection, on every tab, as the terminal's status line; while a
+browser shows Transfers, it says `Transfers` in place of a tab's connection. A new browser
 starts on the terminal's cluster tab, or on Transfers while the terminal shows its own. Its subtabs: **All
 transfers**, **Endpoints**, and one for each transfer this browser opened (✕ closes the subtab, the transfer goes on;
 it follows the transfer's name and goes when the transfer is deleted, in any view). A reload of the page loses the

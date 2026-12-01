@@ -26,8 +26,8 @@ def test_the_tab_its_label_and_switching(check, core):
     t = core.transfer("results", daint, local, state="running", progress={"percent": 42.0, "rate": 12 * 2 ** 20})
     ok = await until(core, lambda: tab_labels(user, transfers=True)[0] == "⇅ Transfers · 1 running · 42 %")
     check("its label as the terminal's: how many run, how far the one is", ok, tab_labels(user, transfers=True))
-    check("…on a cluster tab the header's words stay that tab's connection", view.connection.text == "user@daint.alps.cscs.ch · ● healthy · 12 ms",
-          view.connection.text)
+    check("…on a cluster tab the header's words: that tab's connection, then what runs (as the terminal's status line, on every tab)",
+          view.connection.text == "user@daint.alps.cscs.ch · ● healthy · 12 ms · ⇅ 1 · 42 % · 12.0 MiB/s", view.connection.text)
     panel = await to_transfers(user, core)
     check("a click on it: this browser shows Transfers (its list), not the cluster tab's panel",
           view.in_transfers and shown(panel.box) and shown(panel.list.box) and not shown(view.panels[11].box) and view.shown == 11)
@@ -39,6 +39,18 @@ def test_the_tab_its_label_and_switching(check, core):
     core.manager.changed(t)
     ok = await until(core, lambda: view.transfers_tab.label == "⇅ Transfers · 1 waiting" and view.connection.text == "Transfers · ⇅ waiting")
     check("…following the transfers: one that waits", ok, (view.transfers_tab.label, view.connection.text))
+    view.tabs.set_value("11")
+    ok = await until(core, lambda: view.connection.text == "user@daint.alps.cscs.ch · ● healthy · 12 ms · ⇅ waiting")
+    check("…on a cluster tab too", ok and not view.in_transfers, view.connection.text)
+    t.state = "done"
+    core.manager.changed(t)
+    ok = await until(core, lambda: view.connection.text == "user@daint.alps.cscs.ch · ● healthy · 12 ms")
+    check("…nothing runs or waits: the tab's connection alone", ok, view.connection.text)
+    panel = await to_transfers(user, core)
+    check("…and Transfers alone", view.connection.text == "Transfers", view.connection.text)
+    t.state = "queued"
+    core.manager.changed(t)
+    await until(core, lambda: view.connection.text == "Transfers · ⇅ waiting")
     panel.show("endpoints")
     await user.should_see("New endpoint…")
     ok = await until(core, lambda: core.transfers()["endpoints"] is not None)

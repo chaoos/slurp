@@ -266,13 +266,12 @@ class BrowserView:
     return "".join(text for text, _ in TV.with_icons(self.core.transfers()["label"], symbol))
 
   def transfers_changed(self, _ids=None):
-    """The app published the transfers: the tab's label, and the header's words while the tab is shown"""
+    """The app published the transfers: the tab's label, and what runs in the header's words (on every tab)"""
     label = self.transfers_label()
     if self.transfers_tab.label != label:
       self.transfers_tab.label = label
       self.transfers_tab.update()
-    if self.in_transfers:
-      self.show_connection()
+    self.show_connection()
 
   def transfer_notice(self, data):
     """What a transfer says that nobody caused (a run ended: done, failed: …, paused): every browser shows it,
@@ -384,18 +383,21 @@ class BrowserView:
 
   def show_connection(self):
     """The state of the shown tab's connection, as the TUI's footer says it (the app says it in the tab's row, each
-    second while it changes: a reconnect counts down)"""
+    second while it changes: a reconnect counts down), then what the transfers do (the manager's footer: ⇅ 1 · 42 % ·
+    1.2 MB/s), on every tab, as the terminal's status line"""
     row = self.rows.get(self.shown) if not self.in_transfers else None
     panel = self.panels.get(self.shown)
-    if self.in_transfers: # (the Transfers tab has no connection of its own: its name, and what runs: the manager's footer)
-      footer = self.core.transfers()["footer"]
-      self.connection.text = "Transfers" + (f" · {footer}" if footer else "")
+    if self.in_transfers: # (the Transfers tab has no connection of its own: its name)
+      words = "Transfers"
     elif row is None:
-      self.connection.text = ""
+      words = ""
     elif "status" in row:
-      self.connection.text = row["status_login"] if panel is not None and panel.login.card.visible else row["status"]
+      words = row["status_login"] if panel is not None and panel.login.card.visible else row["status"]
     else:
-      self.connection.text = f"{row['where']} · {row['connection']}"
+      words = f"{row['where']} · {row['connection']}"
+    text = " · ".join(part for part in (words, self.core.transfers()["footer"]) if part)
+    if self.connection.text != text:
+      self.connection.text = text
     url = (row or {}).get("status_page")
     self.status_page.visible = bool(url)
     if url and self.status_page.props.get("href") != url:
