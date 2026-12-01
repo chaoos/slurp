@@ -170,7 +170,7 @@ class WebServer:
     self.own_dir = False  # (its directory was made for it: removed with it)
     self.version = ""     # NiceGUI's (the holder passes the paths of its own code for that version only)
     self.pages = {} # NiceGUI client id -> the web link its page came through (the holder's X-Slurp-Link)
-    self.away = set() # the pages (client ids) whose socket dropped: kept for RECONNECT seconds, but open in no browser now
+    self.away = set() # the pages (client ids) without a socket (not connected yet, or dropped: kept for RECONNECT seconds): open in no browser now
     self.downloads = {} # key -> the file a page offered its browser (web/download.py)
     self.told = (0, 0) # the last end of pages: (pages told, pages that answered)
     self.lock = threading.Lock()
@@ -381,6 +381,8 @@ class WebServer:
     through the same one (else the tab loads the page again, through the holder: the token and the ticket again)"""
     link = request.headers.get("x-slurp-link", "")
     self.pages[client.id] = link
+    if not client.has_socket_connection: # (not open in a browser before its socket is there: a GET by curl or a
+      self.away.add(client.id)           # prefetch never gets one, and NiceGUI keeps its client for a while)
     def connected():
       self.away.discard(client.id)
       if socket_header(client, b"x-slurp-link") != link:

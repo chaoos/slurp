@@ -416,6 +416,16 @@ def test_the_page_count_is_of_pages_with_a_socket(check, core):
     count = lambda: core.links()["pages"]  # noqa: E731
     core.links_update(dict(server.pages), set(server.away))
     check("a page open through a web link: counted", count() == {web.id: 1} and server.away == set(), (count(), server.away))
+    before = set(server.pages)
+    got = await user.http_client.get("/", headers={"x-slurp-link": web.id}) # (curl, a prefetch: the page, never its socket)
+    fetched = set(server.pages) - before
+    core.links_update(dict(server.pages), set(server.away))
+    check("a page that was fetched and never connected its socket is not an open page (NiceGUI keeps its client for a while)",
+          got.status_code == 200 and len(fetched) == 1 and server.pages[next(iter(fetched))] == web.id and fetched <= server.away and count() == {web.id: 1},
+          (got.status_code, len(fetched), count()))
+    server.away -= fetched
+    for page in fetched:
+      del server.pages[page]
     user.client.handle_disconnect(next(iter(user.client._socket_to_document_id), ""))
     check("its socket dropped: the server knows", server.away == {user.client.id}, server.away)
     core.links_update(dict(server.pages), set(server.away))
