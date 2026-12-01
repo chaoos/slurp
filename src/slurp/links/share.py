@@ -537,6 +537,14 @@ class ShareManager:
     self.end_web = end_web
 
   # ---- links
+  def changed(self, kind, link, by):
+    """Tell that someone made, extended or revoked a link, or gave it a new password. What the listener raises is
+    logged, not raised: the link is made (or revoked) by then, and whoever asked is told so"""
+    try:
+      self.events(kind, link, None, by)
+    except Exception: # (the app's listener: notices, the web UI's pages)
+      log.exception(f"link {link.id}: telling that it was {kind} failed")
+
   def create(self, link, by=None):
     """Start a link: its server and its relay tunnel (in the background)"""
     if link.cloudflare:
@@ -553,7 +561,7 @@ class ShareManager:
           f"expires {'never' if link.expiry is None else datetime.fromtimestamp(link.expires).isoformat(timespec='seconds')}, "
           f"{link.auth} login" + (", read only" if link.read_only else "") + by_whom(by))
     link.task = asyncio.ensure_future(self._run(link))
-    self.events("created", link, None, by)
+    self.changed("created", link, by)
     return link
 
   async def _run(self, link):
@@ -815,10 +823,10 @@ class ShareManager:
   def revoke(self, link, end_sessions=True, by=None):
     link.revoked = True
     audit(f"link {link.id} revoked" + by_whom(by))
-    self.events("revoked", link, None, by)
     if end_sessions and (link.kind != "web" or self.end_web is None): # (a web link's: once end_web told its pages)
       for s in link.live_sessions:
         s.close()
+    self.changed("revoked", link, by) # (after its sessions are closed: who listens cannot keep them open)
     self.tick()
 
   def end_web_link(self, link):
@@ -854,7 +862,7 @@ class ShareManager:
     link.password = make_password()
     link.failures = 0
     audit(f"link {link.id}: new password" + by_whom(by))
-    self.events("password", link, None, by)
+    self.changed("password", link, by)
 
   def extend(self, link, seconds, by=None):
     """A longer lifetime: seconds more, from its end (from now, if it has ended). Not for a web link that ended: its
@@ -864,7 +872,7 @@ class ShareManager:
     if link.expiry is not None:
       link.expiry = int(max(link.expires, time.time()) - link.created) + seconds
       audit(f"link {link.id}: extended to {datetime.fromtimestamp(link.expires).isoformat(timespec='seconds')}" + by_whom(by))
-      self.events("extended", link, None, by)
+      self.changed("extended", link, by)
     return True
 
   def active(self):
