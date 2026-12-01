@@ -65,6 +65,8 @@ version may need the helper of the same version).
   was left, once (each transfer its own; with the result of a check of the transfer that ended meanwhile, not the
   older one the wizard had). A transfer that is being checked is not deleted or changed meanwhile (a check started by Run now
   outlived a Delete and ran a transfer that was gone).
+- Delete of a transfer that cannot be deleted by now (it runs, or is being checked: started elsewhere after the
+  question) leaves its subtab open (it closed, and the transfer was still there).
 - The wizard: a speed limit of `nan` or `inf` is no number. A transfer job is not submitted with a line break or a
   control character in its partition, account or time limit (what followed it became a line of the batch script).
 - After the Globus login for an endpoint whose login had expired, or lacked a consent, the endpoint is tested (the

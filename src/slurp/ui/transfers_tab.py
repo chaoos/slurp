@@ -387,14 +387,11 @@ class TransfersTab:
     self.open_transfer(t)
 
   def delete_transfer(self, t):
-    view = self.transfer_view(t)
-    if view is not None:
-      self.close_transfer_view(view)
     why = self.transfers.delete_transfer(t.id) # (the store's part: the manager's, for every view)
-    if why:
+    if why: # (not now: it runs, or is checked or verified by now, as a browser's click a moment before: its subtab stays)
       self.notify(why, title=t.name, severity="warning")
       return
-    self.transfer_deleted(t)
+    self.transfer_deleted(t) # (its subtab closes)
 
   def transfer_deleted(self, t):
     """This view's part of a transfer deleted (here, or by another view of it: a browser's Delete): its subtab
