@@ -763,7 +763,8 @@ class AddClusterScreen(ModalScreen):
     self.mark_required()
     if entry is None:
       return
-    fill = SF.site_fill(entry, self.query_one("#ssh-user", Input).value.strip())
+    self.site_user = self.query_one("#ssh-user", Input).value.strip() # (what its jump host and command are filled in with: they follow it from here)
+    fill = SF.site_fill(entry, self.site_user)
     self.query_one("#cluster-name", Input).value = fill["name"]
     self.query_one("#cluster-destination", Input).value = fill["destination"]
     self.query_one("#cluster-full", Collapsible).collapsed = False

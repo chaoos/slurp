@@ -61,6 +61,9 @@ version may need the helper of the same version).
   view saved while the form was open: Save says that they were changed meanwhile, and the form stays. The connection
   window of a cluster's tab that has no session yet (one opened from the Endpoints before it was ever shown) says
   *not connected* in its title; it said *local*.
+- New SSH connection, **From a site**: a user filled in before the site is chosen is followed by the site's jump
+  host and its command before the login when it is changed afterwards (they kept the first user: *bob@ela.cscs.ch*
+  stayed when the user became *alice*).
 - Links with the web UI: a link made, extended, revoked or given a new password in a browser is said in the terminal
   (*link … made from a browser (through web link …)*) and written to the log of links with who did it; what is done
   in the terminal is said to the browsers. What a web link says (a login, its relay lost) goes to every browser,
