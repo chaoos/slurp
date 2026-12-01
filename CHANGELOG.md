@@ -14,8 +14,8 @@ version may need the helper of the same version).
   the nodes; Cancel job with its why, Restart, Run array, Notes, Categorize), an array's view (cancel all of it or
   its pending tasks), and the browser's own shells, on the tab or on a job's node: they stay a while after their page
   goes (Options: *Browser shells*, 5 minutes) and come back with a reload of the same browser tab. What the job list,
-  the job window, the array window and the file windows reach by a key is a button there; transfers, the categories
-  window, the guides and the rest follow. See [The web UI](remote/web-ui.md). The terminal page (this very screen in
+  the job window, the array window and the file windows reach by a key is a button there; the categories window, the
+  guides and the rest follow. See [The web UI](remote/web-ui.md). The terminal page (this very screen in
   the browser, with Take over) is at `/terminal`. It needs `nicegui`, now in the `web` and `all` extras; without it the
   web links open the terminal page, as before.
 - **The web UI**'s files: a directory in a subtab, as the terminal's directory window (the places, Shell here, the
@@ -28,6 +28,45 @@ version may need the helper of the same version).
   script view (its findings, Explain, Edit checked as you type, Save, Test, Submit, Fixed copy), a core dump in the core
   view (what it is from, GDB in a browser shell). A job's files, sacct's fields, its steps, What changed and the output
   of Run on the nodes open there too, and the paths in its notes are links.
+- **The web UI**'s transfers: a **Transfers** tab, always first in the header, with the list of transfers as the
+  terminal's (a click chooses a row, the bar above acts on it: Pause, Continue, Run now, Edit…, Delete; each browser
+  with its own sort), a transfer in a subtab (its state, the cards of its endpoints with their paths as links, the
+  picture of how its data flows, its buttons, its progress and rate, its runs and one run, its check, its log), **New
+  transfer** and **Edit…** in the wizard with its five steps and the path picker (a folder of either end, listed with
+  that end's connection), your login of a direct route in a terminal in the browser, and **Endpoints** (the list, an
+  endpoint's window, New endpoint… and Edit… for S3, SMB, WebDAV and Globus, a tab's Globus link, the Globus login
+  with its page opened in a new browser tab). What a transfer says on its own (done, failed, paused) shows in every
+  browser. A secret typed in a form goes to slurp and the keyring of the machine slurp runs on, and is never sent
+  back to a browser; a page that came through a Cloudflare link says that Cloudflare carries what is typed. In the
+  terminal only: New endpoint… → SSH, a tab's connection window and its SSH settings.
+- Transfers, in the terminal too: the automatic reload is shared by the views of the transfers (a view's reload
+  counts for the others: every endpoint was tested once per view), and the countdown counts from the last reload by
+  any of them.
+- Transfers: the keyring is no longer asked each second for the endpoints' list, an endpoint's window, the wizard and
+  a transfer's details (a locked keyring could hold the terminal): what it has is read once and again when slurp
+  writes to it, on Reload, Connect, Test, and when the wizard or an endpoint's window opens. A keyring that refused a
+  read is asked again after a few seconds (it counted as empty until a Reload).
+- Saving an endpoint checks first (its name, the keyring) and writes its keys after; a key the keyring refuses puts
+  those written before it back (a save that failed half way left keys without an endpoint, or new keys with the old
+  settings).
+- An endpoint's window asks rclone for its version in the background (the terminal held for as long as rclone took).
+- Verify of a transfer is shared by its views: one that runs is shown, and not started a second time, whichever view
+  started it.
+- A pause that does not work leaves the run as it was (a running one stayed *pausing …*).
+- A transfer with rclone on the cluster whose tab is the destination names its cluster (If slurp closes said *It
+  runs on ,*, Pause of its job *on ?*, Its job *its tab is not open*).
+- Save in the wizard of a transfer that runs by now, is being checked, or was deleted meanwhile is refused and said
+  (it was written over the running one, or put one back that was gone); **Edit…** then brings the wizard back as it
+  was left, once. A transfer that is being checked is not deleted or changed meanwhile (a check started by Run now
+  outlived a Delete and ran a transfer that was gone).
+- The wizard: a speed limit of `nan` or `inf` is no number. A transfer job is not submitted with a line break or a
+  control character in its partition, account or time limit (what followed it became a line of the batch script).
+- After the Globus login for an endpoint whose login had expired, or lacked a consent, the endpoint is tested (the
+  login's window came back at each Connect, until a Reload).
+- Edit… of a transfer whose tab is closed keeps how the transfer names that tab (Save dropped its SSH settings and
+  the command before its login: **Open its tab** then opened a tab without them).
+- The guide and the help said that the wizard does not go on after a transfer job's test or its check from a node
+  was refused: it says so and goes on, and **Run now** checks again.
 - Notifications nobody caused (connected to …, a web link's logins and losses, too many keys, B09, the rules of the
   categories, changes to them written later, a drive's own events, slurp's warnings) also go to the browsers showing
   their tab; `connected to …`, a session that broke and one that stopped answering are titled with their own tab (they

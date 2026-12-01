@@ -8,13 +8,14 @@ any number of browsers, each with its own view. How a browser gets there (the li
 The web UI needs the Python package `nicegui` 4.1 or newer (`pip install "slurp-ui[web]"`). It has no keys of its
 own: what the job list, the job window, the array window and the file windows reach by a key is a button, a checkbox
 or a link there.
-The Transfers tab is there with its list (see [Transfers](#transfers)); a transfer's own view, the wizard and the
-endpoints follow, as do the categories window, the guides and the rest of the terminal's windows.
+The categories window, the guides and the rest of the terminal's windows follow; what of the transfers stays in the
+terminal is said under [Transfers](#transfers).
 
 A dialog that asks for something (Notes…, Categorize…, Cancel job's why, Restart, Run array, a progress file, where
-a shell opens, which node) closes only by its buttons or Esc, as the terminal's windows: a click beside it leaves it
-open, with what you typed. One that only shows something (a file's end, a help, ids to copy) closes also by a click
-beside it.
+a shell opens, which node, the transfer wizard, its path picker, an endpoint's form, the Globus login) closes only by
+its buttons or Esc, as the terminal's windows: a click beside it leaves it open, with what you typed. One that only
+shows something (a file's end, a help, ids to copy, an endpoint's window) closes also by a click beside it. A dialog
+with a login's terminal in it gives its keys to that login, Esc too: only its buttons close it.
 
 ## Shared, and each browser's own
 
@@ -181,9 +182,90 @@ to the browser that clicked. The transfer's name (or **Open**) opens it in a sub
 **⟳ 0:42** counts down to the next automatic reload, which the views share: one view's reload (the terminal's Reload
 too) counts for the others.
 
-Not there yet: **New transfer** and **Edit…** (the wizard), a transfer's own view (its subtab shows its name, its
-state and the picture of how its data flows), *your login* of a direct route, and **Endpoints**. Each says so; they
-are in slurp's terminal.
+### A transfer
+
+A transfer's subtab is the terminal's transfer window ([Transfers](../guide/transfers.md)), in its order: its state
+in big, its name, the cards of its two endpoints, the picture of how its data flows (the route's lines and *your
+login* under it), *in sync?*, its buttons, its progress and the rate over time, what happens if slurp closes, the
+errors of its last run, its runs, its check and its log. It is drawn each second while it is the subtab shown, and
+counts down to the same shared automatic reload (**Reload** asks again about this transfer only).
+
+- **The cards**: what each endpoint is and its state. A path is a link: it opens in the tab of its cluster, in this
+  browser (a pattern, or a file that cannot be shown: its folder, searched for it; a path that is not there yet: the
+  nearest folder that is); the address of an S3, SMB or WebDAV endpoint is copied, a Globus collection's folder opens
+  in Globus's web app in a new browser tab. The button its state needs: **Connect** and **Log in in its tab** show the
+  tab and its login in this browser; **Open its tab** opens a tab that was closed again, as the transfer kept it, and
+  shows its login here (the terminal keeps showing what it shows); an endpoint that is no tab: **Edit…** (its form,
+  while its secrets are missing), **Log in** (Globus) or **Connect** (it is tested).
+- **The buttons**, each shown when the terminal shows it, with the terminal's questions and messages (said to this
+  browser): **Pause**, **Continue**, **Run now**, **Establish connection** and **Disconnect** (your login of a direct
+  route), **Edit…** (the wizard), **Its job** (the job's view in the tab of the cluster that runs it, also when the
+  job is not in that tab's list), **Reload**, **Verify**, **Copy as a command**, **Delete**, and **Check again** over
+  the check. A Verify or a check another view started shows here too.
+- **Runs** (*ran 3 times (3 done) · last: …*) shows the list of its runs in the subtab, the last one first; a click on
+  one shows that run (when and how long, how it ended, what it copied, where it ran, rsync's statistics, its errors,
+  its events). **← Back** returns: from a run to the list, from the list to the transfer.
+
+**Your login of a direct route** (**Establish connection**, **Run now** while it is not open, the wizard's **Log in
+now…**) opens in a dialog with a terminal of this browser's own: the login runs on the cluster that runs rsync, with
+the connection of its tab; answer there what the other cluster asks (slurp keeps nothing of it). Its keys are the
+login's, Esc too: **Close** ends it, **Again** starts it once more; logged in, the dialog closes itself.
+
+### New transfer and Edit…: the wizard
+
+**New transfer** (above the list) and **Edit…** (the list's bar, a transfer's view) open the terminal's wizard as a
+dialog of the page: its five steps as buttons over their panels (**1 Source**, **2 Destination**, **3 Options**,
+**4 Route**, **5 Summary**; a step can be gone to once those before it are complete, editing: every step), **Next →**
+and **← Back**, **Add** on the last step (it runs on **Run now**) or **Save**. A button that waits says in its
+tooltip what is missing. Added or saved, the transfer opens in its subtab. **Cancel**, Esc or the page gone stop a
+check that runs; a Save that is refused (the transfer runs by now, is being checked, or was deleted in another view)
+is said, and the wizard stays as it is.
+
+- **Source and destination**: the endpoint from a list (this machine, the tabs, the defined endpoints, with why one
+  is not connected), which follows slurp while the wizard is open (a tab that connects or closes, an endpoint that
+  is added). Its state, and the button it needs: **Connect** (a tab's login is started; an endpoint is tested),
+  **Log in in its tab** (the tab's one login, in a dialog over the wizard: **Close** leaves the login as it is and
+  the wizard as it was), **Edit…** or **Log in** of an endpoint (its form, the Globus login: over the wizard too).
+  The sources are typed (Enter adds one; `~` and relative paths are in that end's home) or picked with **Browse…**,
+  and counted on their end; the destination shows what goes where, and the places of its tab as buttons.
+- **The path picker** (**Browse…**): a folder of that end, listed by slurp with that end's own connection, whatever
+  tab the browser shows (a tab's folder, a bucket with rclone, a collection through Globus): **↑ Up**, the path to
+  type, **Reload** (the marks stay), a tab's places. For the sources the checkboxes mark files and folders, a click
+  on a folder goes into it, a click on a file toggles its mark: **Choose the marked**, **Choose this folder**, or a
+  pattern (`*.h5`: the list shows its matches) and **Choose the pattern**. For the destination: **Choose this
+  folder**, and **New folder…** (made, shown to be writable, then gone into).
+- **Options** and **Route** as in the terminal: the check's steps and the routes as they come (✓, !, ✗ with why;
+  the recommended one is chosen when the check is done), how a direct route logs in (**Log in now…**: your login,
+  see above), where it runs, a transfer job's partition, time limit and account with `sbatch --test-only` and the
+  check from a node (a refusal is a warning: **Next** goes on, **Run now** checks again), the agreement before the
+  secrets of an endpoint go to a cluster, and the picture of the flow.
+
+### Endpoints
+
+The **Endpoints** subtab is the terminal's list: this machine, the cluster tabs and the defined ones (S3, SMB,
+WebDAV, Globus), each with what it is, where, its state and how many transfers use it. A click chooses a row, the note
+under the list describes it, and the bar above acts on it: **Connect** (a tab: this browser shows the tab and its
+login), **Disconnect**, **Test**, **Edit…**, **Globus link…** (a tab's link to its site's collection), **Delete**
+(asked first; refused while a transfer uses it, and for a tab); **New endpoint…**, **Reload** and the shared countdown beside
+them. Its name (or **Open**) opens its window, a dialog: its settings, its secrets only as *in the keyring* or
+missing, what its server says of itself, its connection, the transfers that use it, the course of its tests; **Copy
+address**, **Test**, **Edit…**, **Disconnect**.
+
+**New endpoint…** asks which kind, then shows the terminal's form for S3, SMB, WebDAV or a Globus collection
+(**Search**, the collection chosen, **Test**); **Edit…** the same form on one that is there. **Test** asks slurp, which
+adds the secrets the keyring has; a **Save** that is refused leaves the form open and says why. A URL with a user or
+a password in it is refused: they have their own fields. The **Globus login** is a dialog too: Globus's login page
+is a link that opens in a new browser tab, the code it shows is pasted back into the dialog; where slurp has no
+Globus app yet, its Client UUID is asked first.
+
+Secrets: what is typed into a secret's field (S3 keys, an SMB or WebDAV password, the Globus code) goes through the
+web link to slurp and into the keyring of the machine slurp runs on; the page never gets it back, and it is not
+logged. A secret that is stored never comes to a browser: a form says only that the keyring has it (empty keeps it).
+A page that came through a Cloudflare web link says in these dialogs that Cloudflare carries what is typed there.
+
+In slurp's terminal only, each said so where the browser would open it: **New endpoint… → SSH** (a cluster is a tab:
+the terminal's `+` adds it), a tab's connection window (the name of a tab's row in Endpoints) and a tab's SSH
+settings (**Edit…** of a tab's row). A transfer's **Open its tab** does work from a browser.
 
 ## Shells in the browser
 
