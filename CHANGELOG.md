@@ -52,6 +52,9 @@ version may need the helper of the same version).
 - An endpoint's window asks rclone for its version in the background (the terminal held for as long as rclone took).
 - Verify of a transfer is shared by its views: one that runs is shown, and not started a second time, whichever view
   started it.
+- While a Verify of a transfer goes on, no run of it starts and it is not changed or deleted: **Run now**, Continue
+  and Delete say *wait for its Verify to end*, Edit… and Save that *a transfer that is being verified cannot be
+  changed* (a run started under a Verify, which then compared two sides that were changing).
 - A pause that does not work leaves the run as it was (a running one stayed *pausing …*).
 - A transfer with rclone on the cluster whose tab is the destination names its cluster (If slurp closes said *It
   runs on ,*, Pause of its job *on ?*, Its job *its tab is not open*).

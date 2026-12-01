@@ -292,13 +292,18 @@ class TransferView:
   async def resume(self):
     t = self.transfer()
     if t is not None and TL.can_continue(t):
-      await self.core.transfer_resume(self.tid)
+      await self.core.transfer_resume(self.tid, self.panel.tell)
 
   async def run_now(self):
     """Run now; a direct route with your login: is it open? Not: the login terminal first (not known, e.g. its tab is
     not connected: the run waits for it)"""
-    t = self.transfer()
+    entry = self.entry()
+    t = entry["t"] if entry is not None else None
     if t is None or not TL.can_run_now(t):
+      return
+    why = TL.run_refusal(t, entry["verifying"]) # (before your login is opened for it)
+    if why:
+      self.tell(why)
       return
     if TL.needs_login(t):
       state = await self.core.transfer_login_state(self.tid)
@@ -323,7 +328,7 @@ class TransferView:
     entry = self.entry()
     if entry is None:
       return
-    why = TL.edit_refusal(entry["t"], entry["checking"])
+    why = TL.edit_refusal(entry["t"], entry["checking"], entry["verifying"])
     if why:
       self.tell(why)
       return
@@ -357,7 +362,7 @@ class TransferView:
     entry = self.entry()
     if entry is None:
       return
-    why = TL.delete_refusal(entry["t"], entry["checking"])
+    why = TL.delete_refusal(entry["t"], entry["checking"], entry["verifying"])
     if why:
       self.tell(why)
       return

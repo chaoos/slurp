@@ -9,7 +9,7 @@ controls)."""
 
 from . import transferview as TV
 from .transfer import model as M, plan as P
-from .transfer.manager import CHECKED, CHECKED_DELETE, RUNNING
+from .transfer.manager import CHECKED, CHECKED_DELETE, RUNNING, VERIFIED, VERIFIED_SAVE
 
 COLUMNS = [("name", "Name"), ("from", "From"), ("to", "To"), ("how", "Route"), ("state", "State"), ("progress", "Progress"),
            ("rate", "Rate"), ("left", "Left"), ("when", "Last run")]
@@ -150,24 +150,30 @@ def can_continue(t):
   """Only a paused transfer continues (the run goes on where it stopped); one that ended runs anew with Run now"""
   return t.state == "paused"
 
-def can_run_now(t):
-  """Run now: not while a run is under way, or waits for its tabs"""
-  return not (t.active or t.state == "waiting")
+def can_run_now(t, verifying=False):
+  """Run now: not while a run is under way, or waits for its tabs, nor (verifying: the manager's, a snapshot's entry
+  says it) while a Verify of it goes on"""
+  return not (t.active or t.state == "waiting" or verifying)
+
+def run_refusal(t, verifying=False):
+  """Why a run cannot start now though none is under way (Run now, Continue): "" (it can), or a Verify of it goes on
+  (any view's): it compares the two sides as they are"""
+  return VERIFIED if verifying and not (t.active or t.state == "waiting") else ""
 
 def needs_login(t):
   """A direct route with your login now: Run now opens it first, if it is not open (not a transfer job: it runs
   without you)"""
   return t.route in TV.DIRECT and M.login_of(t) == "you" and t.runs_on != "job"
 
-def edit_refusal(t, checking=False):
-  """Why Edit… cannot be now ("": it can). checking: a check of it is under way (the manager's checking; a snapshot's
-  entry says it): its result is for the settings as they are"""
-  return RUNNING if t.active else CHECKED if checking else ""
+def edit_refusal(t, checking=False, verifying=False):
+  """Why Edit… cannot be now ("": it can). checking, verifying: a check, a Verify of it is under way (the manager's
+  checking and verifying; a snapshot's entry says them): its result is for the settings as they are"""
+  return RUNNING if t.active else CHECKED if checking else VERIFIED_SAVE if verifying else ""
 
-def delete_refusal(t, checking=False):
-  """Why Delete cannot be now ("": it can, after its question). checking: as edit_refusal's (Run now's check ends
-  with a run)"""
-  return "pause it first" if t.active else CHECKED_DELETE if checking else ""
+def delete_refusal(t, checking=False, verifying=False):
+  """Why Delete cannot be now ("": it can, after its question). checking, verifying: as edit_refusal's (Run now's
+  check ends with a run, a Verify says its result)"""
+  return "pause it first" if t.active else CHECKED_DELETE if checking else VERIFIED if verifying else ""
 
 def delete_question(t):
   """(title, message, the button's label) of Delete"""

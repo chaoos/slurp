@@ -106,6 +106,10 @@ class TransferList:
     """Is a check of it under way (any view's: Check again, Run now's check first)"""
     return bool((self.panel.entry(t.id) or {}).get("checking"))
 
+  def verifying(self, t):
+    """Is a Verify of it under way (any view's)"""
+    return bool((self.panel.entry(t.id) or {}).get("verifying"))
+
   def refresh(self):
     """The list drawn again from the snapshot (it is a new one, or this browser's sort or choice changed)"""
     if self.box.is_deleted:
@@ -131,7 +135,7 @@ class TransferList:
       self.shown_note = note
       show_parts(self.note, note)
     for button, on in ((self.open_button, t is not None), (self.pause_button, t is not None and TL.can_pause(t)),
-                       (self.continue_button, t is not None and TL.can_continue(t)), (self.run_button, t is not None and TL.can_run_now(t)),
+                       (self.continue_button, t is not None and TL.can_continue(t)), (self.run_button, t is not None and TL.can_run_now(t, self.verifying(t))),
                        (self.edit_button, t is not None), (self.delete_button, t is not None)):
       if button.enabled != on:
         button.set_enabled(on)
@@ -218,13 +222,18 @@ class TransferList:
   async def resume(self):
     t = self.current()
     if t is not None and TL.can_continue(t):
-      await self.core.transfer_resume(t.id)
+      await self.core.transfer_resume(t.id, self.panel.tell)
 
   async def run_now(self):
     """Run now; a direct route with your login: is it open? Not: the login terminal first (not known, e.g. its tab is
     not connected: the run waits)"""
+    from .job_actions import tell
     t = self.current()
     if t is None or not TL.can_run_now(t):
+      return
+    why = TL.run_refusal(t, self.verifying(t)) # (before your login is opened for it)
+    if why:
+      tell(why, "warning", t.name)
       return
     if TL.needs_login(t):
       state = await self.core.transfer_login_state(t.id)
@@ -241,7 +250,7 @@ class TransferList:
     t = self.current()
     if t is None:
       return
-    why = TL.edit_refusal(t, self.checking(t))
+    why = TL.edit_refusal(t, self.checking(t), self.verifying(t))
     if why:
       tell(why, "warning", t.name)
       return
@@ -256,7 +265,7 @@ class TransferList:
     t = self.current()
     if t is None:
       return
-    why = TL.delete_refusal(t, self.checking(t))
+    why = TL.delete_refusal(t, self.checking(t), self.verifying(t))
     if why:
       tell(why, "warning", t.name)
       return

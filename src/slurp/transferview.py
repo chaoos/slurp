@@ -578,6 +578,7 @@ TIPS = {"pause": "stop the run; Continue goes on", "resume": "a new run: it goes
         "recheck": "check it again as it is set up: what remains (in sync?), both sides, the routes and their speed",
         "run-job": "the job window of this run's transfer job"}
 KEYS = {"pause": "p", "resume": "c", "run": "s", "edit": "e", "reload": "r"} # (the terminal's)
+VERIFYING_TIP = "its Verify goes on: after it" # (Run now, Continue: no run while the two sides are compared)
 
 def tip(name, keys=False):
   """A button's tooltip; keys: with the terminal's key for it"""
@@ -586,7 +587,8 @@ def tip(name, keys=False):
 def buttons(t, waits=(), checking=False, verifying=False, login=None):
   """The buttons of a transfer's view, by its state: {name: {"shown", "enabled", "tip"}} for pause, resume, run,
   login (Establish connection), logout (Disconnect), edit, job (Its job), reload, verify, copy, delete, runs, recheck
-  (Check again). waits: what Run now waits for (waits_for); checking, verifying: a check, a Verify of it under way;
+  (Check again). waits: what Run now waits for (waits_for); checking, verifying: a check, a Verify of it under way
+  (no run starts while a Verify goes on: Run now and Continue wait for it);
   login: your_login's answer. Edit… and Delete are never disabled: they say why not (transferlist.edit_refusal,
   delete_refusal)"""
   login = login or {"applies": False, "open": None}
@@ -595,8 +597,9 @@ def buttons(t, waits=(), checking=False, verifying=False, login=None):
   active, waiting = t.active, t.state == "waiting"
   return {
     "pause": button(active or waiting, name="pause"),
-    "resume": button(t.state == "paused", name="resume"),
-    "run": button(not (active or waiting), not waits, ("first " + " and ".join(waits)) if waits else None, name="run"),
+    "resume": button(t.state == "paused", not verifying, VERIFYING_TIP if verifying else None, name="resume"),
+    "run": button(not (active or waiting), not (waits or verifying),
+                  ("first " + " and ".join(waits)) if waits else VERIFYING_TIP if verifying else None, name="run"),
     "login": button(login["applies"] and login["open"] is not True, name="login"),
     "logout": button(login["applies"] and login["open"] is True, name="logout"),
     "edit": button(name="edit"),

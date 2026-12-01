@@ -46,6 +46,9 @@ CHECKED = "wait for its check to end: a transfer that is being checked cannot be
                                                               # again, Run now's check first; Edit… says it too)
 CHECKED_DELETE = "wait for its check to end" # (why it is not deleted now)
 GONE = "it was deleted meanwhile: its settings are not saved"
+VERIFIED = "wait for its Verify to end" # (why it does not run and is not deleted now: Verify compares the two sides as
+                                        # they are, with the transfer's settings as they are)
+VERIFIED_SAVE = "wait for its Verify to end: a transfer that is being verified cannot be changed"
 
 class Shown:
   """The ids of the transfers whose details are shown, counted: several views (the terminal's, each browser's) show
@@ -189,6 +192,8 @@ class Manager:
       raise ValueError("pause it first")
     if t.id in self.checking: # (its check ends with a run, after Run now: of a transfer that is gone)
       raise ValueError(CHECKED_DELETE)
+    if t.id in self.verifying: # (its Verify reads it, and says its result of a transfer that is gone)
+      raise ValueError(VERIFIED)
     if M.login_of(t) == "you" and t.route in ("direct-push", "direct-pull"):
       self.close_login(t) # (your login: not left open)
     self.store.remove(t)
@@ -201,8 +206,8 @@ class Manager:
     stored already was added before: that one is returned as it is, nothing is added or changed), or Save of the
     transfer tid: its settings become new's (its state, its runs and its log stay). Save looks again, the transfer may
     have changed while the wizard was open (another view's click): one that runs or is being checked (Check again, Run
-    now's check: its result is for the settings as they were) is not changed, one deleted not put back; else the last
-    Save wins. -> (the stored transfer, "") or (None, why not)"""
+    now's check: its result is for the settings as they were) or verified is not changed, one deleted not put back;
+    else the last Save wins. -> (the stored transfer, "") or (None, why not)"""
     if tid is None:
       stored = self.get(new.id)
       if stored is not None: # (added already: Add clicked twice, a page's copy of the same draft sent again)
@@ -218,6 +223,8 @@ class Manager:
       return None, RUNNING
     if t.id in self.checking:
       return None, CHECKED
+    if t.id in self.verifying:
+      return None, VERIFIED_SAVE
     for key in SETTINGS:
       setattr(t, key, getattr(new, key))
     t.event("settings changed")
@@ -226,7 +233,7 @@ class Manager:
 
   def delete_transfer(self, tid):
     """Delete of the transfer tid from the store -> "" (it is gone: also one deleted before), or why not (it runs: pause
-    it first; it is being checked)"""
+    it first; it is being checked or verified)"""
     t = self.get(tid)
     if t is None:
       return ""
@@ -1228,10 +1235,13 @@ class Manager:
     """Paused while a run went on (Pause, slurp's end, a broken connection): Continue goes on with it"""
     return t.state == "paused" and bool(t.runs) and t.runs[-1]["result"] in ("paused", "interrupted")
 
-  def resume(self, t):
+  def resume(self, t, tell=None):
     """Continue a paused transfer: a new run (rsync goes on where it stopped). Only a paused transfer continues: one
-    that ended runs anew (Run now)"""
+    that ended runs anew (Run now). Not while a Verify of it goes on: said to who clicked (tell: as say's)"""
     if t.state != "paused":
+      return
+    if t.id in self.verifying:
+      self.say(t, VERIFIED, "warning", tell=tell)
       return
     self.start(t)
 
@@ -1309,8 +1319,12 @@ class Manager:
 
   def run_now(self, t, tell=None):
     """Run now (the user's): a route that did not pass its last check (a manual transfer may be added so) is checked
-    first, and the run starts only if it passes; why it does not is said to who clicked (tell: as say's)"""
+    first, and the run starts only if it passes; why it does not is said to who clicked (tell: as say's). Not while
+    a Verify of it goes on (any view's: it compares the two sides as they are): said"""
     if t.active:
+      return
+    if t.id in self.verifying:
+      self.say(t, VERIFIED, "warning", tell=tell)
       return
     if self.route_passed(t):
       self.start(t)

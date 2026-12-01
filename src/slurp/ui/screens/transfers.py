@@ -1729,6 +1729,10 @@ class TransfersBase(SplitScreen):
   def run_now(self, t):
     if not TL.can_run_now(t):
       return
+    why = TL.run_refusal(t, t.id in self.manager.verifying) # (before your login is opened for it)
+    if why:
+      self.app.notify(why, title=t.name, severity="warning")
+      return
     if TL.needs_login(t): # (your login: open first, then the run)
       self.with_login(t, lambda: self.manager.run_now(t))
       return
@@ -1746,14 +1750,14 @@ class TransfersBase(SplitScreen):
     self.manager.login_state(t, known)
 
   def edit(self, t):
-    why = TL.edit_refusal(t, t.id in self.manager.checking)
+    why = TL.edit_refusal(t, t.id in self.manager.checking, t.id in self.manager.verifying)
     if why:
       self.app.notify(why, title=t.name, severity="warning")
       return
     self.app.edit_transfer(t)
 
   def delete(self, t):
-    why = TL.delete_refusal(t, t.id in self.manager.checking)
+    why = TL.delete_refusal(t, t.id in self.manager.checking, t.id in self.manager.verifying)
     if why:
       self.app.notify(why, title=t.name, severity="warning")
       return
@@ -2023,9 +2027,10 @@ class TransferScreen(TransfersBase):
     rules = TV.buttons(t, waits_for, checking, t.id in self.manager.verifying, your_login) # (verifying: the manager's, whichever view started it)
     for name in ("pause", "resume", "run", "login", "logout", "job", "verify"):
       q(f"#xd-{name}", Button).display = rules[name]["shown"]
-    for name in ("run", "verify", "runs", "recheck"):
+    for name in ("resume", "run", "verify", "runs", "recheck"):
       q(f"#xd-{name}", Button).disabled = not rules[name]["enabled"]
-    q("#xd-run", Button).tooltip = rules["run"]["tip"] if waits_for else TV.tip("run", keys=True)
+    for name in ("resume", "run"): # (what it waits for; else what it does, with its key)
+      q(f"#xd-{name}", Button).tooltip = TV.tip(name, keys=True) if rules[name]["enabled"] else rules[name]["tip"]
     q("#xd-recheck", Button).tooltip = rules["recheck"]["tip"]
     percent, words = TV.progress_view(t)
     progress_bar = q("#xd-bar", ProgressBar)

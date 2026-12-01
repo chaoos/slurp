@@ -327,9 +327,9 @@ class TransferCommands:
     is told (later). -> False: it is gone"""
     return (await self.act(tid, lambda t: self.app.transfers.pause(t, tell=tell)))[0]
 
-  async def transfer_resume(self, tid):
-    """Continue (a paused one). -> False: it is gone"""
-    return (await self.act(tid, self.app.transfers.resume))[0]
+  async def transfer_resume(self, tid, tell=None):
+    """Continue (a paused one); why it does not (a Verify of it goes on) is told. -> False: it is gone"""
+    return (await self.act(tid, lambda t: self.app.transfers.resume(t, tell=tell)))[0]
 
   async def transfer_recheck(self, tid, tell):
     """Check again -> whether the check started (not: one goes on, a run, a tab not connected: told)"""
