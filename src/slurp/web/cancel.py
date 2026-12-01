@@ -14,10 +14,10 @@ HINTS = {"choose": "a click chooses one", "quota": ""}
 SEVERITY = {"information": None, "warning": "warning", "error": "negative"} # (the TUI's severities, as NiceGUI's types)
 
 
-def notify(message, severity="information", title="", timeout=None):
+def notify(message, severity="information", title="", timeout=None, position="bottom"):
   """A notification as the app makes it (its severity, its tab as the title, its seconds: None the usual), in this page"""
   from nicegui import ui
-  ui.notify(message, type=SEVERITY.get(severity), caption=title or None, timeout=(timeout or 5) * 1000, multi_line=severity == "error")
+  ui.notify(message, type=SEVERITY.get(severity), caption=title or None, timeout=(timeout or 5) * 1000, multi_line=severity == "error", position=position)
 
 
 def on_page(client, fn):

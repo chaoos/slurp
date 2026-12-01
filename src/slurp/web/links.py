@@ -15,6 +15,11 @@ from .. import linkview as LV
 
 NO_LINKS = "⇄ Links" # (the control when nothing is open: it is always there)
 GONE = "that link is gone"
+# Where a page says what happens to links and drives (what the app says of them to every browser, a Copy, a refusal,
+# how a mount went): at the bottom left. Their dialogs are tall, with their buttons at the bottom right; NiceGUI puts
+# a notification at the bottom centre, where it lay over New password, Extend lifetime…, Revoke until it went (at the
+# top it would lie over the header's own controls).
+SAID = "bottom-left"
 
 
 def page_link(view):
@@ -34,10 +39,20 @@ def subscribe(view, fn):
   is called (a dialog: call it when it closes)"""
   return view.hub.subscribe(view.client, None, "links", lambda _data=None: fn())
 
+def tell(message, severity="information", caption=None, timeout=None):
+  """A notification of the links' dialogs on this page (job_actions.tell, at SAID)"""
+  from .job_actions import tell
+  tell(message, severity, caption, timeout, position=SAID)
+
+def said(message, severity="information", title="", timeout=None):
+  """What the app says of a link or a drive (cancel.notify, at SAID)"""
+  from .cancel import notify
+  notify(message, severity, title, timeout, position=SAID)
+
 def teller(view):
   """The tell to pass to a command of the core: what it says later is shown in this page"""
-  from .cancel import notify, on_page
-  return on_page(view.client, notify)
+  from .cancel import on_page
+  return on_page(view.client, said)
 
 async def through_cloudflare(view):
   """The page came through a Cloudflare web link: Cloudflare carries what is copied or typed in it (a dialog that
@@ -54,7 +69,7 @@ async def copy(view, link_id, what, parent=None):
   if view.client.is_deleted:
     return False
   if found is None:
-    ui.notify(GONE if find(view, link_id) is None else "that is not there (any more)", type="warning")
+    ui.notify(GONE if find(view, link_id) is None else "that is not there (any more)", type="warning", position=SAID)
     return False
   text, label = found
   return await copy_secret(text, label, parent=parent)

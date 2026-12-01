@@ -25,10 +25,13 @@ def sym(name, text):
   """A label with the icon of its concept in front, from the TUI's plain symbols"""
   return f"{ICONS[name][0]} {text}"
 
-def tell(message, severity="information", caption=None, timeout=None):
-  """A notification on this page (the TUI's notify: its severity, its title as the caption, its timeout in seconds)"""
+def tell(message, severity="information", caption=None, timeout=None, position=None):
+  """A notification on this page (the TUI's notify: its severity, its title as the caption, its timeout in seconds;
+  position: where, None: NiceGUI's, at the bottom)"""
   from nicegui import ui
   kw = {"caption": caption} if caption else {}
+  if position:
+    kw["position"] = position
   if timeout:
     kw["timeout"] = int(timeout * 1000)
   ui.notify(message, type=SEVERITY.get(severity), multi_line=len(message) > 80, **kw)

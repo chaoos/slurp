@@ -265,9 +265,9 @@ class BrowserView:
   def link_notice(self, data):
     """What someone did to a link (made, extended, revoked, a new password), what a web link says: every browser
     shows it, whatever it shows, titled with the link's tab"""
-    from .cancel import notify
+    from .links import said
     title, message, severity, seconds = data
-    notify(message, severity, title, seconds)
+    said(message, severity, title, seconds) # (clear of the buttons of a link's window, which may be open)
 
   SEVERITY = {"warning": "warning", "error": "negative"}
 
@@ -278,7 +278,8 @@ class BrowserView:
     if uid != self.shown or self.in_transfers:
       return
     title, message, severity = data
-    ui.notify(message, caption=title or None, type=self.SEVERITY.get(severity, "info"), multi_line=True)
+    from .links import SAID # (a link's login or loss is among them: where the links' notifications are, clear of their dialogs' buttons)
+    ui.notify(message, caption=title or None, type=self.SEVERITY.get(severity, "info"), multi_line=True, position=SAID)
 
   # ---- the Transfers tab
   def transfers_label(self):

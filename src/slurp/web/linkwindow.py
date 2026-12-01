@@ -20,6 +20,7 @@ from .. import linkview as LV
 from ..links import share
 from . import links
 from .joblist import STYLE_CLASS
+from .links import tell
 
 # where the TUI's texts name its keys or its windows, the web names its own (drafts, for Roman's OK); what a page says
 # of the terminal and of itself in the link's own texts is linkview's (web=True)
@@ -64,7 +65,7 @@ class LinkWindow:
 
   async def show(self):
     from nicegui import ui
-    from .job_actions import answer_of, show_parts, sym, tell
+    from .job_actions import answer_of, show_parts, sym
     if self.link() is None:
       tell(links.GONE, "warning")
       return
@@ -113,7 +114,6 @@ class LinkWindow:
   def draw(self):
     """(each second, and at each new snapshot) The link as it is now"""
     from .endpoints import show_rows
-    from .job_actions import tell
     if self.closed:
       return
     link = self.link()
@@ -173,7 +173,6 @@ class LinkWindow:
   async def open_helper(self):
     """Open on my computer: the page opens the helper's link itself (decision 11); it is shown nowhere"""
     from nicegui import ui
-    from .job_actions import tell
     url = await links.helper_url(self.view, self.link_id)
     if self.closed:
       return
@@ -192,7 +191,6 @@ class LinkWindow:
       await helper_setup(self.view)
 
   async def new_password(self):
-    from .job_actions import tell
     ok, why = await self.core.link_new_password(self.link_id, by=links.page_link(self.view))
     if not ok and not gone(self.view):
       tell(why, "warning")
@@ -213,7 +211,7 @@ async def revoke(view, link_id):
   """Revoke: asked first (of the link the page came through: that this may end this page), then the app revokes it ->
   whether it did. The page may be gone then: nothing of it is touched after"""
   from nicegui import ui
-  from .job_actions import answer_of, asking, show_parts, tell
+  from .job_actions import answer_of, asking, show_parts
   link = links.find(view, link_id)
   if link is None:
     tell(links.GONE, "warning")
@@ -238,7 +236,7 @@ async def revoke(view, link_id):
 async def ask_extend(view, link_id):
   """Extend's dialog, then the app extends the link -> True: extended, False: refused (said), None: not asked for"""
   from nicegui import ui
-  from .job_actions import answer_of, asking, buttons, show_parts, tell
+  from .job_actions import answer_of, asking, buttons, show_parts
   link = links.find(view, link_id)
   if link is None:
     tell(links.GONE, "warning")
@@ -296,13 +294,13 @@ async def helper_setup(view):
   from nicegui import ui
   from .clipboard import copy_text
   from .download import save
-  from .job_actions import answer_of, sym, tell
+  from .job_actions import answer_of, sym
   core = view.core
   setups = {system: await core.helper_setup(system) for system in ("Windows", "Linux")}
   if gone(view):
     return
   async def copy(setup):
-    await copy_text(setup["command"], setup["copied"], parent=dialog)
+    await copy_text(setup["command"], setup["copied"], parent=dialog, position=links.SAID)
   async def download(system, setup):
     name, data = await core.helper_file(system)
     if gone(view) or dialog.is_deleted:

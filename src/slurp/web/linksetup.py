@@ -63,7 +63,8 @@ class LinkSetup:
     self.cloudflare = None # (a web link: what its box says of Cloudflare: looked up once, it has no fields)
 
   async def ask(self):
-    from .job_actions import answer_of, tell
+    from .job_actions import answer_of
+    from .links import tell
     client = self.view.client
     web = self.kind == "web"
     try:

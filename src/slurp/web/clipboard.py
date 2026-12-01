@@ -5,9 +5,9 @@ import json
 COPY = "if (window.isSecureContext && navigator.clipboard) return navigator.clipboard.writeText(%s).then(() => true, () => false); return false;"
 
 
-async def copy_text(text, label, caption=None, parent=None):
-  """text to the clipboard, said so ("copied {label}"); the browser does not let the page: the dialog, in parent (a
-  box no reload clears; else where the click was) -> whether it was copied"""
+async def copy_text(text, label, caption=None, parent=None, position="bottom"):
+  """text to the clipboard, said so ("copied {label}"; position: where on the page); the browser does not let the
+  page: the dialog, in parent (a box no reload clears; else where the click was) -> whether it was copied"""
   from contextlib import nullcontext
   from nicegui import ui
   try:
@@ -15,7 +15,7 @@ async def copy_text(text, label, caption=None, parent=None):
   except TimeoutError:
     took = None
   if took:
-    ui.notify(f"copied {label} (the browser's clipboard)", caption=caption, timeout=4000)
+    ui.notify(f"copied {label} (the browser's clipboard)", caption=caption, timeout=4000, position=position)
     return True
   if parent is not None and parent.is_deleted: # (its view closed meanwhile)
     return False
@@ -38,15 +38,18 @@ NOT_HERE = ("This browser does not let the page put it on the clipboard here (it
 
 async def copy_secret(text, label, caption=None, parent=None):
   """A secret (a link's password, a URL with its token) to the clipboard, said so ("copied {label}"): never shown, also
-  not where the browser does not let the page (said instead: no dialog with the text) -> whether it was copied"""
+  not where the browser does not let the page (said instead: no dialog with the text) -> whether it was copied. It is
+  said at the bottom left of the page (web/links.py: SAID): a secret is copied in a link's window, whose buttons are
+  at the bottom right"""
   from nicegui import ui
+  from .links import SAID
   try:
     took = await ui.run_javascript(COPY % json.dumps(text), timeout=5)
   except TimeoutError:
     took = None
   if took:
-    ui.notify(f"copied {label} (the browser's clipboard)", caption=caption, timeout=4000)
+    ui.notify(f"copied {label} (the browser's clipboard)", caption=caption, timeout=4000, position=SAID)
     return True
   if parent is None or not parent.is_deleted:
-    ui.notify(f"{label}: not copied. {NOT_HERE}", type="warning", multi_line=True, timeout=12000)
+    ui.notify(f"{label}: not copied. {NOT_HERE}", type="warning", multi_line=True, timeout=12000, position=SAID)
   return False

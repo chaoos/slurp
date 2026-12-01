@@ -178,7 +178,7 @@ class LinkList:
   # ---- what acts on the row chosen
   async def open(self, key):
     """Open, or a click on a link's id: the window of the link (of a session's row: of its link), over this list"""
-    from .job_actions import tell
+    from .links import tell
     from .links import GONE, find
     if key is None:
       return
@@ -194,7 +194,7 @@ class LinkList:
   async def disconnect(self):
     """Disconnect of the session chosen: the terminal's question (on the link this page came through: that it may end
     this page), then the app; what it refuses is said here"""
-    from .job_actions import tell
+    from .links import tell
     from .links import GONE, this_view
     kind, link, session = self.chosen()
     if kind != "session":

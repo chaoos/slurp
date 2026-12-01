@@ -32,7 +32,7 @@ def drive_in(view, uid):
 
 async def ask(view, command, *args, **kw):
   """A command of the core for a drive (it answers "" or why not): a refusal is said in this page"""
-  from .job_actions import tell
+  from .links import tell
   why = await command(*args, **kw)
   if why and not view.client.is_deleted:
     tell(why, "error")
@@ -120,7 +120,8 @@ async def drive_window(view, uid):
   """The window Map a directory (the TUI's DriveScreen) -> "link": Make a link…, None: closed"""
   from nicegui import ui
   from . import links
-  from .job_actions import answer_of, asking, show_parts, sym, tell
+  from .job_actions import answer_of, asking, show_parts, sym
+  from .links import tell
   core, client = view.core, view.client
   data = await core.drive_window(uid) # (the tab's sftp-server, folders and places: asked in a thread of the app's)
   if client.is_deleted:
