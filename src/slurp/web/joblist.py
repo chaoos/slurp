@@ -226,7 +226,7 @@ class JobList:
     elif self.scope.value != cluster.scope:
       self.scope.set_value(cluster.scope)
     self.categorize_button.visible = bool(self.marked)
-    where = cluster.destination or "the machine slurp runs on" # (the terminal's: "this machine", "here": the browser's computer in a page)
+    where = cluster.destination or "the machine slurp runs on" # (as the terminal says it: "this machine" would be the browser's computer in a page)
     no_slurm = cluster.no_slurm
     self.no_slurm.content = (f"**No Slurm on {where}**\n\nsqueue is not found there, so there are "
                              "no jobs to list.\n\n**Reload** looks again (e.g. after module load slurm)." if no_slurm else "")

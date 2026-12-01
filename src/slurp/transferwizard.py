@@ -79,9 +79,9 @@ RCLONE_KINDS = ("s3", "smb", "webdav")
 DEFINED_KINDS = ("globus", *RCLONE_KINDS) # (the endpoints that are no tab: connected once their test passed)
 DIRECT = ("direct-push", "direct-pull")
 GENERAL_STEPS = ("facts", "paths", "remaining", "globus", "rclone") # (the check's steps above the routes; a route's: on its choice)
-KINDS = {"local": "this machine", "tab": "ssh (cluster tab)", "s3": "S3", "globus": "Globus", "smb": "SMB", "webdav": "WebDAV"}
+KINDS = {"local": "slurp's machine", "tab": "ssh (cluster tab)", "s3": "S3", "globus": "Globus", "smb": "SMB", "webdav": "WebDAV"}
 
-SOURCE_NOTE = ("What to copy: an endpoint (this machine, a cluster tab, …), and one or more files or folders there, or "
+SOURCE_NOTE = ("What to copy: an endpoint (the machine slurp runs on, a cluster tab, …), and one or more files or folders there, or "
                "patterns (/path/to/dir/*.h5: each match). Each is copied into the destination folder under its own name.")
 DEST_NOTE = "Where to: an endpoint, and the folder there the sources are copied into (created if it is not there)."
 ROUTE_NOTE = ("slurp checks both sides (it changes nothing): what remains to copy, the room on the destination, "
@@ -468,7 +468,7 @@ def runs_choices(route, info, login, has_partition, editing_route=None, editing_
 def runs_label(kind, route):
   """A choice of where it runs"""
   if kind == "slurp" and route == "rclone-here":
-    return "on this machine (stops when slurp quits; Continue goes on, a half-copied file starts over)"
+    return "on slurp's machine (stops when slurp quits; Continue goes on, a half-copied file starts over)"
   return {"slurp": "in slurp (stops when slurp quits; Continue goes on)",
           "detached": "detached on the cluster's login node (goes on without slurp)",
           "job": "as a transfer job (Slurm; goes on without slurp)",
@@ -477,9 +477,9 @@ def runs_label(kind, route):
 def route_note(route, login, src, dst):
   """A sentence about the route chosen ("": none). src, dst: end()"""
   if route == "relay":
-    return ("The bytes pass through this machine (slurp's): its connections to both clusters set the speed."
+    return ("The bytes pass through the machine slurp runs on: its connections to both clusters set the speed."
             if src["cluster"] is not None and src["remote"] and dst["cluster"] is not None and dst["remote"] else
-            "One end is this machine: this is a direct copy over slurp's SSH session.")
+            "One end is the machine slurp runs on: this is a direct copy over slurp's SSH session.")
   if route in DIRECT:
     return f"rsync runs on {login_names(route, src, dst)[0]} and logs in to the other cluster ({M.LOGINS[login].split(' (')[0]})."
   if route == "same-fs":
@@ -490,13 +490,13 @@ def route_note(route, login, src, dst):
   if route == "rclone-here":
     tab = next((e for e in (src, dst) if e["is_tab"] and e["cluster"] is not None and e["remote"]), None)
     if tab is not None:
-      return (f"rclone copies on this machine and reaches {tab['name']} over slurp's SSH session (sftp, no new login): "
-              f"for a cluster without rclone. The data passes this machine (its connections set the speed). What is "
+      return (f"rclone copies on the machine slurp runs on and reaches {tab['name']} over slurp's SSH session (sftp, no new login): "
+              f"for a cluster without rclone. The data passes that machine (its connections set the speed). What is "
               "there already is skipped (size and time); nothing is deleted on the destination.")
-    return ("rclone copies on this machine: the data passes it (its connection sets the speed). What is there already "
+    return ("rclone copies on the machine slurp runs on: the data passes it (its connection sets the speed). What is there already "
             "is skipped (size and time; with checksums: the hash); nothing is deleted on the destination.")
   if route == "rclone-cluster":
-    return f"rclone copies on {(src if job_side(route, src) == 'src' else dst)['name']}, between its files and the bucket: not through this machine."
+    return f"rclone copies on {(src if job_side(route, src) == 'src' else dst)['name']}, between its files and the bucket: not through the machine slurp runs on."
   return ""
 
 def secrets_texts(route, src, dst):

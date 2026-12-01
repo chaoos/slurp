@@ -116,7 +116,7 @@ def test_links_from_a_browser(check):
         check("…each second it is built, and published only when it changed", said(pushed, "links") == [None], said(pushed, "links"))
         setup = await core.link_setup(local.uid, "shell")
         check("a setup's data: what it is of, its title, the relay chosen last and its fields, the relays a shell can take",
-              setup["what"] == "shell on this machine" and setup["title"] == "Shell from your own terminal: shell on this machine" and setup["values"]["chosen"] == "sshj"
+              setup["what"] == "shell on the machine slurp runs on" and setup["title"] == "Shell from your own terminal: shell on the machine slurp runs on" and setup["values"]["chosen"] == "sshj"
               and setup["values"]["fqdn"] and "cloudflare" not in [r[0] for r in setup["relays"]] and (setup["uses"], setup["expiry"]) == (1, 3600), setup)
         for options, why in (({**DIRECT, "chosen": "nonsense"}, "choose a relay from the list"), ({**DIRECT, "uses": 7}, "choose the logins and the expiry from the lists"),
                              ({**DIRECT, "expiry": 5}, "choose the logins and the expiry from the lists"), ({**DIRECT, "chosen": "cloudflare"}, "choose a relay from the list"),
@@ -131,7 +131,7 @@ def test_links_from_a_browser(check):
         link = app.link_manager.links[0] if app.link_manager.links else None
         check("…the snapshot has it when Create link returns (not only a turn of the app's loop later: the page found \"that link is gone\")", link is not None and there == [link.id], there)
         check("Create link: the app's link, as the terminal makes it; its id for the page", link is not None and got == {"link": link.id}
-              and (link.kind, link.title, link.tab, link.uses, link.expiry, link.auth, link.relay) == ("shell", "shell on this machine", local.name, None, 3600, "password", "direct://127.0.0.1"), got)
+              and (link.kind, link.title, link.tab, link.uses, link.expiry, link.auth, link.relay) == ("shell", "shell on the machine slurp runs on", local.name, None, 3600, "password", "direct://127.0.0.1"), got)
         check("…its command: of the tab the page shows", callable(link.argv) and link.argv()[-1:] == ["-l"], link.argv())
         check("…the relay is kept, as the terminal keeps it", load_config().get("link_relay") == "direct" and LV.direct_setting()[0] == "127.0.0.1", load_config())
         ok = await until(pilot, lambda: copy_of(core, link.id) is not None and copy_of(core, link.id).relay_state == "ready")
@@ -142,7 +142,7 @@ def test_links_from_a_browser(check):
         check("…the host key of slurp's server, for its window", core.links()["host_key"] == (share.host_fingerprint(), share.host_alias()))
         made = [m for m in said(pushed) if "made" in m[1]]
         check("every view hears who made it: the browsers and the terminal; never its password", len(made) == 1 and made[0][0] == local.name
-              and made[0][1].startswith(f"link {link.id} (shell on this machine) made from a browser (through web link w1): until ") and made[0][2:] == ("information", 10)
+              and made[0][1].startswith(f"link {link.id} (shell on the machine slurp runs on) made from a browser (through web link w1): until ") and made[0][2:] == ("information", 10)
               and any("made from a browser (through web link w1)" in n for n in notes(app)[told:]) and link.password not in repr(pushed) + repr(notes(app)), (made, notes(app)[told:]))
         log = open(f"{__import__('os').environ['XDG_STATE_HOME']}/slurp/links.log").read()
         check("…and the log of links", f"link {link.id} created" in log and "(from the web UI, a browser that came through web link w1)" in log and link.password not in log, log)
@@ -190,7 +190,7 @@ def test_links_from_a_browser(check):
         check("…one that ended: refused", await core.session_disconnect(link.id, "s1") == (False, "that session has ended already"))
         told = len(notes(app))
         check("Revoke", await core.link_revoke(link.id, by="w1") == (True, "") and link.revoked
-              and any(m[1] == f"link {link.id} (shell on this machine) revoked from a browser (through web link w1)" for m in said(pushed))
+              and any(m[1] == f"link {link.id} (shell on the machine slurp runs on) revoked from a browser (through web link w1)" for m in said(pushed))
               and any("revoked from a browser" in n for n in notes(app)[told:]))
         ok = await until(pilot, lambda: core.links()["footer"][local.uid] == [])
         check("…nothing open any more; again: refused, as the terminal's disabled button", ok and await core.link_revoke(link.id, by="w1") == (False, f"link {link.id} has ended already")

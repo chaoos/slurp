@@ -224,7 +224,7 @@ def known_marks(marked, all_jobs):
 def summary(cluster, all_jobs, listed, hidden, text, problems_only, marked, hints=HINTS):
   """The status line of the job list"""
   if cluster.no_slurm:
-    return f"no Slurm on {cluster.destination or 'this machine'}"
+    return f"no Slurm on {cluster.destination or 'the machine slurp runs on'}"
   if not cluster.loaded:
     return ("no jobs loaded yet" if not cluster.destination or (cluster.connection and cluster.connection.ready)
             else "press Connect to load the jobs")

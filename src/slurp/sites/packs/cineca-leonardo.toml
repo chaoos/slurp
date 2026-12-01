@@ -24,7 +24,7 @@ pre_login_fallback = true                            # (a certificate in the age
 needs = [{ command = "step", install = "https://smallstep.com/docs/step-cli/installation/" }]
 setup = """Once, before the first login:
 1. Register in UserDB, then log in at sso.hpc.cineca.it: verify your email, set a password, pair an OTP app (FreeOTP, Google Authenticator) and keep the recovery codes.
-2. The program step (smallstep's step-cli, not the Ubuntu package called step) on this machine, then: step ca bootstrap --ca-url=https://sshproxy.hpc.cineca.it --fingerprint 2ae1543202304d3f434bdc1a2c92eff2cd2b02110206ef06317e70c1c1735ecd
+2. The program step (smallstep's step-cli, not the Ubuntu package called step) on the machine slurp runs on, then: step ca bootstrap --ca-url=https://sshproxy.hpc.cineca.it --fingerprint 2ae1543202304d3f434bdc1a2c92eff2cd2b02110206ef06317e70c1c1735ecd
 3. An ssh-agent running (the certificate is kept there): most desktops have one; otherwise eval $(ssh-agent) before starting slurp.
 Then each login: when the certificate has expired (after 12 hours, or a reboot), slurp runs step ssh login --provisioner cineca-hpc in the login pane first: a browser opens, log in there (password and OTP code). If step asks for your identity, change the command to step ssh login 'your email' --provisioner cineca-hpc (the email of your CINECA account)."""
 

@@ -49,7 +49,7 @@ async def t_web_transfers_flow(app, pilot):
     await browser.run(lambda: page.get_by_role("tab").first.click())
     await browser.run(lambda: subtab("Endpoints").click())
     check("Transfers → Endpoints: the lab's tab is an endpoint, connected; this machine too", await visible(browser, lambda: entry("ssh (cluster tab)")
-          .filter(has_text="connected").first) and await visible(browser, lambda: entry("this machine").first))
+          .filter(has_text="connected").first) and await visible(browser, lambda: entry("slurp's machine").first))
     await browser.run(lambda: subtab("All transfers").click())
     check("All transfers: the list, New transfer", await visible(browser, lambda: button("New transfer")))
     # ---- New transfer: the wizard, from the lab to this machine
@@ -72,7 +72,7 @@ async def t_web_transfers_flow(app, pilot):
     await browser.run(lambda: nxt().click())
     await visible(browser, lambda: wizard().get_by_placeholder("the destination folder"))
     await browser.run(lambda: choose("Local"))
-    await visible(browser, lambda: wizard().get_by_text("this machine: connected").filter(visible=True).first)
+    await visible(browser, lambda: wizard().get_by_text("slurp's machine: connected").filter(visible=True).first)
     await browser.run(lambda: wizard().get_by_placeholder("the destination folder").fill(dst))
     check("its destination, on this machine: what goes where", await visible(browser, lambda: wizard().get_by_text(f"src  →  Local:{dst}/src")))
     await browser.run(lambda: nxt().click())

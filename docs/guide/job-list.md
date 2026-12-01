@@ -42,13 +42,13 @@ a tab for a cluster with `+`. `r` looks again (after
 
 ![The job list, newest first: queued and running jobs with progress and estimates, arrays as one row with the mix of their states, finished jobs with their checks](../images/jobs.svg)
 
-**The list is kept** on this machine after each load (`~/.cache/slurp/joblists/`,
+**The list is kept** on the machine slurp runs on after each load (`~/.cache/slurp/joblists/`,
 only for you), so it is there when the cluster is not: slurp starts with the
 last list of each tab at once, and when the cluster cannot be reached (down,
 in maintenance, no network) you can still browse it, open what is kept of a
 job, and categorize. The status line then says so: *⚠ the list from 09:12 (the
 cluster cannot be reached): it may be outdated*. Changes to the categories
-made meanwhile are kept here too and written to the cluster with the next
+made meanwhile are kept there too and written to the cluster with the next
 load (one that no longer fits, e.g. a rename of a category someone deleted
 meanwhile, is skipped and named).
 

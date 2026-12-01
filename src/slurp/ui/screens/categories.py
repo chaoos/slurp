@@ -56,7 +56,7 @@ def change_categories(app, cluster, op, done, what="changing the categories"):
   import threading
   from ...cluster import jobcache
   if app.offline(cluster) and cluster.categories is None: # (no connection: the commands would run on this machine)
-    app.notify("the cluster cannot be reached, and no categories of it are kept here yet", severity="error")
+    app.notify("the cluster cannot be reached, and no categories of it are kept on the machine slurp runs on yet", severity="error")
     return
   if app.offline(cluster):
     store = cat.Store(cluster.categories.cluster, cluster.categories.to_data())
@@ -69,7 +69,7 @@ def change_categories(app, cluster, op, done, what="changing the categories"):
     cluster.pending_categories.append(list(op))
     app.jobs_changed(cluster) # (the browsers that show its list)
     threading.Thread(target=jobcache.save_pending, args=(cluster,), daemon=True, name="keeping the categories").start()
-    app.notify("the cluster cannot be reached: the change is kept here and written to the cluster with the next load",
+    app.notify("the cluster cannot be reached: the change is kept on the machine slurp runs on and written to the cluster with the next load",
                title=cluster.name, severity="warning", timeout=8)
     done(store, result)
     return
@@ -783,7 +783,7 @@ class CategoriesScreen(SplitScreen):
     """The categories from the file again (another slurp may have changed them), and the jobs from Slurm"""
     cluster = self.cluster
     if self.app.offline(cluster): # (no connection: the commands would run on this machine, not the cluster)
-      self.notify("the cluster cannot be reached: showing what is kept here", severity="warning")
+      self.notify("the cluster cannot be reached: showing what is kept on the machine slurp runs on", severity="warning")
       self.refresh_tree()
       self.show_category()
       return

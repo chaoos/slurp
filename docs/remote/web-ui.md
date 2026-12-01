@@ -226,7 +226,7 @@ tooltip what is missing. Added or saved, the transfer opens in its subtab. **Can
 check that runs; a Save that is refused (the transfer runs by now, is being checked, or was deleted in another view)
 is said, and the wizard stays as it is.
 
-- **Source and destination**: the endpoint from a list (this machine, the tabs, the defined endpoints, with why one
+- **Source and destination**: the endpoint from a list (the machine slurp runs on, the tabs, the defined endpoints, with why one
   is not connected), which follows slurp while the wizard is open (a tab that connects or closes, an endpoint that
   is added). Its state, and the button it needs: **Connect** (a tab's login is started; an endpoint is tested),
   **Log in in its tab** (the tab's one login, in a dialog over the wizard: **Close** leaves the login as it is and
@@ -247,7 +247,7 @@ is said, and the wizard stays as it is.
 
 ### Endpoints
 
-The **Endpoints** subtab is the terminal's list: this machine, the cluster tabs and the defined ones (S3, SMB,
+The **Endpoints** subtab is the terminal's list: the machine slurp runs on, the cluster tabs and the defined ones (S3, SMB,
 WebDAV, Globus), each with what it is, where, its state and how many transfers use it. A click chooses a row, the note
 under the list describes it, and the bar above acts on it: **Connect** (a tab: this browser shows the tab and its
 login), **Disconnect**, **Test**, **Edit…**, **Globus link…** (a tab's link to its site's collection), **Delete**

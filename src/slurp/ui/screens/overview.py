@@ -198,7 +198,7 @@ class OverviewScreen(SplitScreen):
     pack = self.pack(cluster)
     if pack.get("name"):
       words.append(str(pack["name"]))
-    words.append(f"SSH {cluster.destination}" if cluster.destination else "this machine")
+    words.append(f"SSH {cluster.destination}" if cluster.destination else "the machine slurp runs on")
     if info and not info.get("failed"):
       if info.get("slurm"):
         words.append(f"Slurm {info['slurm']}")

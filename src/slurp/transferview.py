@@ -28,8 +28,8 @@ STATE_STYLES = {"running": "bold green", "starting": "green", "queued": "cyan", 
 STATE_ICONS = {"running": "running", "starting": "running", "queued": "pending", "waiting": "pending", "pausing": "suspended",
                "paused": "suspended", "done": "completed", "done-errors": "completed",
                "failed": "failed", "new": "pending", "checking": "pending"}
-ROUTE_SHORT = {"local": "on this machine", "same-fs": "same filesystem", "direct-push": "direct", "direct-pull": "direct (pull)",
-               "relay": "relay", "globus": "", "rclone-here": "here", "rclone-cluster": "on the cluster"}
+ROUTE_SHORT = {"local": "on slurp's machine", "same-fs": "same filesystem", "direct-push": "direct", "direct-pull": "direct (pull)",
+               "relay": "relay", "globus": "", "rclone-here": "on slurp's machine", "rclone-cluster": "on the cluster"}
 TOOLS = {"globus": "Globus", "rclone-here": "rclone", "rclone-cluster": "rclone"} # (what moves the data; the others: rsync)
 RUNS_SHORT = {"slurp": "in slurp", "detached": "login node", "job": "transfer job", "globus": "at Globus"}
 RUNS_WHERE = {"slurp": "", "detached": "on the login node", "job": "as a transfer job"}
@@ -202,8 +202,8 @@ def flow(route, runs_on, src, dst, src_name, dst_name, job="", src_kind="", dst_
     arrows = ["Globus", "Globus"]
   elif route == "rclone-here": # (an end that is no tab: S3, an SMB share, WebDAV; a cluster: over slurp's SSH)
     def here(e, store):
-      return store if e is None else "sftp over slurp's SSH" if e["remote"] else "this machine"
-    boxes = [end(src, src_name, here(src, src_store)), mover("rclone", "on this machine: the data passes it"),
+      return store if e is None else "sftp over slurp's SSH" if e["remote"] else "slurp's machine"
+    boxes = [end(src, src_name, here(src, src_store)), mover("rclone", "on slurp's machine: the data passes it"),
              end(dst, dst_name, here(dst, dst_store))]
     arrows = ["rclone", "rclone"]
   elif route == "rclone-cluster":
@@ -543,7 +543,7 @@ def route_lines(t):
   if t.run.get("task"):
     words += f", task {t.run['task']}"
   if t.route in ("globus", "rclone-cluster"):
-    words += " · not through this machine"
+    words += " · not through the machine slurp runs on"
   lines = [(words, "dim")]
   if t.secrets_to:
     lines.append((f"the secrets of the endpoint go to {next(iter(t.secrets_to))} for each run (read and deleted when it starts)", "yellow"))

@@ -74,7 +74,7 @@ Five minutes before, slurp warns: a time limit can be extended right there
 avoids it).
 
 A web link that ends (revoked, or its time limit) ends for good: its open pages say "Session ended.", its token
-opens nothing any more, by whatever way someone reaches this machine's port (another user of a login node, an
+opens nothing any more, by whatever way someone reaches the port on the machine slurp runs on (another user of a login node, an
 `ssh -L` of one's own), and it cannot be extended any more (make a new one). A page of the web UI that loses slurp
 without being told (its link got a new address, its connection is down) says so after a minute.
 
@@ -118,7 +118,7 @@ UI's own code, the same for everyone, to anyone who reaches the holder):
 - **Only this slurp's addresses**: `localhost` and IP addresses (any port: a tunnel's local end), and the address of
   its Cloudflare links. A page of another site whose name was pointed at `127.0.0.1` after it loaded (DNS rebinding)
   does not reach a web link's tunnel in your browser. This holds for the terminal page too: a name of your own for
-  this machine (an `/etc/hosts` alias) does not open it.
+  `localhost` (an `/etc/hosts` alias) does not open it.
 - Which link a request came through only the holder says (a browser cannot say it instead), and the web UI gets no
   cookies. HTTPS is what the holder sees: a Cloudflare link's address, or what cloudflared says. Nothing of it is
   cached on the way (Cloudflare's edge), but NiceGUI's own code, privately.

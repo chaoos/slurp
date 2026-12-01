@@ -61,12 +61,12 @@ def test_a_browsers_change_of_the_categories(check):
       check("the cluster cannot be reached: made here, kept for its next load; said to the browser that asked (with the TUI's title)",
             answer["done"] and down.categories.category_of("9001") == "offline/test"
             and down.pending_categories == [["assign", ["9001"], "offline/test", {"9001": "run01"}]]
-            and answer["notices"] == [("the cluster cannot be reached: the change is kept here and written to the cluster with the next load",
+            and answer["notices"] == [("the cluster cannot be reached: the change is kept on the machine slurp runs on and written to the cluster with the next load",
                                        "warning", "down", 8)], answer)
       check("…its views told; the TUI's list (another tab's) not drawn", app.published[-1] == "down" and app.drawn == 1, (app.published, app.drawn))
       answer = await core.change_categories(never.uid, ["assign", ["9001"], "x", {}], "categorizing jobs")
       check("…and none of its categories kept: not made, said", not answer["done"]
-            and answer["notices"] == [("the cluster cannot be reached, and no categories of it are kept here yet", "error", "", None)], answer)
+            and answer["notices"] == [("the cluster cannot be reached, and no categories of it are kept on the machine slurp runs on yet", "error", "", None)], answer)
       answer = await core.change_categories(here.uid, ["assign", ["9001"], "  ", {}], "categorizing jobs")
       check("a change the categories refuse: not made, its error said to the browser (titled with the tab, as the TUI's)",
             not answer["done"] and answer["notices"] == [("categorizing jobs failed: give the category a name (a/b: b in the category a)",

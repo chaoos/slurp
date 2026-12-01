@@ -66,7 +66,7 @@ time limit or when the job ends. Closing it ends only this step, never the job.
 GDB runs on the cluster of the tab. `quit` (or `Ctrl+D`) ends it; `Ctrl+C` interrupts the program being debugged.
 """,
   "local": """
-## This terminal: a shell on this machine
+## This terminal: a shell on the machine slurp runs on
 
 A login shell on the machine slurp runs on, as the user running slurp.
 """,
@@ -74,7 +74,7 @@ A login shell on the machine slurp runs on, as the user running slurp.
 
 def shell_place(cluster):
   """Where the shell of a tab runs, in words: user@destination once logged in (the destination before), this machine"""
-  return cluster.connection.identity if cluster.destination and cluster.connection else cluster.destination or "this machine"
+  return cluster.connection.identity if cluster.destination and cluster.connection else cluster.destination or "the machine slurp runs on"
 
 def tab_shell(cluster):
   """Shell on the cluster -> (its args, its title): the login shell over the tab's connection (no args), or a login

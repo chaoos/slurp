@@ -52,7 +52,7 @@ class TransfersPanel(SubtabPanel):
         with ui.tab(name=LIST, label=f"{symbol('jobs')} All transfers"):
           ui.tooltip("the list of transfers: the first subtab of the Transfers tab")
         with ui.tab(name=ENDPOINTS, label=f"{symbol('connect')} Endpoints"):
-          ui.tooltip("the endpoints: this machine, the cluster tabs, S3, Globus, …")
+          ui.tooltip("the endpoints: the machine slurp runs on, the cluster tabs, S3, Globus, …")
       self.area = ui.column().classes("w-full")
       with self.area:
         self.list = TransferList(self)

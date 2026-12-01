@@ -538,7 +538,7 @@ class Wizard:
       if defined and state == "not connected" and e["id"] not in self.tested: # (tested at once, once)
         self.tested.add(e["id"])
         self.later(self.core.wizard_test(e["id"]))
-      words = "this machine" if e["kind"] == "local" else e["words"] # (as the terminal's wizard says it; the endpoints' list: "always")
+      words = "slurp's machine" if e["kind"] == "local" else e["words"] # (as the terminal's wizard says it; the endpoints' list: "always")
       parts = TW.side_state_parts(e["kind"], state, words, e["is_tab"], e["is_tab"] and only, bool((e.get("link") or {}).get("collection")))
       label = TW.connect_label(e["kind"], state, state != "tab not open")
       row["connect"].visible = label is not None

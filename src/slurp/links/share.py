@@ -182,7 +182,7 @@ def direct_relay(host, port=0):
     raise ValueError(f"the port {port} is not a number")
   relay = f"{DIRECT}://{host}" + (f":{int(port)}" if port and int(port) else "") if host else DIRECT
   if not host and port and int(port):
-    raise ValueError("give the host too (the name your machine knows this one by)")
+    raise ValueError("give the host too (the name by which your machine reaches the machine slurp runs on)")
   direct_address(relay)
   return relay
 

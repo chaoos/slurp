@@ -18,7 +18,7 @@ links, the rules the checks do not report, how the progress of jobs is read
 progress values the current pace goes: more finds progress further back and
 smooths the pace, but makes the job list and the job window slower; the window
 warns about high values), and what slurp remembers (drives on
-this machine, progress files and patterns, the tabs of the next start), with
+the machine slurp runs on, progress files and patterns, the tabs of the next start), with
 Forget. Save writes `config.json`; the settings below are the same, by hand: `"terminal_scrollback"` (lines a shell keeps
 above its screen, default 10000, 0 for none; also a browser's), `"web_shell_minutes"` (how long a shell of the web UI
 keeps running after its page went, a reload or a closed browser tab, so that the same browser tab gets it back:

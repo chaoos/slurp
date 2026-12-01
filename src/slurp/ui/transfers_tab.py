@@ -137,7 +137,7 @@ class TransfersTab:
                        tooltip="the list of transfers: the first subtab of the Transfers tab"))
     if not bar.query("#view-endpoints"):
       bar.mount(Button(icons.label("connect", "Endpoints"), id="view-endpoints", classes="view-tab", compact=True,
-                       tooltip="the endpoints: this machine, the cluster tabs, S3, Globus, …"), after=bar.query_one("#view-transfers"))
+                       tooltip="the endpoints: the machine slurp runs on, the cluster tabs, S3, Globus, …"), after=bar.query_one("#view-transfers"))
     for b in bar.query("#view-transfers"):
       b.variant = "primary" if self.current_mode == TRANSFERS_MODE else "default"
     for b in bar.query("#view-endpoints"):

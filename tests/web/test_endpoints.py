@@ -64,7 +64,7 @@ def test_the_list_and_what_acts_on_the_row_chosen(check, core, monkeypatch):
           ("S3", "eu · runs", "○ not connected") and rows["Alps"]["kind"] == "Globus" and texts(rows["Alps"]["state"]) == "○ not set up · log in to Globus", rows["bucket"])
     check("the first row is the one chosen (a radio mark), its note below (no key of the terminal in it): who uses it",
           view.row.id == "local" and [s["id"] for s in table.selected] == ["local"] and "<q-radio" in table.slots["body-selection"].template
-          and text_of(view.note) == "Local · this machine · this machine · ● connected · always\nused by: results, upload", text_of(view.note))
+          and text_of(view.note) == "Local · slurp's machine · slurp's machine · ● connected · always\nused by: results, upload", text_of(view.note))
     can = lambda: sorted(name for name, b in view.buttons.items() if (b.visible if name == "globus" else b.enabled))
     check("…this machine: only its window and Test", can() == ["open", "test"], can())
     choose(view, "daint")
@@ -174,7 +174,7 @@ def test_an_endpoints_window(check, core, monkeypatch):
     check("what its server says of itself (asked by the app, once)", part("server") == "SoftwareCephAnswerHTTP 403 to an unsigned HEAD of the bucket" and asked == ["b1"],
           (part("server"), asked))
     check("its connection: its state, not tested yet (no key of the terminal in the hint), rclone's version, the keyring",
-          part("connection").startswith("State○ not connectedLast testnot tested in this session yet (Test)Reached byrclone 1.66.0 on this machine")
+          part("connection").startswith("State○ not connectedLast testnot tested in this session yet (Test)Reached byrclone 1.66.0 on the machine slurp runs on")
           and part("connection").endswith("Keyringavailable"), part("connection"))
     check("who uses it, the course of its tests", part("used") == "uploadto it · " + M.STATES["paused"] and part("course") == "no tests yet in this session",
           (part("used"), part("course")))

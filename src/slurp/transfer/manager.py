@@ -659,7 +659,7 @@ class Manager:
       self.from_thread(self.ended, t, None, f"the run did not start: {e}")
       return
     over = [c.name for c in (self.end_cluster(ref) for ref in (t.source, t.dest) if E.ref_id(ref).startswith("tab:")) if c is not None]
-    self.from_thread(self.set_state, t, "running", "rclone on this machine" + (f", {over[0]} over slurp's SSH" if over else ""))
+    self.from_thread(self.set_state, t, "running", "rclone on slurp's machine" + (f", {over[0]} over slurp's SSH" if over else ""))
     done_bytes, done_files, errors, code = 0, 0, [], 0
     for argv, env in steps:
       if t.id in self.stopping:
@@ -837,9 +837,9 @@ class Manager:
             ok, words_ = RC.relay_ready()
             if not ok:
               raise RC.RcloneError(words_)
-            words.append(f"rclone {'.'.join(map(str, here))} on this machine, {cluster.name} over slurp's SSH")
+            words.append(f"rclone {'.'.join(map(str, here))} on the machine slurp runs on, {cluster.name} over slurp's SSH")
           else:
-            words.append(f"rclone {'.'.join(map(str, here))} on this machine")
+            words.append(f"rclone {'.'.join(map(str, here))} on the machine slurp runs on")
           runs[route] = ["slurp"]
       except (RC.RcloneError, OSError, NotConnected) as e:
         why[route] = str(e)
@@ -1500,10 +1500,10 @@ class Manager:
                             *(["-l", target["user"]] if target.get("user") else []), *(["-J", target["jump"]] if target.get("jump") else [])])
           host = target["host"]
           if local_src:
-            body = ["# on this machine:", f"rsync {shlex.join(opts)} --rsh={shlex.quote(rsh)} -- {paths} {host}:{dest}"]
+            body = ["# on the machine slurp runs on:", f"rsync {shlex.join(opts)} --rsh={shlex.quote(rsh)} -- {paths} {host}:{dest}"]
           else:
             remote = " ".join(f"{host}:{arg(p)}" for p in t.source.get("paths", []))
-            body = ["# on this machine:", f"rsync {shlex.join(opts)} --rsh={shlex.quote(rsh)} -- {remote} {dest}"]
+            body = ["# on the machine slurp runs on:", f"rsync {shlex.join(opts)} --rsh={shlex.quote(rsh)} -- {remote} {dest}"]
       else:
         target, why = ssh_of(dst)
         body = ["# The relay passes the data through slurp: as a command it is no single line.",

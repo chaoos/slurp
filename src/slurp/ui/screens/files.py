@@ -517,7 +517,7 @@ class DirScreen(SplitScreen):
     """A shell in this directory, in a subtab: the login shell of the tab's cluster (or this machine's), started there"""
     cluster = self.app.cluster
     name = os.path.basename(self.path.rstrip("/")) or self.path
-    where = (cluster.name if cluster is not None and cluster.destination else "this machine")
+    where = (cluster.name if cluster is not None and cluster.destination else "the machine slurp runs on")
     self.app.open_shell(shell_in(self.path), f"shell in {name} on {where}", focus=True)
 
   @on(Button.Pressed, "#dplaces Button")

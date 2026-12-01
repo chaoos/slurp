@@ -343,14 +343,14 @@ def test_categorize_from_the_list(check, core, no_loads):
     check("…the marks are gone; the list shows the category", ok and any(c["name"] == "category" for c in the_list(user).columns),
           [c["name"] for c in the_list(user).columns])
     core.category_answer = {"done": True, "result": None, "notices": [
-      ("the cluster cannot be reached: the change is kept here and written to the cluster with the next load", "warning", "lab", 8)]}
+      ("the cluster cannot be reached: the change is kept on the machine slurp runs on and written to the cluster with the next load", "warning", "lab", 8)]}
     emit(table, "selection", {"added": True, "rows": [r for r in the_list(user).rows if r["key"] == "9001"], "keys": ["9001"]})
     emit(button(user, "Categorize…"), "click", {})
     await user.should_see("Categorize job: 9001")
     path = [i for i in user.find(ui.input).elements if i.props.get("placeholder", "").startswith("a category")][-1]
     path.value = "offline/test"
     user.find("Put in the category").click()
-    ok = await until(lambda: user.notify.contains("the change is kept here and written to the cluster with the next load"))
+    ok = await until(lambda: user.notify.contains("the change is kept on the machine slurp runs on and written to the cluster with the next load"))
     check("what the app says of the change (here: kept while the cluster cannot be reached), in this browser", ok, user.notify.messages)
   simulate(core, scenario)
 

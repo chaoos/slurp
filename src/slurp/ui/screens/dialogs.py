@@ -507,7 +507,7 @@ def site_login_text(entry):
          f"with {', '.join(entry.get('identities', []))}" if entry.get("identities") else ""]
   out.append("logs in " + " ".join(h for h in how if h))
   if entry.get("pre_login"):
-    out.append(f"; first {entry['pre_login']} here, in the login pane"
+    out.append(f"; first {entry['pre_login']} on the machine slurp runs on, in the login pane"
                + (" (when a login without it fails)" if entry.get("pre_login_fallback") else " (before every login)"))
   out.append(". Fill in " + (entry.get("user_label") or "your user there") + " (User).\n")
   if entry.get("scheduler", "slurm") != "slurm":
@@ -516,13 +516,13 @@ def site_login_text(entry):
                "its files, shells and transfers, but no job list and no checks of job scripts there.\n", style="yellow")
   for need in entry.get("needs", []):
     found = shutil.which(need["command"])
-    out.append(f"✔ {need['command']}: {found}\n" if found else f"✖ {need['command']} is not installed here: ", style="green" if found else "red")
+    out.append(f"✔ {need['command']}: {found}\n" if found else f"✖ {need['command']} is not installed on the machine slurp runs on: ", style="green" if found else "red")
     if not found:
       out.append(need.get("install", "") + "\n")
   if entry.get("setup"):
     out.append(entry["setup"].strip() + "\n")
   if not entry["builtin"]:
-    out.append("From your own pack: check what it fills in (the command runs on this machine).\n", style="yellow")
+    out.append("From your own pack: check what it fills in (its command is run on the machine slurp runs on).\n", style="yellow")
   return out
 
 def site_login_way(entry):
@@ -717,7 +717,7 @@ class AddClusterScreen(ModalScreen):
     with Vertical(id="cluster-dialog"):
       with VerticalScroll(id="cluster-body"):
         yield Static(f"The SSH connection {self.cluster.name}" if self.cluster else "A new SSH connection", id="cluster-title", markup=False)
-        yield Static("A cluster (or this machine) as a tab: its jobs, files, shells; and an endpoint of transfers.",
+        yield Static("A cluster (or the machine slurp runs on) as a tab: its jobs, files, shells; and an endpoint of transfers.",
                      classes="cluster-note", markup=False)
         sites = self.site_choices()
         if sites:
@@ -734,14 +734,14 @@ class AddClusterScreen(ModalScreen):
           yield Input(placeholder="the tab's name, shown everywhere (default: the destination)", id="cluster-name")
         with Horizontal(classes="cluster-row"):
           yield Label("SSH destination")
-          yield Input(placeholder="a Host of your ~/.ssh/config (best), or user@host; empty: this machine", id="cluster-destination",
+          yield Input(placeholder="a Host of your ~/.ssh/config (best), or user@host; empty: slurp's machine", id="cluster-destination",
                       suggester=SuggestFromList(hosts, case_sensitive=False) if hosts else None)
         yield Static("The best way: an entry of ~/.ssh/config with the user, jump hosts and keys of the cluster; ssh, "
                      "scp and your other tools use it too." + (f" Yours: {', '.join(hosts[:12])}" + (" …" if len(hosts) > 12 else "")
                      if hosts else " You have none yet."), id="cluster-hint", markup=False)
         with Collapsible(title="Full SSH settings (instead of a ~/.ssh/config entry)", id="cluster-full", collapsed=True):
           for label, key, placeholder in (("Host", "host", "host name or address, e.g. daint.alps.cscs.ch"),
-                                          ("User", "user", "your user there (default: as here, or ~/.ssh/config)"),
+                                          ("User", "user", "your user there (default: as on slurp's machine, or ~/.ssh/config)"),
                                           ("Port", "port", "22"),
                                           ("Jump hosts", "jump", "ProxyJump: user@gateway[:port], more separated by commas"),
                                           ("Identity files", "identities", "private keys, e.g. ~/.ssh/cscs-key (more: commas)")):
@@ -750,14 +750,14 @@ class AddClusterScreen(ModalScreen):
               yield Input(placeholder=placeholder, id=f"ssh-{key}", compact=True)
               if key == "identities":
                 yield Button("Browse…", id="ssh-identities-browse", compact=True,
-                             tooltip="choose a private key on this machine (its content is not read or shown)")
+                             tooltip="choose a private key on the machine slurp runs on (its content is not read or shown)")
             yield Static(id=f"ssh-{key}-hint", classes="required-hint", markup=False)
           yield Label("More ssh options, one per line: Key=Value (e.g. ForwardAgent=yes, ServerAliveInterval=30, "
                       "UserKnownHostsFile=…, PreferredAuthentications=…, ProxyCommand=…)")
           yield TextArea(id="ssh-options", soft_wrap=False)
         with Horizontal(classes="cluster-row"):
           yield Label("Run before login")
-          yield Input(placeholder="(optional) a command here before every login, e.g. one that signs your key (cscs-keygen, step ssh login …)",
+          yield Input(placeholder="(optional) a command on slurp's machine before every login, e.g. one that signs your key (cscs-keygen, step ssh login …)",
                       id="ssh-pre-login", tooltip="it runs in the login pane: answer it there (a password, a code); then the login follows. "
                       "What it exports (eval $(ssh-agent): SSH_AUTH_SOCK, …) is there for the login")
         yield Static(id="ssh-pre-login-hint", classes="required-hint", markup=False)
@@ -888,7 +888,7 @@ class AddClusterScreen(ModalScreen):
       if not path:
         continue
       if not os.path.exists(full):
-        problems.append(f"{path} does not exist (here, on this machine)")
+        problems.append(f"{path} does not exist on the machine slurp runs on")
       elif os.path.isdir(full):
         problems.append(f"{path} is a directory, not a key")
       elif path.endswith(".pub"):
@@ -989,7 +989,7 @@ class AddClusterScreen(ModalScreen):
       short = "~" + path[len(home):] if path == home or path.startswith(home + "/") else path
       field.value = ", ".join(paths[:-1] + [short]) if paths and not os.path.exists(current) else ", ".join(paths + [short]) if paths else short
       field.focus()
-    self.app.push_screen(FilePickScreen("An identity file (a private key) on this machine", start, chosen=current, local=True, preview=False), chosen)
+    self.app.push_screen(FilePickScreen("An identity file (a private key) on the machine slurp runs on", start, chosen=current, local=True, preview=False), chosen)
 
   @on(Input.Changed, "#ssh-user")
   def site_user_changed(self, event):
@@ -1086,7 +1086,7 @@ class AddClusterScreen(ModalScreen):
     if self.missing_refused("Test"):
       return
     if not destination and not settings:
-      self.notify("this machine: nothing to check (no SSH)", timeout=4)
+      self.notify("the machine slurp runs on: nothing to check (no SSH)", timeout=4)
       return
     self.app.push_screen(SshCheckScreen(destination, settings, self.query_one("#ssh-pre-login", Input).value.strip(),
                                         self.query_one("#ssh-pre-login-fallback", Checkbox).value))
@@ -1141,7 +1141,7 @@ class UpdateScreen(ModalScreen):
       yield Static(f"slurp {self.version} is available (this is {__version__})", id="up-title", markup=False)
       yield Static(Text.assemble("What changed: ", (update.CHANGELOG, f"underline link {update.CHANGELOG}"),
                                  f" (and on PyPI: https://pypi.org/project/{update.PACKAGE}/)"), classes="up-text")
-      yield Static(f"slurp is installed here with {self.how}. To update it, run in a terminal:", classes="up-text", markup=False)
+      yield Static(f"slurp is installed with {self.how}. To update it, run in a terminal:", classes="up-text", markup=False)
       yield Static(self.command, id="up-command", markup=False)
       yield Static("Then start slurp again: quit it (q; this ends slurp in the background too, with its shells, links "
                    "and drives) and run slurp. Until then the running slurp stays as it is; the update changes nothing "

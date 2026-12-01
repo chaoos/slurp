@@ -72,7 +72,7 @@ async def t_web_transfer_view(app, pilot):
     check("its subtab: its state in big", await visible(browser, lambda: part("transfer-status").get_by_text("NOT STARTED"))
           and await visible(browser, lambda: part("transfer-status").get_by_text("Run now starts it")))
     check("…the cards of its endpoints, as they are now (the details came with the subtab shown)",
-          await shows(browser, page, "lab (ssh (cluster tab))") and await shows(browser, page, "Local (this machine)")
+          await shows(browser, page, "lab (ssh (cluster tab))") and await shows(browser, page, "Local (slurp's machine)")
           and await visible(browser, lambda: page.get_by_text("Source", exact=True).filter(visible=True).first))
     check("…its flow as a picture, the route under it", await visible(browser, lambda: page.get_by_test_id("flow").filter(visible=True).locator("svg"))
           and await visible(browser, lambda: part("transfer-route").get_by_text(M.ROUTES["relay"])))

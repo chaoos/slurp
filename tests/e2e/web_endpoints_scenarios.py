@@ -89,8 +89,8 @@ async def t_web_endpoints(app, pilot):
     await browser.run(lambda: page.get_by_role("tab", name="Endpoints").click())
     entry = lambda name: page.get_by_role("row").filter(has_text=name).filter(visible=True)
     check("Transfers → Endpoints: the app's tabs as endpoints (the lab's: connected), this machine first",
-          await visible(browser, lambda: entry("ssh (cluster tab)").filter(has_text="connected").first) and await visible(browser, lambda: entry("this machine").first))
-    check("…the note of the row chosen (the first: this machine)", await shows(browser, page, "· this machine · this machine ·"))
+          await visible(browser, lambda: entry("ssh (cluster tab)").filter(has_text="connected").first) and await visible(browser, lambda: entry("slurp's machine").first))
+    check("…the note of the row chosen (the first: this machine)", await shows(browser, page, "· slurp's machine · slurp's machine ·"))
     dialog = lambda text: page.get_by_role("dialog").filter(has_text=text).filter(visible=True)
     # New endpoint… → WebDAV
     await browser.run(lambda: page.get_by_role("button", name="New endpoint…").click())
@@ -137,7 +137,7 @@ async def t_web_endpoints(app, pilot):
     check("its name: its window: its address, its secret only as there (never its value)", await visible(browser, window)
           and await visible(browser, lambda: window().get_by_text("http://127.0.0.1:9/dav/").first) and await visible(browser, lambda: window().get_by_text("✓").first)
           and await visible(browser, lambda: window().get_by_text("(in the keyring)")))
-    check("…what reaches it: rclone on this machine, with its version (asked by the app)", await visible(browser, lambda: window().get_by_text(re.compile(r"rclone \d+\.\d+\.\d+ on this machine"))))
+    check("…what reaches it: rclone on this machine, with its version (asked by the app)", await visible(browser, lambda: window().get_by_text(re.compile(r"rclone \d+\.\d+\.\d+ on the machine slurp runs on"))))
     await browser.run(lambda: page.screenshot(path=os.path.join(uis.OUT, f"web_endpoint_window-{BROWSER}.png")))
     await browser.run(lambda: window().get_by_role("button", name="Close").click())
     check("…Close closes it", await absent(browser, window))

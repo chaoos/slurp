@@ -36,7 +36,7 @@ def test_listing(check, tmp_path, monkeypatch):
   check("a defined one: where it points; without its keys in the keyring: not set up", by["b1"].where == "eu · b/runs"
         and by["b1"].state == "not set up" and "keyring" in by["b1"].words, (by["b1"].where, by["b1"].state, by["b1"].words))
   monkeypatch.setattr(RC, "installed", lambda: False)
-  check("…without rclone on this machine: not set up, needs rclone", E.default_state(store.get("b1")) == ("not set up", "needs rclone on this machine (rclone.org/install)"),
+  check("…without rclone on this machine: not set up, needs rclone", E.default_state(store.get("b1")) == ("not set up", "needs rclone on the machine slurp runs on (rclone.org/install)"),
         E.default_state(store.get("b1")))
   import json
   saved = json.load(open(store.path))["endpoints"][0]

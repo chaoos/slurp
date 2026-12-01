@@ -33,14 +33,14 @@ and the array window (kept). `r` reloads at once.
   next to it whose jobs (yours, an account's, all your accounts').
 - **☰ Menu** (`F10`, at the left of the header, the top line), what slurp does for the tab, each with its key: the job list (`j`), Health (`C`), Quota (`Q`), old files in
   scratch (`X`, what the purge would take), Shell (`t`, in slurp or from your own terminal), Open a directory (`d`: home,
-  scratch, project, … or a path), Map a directory (`F`: the login directory as a drive, on this machine or yours), Interactive job (`i`), New job script (`n`), Categories (`K`), this
+  scratch, project, … or a path), Map a directory (`F`: the login directory as a drive, on the machine slurp runs on or on yours), Interactive job (`i`), New job script (`n`), Categories (`K`), this
   slurp in your browser (`W`, from anywhere, through a link), the guides, the rule catalogue, Options, About, Quit.
 - **Categories**, like folders (`project X/production runs`): `m` marks a row (again: unmarks it; `M`: all or none),
   `c` puts the marked jobs (or the one under the cursor) in a category, an existing one or a new one. The
   **Category** column shows it (sort by it with a click); `/` with `cat:project X` lists only that category
   (`cat:-`: the jobs in none). The
   Categories window (`K`) has the tree, the numbers of each (node hours, …) and its jobs, also old ones.
-- **Kept list:** the list of the last load is kept on this machine. When the cluster cannot be reached (or before it
+- **Kept list:** the list of the last load is kept on the machine slurp runs on. When the cluster cannot be reached (or before it
   answers after a start) that one is shown, and the status line says it may be outdated; categorizing still works,
   the changes go to the cluster with the next load.
 - `n` writes a new job script from a template; `!` shows only the jobs with problems; `/` filters by any text.
@@ -199,7 +199,7 @@ categories (`K`), this slurp in your browser (`W`), the guides (`F1`), the rule 
 about slurp, and quit (`q`). Enter or a click does the item; `Esc` or a click elsewhere closes the menu.
 """),
   "TransfersScreen": ("Transfers", """
-The transfers of data between the tabs (clusters, or this machine): the first subtab of the **Transfers** tab, which is
+The transfers of data between the tabs (clusters, or the machine slurp runs on): the first subtab of the **Transfers** tab, which is
 there while transfers exist (also finished ones). Each row: its name, from where and to where (each tab with a dot for
 its connection, and its path, a long one shortened in the middle: /very/long/…/in/its/path; several sources: the first
 and +n), what moves the data (rsync, rclone, Globus), its route and where it runs, its state, how far it is, its rate and the time left, and when it runs next
@@ -261,7 +261,7 @@ starts now) once every step is complete; its tooltip says what is missing. An en
 hold it up: its paths stay as they are (they can be changed once it is connected), the options, the route and where it
 runs can be changed, and the check is not run again (what the last one found stays; Run now checks first).
 
-1. **Source**: an endpoint (this machine, or a tab, with its state; **Connect** or **Log in in its tab** when it
+1. **Source**: an endpoint (the machine slurp runs on, or a tab, with its state; **Connect** or **Log in in its tab** when it
    needs it) and one or more files or folders there (Browse…: Space marks several; or type a path), or
    patterns such as `/path/to/dir/*.h5` (typed, or in Browse… the pattern field, which shows its matches, and **Choose
    the pattern**): each match is copied. Braces as bash's: `run_{1..1000..20}`, `{in,out}/*.h5`, `step_{001..100}`
@@ -303,7 +303,7 @@ slurp keeps nothing of it. Once logged in, the connection stays open on that log
 While it is open, root on that cluster, and your own programs on that node, could use the connection too.
 """),
   "EndpointsScreen": ("Endpoints", """
-Where transfers take data from and put it: this machine, every tab (a cluster tab is an endpoint by itself, as long
+Where transfers take data from and put it: the machine slurp runs on, every tab (a cluster tab is an endpoint by itself, as long
 as it is open), S3 buckets, SMB shares, WebDAV folders and Globus collections. Each row: its name, its kind, where it is (a tab linked to a Globus collection:
 which), its state (● connected, ○ needs login, connecting, needs you, tab not open; Globus: not set up until you log
 in, expired or needs consent: log in again) and how many transfers use it. **Connect** logs in (a tab: in its tab;
@@ -323,7 +323,7 @@ and WebDAV classes; S3 its software and the bucket's region; SMB the protocol it
 encryption and its other offers, the logins it takes, Samba; its space where the server tells (total, used, free);
 Globus what Globus knows of the collection (owner, organization, GCS version, storage). Asked when the window opens and
 after each test. **Connection**: its state, its
-last test (when, how long it took), what reaches it (rclone on this machine, as a remote of its environment; or Globus,
+last test (when, how long it took), what reaches it (rclone on the machine slurp runs on, as a remote of its environment; or Globus,
 and whether you are logged in and gave consent). **Used by**: the transfers that use it. **Course of its tests**: each
 test, with its result. **Test** (`t`), **Edit…** (`e`), **Disconnect**, **Copy address** (s3://…, //server/share, the
 URL, the collection).
@@ -333,10 +333,10 @@ An endpoint rclone moves data to and from. **S3** (AWS or S3-compatible: Ceph, M
 provider, the endpoint URL (empty: AWS), the region, the bucket, and its keys (access key, secret key; a session token
 for temporary keys). **SMB** (a Windows or Samba share): the server, the share, your user, the domain, the port, and
 the password. **WebDAV** (Nextcloud, ownCloud, SharePoint, …): the URL, the vendor, your user, and a password or a
-token. Each has a name and its folder (where Browse… starts). The secrets go to the keyring of this machine only:
+token. Each has a name and its folder (where Browse… starts). The secrets go only to the keyring of the machine slurp runs on:
 editing, an empty field keeps the one there. **Test** lists the folder; with **as a destination** it also writes a marker object
 (`.slurp-test-…`) and deletes it, and says when it cannot (no right to write). rclone moves the data (it must be
-installed on this machine, and for a tab's files on that cluster).
+installed on the machine slurp runs on, and for a tab's files on that cluster).
 """),
   "NewEndpointScreen": ("New endpoint", """
 Choose the kind of the new endpoint, then **Next** for its settings (`Esc` or **Cancel** closes it). A cluster is
@@ -350,7 +350,7 @@ installed and run by users on their devices" (redirect https://auth.globus.org/v
 UUID (**Use it**; kept in slurp's settings; **Another app…** changes it). Then the login: **Open the login page** (or
 **Copy its link** into a browser, e.g. when slurp runs over SSH), log in there with your institution, allow slurp, and
 paste the code Globus shows into the field, then **Log in**. slurp keeps the login (a refresh token) only in the keyring
-of this machine. Collections that
+of the machine slurp runs on. Collections that
 need a consent to their data (mapped collections of Globus Connect Server 5) are asked for in the same login.
 """),
   "GlobusEndpointScreen": ("A Globus collection", """
@@ -359,7 +359,7 @@ it), and its folder (where Browse… starts; empty: your home there). Linking a 
 site's suggestion, where its rule pack names one), and which folder of the tab is which folder in the collection (the
 paths of transfers under the folder of the tab map to it); **Remove the link** unlinks it. **Test** asks Globus for the
 collection and lists the folder. **Log in to Globus** when there is no login yet (search and Test need it). Globus
-moves the data between collections itself: not through this machine, and on without slurp.
+moves the data between collections itself: not through the machine slurp runs on, and on without slurp.
 """),
   "PickPathsScreen": ("Choose paths", """
 A folder of a tab: Enter or a click goes into a folder (`Backspace` or **Up**: the one above), the path at the top can
@@ -510,7 +510,7 @@ The reason is kept with the job, on the cluster (next to the categories): the jo
 show it, with the other job as a link, and the categories window has a column for it.
 """),
   "FilePickScreen": ("Choose a file", """
-A directory of the cluster, to choose a file from (the progress file of a job, …), or of this machine (an identity
+A directory of the cluster, to choose a file from (the progress file of a job, …), or of the machine slurp runs on (an identity
 file of an SSH connection: nothing of it is shown). Enter or a click goes into a
 directory, or chooses the file; `..` or `Backspace` (**↑ Up**) goes up; the path at the top can be typed (Enter goes
 there; `~` is your home); **Reload** (`r`) lists the directory again (new files, ones gone; the cursor stays on its
@@ -584,7 +584,7 @@ closes.
 """),
   "UpdateScreen": ("A newer slurp", """
 slurp asks PyPI (`slurp-ui`) at the start, at most once a day, whether there is a newer version; then the title bar has
-**⬆ slurp <version>**, which opens this. It says what changed (the changelog), how slurp is installed here (pipx, uv
+**⬆ slurp <version>**, which opens this. It says what changed (the changelog), how slurp is installed (pipx, uv
 tool, pip, or a git checkout) and the command that updates it (**Copy the command**), to run in a terminal. Then
 start slurp again: quit it (`q`) and run `slurp`; the running one stays as it is until then. **Skip this version**:
 no reminder until a newer one. No check at all: `"update_check": false` in the config.
@@ -637,18 +637,18 @@ The clusters of the site packs (built in, and yours in `~/.config/slurp/rules/`)
 how it logs in (directly or through a jump host; the command before the login, or a key) and the pack's version.
 Type to search: every word must match the cluster, its site, its host or the pack (`juwels booster`, `cscs`, `lumi`;
 `jülich`, `juelich` and `julich` are the same). `↑` `↓` move in the list while you type; below it, how the highlighted
-one logs in, what it needs on this machine and what to do once. `Enter`, a click or **Choose** takes it: it fills in
+one logs in, what it needs on the machine slurp runs on and what to do once. `Enter`, a click or **Choose** takes it: it fills in
 the form, to see and change before **Add**. `Esc` cancels.
 """),
   "AddClusterScreen": ("A new SSH connection", """
 A new tab, as the forms of the endpoints. **Name**: the tab's name, shown everywhere (empty: the destination; no two
 tabs with one name). The best way to reach it: an **SSH destination**, a Host of your `~/.ssh/config` with the
 cluster's user, jump hosts and keys (suggested as you type; ssh, scp and your other tools use it too), or
-`user@host`; blank: this machine.
+`user@host`; blank: the machine slurp runs on.
 
 **From a site** (a new tab): **Choose…** opens a window with the clusters slurp knows how to log in to (from its site
 packs: CSCS Alps, JSC, LUMI, CINECA, BSC, LRZ, NERSC, OLCF, … and yours), to search; **Clear** takes the choice back. It fills in the form: the name, the full settings (host, jump host, key), the command
-before the login; fill in your user. Below it: how the site logs in, what it needs on this machine (✔ found, ✖ not,
+before the login; fill in your user. Below it: how the site logs in, what it needs on the machine slurp runs on (✔ found, ✖ not,
 and where to get it), what to do once. Everything stays to see and change before **Add**. The fields the site needs
 from you (your user) have a yellow border until filled in; **Add** or **Test** without them turns them red, with what
 to fill in below each.
@@ -657,10 +657,10 @@ to fill in below each.
 
 The fallback, **Full SSH settings**: host, user, port, jump hosts (ProxyJump), identity files (only these are tried),
 and more ssh options, one `Key=Value` per line. They are kept with the tab. An identity file must be a private key on
-this machine: one that is not there, a directory or a `.pub` file is marked red at once, said below it (Add and Test:
-**… anyway**, as above). **Browse…** chooses one on this machine (from `~/.ssh`; its content is not read or shown).
+the machine slurp runs on: one that is not there, a directory or a `.pub` file is marked red at once, said below it (Add and Test:
+**… anyway**, as above). **Browse…** chooses one there (from `~/.ssh`; its content is not read or shown).
 
-**Run before login** (both ways): a command on this machine before every login of the tab, e.g. one that signs your
+**Run before login** (both ways): a command on the machine slurp runs on, before every login of the tab, e.g. one that signs your
 key for the day (`cscs-keygen`, `step ssh login`, `tsh login`). It runs in the login pane: answer it there (a
 password, a one-time code; `Ctrl-C` ends only it); when it ends, the SSH login follows as usual, with what it exported
 (`eval "$(ssh-agent -s)"` in it: the login uses that agent). **only when the login fails without it**: first a login
@@ -708,7 +708,7 @@ The settings slurp keeps in `config.json` (the path is shown at the bottom), to 
 - **Shells:** how many lines a shell keeps above its screen (scrolled back with the mouse wheel), and how many
   minutes a shell of the web UI keeps running after its page went (a reload, a closed browser tab), so that the same
   browser tab gets it back (0: it ends with its page).
-- **Copying:** for a terminal and for a browser: when copying cannot be confirmed (no clipboard tool here; in a
+- **Copying:** for a terminal and for a browser: when copying cannot be confirmed (no clipboard tool on the machine slurp runs on; in a
   browser always), ask how to get the text, or only send it (OSC 52) without asking.
 - **Links:** the relay of links for your own terminal and browser.
 - **Progress of jobs:** how much of the end of a job's file is read for its progress (KiB, of it the last lines), and
@@ -716,7 +716,7 @@ The settings slurp keeps in `config.json` (the path is shown at the bottom), to 
   else, and smooths the pace; but every running job's file is read that far at each reload and every 10 s in the job
   window: high values make slurp slow (it warns), over SSH most of all.
 - **Checks:** the rules not to report.
-- **What slurp remembers:** drives on this machine, progress files and patterns, the tabs of the next start (with
+- **What slurp remembers:** drives on the machine slurp runs on, progress files and patterns, the tabs of the next start (with
   their subtabs, which open again when a tab is connected); Forget
   removes them (on Save).
 """),
@@ -808,7 +808,7 @@ class ViewHelpScreen(ModalScreen):
   def copy_details(self, event):
     event.stop()
     from .dialogs import copy_text
-    copy_text(self.app, self.details, "the details of slurp and this machine")
+    copy_text(self.app, self.details, "the details of slurp and the machine it runs on")
 
   @on(Button.Pressed, "#vh-guides")
   def guides(self, event):
@@ -832,18 +832,18 @@ class AboutScreen(ViewHelpScreen):
   """The ? slurp of the top right corner: slurp in general, its version, the machine it runs on"""
 
 ABOUT = """
-slurp shows the jobs, files and nodes of Slurm clusters, in a terminal or in a browser. It runs on **this machine**
-(below) and reaches each cluster from here: this machine itself (a local tab) or over SSH (a tab per destination,
+slurp shows the jobs, files and nodes of Slurm clusters, in a terminal or in a browser. It runs on one machine
+(**the machine slurp runs on**, below) and reaches each cluster from there: that machine itself (a local tab) or over SSH (a tab per destination,
 one SSH connection each, with its jump hosts and keys from your `~/.ssh/config`).
 
-- **Tabs** at the top are clusters: `+` adds one (blank for this machine, or `user@host` / an alias), `✕` closes one.
+- **Tabs** at the top are clusters: `+` adds one (blank for the machine slurp runs on, or `user@host` / an alias), `✕` closes one.
   Under them the **subtabs** of the tab: **Jobs**, and every window opened from it (`Ctrl-W` closes the one shown).
 - **The job list**: your queued, running and recently ended jobs, with progress, estimates and the findings of the
   checks. A click (or Enter) opens a job: details, steps, logs that follow as they grow, nodes, placement, a shell.
 - **Checks** look at job scripts and finished jobs for mistakes (memory, time, paths, MPI, GPUs, …); the rule
   catalogue (`F2`) lists them, the guides (`F1`) explain the background with the numbers of the active cluster.
 - **Shells and drives**: a shell on the cluster in slurp (the pane on the right, `Ctrl-]`), or from your own
-  terminal; your files as a drive on this machine or on yours. **Links** (an ssh command and a password, through a
+  terminal; your files as a drive on the machine slurp runs on or on yours. **Links** (an ssh command and a password, through a
   relay) bring shells, drives and this slurp itself (**Web**, `W`) to your own computer; the connection window (click
   the state at the bottom right) lists them.
 - **Sessions**: slurp keeps running in the background (like tmux); `slurp` again attaches to it, from another
@@ -888,7 +888,7 @@ def about_facts(app):
       libs.append(f"{name} (not installed)")
   f["libraries"] = ", ".join(libs)
   path = cloudflare.binary()
-  f["cloudflared"] = f"{cloudflare.version(path) or '?'} ({path})" if path else "not here (downloaded when a web link through Cloudflare is made)"
+  f["cloudflared"] = f"{cloudflare.version(path) or '?'} ({path})" if path else "not installed (downloaded when a web link through Cloudflare is made)"
   from ...sites import packs_line, pack_text, site_pack
   f["packs"] = packs_line()
   # the machine
@@ -946,14 +946,14 @@ def about_facts(app):
   if cluster is not None:
     c = cluster.connection
     f["tab"] = (f"{cluster.name}: " + (f"SSH {cluster.destination}" + (f", login node {c.hostname} as {c.user}" if c is not None and c.hostname else "")
-                                        if cluster.destination else "this machine"))
+                                        if cluster.destination else "the machine slurp runs on"))
     f["tab_pack"] = pack_text(site_pack(cluster.name, cluster.destination or "")) or "none (only what slurp finds itself)"
   return f
 
 FACTS = [("Version", [("slurp", "version"), ("from", "commit"), ("installed in", "package"), ("Python", "python"),
                       ("libraries", "libraries"), ("cloudflared", "cloudflared"),
                       ("site packs", "packs")]),
-         ("This machine (slurp runs here)", [("host", "host"), ("hostname", "hostname"), ("system", "os"), ("CPUs", "cpus"),
+         ("The machine slurp runs on", [("host", "host"), ("hostname", "hostname"), ("system", "os"), ("CPUs", "cpus"),
                                              ("memory", "memory"), ("load", "load"), ("up for", "uptime"), ("user", "user")]),
          ("This slurp", [("process", "process"), ("runs", "session"), ("view", "view"), ("active tab", "tab"), ("its site pack", "tab_pack"),
                          ("config", "config"), ("logs", "state")])]

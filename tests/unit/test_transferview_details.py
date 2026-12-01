@@ -81,7 +81,7 @@ def test_the_cards_and_what_run_now_waits_for(check):
   check("…its paths, each with its index (the destination: -1)", TV.card_paths(t, "src") == [("/data/run", 0), ("/data/{a,b}.txt", 1)]
         and TV.card_paths(t, "dst") == [("/scratch/in", -1)])
   local = end("Local", "local", where="this machine")
-  check("this machine: no place after its kind", text(TV.card_parts(t, "src", local)) == "Source  ● connected\nLocal (this machine)\n",
+  check("this machine: no place after its kind", text(TV.card_parts(t, "src", local)) == "Source  ● connected\nLocal (slurp's machine)\n",
         text(TV.card_parts(t, "src", local)))
   labels = {state: TV.card_button(t, end("x", state=state)) for state in ("connected", "connecting", "not connected", "failed", "needs you", "tab not open")}
   check("the button by the state: none while connected or connecting", labels == {"connected": None, "connecting": None, "not connected": "Connect",
@@ -140,7 +140,7 @@ def test_a_click_on_a_path(check, tmp_path):
 def test_the_route_and_your_login(check):
   t = transfer(route="rclone-cluster", runs_on="job", run={"job": "77", "task": "abc"}, secrets_to={"alps": ["s3-1"]})
   check("under the flow: the route, where it runs, its job; where its secrets go", TV.route_lines(t) ==
-        [(f"{M.ROUTES['rclone-cluster']}, {M.RUNS_ON['job']}, job 77, task abc · not through this machine", "dim"),
+        [(f"{M.ROUTES['rclone-cluster']}, {M.RUNS_ON['job']}, job 77, task abc · not through the machine slurp runs on", "dim"),
          ("the secrets of the endpoint go to alps for each run (read and deleted when it starts)", "yellow")], TV.route_lines(t))
   check("a route without your login: no line, no buttons", TV.your_login(transfer(), None) == {"applies": False, "open": None, "line": None})
   check("…a transfer job runs without you", TV.your_login(transfer(route="direct-push", runs_on="job", options={"login": "you"}), None)["applies"] is False)

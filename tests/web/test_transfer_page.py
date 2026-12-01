@@ -57,7 +57,7 @@ def test_a_transfer_as_the_terminal_shows_it(check, core):
     src, dst = card(view, "src"), card(view, "dst")
     check("the source's card: its state, what it is, its paths as links; connected: no button", src[0].startswith("Source  ● connected")
           and "\ndaint (ssh (cluster tab)) · daint\n" in src[0] and src[1:] == (["/data/run", "/data/*.log"], None), src)
-    check("the destination's: this machine, without a button", dst[0].startswith("Destination  ● connected") and "\nLocal (this machine)\n" in dst[0]
+    check("the destination's: this machine, without a button", dst[0].startswith("Destination  ● connected") and "\nLocal (slurp's machine)\n" in dst[0]
           and dst[1:] == (["/scratch/in"], None), dst)
     check("the picture of the flow, moving; under it the route and where it runs", "animate: true" in view.flow.content and "MiB/s" not in view.flow.content
           and text_of(view.route) == f"{M.ROUTES['relay']}, {M.RUNS_ON['slurp']}", text_of(view.route))

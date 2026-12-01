@@ -94,7 +94,7 @@ def test_cancel_from_a_browser(check, home, monkeypatch):
       check("the pending tasks of an array, on that tab", got is True and calls[-1] == (["scancel", "--state=PENDING", "9600"], None), calls[-1])
       check("…the cluster cannot be reached: why is kept here, written to it with the next load; the browser is told so",
             told == [("cancelled the pending tasks of job 9600", "information", "lab", 5),
-                     ("the cluster cannot be reached: the change is kept here and written to the cluster with the next load", "warning", "lab", 8)]
+                     ("the cluster cannot be reached: the change is kept on the machine slurp runs on and written to the cluster with the next load", "warning", "lab", 8)]
             and lab.categories.cancel_reason_of("9600")["what"] == "the pending tasks" and lab.pending_categories[-1][:2] == ["cancel_reason", "9600"]
             and kept, (told, lab.pending_categories))
 

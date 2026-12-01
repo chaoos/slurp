@@ -29,13 +29,13 @@ STATES = {
 ACTIVE = ("starting", "running", "queued", "pausing", "checking") # a run is under way (not started twice)
 
 ROUTES = {
-  "local":       "on this machine",
+  "local":       "on slurp's machine",
   "same-fs":     "same filesystem",
   "direct-push": "direct (source pushes)",
   "direct-pull": "direct (destination pulls)",
   "relay":       "relay through slurp",
   "globus":      "Globus transfer",
-  "rclone-here": "rclone on this machine",
+  "rclone-here": "rclone on slurp's machine",
   "rclone-cluster": "rclone on the cluster",
 }
 RUNS_ON = {

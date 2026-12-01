@@ -20,7 +20,7 @@ ICON_CHOICES = [("icons (slurp's icon font or a Nerd Font)", ""), ("Unicode symb
 PROGRESS_FIELDS = [("progress_tail_kib", "End of a file read", "KiB"), ("progress_tail_lines", "Of it, the last", "lines"),
                    ("progress_pace_points", "Current pace over", "progress values")]
 
-COPY_CHOICES = [("ask how to get it, when this machine has no clipboard tool", ""),
+COPY_CHOICES = [("ask how to get it, when slurp's machine has no clipboard tool", ""),
                 ("send it to the terminal only (OSC 52), never ask", "terminal")]
 
 class OptionsScreen(ModalScreen):

@@ -10,7 +10,7 @@ def test_the_endpoints_offered_and_what_two_ends_make(check, tmp_path):
   rows = [("tab:jedi", "jedi", "tab", False, "needs login"), ("b1", "bucket", "s3", True, "lists 3 entries"),
           ("local", "Local", "local", True, "always"), ("tab:daint", "daint", "tab", True, "12 ms")]
   check("connected first, this machine before the others; what each is, why one is not connected",
-        TW.endpoint_options(rows) == [("Local  (this machine)", "local"), ("bucket  (S3)", "b1"), ("daint  (ssh (cluster tab))", "tab:daint"),
+        TW.endpoint_options(rows) == [("Local  (slurp's machine)", "local"), ("bucket  (S3)", "b1"), ("daint  (ssh (cluster tab))", "tab:daint"),
                                       ("jedi  (ssh (cluster tab): needs login)", "tab:jedi")], TW.endpoint_options(rows))
   check("the kinds as the engine names them", TW.KINDS == E.KINDS and TW.RCLONE_KINDS == E.RCLONE_KINDS)
   store = E.EndpointStore(str(tmp_path / "endpoints.json"))
@@ -195,17 +195,17 @@ def test_how_a_direct_route_logs_in_and_where_it_runs(check):
         TW.runs_choices("same-fs", {}, "own", False, "same-fs", "job") == (["detached", "job"], "job")
         and TW.runs_choices("relay", {}, "own", False, "same-fs", "job") == (["slurp"], "slurp")
         and TW.runs_choices("rclone-cluster", {"runs_on": ["detached"]}, "own", False, "rclone-cluster", "job") == (["detached"], "detached"))
-  check("their labels", TW.runs_label("slurp", "relay").startswith("in slurp (") and TW.runs_label("slurp", "rclone-here").startswith("on this machine (")
+  check("their labels", TW.runs_label("slurp", "relay").startswith("in slurp (") and TW.runs_label("slurp", "rclone-here").startswith("on slurp's machine (")
         and TW.runs_label("job", "same-fs") == "as a transfer job (Slurm; goes on without slurp)" and TW.runs_label("globus", "globus").startswith("at Globus"))
   local, bucket = TW.end("Local", "local", "Local", False), TW.end("bucket", "s3")
-  check("a sentence about the route", TW.route_note("relay", "own", src, dst).startswith("The bytes pass through this machine")
-        and TW.route_note("relay", "own", local, dst).startswith("One end is this machine")
+  check("a sentence about the route", TW.route_note("relay", "own", src, dst).startswith("The bytes pass through the machine slurp runs on")
+        and TW.route_note("relay", "own", local, dst).startswith("One end is the machine slurp runs on")
         and TW.route_note("direct-pull", "key", src, dst) == "rsync runs on jedi and logs in to the other cluster (with a temporary key)."
         and TW.route_note("same-fs", "own", src, dst) == "Both see the same filesystem: rsync runs on daint, no network."
         and TW.route_note("globus", "own", src, dst).startswith("Globus moves the data from daint to jedi itself")
-        and TW.route_note("rclone-here", "own", local, bucket).startswith("rclone copies on this machine: the data passes it")
-        and TW.route_note("rclone-here", "own", bucket, src).startswith("rclone copies on this machine and reaches daint over slurp's SSH session")
-        and TW.route_note("rclone-cluster", "own", bucket, src) == "rclone copies on daint, between its files and the bucket: not through this machine."
+        and TW.route_note("rclone-here", "own", local, bucket).startswith("rclone copies on the machine slurp runs on: the data passes it")
+        and TW.route_note("rclone-here", "own", bucket, src).startswith("rclone copies on the machine slurp runs on and reaches daint over slurp's SSH session")
+        and TW.route_note("rclone-cluster", "own", bucket, src) == "rclone copies on daint, between its files and the bucket: not through the machine slurp runs on."
         and TW.route_note(None, "own", src, dst) == "")
   check("whose cluster runs it", TW.job_side("direct-pull", src) == "dst" and TW.job_side("direct-push", src) == "src" and TW.job_side("rclone-cluster", bucket) == "dst"
         and TW.job_side("rclone-cluster", src) == "src" and TW.job_side("same-fs", src) == "src")

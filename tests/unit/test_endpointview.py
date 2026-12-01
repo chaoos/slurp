@@ -64,7 +64,7 @@ def test_the_list(check):
 
 def test_what_the_actions_say(check):
   check("Test of a tab says how it is", EV.tab_test(JEDI) == ("jedi: not connected (needs login)", "information", "Endpoints", 5), EV.tab_test(JEDI))
-  check("a tab and this machine cannot be deleted", EV.delete_refusal(DAINT)[0].startswith("this machine and the cluster tabs are endpoints as long as")
+  check("a tab and this machine cannot be deleted", EV.delete_refusal(DAINT)[0].startswith("the machine slurp runs on and the cluster tabs are endpoints as long as")
         and EV.delete_refusal(LOCAL)[1] == "warning")
   refused = EV.delete_refusal(BUCKET, ["a", "b", "c", "d", "e", "f", "g"])
   check("one that transfers use: refused, they are named (five, and how many more)",
@@ -107,17 +107,17 @@ def test_the_window(check):
   now = time.time()
   rows = rows_text(EV.connection_rows(e, d, (now - 130, 1.25), (1, 66, 0), "", now=now))
   check("its connection: the state, its last test and how long it took, rclone here, how it is reached, the keyring",
-        rows[0] == ("State", "● connected · lists 3 entries") and rows[1][1].endswith("(2 min ago), took 1.2 s") and rows[2] == ("Reached by", "rclone 1.66.0 on this machine")
+        rows[0] == ("State", "● connected · lists 3 entries") and rows[1][1].endswith("(2 min ago), took 1.2 s") and rows[2] == ("Reached by", "rclone 1.66.0 on the machine slurp runs on")
         and rows[3][1].startswith("as the remote EW1: its settings and secrets in rclone's environment") and rows[4] == ("Keyring", "available"), rows)
   rows = rows_text(EV.connection_rows(e, d, None, None, "needs a keyring", hint=" (Test)"))
   check("…not tested yet (a frontend's own hint), rclone's version being asked, why the keyring cannot be used",
-        rows[1] == ("Last test", "not tested in this session yet (Test)") and rows[2][1] == "rclone on this machine (asking for its version …)"
+        rows[1] == ("Last test", "not tested in this session yet (Test)") and rows[2][1] == "rclone on the machine slurp runs on (asking for its version …)"
         and rows[4] == ("Keyring", "needs a keyring"), rows)
-  check("…no rclone here: said in red", EV.connection_rows(e, d, None, ())[2][1] == [("rclone: not installed here", "red")])
+  check("…no rclone here: said in red", EV.connection_rows(e, d, None, ())[2][1] == [("rclone: not installed on the machine slurp runs on", "red")])
   ge = end("g1", "site", "globus", "Site data", "not connected")
   rows = rows_text(EV.connection_rows(ge, g, None, globus={"ok": True, "why": "", "logged_in": True, "consented": []}))
   check("a Globus collection: reached by Globus, the login, its consent not given yet",
-        rows[2:] == [("Reached by", "Globus (its service moves the data; this machine only asks it)"), ("Globus login", "logged in"),
+        rows[2:] == [("Reached by", "Globus (its service moves the data; slurp only asks it)"), ("Globus login", "logged in"),
                      ("Consent", "not given yet: Test logs in again, with it")], rows)
   rows = rows_text(EV.connection_rows(ge, g, None, globus={"ok": False, "why": "needs the Python package globus-sdk", "logged_in": False, "consented": []}))
   check("…Globus cannot be used here: why; not logged in", rows[2:] == [("Reached by", "needs the Python package globus-sdk"),
@@ -142,7 +142,7 @@ def test_the_window(check):
 def test_the_rclone_form(check):
   check("its title, new and edited; its note names where the keyring is (the web UI: the machine slurp runs on)",
         EV.rclone_title("smb") == "A new SMB share" and EV.rclone_title("s3", "runs") == "The S3 endpoint runs"
-        and EV.rclone_note("webdav").endswith("Its secrets are kept only in the keyring of this machine.")
+        and EV.rclone_note("webdav").endswith("Its secrets are kept only in the keyring of the machine slurp runs on.")
         and EV.rclone_note("s3", EV.ELSEWHERE).endswith("in the keyring of the machine slurp runs on."), EV.rclone_note("webdav"))
   check("the fields of the kinds: S3's provider is a choice (Other at first), WebDAV's vendor too",
         [f[0] for f in EV.FIELDS["s3"]] == ["provider", "endpoint", "region", "bucket", "path"] and EV.default_of("provider", EV.FIELDS["s3"][0][2]) == "Other"
@@ -232,7 +232,7 @@ def test_the_globus_login(check):
   check("the app's step: what to register, in four steps", plain(EV.STEP_CLIENT).startswith("Step 1 of 2: the Globus app slurp logs in as\n")
         and "  4. copy its Client UUID and paste it here." in plain(EV.STEP_CLIENT) and EV.DEVELOPERS == "https://app.globus.org/settings/developers")
   check("the login's step: alone, or the second; where the login is kept (the web UI: the machine slurp runs on)",
-        plain(EV.login_note()).startswith("Log in\nOpen Globus's login page") and "in the keyring of this machine; Globus moves the data" in plain(EV.login_note())
+        plain(EV.login_note()).startswith("Log in\nOpen Globus's login page") and "in the keyring of the machine slurp runs on; Globus moves the data" in plain(EV.login_note())
         and plain(EV.login_note(True, EV.ELSEWHERE)).startswith("Step 2 of 2: log in\n")
         and "in the keyring of the machine slurp runs on; Globus moves" in plain(EV.login_note(True, EV.ELSEWHERE)), plain(EV.login_note()))
   check("the consents it asks for, counted", (EV.consent_words(0), EV.consent_words(1), EV.consent_words(2)) ==

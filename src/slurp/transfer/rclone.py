@@ -52,7 +52,7 @@ def version():
 def available():
   """(True, "") if S3, SMB and WebDAV endpoints can be used here; else (False, why)"""
   if not installed():
-    return False, "needs rclone on this machine (rclone.org/install)"
+    return False, "needs rclone on the machine slurp runs on (rclone.org/install)"
   return S.available()
 
 # ---- remotes (S3, SMB, WebDAV)
@@ -197,7 +197,7 @@ def relay_ready():
     return False, "rclone is not installed on the machine slurp runs on"
   if have < SFTP_SSH:
     return False, (f"rclone {'.'.join(map(str, SFTP_SSH[:2]))} or newer is needed on the machine slurp runs on to reach a cluster over "
-                   f"slurp's SSH (here {'.'.join(map(str, have))}: rclone.org/install)")
+                   f"slurp's SSH (it has {'.'.join(map(str, have))}: rclone.org/install)")
   return True, ""
 
 def run(args, env, timeout=120):

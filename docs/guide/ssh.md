@@ -1,6 +1,6 @@
 # Clusters over SSH
 
-The Textual app stays on your local machine. It starts with a **Local** tab
+slurp stays on the machine it was started on. It starts with a **Local** tab
 the first time, and later with the tabs of the last run. `+` next to the tabs
 adds one: a regular OpenSSH destination (`user@host`) or an alias from your
 `~/.ssh/config`.
@@ -76,10 +76,10 @@ the **Abort** button, which replaces **Reload** meanwhile) stops it.
 tab's name; empty: the destination), then best an **SSH destination**, a Host of your
 `~/.ssh/config` (suggested as you type), or `user@host`; as a fallback the **Full SSH settings** (host, user,
 port, jump hosts, identity files, more `ssh` options), kept with the tab. A jump host is offered the tab's identity
-files too (`ssh -J` alone would give them only to the cluster). An identity file must be a private key on this
-machine: one that is not there, a directory or a `.pub` file gets a red mark at once, with what is wrong below it,
+files too (`ssh -J` alone would give them only to the cluster). An identity file must be a private key on
+the machine slurp runs on: one that is not there, a directory or a `.pub` file gets a red mark at once, with what is wrong below it,
 and **Add** and **Test** say so first: they become **Add anyway** and **Test anyway** (red), and pressed again they
-go on (the command before the login may make the key, for example). **Browse…** next to it chooses a key on this machine (it starts in
+go on (the command before the login may make the key, for example). **Browse…** next to it chooses a key there (it starts in
 `~/.ssh`; slurp does not read or show its content). Its buttons are **Test**, **Cancel** and
 **Add**, as the endpoints' forms.
 
@@ -101,7 +101,7 @@ that logs in with a key only, the key (if the site names none, e.g. Karolina): t
 fields the site needs from you have a yellow border until they are filled in, and **Add** or **Test** without them
 turns them red, with what to fill in below each (a pack names them in `required`); then **Add anyway** and **Test
 anyway** go on without them. Below the
-choice the form says how the site logs in, whether what it needs is installed on this machine (`cscs-key`; if not,
+choice the form says how the site logs in, whether what it needs is installed on the machine slurp runs on (`cscs-key`; if not,
 where to get it), and what to do once before the first login (make a key; at JSC, upload it in JuDoor with a
 `from=` clause). Nothing of it is used until **Add**, and all of it can be changed first. slurp never writes your
 `~/.ssh/config`. A site pack of your own can offer clusters too (`[login]` and `[[clusters]]`, see
@@ -113,7 +113,7 @@ or precisely what does not (the host key, the keys and what the server accepts, 
 log; the connection window has the same check (**Check…**). A tab can be added
 tested or not.
 
-**Run before login** (in the same dialog, for a `~/.ssh/config` destination too) is a command run on this machine
+**Run before login** (in the same dialog, for a `~/.ssh/config` destination too) is a command run on the machine slurp runs on
 before every login of the tab, e.g. one that signs a key first (`cscs-keygen`, `step ssh login`, `tsh login`). It
 runs in the login pane, where you answer it (a password, a one-time code; `Ctrl-C` ends only the command); when it
 returns, slurp shows how it ended and the SSH login follows as usual. What the command exports is there for the

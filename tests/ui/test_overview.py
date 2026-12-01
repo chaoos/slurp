@@ -41,7 +41,7 @@ def test_overview_at_the_start(check, quiet, start_on_overview):
       check("a card in the middle of the window", abs(card.region.x + card.region.width / 2 - (middle.x + middle.width / 2)) <= 2
             and abs(card.region.y + card.region.height / 2 - (middle.y + middle.height / 2)) <= 2, (card.region, middle))
       text = " ".join(str(w.render()) for w in ov.query("#ov-card Static") if w.display)
-      check("what it is; here no Slurm, no job list to open", "Local" in text and "this machine" in text and "No Slurm available" in text
+      check("what it is; here no Slurm, no job list to open", "Local" in text and "the machine slurp runs on" in text and "No Slurm available" in text
             and not ov.query_one("#ov-jobs").display, text)
       check("Quota and Health", ov.query_one("#ov-quota").display and ov.query_one("#ov-info").display)
       check("not many lines: a card, not a report", card.region.height <= 14, card.region)

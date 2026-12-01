@@ -78,8 +78,8 @@ def test_when(check):
 def test_route(check):
   for route, runs_on, want in (("relay", "slurp", "rsync · relay · in slurp"), ("direct-push", "job", "rsync · direct · transfer job"),
                                ("direct-pull", "detached", "rsync · direct (pull) · login node"),
-                               ("same-fs", "detached", "rsync · same filesystem · login node"), ("local", "slurp", "rsync · on this machine · in slurp"),
-                               ("rclone-here", "slurp", "rclone · here · in slurp"), ("rclone-cluster", "job", "rclone · on the cluster · transfer job"),
+                               ("same-fs", "detached", "rsync · same filesystem · login node"), ("local", "slurp", "rsync · on slurp's machine · in slurp"),
+                               ("rclone-here", "slurp", "rclone · on slurp's machine · in slurp"), ("rclone-cluster", "job", "rclone · on the cluster · transfer job"),
                                ("globus", "globus", "Globus · at Globus")):
     check(f"{route}: {want}", TV.how_text(route, runs_on) == want, TV.how_text(route, runs_on))
   check("rclone here that reaches a cluster: relay", TV.how_text("rclone-here", "slurp", True) == "rclone · relay · in slurp")
@@ -87,7 +87,7 @@ def test_route(check):
                     route="rclone-here", runs_on="slurp")
   check("…of a transfer with a cluster tab as an end", TV.relayed(over) and TV.route_text(over) == "rclone · relay · in slurp", TV.route_text(over))
   here = M.Transfer(M.new_id(), "y", {"endpoint": "s3a", "paths": ["/a"]}, {"endpoint": "local", "path": "/b"}, route="rclone-here", runs_on="slurp")
-  check("…with this machine: here", not TV.relayed(here) and TV.route_text(here) == "rclone · here · in slurp", TV.route_text(here))
+  check("…with this machine: here", not TV.relayed(here) and TV.route_text(here) == "rclone · on slurp's machine · in slurp", TV.route_text(here))
   check("a transfer between clusters by rsync: never relayed in that sense", not TV.relayed(transfer(route="relay")))
 
 
@@ -153,7 +153,7 @@ def test_flow_as_data(check):
   for kind, label in (("s3", "S3"), ("smb", "SMB share"), ("webdav", "WebDAV"), ("", "storage")):
     up = TV.flow("rclone-here", "slurp", here, None, "Local", "files", dst_kind=kind)
     check(f"rclone here, {kind or 'a store'}: this machine, rclone, {label}", [(b["kind"], b["caption"]) for b in up["boxes"]]
-          == [("tab", "this machine"), ("mover", "on this machine: the data passes it"), ("collection", label)], up["boxes"])
+          == [("tab", "slurp's machine"), ("mover", "on slurp's machine: the data passes it"), ("collection", label)], up["boxes"])
     down = TV.flow("rclone-cluster", "job", None, alps, "files", "alps", "77", src_kind=kind)
     check(f"rclone on the cluster, {kind or 'a store'}: pulled by its job", [(b["kind"], b["caption"]) for b in down["boxes"]]
           == [("collection", label), ("tab", "rclone (transfer job 77)")] and down["arrows"] == ["pull"], down)
@@ -201,11 +201,11 @@ with the temporary key               (receives)
   check("push with the key in a job: its line below, the key's icon the frontend's", text == want, "\n" + text)
   share = drawn(TV.flow_lines(TV.flow("rclone-here", "slurp", None, alps, "share", "alps", src_kind="smb")))
   want = """\
-┌─────────┐  rclone      ┌──────────┐      rclone       ┌────────┐
-│ ◆ share │ ───────▶     │ ⇄ rclone │     ───────▶      │ ○ alps │
-└─────────┘              └──────────┘                   └────────┘
- SMB share           on this machine: the          sftp over slurp's SSH
-                        data passes it"""
+┌─────────┐  rclone     ┌──────────┐      rclone       ┌────────┐
+│ ◆ share │ ───────▶    │ ⇄ rclone │     ───────▶      │ ○ alps │
+└─────────┘             └──────────┘                   └────────┘
+ SMB share           on slurp's machine:          sftp over slurp's SSH
+                     the data passes it"""
   check("an SMB share to a cluster, rclone here", share == want, "\n" + share)
   wide = drawn(TV.flow_lines(TV.flow("relay", "slurp", alps, jedi, "数据", "jedi")))
   check("a name of wide characters: its box as wide as it shows", wide.splitlines()[0].startswith(" ┌────────┐ ") and "│ ○ 数据 │" in wide, "\n" + wide)

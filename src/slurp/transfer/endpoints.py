@@ -20,7 +20,7 @@ from ..state import log
 from . import model as M
 
 LOCAL = "local"
-KINDS = {"local": "this machine", "tab": "ssh (cluster tab)", "s3": "S3", "globus": "Globus", "smb": "SMB", "webdav": "WebDAV"}
+KINDS = {"local": "slurp's machine", "tab": "ssh (cluster tab)", "s3": "S3", "globus": "Globus", "smb": "SMB", "webdav": "WebDAV"}
 SECRETS = {"s3": ["access_key", "secret_key", "session_token"], "globus": ["refresh_token"], "smb": ["password"],  # (webdav: password or token)
            "webdav": ["password"]}
 OPTIONAL_SECRETS = {"session_token"} # (an S3 session token: only for temporary keys)
@@ -213,7 +213,7 @@ def tab_state(cluster, app=None):
   if cluster is None:
     return "tab not open", "its tab is not open"
   if not cluster.destination:
-    return "connected", "this machine"
+    return "connected", "slurp's machine"
   c = cluster.connection
   if c is not None and c.ready:
     return "connected", f"{c.latency * 1000:.0f} ms" if c.latency is not None else "connected"
@@ -227,7 +227,7 @@ def listing(app, store, statuses=None):
   """All endpoints for the list and the wizard: this machine, the remote tabs, then the defined ones"""
   statuses = statuses or {}
   clusters = app.clusters
-  out = [Endpoint(LOCAL, this_machine(clusters).name, "local", "this machine", "connected", "always", cluster=this_machine(clusters))]
+  out = [Endpoint(LOCAL, this_machine(clusters).name, "local", "slurp's machine", "connected", "always", cluster=this_machine(clusters))]
   for c in clusters:
     if c.destination:
       state, words = tab_state(c, app)
@@ -334,7 +334,7 @@ def resolve(app, store, ref, statuses=None):
   eid = ref_id(ref)
   if eid == LOCAL:
     m = this_machine(app.clusters)
-    return Endpoint(LOCAL, m.name, "local", "this machine", "connected", "always", cluster=m)
+    return Endpoint(LOCAL, m.name, "local", "slurp's machine", "connected", "always", cluster=m)
   if eid.startswith("tab:"):
     cluster = M.find_tab(app.clusters, ref.get("tab") or {"destination": eid[4:]})
     state, words = tab_state(cluster, app)

@@ -92,7 +92,7 @@ async def t_web_wizard(app, pilot):
       await wizard().get_by_role("combobox").first.click() # (the one shown: the source's is on its step)
       await page.get_by_role("option").filter(has_text=re.compile(r"^Local\s")).first.click()
     await browser.run(choose_local)
-    check("the destination's endpoint: this machine", await visible(browser, lambda: wizard().get_by_text("this machine: connected").filter(visible=True).first))
+    check("the destination's endpoint: this machine", await visible(browser, lambda: wizard().get_by_text("slurp's machine: connected").filter(visible=True).first))
     await browser.run(lambda: wizard().get_by_placeholder("the destination folder").fill(dst))
     check("the destination (this machine): what goes where", await visible(browser, lambda: wizard().get_by_text(f"src  →  Local:{dst}/src")))
     await browser.run(lambda: nxt().click())

@@ -6,8 +6,8 @@ middle, a few lines about the cluster and the ways on.
 
 ![The overview of a cluster: what it is, its health, the SSH session, and Jobs, Quota, Health](../images/overview.svg)
 
-- **The cluster** in a line: the site (when a [rule pack](checks.md) knows it), how slurp reaches it (SSH, or this
-  machine), the Slurm version, its nodes and partitions.
+- **The cluster** in a line: the site (when a [rule pack](checks.md) knows it), how slurp reaches it (SSH, or the
+  machine slurp runs on), the Slurm version, its nodes and partitions.
 - **Its health**: healthy (green), degraded (yellow) or unhealthy (red), and why: nodes down, drained or in
   maintenance, a maintenance soon.
 - **The SSH session**, as the status at the bottom right shows it: who you are logged in as and the round trip.

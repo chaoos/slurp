@@ -36,9 +36,9 @@ def test_a_new_transfer_step_by_step(check, core, tmp_path, monkeypatch):
           and w.next.tip.parent_slot.parent is w.next.wrap, tip(w.next))
     check("…Cancel and Next; no Back, Add or Save yet", w.next.wrap.visible and not w.back.visible and not w.add.wrap.visible and not w.save.wrap.visible)
     check("the source: an endpoint to choose, this machine first; the tabs with what each is", w.src_id == "local" and w.src_row["select"].value == "local"
-          and list(w.src_row["select"].options.values()) == ["Local  (this machine)", "daint  (ssh (cluster tab))", "jureca  (ssh (cluster tab): needs login)"],
+          and list(w.src_row["select"].options.values()) == ["Local  (slurp's machine)", "daint  (ssh (cluster tab))", "jureca  (ssh (cluster tab): needs login)"],
           w.src_row["select"].options)
-    check("…its state: connected, no Connect", text_of(w.src_row["state"]) == "● this machine: connected (this machine)" and not w.src_row["connect"].visible
+    check("…its state: connected, no Connect", text_of(w.src_row["state"]) == "● slurp's machine: connected (slurp's machine)" and not w.src_row["connect"].visible
           and not w.src_row["login"].visible, text_of(w.src_row["state"]))
     check("the destination starts on another endpoint", w.dst_id == "tab:daint", w.dst_id)
     check("no sources yet", text_of(w.src_paths) == "nothing yet: Browse… or type a path", text_of(w.src_paths))
@@ -109,7 +109,7 @@ def test_a_new_transfer_step_by_step(check, core, tmp_path, monkeypatch):
     check("…a transfer job offered, where there is one; the one chosen stays", list(w.runs_on.options) == ["detached", "job"] and w.runs_on.value == "detached", w.runs_on.options)
     w.route.value = "relay"
     check("another route: its own choices (in slurp)", w.runs_on.value == "slurp" and list(w.runs_on.options.values())[0].startswith("in slurp ("), w.runs_on.options)
-    check("…a sentence about it", w.route_note.text == "One end is this machine: this is a direct copy over slurp's SSH session.", w.route_note.text)
+    check("…a sentence about it", w.route_note.text == "One end is the machine slurp runs on: this is a direct copy over slurp's SSH session.", w.route_note.text)
     w.route.value = "same-fs"
     check("the route back: a transfer job is the choice where there is one; it can still be changed", w.runs_on.value == "job" and shown(w.job_box))
     w.runs_on.value = "detached"

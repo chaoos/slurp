@@ -26,7 +26,7 @@ def test_what_they_run(check, monkeypatch):
         shell_place(remote) == "me@daint" and tab_shell(remote) == ([], "shell on me@daint"))
   monkeypatch.setenv("SHELL", "/bin/zsh")
   check("a local tab: the user's login shell on this machine", tab_shell(ClusterState("Local")) == (["/bin/zsh", "-l"], "local shell")
-        and shell_place(ClusterState("Local")) == "this machine")
+        and shell_place(ClusterState("Local")) == "the machine slurp runs on")
   monkeypatch.delenv("SHELL")
   check("…bash without $SHELL", tab_shell(ClusterState("Local"))[0] == ["bash", "-l"])
   job = types.SimpleNamespace(jid="5439288_2", rec={"JobIDRaw": "5439300"})

@@ -11,7 +11,7 @@ refused a read (a locked one) is kept only for a few seconds: unlocked, it is se
 import time
 
 SERVICE = "slurp"
-NO_KEYRING = "needs a keyring (Secret Service, Keychain or Windows Credential Manager): there is none here"
+NO_KEYRING = "needs a keyring (Secret Service, Keychain or Windows Credential Manager): there is none on the machine slurp runs on"
 
 def _keyring():
   try:

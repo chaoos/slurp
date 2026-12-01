@@ -1010,7 +1010,7 @@ class Slurp(TransfersTab, App):
         result = result.get("destination") or ""
       destination = settings["host"] if settings else str(result or "").strip()
       if not destination:
-        self.notify("a tab of a cluster needs a destination (this machine: add a tab with an empty one)", severity="warning")
+        self.notify("a tab of a cluster needs a destination (the machine slurp runs on: add a tab with an empty one)", severity="warning")
         return
       changed = (destination, settings, pre_login, fallback) != (cluster.destination, cluster.ssh, cluster.pre_login, cluster.pre_login_fallback)
       cluster.destination, cluster.ssh, cluster.pre_login, cluster.pre_login_fallback = destination, settings, pre_login, fallback
@@ -2459,10 +2459,10 @@ class Slurp(TransfersTab, App):
         self.call_after_refresh(self.focus_jobs)
     note.display = cluster.no_slurm and not connect
     if cluster.no_slurm and not connect:
-      where = cluster.destination or "this machine"
+      where = cluster.destination or "the machine slurp runs on"
       note.update(Text.assemble(
         (f"No Slurm on {where}\n\n", "bold"),
-        f"squeue is not found {'there' if cluster.destination else 'here'}, so there are no jobs to list.\n\n",
+        "squeue is not found there, so there are no jobs to list.\n\n",
         "Add a tab for a cluster with ", ("+", "bold"), " above (", ("user@login-node", "bold"), " or a ~/.ssh/config alias).\n",
         ("r", "bold"), " looks again (e.g. after module load slurm); the shell, the drive and the files work without Slurm.",
         style="", justify="center"))

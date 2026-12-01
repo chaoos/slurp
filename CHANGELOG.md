@@ -59,18 +59,23 @@ version may need the helper of the same version).
   in the terminal is said to the browsers. What a web link says (a login, its relay lost) goes to every browser,
   whatever tab it shows. The connection window's table of links says how many pages of the web UI are open through a
   web link (*2 pages of the web UI open*).
-- Wording: where a text of links, drives, transfers or endpoints means the machine slurp runs on, it says so (*the
-  machine slurp runs on*) and no longer *this machine* or *here*, which in a browser reads as the browser's: the
-  direct relay's texts, Cloudflare's note and the question before cloudflared is downloaded, *Map a directory*
-  (**On the machine slurp runs on (host)**, Mount at), the connection window's **Drive on the machine slurp runs
-  on**, what sshfs or FUSE is missing where, an endpoint's and the Globus login's notes on the keyring, and some
-  refusals of transfers, the Globus route's picture (*not through the machine slurp runs on*), the link's state
-  while cloudflared is installed, why the local tab has no drive (*its files are already on the machine slurp runs
-  on*; it said *already here*), and what is said when a page is opened *with the browser of the machine slurp runs
-  on* (*with this machine's browser*). Labels stay (*Local (this machine)*, *rclone … on this machine*), and so do,
-  for now, the line under a transfer's picture (*· not through this machine*), the wizard's *on this machine (stops
-  when slurp quits; …)* and its note on a job with rclone (*not through this machine*), and a local shell's name
-  (*shell on this machine*).
+- Wording: the machine slurp runs on is called that (*the machine slurp runs on*) in every text of the terminal, the
+  web UI, the help and the guides, and no longer *this machine* or *here*, which in a browser on another computer
+  reads as the browser's: the texts of links, drives, transfers and endpoints (the direct relay, Cloudflare's note and
+  the question before cloudflared is downloaded, *Map a directory*, the connection window's **Drive on the machine
+  slurp runs on**, what sshfs, FUSE, rclone or a keyring is missing where, the notes on the keyring, a route's note and
+  the line under a transfer's picture: *· not through the machine slurp runs on*), *No Slurm on the machine slurp runs
+  on*, a local shell's name (*shell on the machine slurp runs on*, *shell in … on the machine slurp runs on*), the
+  form of an SSH connection and what a site needs (*cscs-key is not installed on the machine slurp runs on*,
+  *~/.ssh/key does not exist on the machine slurp runs on*), the categories kept while the cluster cannot be reached
+  (*the change is kept on the machine slurp runs on and written to the cluster with the next load*), the site packs'
+  steps, and About (**The machine slurp runs on**). Where there is little room it is *slurp's machine*: an endpoint's
+  kind and place (*Local  (slurp's machine)*), a route's name (*on slurp's machine*, *rclone on slurp's machine*; in
+  the list of transfers *rclone · on slurp's machine · in slurp*, which said *rclone · here · in slurp*), the boxes
+  of a transfer's picture (*on slurp's machine: the data passes it*), where an rclone transfer runs (*on slurp's
+  machine (stops when slurp quits; …)*), the placeholders of the SSH form and the choice of Options → Copying. *Your
+  machine*, *your computer* and *this computer* stay where the reader's own is meant (a link's commands, the slurp
+  helper, a page's Download).
 - Map a directory, on the machine slurp runs on: a directory of the cluster with a comma in its name is mounted as it
   is. What followed the comma was read by sshfs as an option of its own (*,ssh_command=…* names a program that it
   then runs on the machine slurp runs on: the directory can be typed in a browser now). A tab whose destination

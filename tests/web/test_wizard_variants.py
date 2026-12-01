@@ -292,11 +292,11 @@ def test_globus_and_rclone(check, core, tmp_path, monkeypatch):
           and not w.next.button.enabled and tip(w.next) == "agree to send the secrets of the endpoint to the cluster (or choose another route)", tip(w.next))
     w.route.value = "rclone-here"
     check("rclone on this machine: no secrets asked; it reaches the tab over slurp's SSH", not shown(w.secrets) and w.next.button.enabled
-          and w.route_note.text.startswith("rclone copies on this machine and reaches daint over slurp's SSH session") and list(w.runs_on.options) == ["slurp"]
-          and w.runs_on.options["slurp"].startswith("on this machine ("), w.route_note.text)
+          and w.route_note.text.startswith("rclone copies on the machine slurp runs on and reaches daint over slurp's SSH session") and list(w.runs_on.options) == ["slurp"]
+          and w.runs_on.options["slurp"].startswith("on slurp's machine ("), w.route_note.text)
     w.route.value = "rclone-cluster"
     w.secrets.value = True
-    check("agreed: Next", w.next.button.enabled and w.route_note.text == "rclone copies on daint, between its files and the bucket: not through this machine.")
+    check("agreed: Next", w.next.button.enabled and w.route_note.text == "rclone copies on daint, between its files and the bucket: not through the machine slurp runs on.")
     click(w.next)
     summary = text_of(w.summary)
     check("the summary: where the secrets go, the options", "Secretsthe secrets of the endpoint go to daint for each run (deleted when it starts)" in summary

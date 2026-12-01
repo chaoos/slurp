@@ -97,7 +97,7 @@ def not_open(name):
   return f"{name}: its tab is not open"
 
 NOTHING_TO_SET = "the machine slurp runs on has nothing to set"
-TABS_STAY = "this machine and the cluster tabs are endpoints as long as they are open: close a tab to remove it"
+TABS_STAY = "the machine slurp runs on and the cluster tabs are endpoints as long as they are open: close a tab to remove it"
 
 def in_use_words(name, why):
   return f"{name} cannot be deleted: {why}"
@@ -217,14 +217,14 @@ def connection_rows(e, d, tested, rclone=None, keyring="", globus=None, now=None
   else:
     rows.append(("Last test", [(f"not tested in this session yet{hint}", "dim")]))
   if e["kind"] in RC.KINDS:
-    rows.append(("Reached by", [("rclone on this machine (asking for its version …)", "yellow")] if rclone is None else
-                 [(f"rclone {'.'.join(map(str, rclone))} on this machine", "")] if rclone else [("rclone: not installed here", "red")]))
+    rows.append(("Reached by", [("rclone on the machine slurp runs on (asking for its version …)", "yellow")] if rclone is None else
+                 [(f"rclone {'.'.join(map(str, rclone))} on the machine slurp runs on", "")] if rclone else [("rclone: not installed on the machine slurp runs on", "red")]))
     rows.append(("", [(f"as the remote {RC.remote_name(e['id'])}: its settings and secrets in rclone's environment, no config file, "
                        "nothing on a command line", "dim")]))
     rows.append(("Keyring", [(keyring or "available", "")]))
   elif e["kind"] == "globus" and globus is not None:
     ok = globus["ok"]
-    rows.append(("Reached by", [("Globus (its service moves the data; this machine only asks it)", "")] if ok else [(globus["why"], "red")]))
+    rows.append(("Reached by", [("Globus (its service moves the data; slurp only asks it)", "")] if ok else [(globus["why"], "red")]))
     rows.append(("Globus login", [("logged in", "green")] if ok and globus["logged_in"] else [("not logged in (Test logs in)", "yellow")]))
     cid = d.settings.get("collection")
     if cid and ok and globus["logged_in"] and d.settings.get("needs_consent"):
@@ -270,8 +270,7 @@ NOTES = {
   "webdav": "A WebDAV folder: Nextcloud, ownCloud, SharePoint, a site's file service.",
 }
 DEFAULTS = {"provider": "Other", "vendor": "other"}
-HERE = "this machine" # (where the keyring is: what a test of the terminal pins; both frontends say ELSEWHERE)
-ELSEWHERE = "the machine slurp runs on"
+ELSEWHERE = "the machine slurp runs on" # (where the keyring is)
 NAME_HINT = "shown everywhere"
 WRITE_LABEL, WRITE_TIP = "as a destination (also write)", "Test also writes a marker (.slurp-test-…) and deletes it"
 ASKING = "asking it …"
@@ -283,7 +282,7 @@ CLOUDFLARE = ("This page came through a Cloudflare web link: Cloudflare carries 
 def rclone_title(kind, name=""):
   return f"The {TITLES[kind]} {name}" if name else f"A new {TITLES[kind]}"
 
-def rclone_note(kind, machine=HERE):
+def rclone_note(kind, machine=ELSEWHERE):
   return f"{NOTES[kind]} rclone moves the data, on the machine slurp runs on or on a cluster. Its secrets are kept only in the keyring of {machine}."
 
 def default_of(key, hint):
@@ -493,7 +492,7 @@ OTHER_APP_TIP = "the client id of another Globus app"
 DEVELOPERS_OPENED = f"opened in the browser (nothing opened? Copy its link: {DEVELOPERS})"
 LOGIN_OPENED = "opened in the browser (nothing opened, e.g. over SSH? Copy its link into a browser)"
 
-def login_note(second=False, machine=HERE):
+def login_note(second=False, machine=ELSEWHERE):
   """The words of the login's step (second: the app's step was shown before it)"""
   return [("Step 2 of 2: log in\n" if second else "Log in\n", "bold"),
           ("Open Globus's login page (or copy its link into a browser), log in there with your institution, allow slurp, "
