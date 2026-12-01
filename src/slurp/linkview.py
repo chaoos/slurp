@@ -40,7 +40,7 @@ RELAYS = [
 
 PUBLIC_POINTS = (
   "• The relay cannot read the session: it stays SSH encrypted from your terminal to slurp. Check the host key "
-  "fingerprint below when your ssh asks on the first connect.\n"
+  "fingerprint (in the link's window) when your ssh asks on the first connect.\n"
   "• Anyone who has the command and the password gets {what} as you on the cluster: do not share or post them, "
   "prefer one use and a short expiry.\n"
   "• The relay sees that a connection happens, when, from where and how much data flows; it may go offline at any "
