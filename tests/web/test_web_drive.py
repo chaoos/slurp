@@ -4,6 +4,7 @@ its question, Mount…: the window) and the window Map a directory (titled with 
 path typed in, Mount here with its refusals, the fields not to change while it is mounted, not possible on the local
 tab, Make a link…: the setup of a drive link). What a mount says comes to the browser that asked, and to the
 terminal. The drives are stand-ins (fake_links.FakeDrive: no sshfs, nothing is mounted)."""
+import time
 
 import pytest
 
@@ -28,6 +29,9 @@ def shown_buttons(box, among=BUTTONS):
   from nicegui import ui
   return [b.text for b in box.descendants() if isinstance(b, ui.button) and b.visible and b.text in among]
 
+def rows_text(found):
+  return text_of(by_testid(found.dialog, "drive-rows"))
+
 def fields(window):
   """(the list of places, the directory, Mount at, Read only) of the window Map a directory"""
   from nicegui import ui
@@ -39,6 +43,98 @@ async def window_of(user, core, n=1):
   await until(core, lambda: len(dialogs(user)) >= n and by_testid(top(user), "drive-window-title") is not None, 3)
   found = top(user)
   return found if found is not None and by_testid(found, "drive-window-title") is not None else None
+
+
+def test_the_drive_section_in_every_state(check, core):
+  from test_link_list import open_list
+  from test_pages import simulate
+  local, daint, jureca = with_tabs(core)
+  async def scenario(user, server):
+    await opened(user, server, core)
+    found = await open_list(user, core)
+    box = found.drive_box
+    drive = core.xfer.drives.get(11)
+    check("the list opens: the tab's drive gets its state (as when the terminal's connection window opens)", drive is not None and core.links()["drives"][11] is not None)
+    check("titled with where it mounts: the machine slurp runs on, by its name (decision 4)",
+          by_testid(box, "drive-title").text == f"Drive of daint · On the machine slurp runs on ({core.links()['host']})", by_testid(box, "drive-title").text)
+    check("not mounted: the terminal's rows, Mount… only", rows_text(found) == "Statenot mounted (path /home/me/mnt/daint)Path/home/me/mnt/daint"
+          and shown_buttons(box) == ["⏏ Mount…"], (rows_text(found), shown_buttons(box)))
+    check("…its tooltip names no key of the terminal", "(Drive, F)" not in str([e.props for e in box.descendants()]) + text_of(box))
+    async def state(name, **fields):
+      drive.state = name
+      for key, value in fields.items():
+        setattr(drive, key, value)
+      core.links_changed()
+      await until(core, lambda: (core.links()["drives"][11] or {}).get("state") == name and name.split("ing")[0][:5] in rows_text(found) + name, 2)
+      found.draw()
+      return rows_text(found), shown_buttons(box)
+    proc = type("Proc", (), {"pid": 4711, "returncode": None})()
+    text, buttons = await state("mounting", started=time.time() - 3, proc=proc, source="daint:~", server="/usr/lib/ssh/sftp-server", messages=["sshfs: connecting"])
+    check("mounting: its seconds (counted in the page), where the files come from, sshfs, its messages; Unmount",
+          text.startswith("Stateconnecting … 3 s (/home/me/mnt/daint)Path/home/me/mnt/daintFilesdaint:~, through the session of this tab (sshfs, /usr/lib/ssh/sftp-server)sshfspid 4711, started ")
+          and text.endswith("Messagessshfs: connecting") and buttons == ["Unmount"], (text, buttons))
+    text, buttons = await state("mounted", mounted_at=time.time(), read_only=True)
+    check("mounted (read only): since when; Unmount, Remount, Force unmount", text.startswith("Statemounted at /home/me/mnt/daint since ") and "(read only)Path/home/me/mnt/daint (read only)" in text
+          and "Messages" not in text and buttons == ["Unmount", "Remount", "Force unmount"], (text, buttons))
+    text, buttons = await state("broken")
+    check("the files do not answer: said; Unmount, Remount, Force unmount", "but the files do not answer" in text and "reconnects by itself when the session is back" in text
+          and buttons == ["Unmount", "Remount", "Force unmount"], (text, buttons))
+    text, buttons = await state("reconnecting", attempts=2, retry_at=time.time() + 30)
+    check("connection lost: when it is mounted again; Unmount", "connection lost: mounted again when the tab is connected (next attempt in " in text and "attempt 2)" in text
+          and buttons == ["Unmount"], (text, buttons))
+    text, buttons = await state("unmounting")
+    check("unmounting: nothing to do", "unmounting …" in text and buttons == [], (text, buttons))
+    text, buttons = await state("failed", error="mountpoint is not empty", proc=None, messages=["fuse: mountpoint is not empty"])
+    check("failed: why, its messages; Mount… again", text.startswith("Statefailed: mountpoint is not empty") and text.endswith("Messagesfuse: mountpoint is not empty")
+          and buttons == ["⏏ Mount…"], (text, buttons))
+    text, buttons = await state("foreign", foreign=("other:/x", "fuse.sshfs"), messages=[])
+    check("mounted, but not by slurp: said; Unmount and Force unmount, no Remount", "/home/me/mnt/daint: mounted, but not by slurp (other:/x, fuse.sshfs)" in text
+          and buttons == ["Unmount", "Force unmount"], (text, buttons))
+    # the buttons: the app does it, and says how it went to this browser and to the terminal
+    await state("mounted", foreign=None, proc=proc, read_only=False)
+    click(button(box, "Unmount"))
+    await until(core, lambda: "drive at /home/me/mnt/daint unmounted" in notes(user), 2)
+    check("Unmount: the app unmounts; said in this browser, and in the terminal", drive.calls == [("unmount", False)] and "drive at /home/me/mnt/daint unmounted" in notes(user)
+          and any(n[0] == "drive at /home/me/mnt/daint unmounted" for n in core.xfer.notes) and shown_buttons(box) == ["⏏ Mount…"], (drive.calls, notes(user)))
+    await state("mounted", proc=proc)
+    drive.calls.clear()
+    click(button(box, "Remount"))
+    await until(core, lambda: sum(m == "drive mounted at /home/me/mnt/daint" for m in notes(user)) == 1, 2)
+    check("Remount: unmounted and mounted again; said", [c[0] for c in drive.calls] == ["remount", "unmount", "mount"] and "drive mounted at /home/me/mnt/daint" in notes(user), drive.calls)
+    drive.calls.clear()
+    click(button(box, "Force unmount"))
+    await until(core, lambda: len(dialogs(user)) == 2, 2)
+    ask = top(user)
+    check("Force unmount asks first (the terminal's question), in a dialog that asks", ask.props.get(KEEP) is True and text_of(ask) ==
+          "Force unmountUnmount /home/me/mnt/daint even if files are in use there? Programs using them get errors; it is gone when they close them.NoForce unmount", text_of(ask))
+    click(button(ask, "No"))
+    await until(core, lambda: len(dialogs(user)) == 1, 2)
+    check("…No: nothing", drive.calls == [] and drive.state == "mounted", drive.calls)
+    click(button(box, "Force unmount"))
+    await until(core, lambda: len(dialogs(user)) == 2, 2)
+    click(button(top(user), "Force unmount"))
+    await until(core, lambda: drive.calls == [("unmount", True)], 2)
+    check("…Force unmount: unmounted, also when files are in use", drive.calls == [("unmount", True)] and drive.state == "unmounted", drive.calls)
+    await state("mounted", proc=proc)
+    drive.fail = "target is busy"
+    click(button(box, "Unmount"))
+    await until(core, lambda: "drive of daint: target is busy" in notes(user), 2)
+    check("an unmount that fails: its error comes to this browser, and to the terminal; it stays mounted", "drive of daint: target is busy" in notes(user)
+          and any(n[0] == "drive of daint: target is busy" for n in core.xfer.notes) and shown_buttons(box) == ["Unmount", "Remount", "Force unmount"], notes(user)[-2:])
+    # a tab that went: the app's refusal
+    gone = core.clusters.pop(11)
+    click(button(box, "Remount"))
+    await until(core, lambda: "its tab is closed" in notes(user), 2)
+    check("a tab closed meanwhile: the app's refusal, said here", "its tab is closed" in notes(user), notes(user)[-1:])
+    core.clusters[11] = gone
+    await state("unmounted", proc=None)
+    click(button(box, "⏏ Mount…"))
+    window = await window_of(user, core, 2)
+    check("Mount…: the window Map a directory, over the list", window is not None and window is not found.dialog and found.dialog.value, len(dialogs(user)))
+    click(button(window, "Close"))
+    await until(core, lambda: len(dialogs(user)) == 1, 2)
+    check("…Close: the list is still there, and still said to be shown", found.dialog.value and core.link_viewers == {(user.client.id, "links"): 11}, core.link_viewers)
+  simulate(core, scenario)
 
 
 def test_the_window_map_a_directory(check, core, monkeypatch):
