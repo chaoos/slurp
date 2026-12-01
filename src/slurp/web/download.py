@@ -7,7 +7,10 @@ link it came through), its tab and the path; its browser fetches it at ROUTE (th
 browser's live ticket, GET only). The route reads the file in parts with the tab's connection, on threads (never on
 NiceGUI's loop), one part ahead of the one sent: the browser saves it as it comes. A part that cannot be read (the
 connection lost, the file gone or shortened) cuts the response: the browser says the download failed, it does not
-keep a file cut short as complete."""
+keep a file cut short as complete.
+
+Also bytes slurp made itself (the setup file of the slurp helper: offer_bytes, save): the same one-time key and route,
+answered at once from memory."""
 
 import asyncio
 import os
@@ -35,6 +38,15 @@ class Offer:
     self.expires = time.monotonic() + EXPIRY
 
 
+class BytesOffer:
+  """Bytes slurp made (a small file: the helper's setup), offered to one page under a name"""
+  __slots__ = ("client", "link", "name", "data", "expires")
+
+  def __init__(self, client, link, name, data):
+    self.client, self.link, self.name, self.data = client, link, name, bytes(data)
+    self.expires = time.monotonic() + EXPIRY
+
+
 def purge(server):
   now = time.monotonic()
   for key, offer in list(server.downloads.items()):
@@ -47,6 +59,18 @@ def offer(server, client, uid, path):
   key = secrets.token_urlsafe(32)
   server.downloads[key] = Offer(client.id, server.pages.get(client.id, ""), uid, path)
   return ROUTE.format(key=key)
+
+def offer_bytes(server, client, name, data):
+  """(on NiceGUI's loop) A key for the page's browser to fetch these bytes with, saved as name -> the URL it fetches"""
+  purge(server)
+  key = secrets.token_urlsafe(32)
+  server.downloads[key] = BytesOffer(client.id, server.pages.get(client.id, ""), name, data)
+  return ROUTE.format(key=key)
+
+def save(view, name, data):
+  """Bytes of slurp's to this browser's computer, as a file of that name (the browser fetches them once)"""
+  from nicegui import ui
+  ui.download.from_url(offer_bytes(view.server, view.client, name, data), filename=name)
 
 def take(server, key, link):
   """(on NiceGUI's loop) The offer of a key, used up (asked again: none); None when it expired, its page is gone, or
@@ -102,7 +126,7 @@ async def parts(connection, path, size, part=None):
 def route(server):
   """The route of the downloads on NiceGUI's app (again at each build: replaced)"""
   from fastapi import Request
-  from fastapi.responses import PlainTextResponse, StreamingResponse
+  from fastapi.responses import PlainTextResponse, Response, StreamingResponse
   from nicegui import app
 
   def refused(status, text):
@@ -112,6 +136,9 @@ def route(server):
     found = take(server, key, request.headers.get("x-slurp-link", ""))
     if found is None:
       return refused(404, "this download is not there (any more): Download again")
+    if isinstance(found, BytesOffer):
+      return Response(found.data, media_type=MEDIA, headers={"Content-Disposition": disposition(found.name), "Cache-Control": "no-store",
+                                                             "X-Content-Type-Options": "nosniff"})
     cluster = server.core.cluster(found.uid)
     if cluster is None:
       return refused(404, "its tab is closed")
