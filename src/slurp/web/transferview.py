@@ -26,6 +26,8 @@ BORDER = {"green": "#2e7d32", "cyan": "#00838f", "yellow": "#ff8f00", "orange": 
 BOX = "border: 1px solid #bdbdbd; border-radius: 6px; padding: 2px 10px" # (the terminal's round border)
 LINK = "text-primary cursor-pointer"
 RATE_COLOR = "#2e7d32" # (the terminal's plot: green)
+# (a page of another site, in a new tab of this browser: it does not get at this page (window.opener), nor its address)
+OPEN_ELSEWHERE = 'window.open(%s, "_blank", "noopener,noreferrer");'
 TEXT = "white-space: pre-wrap; font-family: monospace; margin: 0" # (lines as they came: errors, the check's columns, the log)
 
 
@@ -428,7 +430,8 @@ class TransferView:
     if how == "copy":
       await copy_text(what, "its address", caption=t.name, parent=self.outer)
     elif how == "url":
-      ui.navigate.to(what, new_tab=True)
+      import json
+      ui.run_javascript(OPEN_ELSEWHERE % json.dumps(what))
     elif how == "closed":
       self.tell(TV.tab_closed(what), "warning", t)
     else:
