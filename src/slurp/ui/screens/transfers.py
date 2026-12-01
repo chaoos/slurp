@@ -4,7 +4,6 @@
 import asyncio
 import os
 import time
-from datetime import datetime
 
 from rich.progress_bar import ProgressBar as RichProgressBar
 from rich.style import Style
@@ -19,14 +18,14 @@ from textual.widgets import Button, Checkbox, ContentSwitcher, DataTable, Input,
 from ... import transferlist as TL, transferview as TV, transferwizard as TW, endpointview as EV # noqa: F401 (the view models, for both frontends: of the list and the tab, of what the windows here share, of the wizard, of the endpoints)
 from ...cluster.listing import listing
 from ...cluster.remote import in_background
-from ...transfer import endpoints as E, model as M, plan as P, rsync as R, runner as RN
+from ...transfer import endpoints as E, model as M, plan as P, runner as RN
 from ...transfer.host import Host
 from ...transfer.manager import site_of
 from ...resources import icons
 from ..widgets import ClickTable, TimePlot
 from .base import SplitScreen
 from .dialogs import ConfirmScreen, copy_text
-from .files import expand_path, home_of, with_places
+from .files import home_of, with_places
 
 # What the windows here share (a transfer's state, its route, its ends, the flow, the check's steps, an endpoint's
 # state) is decided in slurp/transferview.py, for the web UI too. Here: the TUI's names for it, its texts as Rich Text
@@ -79,7 +78,7 @@ def flow_diagram(route, runs_on, src, dst, src_name, dst_name, job="", moving=No
   return Text("\n").join(text_of(line, key_icon) for line in TV.flow_lines(flow, moving, rate, measuring, estimate))
 
 # New folder… on a tab: made, and shown to be writable (a marker written and deleted in it)
-MAKE_FOLDER = 'mkdir -p -- "$1" || exit 1\nf="$1/.slurp-test-$$"\n{ : > "$f"; } 2>/dev/null || { echo "$1 cannot be written" >&2; exit 1; }\nrm -f -- "$f"\n'
+MAKE_FOLDER = TW.MAKE_FOLDER
 
 
 class TransferLoginScreen(ModalScreen[bool]):
@@ -423,7 +422,7 @@ class PickPathsScreen(ModalScreen):
   @on(Input.Submitted, "#pp-path")
   def typed(self, event):
     event.stop()
-    self.go(TW.pick_typed(event.value, "", True) if self.lister is not None else expand_path(event.value, home_of(self.cluster) or "/"))
+    self.go(TW.pick_typed(event.value, "" if self.lister is not None else home_of(self.cluster), self.lister is not None))
 
   @on(Button.Pressed)
   def pressed(self, event):
