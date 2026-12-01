@@ -52,6 +52,13 @@ def show_parts(box, parts):
       else:
         ui.label(part[0]).classes(STYLE_CLASS.get(part[1], "")).style("display: inline; white-space: pre-wrap")
 
+def show_value(box, label, parts):
+  """A row's value in its box. The course of a connect (Status) has its first part's weight throughout, as the
+  terminal's: bold while it connects, is connected or failed, not while there is none ("not connected")"""
+  bold = label == "Status" and bool(parts) and "bold" in parts[0][1]
+  box.classes(add="text-weight-bold") if bold else box.classes(remove="text-weight-bold")
+  show_parts(box, parts)
+
 
 class ConnectionWindow:
   """The window of one tab in one page, until it is closed"""
@@ -167,7 +174,7 @@ class ConnectionWindow:
       label, parts = rows[i]
       old = self.drawn[i]
       if parts != old[1]:
-        show_parts(old[3], parts)
+        show_value(old[3], label, parts)
         self.drawn[i] = (label, parts, old[2], old[3])
     for _label, _parts, elements, _box in self.drawn[same:]:
       for element in elements:
@@ -181,9 +188,7 @@ class ConnectionWindow:
           continue
         name = ui.label(label).classes("text-weight-bold").style("white-space: nowrap")
         box = ui.element("div").style("min-width: 0; overflow-wrap: anywhere")
-        if label == "Status": # (the course of a connect is bold throughout, as the terminal's)
-          box.classes("text-weight-bold").props('data-testid="conn-status"')
-        show_parts(box, parts)
+        show_value(box, label, parts)
         self.drawn.append((label, parts, [name, box], box))
 
   # ---- the buttons

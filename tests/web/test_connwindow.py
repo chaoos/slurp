@@ -155,6 +155,8 @@ def test_it_follows_the_tab_through_its_states(check, core, monkeypatch):
     check("a tab without a session: not connected, the border warns", title_of(win) == "Connection of the tab jureca · ssh jureca · ● not connected"
           and level_of(win) == ("warn", "3px solid #ff8f00") and rows_of(win) == [("Status", "not connected"), ("Destination", "jureca → me@daint.alps.cscs.ch:22")],
           (title_of(win), level_of(win), rows_of(win)))
+    check("…the course of a connect is not bold while there is none, as in the terminal", "text-weight-bold" not in win.drawn[0][3].classes
+          and classes(win.drawn[0][3]) == ["text-grey-6"], (win.drawn[0][3].classes, classes(win.drawn[0][3])))
     check("…its buttons are the terminal's all the same", shown_buttons(win) == ["SSH settings…", "Links…", "Check…", "⇄ Reconnect", "⊘ Disconnect", "Close"], shown_buttons(win))
     status, grid, scroll = win.drawn[0][3], win.grid, win.grid.parent_slot.parent
     # ---- it logs in: the snapshot is the app's, each second
@@ -163,6 +165,7 @@ def test_it_follows_the_tab_through_its_states(check, core, monkeypatch):
     await until(core, lambda: (row(win, "Status") or "").startswith("connecting for"), 3)
     check("connecting: for how long, which attempt; the title and the border follow", row(win, "Status") == "connecting for 12 s (attempt 1)"
           and title_of(win).endswith("· ● connecting") and level_of(win)[0] == "warn", (row(win, "Status"), title_of(win)))
+    check("…bold throughout now, what follows in its own colour", "text-weight-bold" in win.drawn[0][3].classes, win.drawn[0][3].classes)
     check("…drawn in place: the row's own elements, the grid and what scrolls it are the same ones", win.drawn[0][3] is status and not status.is_deleted and win.grid is grid
           and not scroll.is_deleted)
     jureca.login_terminal = types.SimpleNamespace(vt=types.SimpleNamespace(display=["me@jureca's password:   ", "   "]))
