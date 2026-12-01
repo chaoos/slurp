@@ -76,6 +76,23 @@ def unmount_argv(path, lazy=False):
     return [shutil.which("fusermount3") or "fusermount", "-u", *(["-z"] if lazy else []), path]
   return ["umount", *(["-f"] if lazy else []), path] # (macOS)
 
+def escaped(value):
+  """A value as one option of sshfs's -o takes it: libfuse splits the options at each comma that has no backslash
+  before it (a directory named "a,ssh_command=/tmp/x" would be a second option: a program run on this machine)"""
+  return str(value).replace("\\", "\\\\").replace(",", "\\,")
+
+def sshfs_argv(destination, home, path, link, read_only=False, sftp_server=""):
+  """The sshfs of a tab's drive: the directory home of destination at path, through the control socket link. Every
+  value in the options is escaped (escaped()); the remote directory and the mount point are arguments of their own
+  (destination does not start with "-": checked before; path is absolute)"""
+  ssh = f"ssh -S {link} -o ControlMaster=no -o BatchMode=yes"
+  options = ["reconnect", "ServerAliveInterval=15", f"fsname={escaped(f'slurp:{destination}:{home}')}", "subtype=slurp"]
+  if read_only:
+    options.append("ro")
+  if sftp_server:
+    options.append(f"sftp_server={escaped(sftp_server)}{' -R' if read_only else ''}")
+  return ["sshfs", "-f", "-o", f"ssh_command={escaped(ssh)}", "-o", ",".join(options), f"{destination}:{home}", path]
+
 class LocalDrive:
   """The drive of one tab on this machine"""
   _state = "unmounted"
@@ -122,6 +139,8 @@ class LocalDrive:
       return "the local tab: its files are already on the machine slurp runs on"
     if c is None or not c.ready:
       return f"{self.cluster.name}: not connected"
+    if self.cluster.destination.startswith("-"): # (sshfs gives the host to ssh as it is: it would be an option of ssh)
+      return f"cannot mount {self.cluster.destination}: sshfs would take it for an option"
     missing = available()
     if missing:
       return missing
@@ -147,13 +166,7 @@ class LocalDrive:
     home = self.remote or c.home or "."
     self.source = f"{self.cluster.destination}:{home}"
     self.update_link()
-    ssh = f"ssh -S {self.link} -o ControlMaster=no -o BatchMode=yes"
-    options = ["reconnect", "ServerAliveInterval=15", f"fsname=slurp:{self.source}", "subtype=slurp"]
-    if read_only:
-      options.append("ro")
-    if sftp_server:
-      options.append(f"sftp_server={sftp_server}{' -R' if read_only else ''}")
-    argv = ["sshfs", "-f", "-o", f"ssh_command={ssh}", "-o", ",".join(options), f"{self.cluster.destination}:{home}", path]
+    argv = sshfs_argv(self.cluster.destination, home, path, self.link, read_only, sftp_server)
     log.debug(f"drive of {self.cluster.name}: {shlex.join(argv)}")
     from .share import die_with_parent
     self.state, self.error, self.messages, self.healthy = "mounting", "", [], None

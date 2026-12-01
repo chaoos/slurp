@@ -65,6 +65,10 @@ version may need the helper of the same version).
   on**, what sshfs or FUSE is missing where, an endpoint's and the Globus login's notes on the keyring, and some
   refusals of transfers, the Globus route's picture (*not through the machine slurp runs on*), and the link's state
   while cloudflared is installed. Labels stay (*Local (this machine)*, *rclone … on this machine*).
+- Map a directory, on the machine slurp runs on: a directory of the cluster with a comma in its name is mounted as it
+  is. What followed the comma was read by sshfs as an option of its own (*,ssh_command=…* names a program that it
+  then runs on the machine slurp runs on: the directory can be typed in a browser now). A tab whose destination
+  starts with a dash is refused (*cannot mount …: sshfs would take it for an option*).
 - A web link's window: the tunnel's note says that ssh asks for the password *(above)*; it said *(below)*, and the
   password is above the commands.
 - Transfers, in the terminal too: the automatic reload is shared by the views of the transfers (a view's reload
