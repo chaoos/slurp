@@ -49,6 +49,8 @@ version may need the helper of the same version).
 - Saving an endpoint checks first (its name, the keyring) and writes its keys after; a key the keyring refuses puts
   those written before it back (a save that failed half way left keys without an endpoint, or new keys with the old
   settings).
+- Saving an endpoint while the keyring cannot be read (locked) is refused, *the keyring cannot be read: …*, and
+  writes nothing: what it has could not be put back (a save that then failed half way deleted a key that was there).
 - An endpoint's window asks rclone for its version in the background (the terminal held for as long as rclone took).
 - Verify of a transfer is shared by its views: one that runs is shown, and not started a second time, whichever view
   started it.

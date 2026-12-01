@@ -72,17 +72,23 @@ def kept(holder, name, ask):
 def user(eid, name):
   return f"endpoint:{eid}:{name}"
 
-def get(username):
-  """A secret (None: not there, or no keyring)"""
+def read(username):
+  """A secret, and whether the keyring could be read -> (it, "": None: not there, or no keyring), or (None, the kind
+  of the keyring's refusal: locked, broken: whether it is there is not known)"""
   keyring = _keyring()
   if keyring is None:
-    return None
+    return None, ""
   try:
-    return keyring.get_password(SERVICE, username)
-  except Exception: # (a locked or broken keyring: as if it were not there; the reason is not the secret's business)
+    return keyring.get_password(SERVICE, username), ""
+  except Exception as e: # (a locked or broken keyring; the reason's words are not the secret's business)
     global refused
     refused += 1
-    return None
+    return None, type(e).__name__
+
+def get(username):
+  """A secret (None: not there, no keyring, or a keyring that refused the read: as if it were not there; read says
+  which)"""
+  return read(username)[0]
 
 def put(username, value):
   """Store a secret (raises RuntimeError with the reason if the keyring refuses)"""

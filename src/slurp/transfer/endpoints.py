@@ -144,21 +144,23 @@ def save_with_secrets(store, definition, keys):
   """Save a defined endpoint with the secrets typed for it ({name: value}: to the keyring only). Checked first (its
   name, the keyring: ValueError or RuntimeError with why, nothing written), then its secrets, then its definition; a
   secret the keyring refuses: those written before it are put back as they were (none of an endpoint that is not saved
-  stays in the keyring, none of a saved one is replaced), and nothing is saved"""
+  stays in the keyring, none of a saved one is replaced), and nothing is saved. What the keyring has is read first, to
+  put it back: a keyring that refuses that read (locked: what it has is not known) is not written to at all.
+  -> undo(): its secrets as they were before, for a caller whose own part of the save fails after (the web UI stores
+  the definition on the app's loop, after this: a name taken meanwhile)"""
   from . import secrets as S
   store.check(definition)
   if keys:
     ok, why = S.available()
     if not ok:
       raise RuntimeError(why)
-  before = {name: S.get(S.user(definition.id, name)) for name in keys}
-  written = []
-  try:
-    for name, value in keys.items():
-      written.append(name) # (before it is written: a refusal may come after the keyring took it)
-      S.put(S.user(definition.id, name), value)
-  except RuntimeError:
-    for name in written:
+  before = {}
+  for name in keys:
+    before[name], why = S.read(S.user(definition.id, name))
+    if why: # (it could not be put back: deleted instead, were it taken for "not there")
+      raise RuntimeError(f"the keyring cannot be read: {why}")
+  def undo(names=tuple(keys)):
+    for name in names:
       try:
         if before[name] is None:
           S.delete(S.user(definition.id, name))
@@ -166,8 +168,20 @@ def save_with_secrets(store, definition, keys):
           S.put(S.user(definition.id, name), before[name])
       except RuntimeError as e:
         log.debug(f"putting back a secret of {definition.name}: {e}")
+  written = []
+  try:
+    for name, value in keys.items():
+      written.append(name) # (before it is written: a refusal may come after the keyring took it)
+      S.put(S.user(definition.id, name), value)
+  except RuntimeError:
+    undo(written)
     raise
-  store.add(definition)
+  try:
+    store.add(definition)
+  except Exception:
+    undo()
+    raise
+  return undo
 
 # ---- the endpoints of the moment: tabs, this machine, the defined ones, with their status
 @dataclass

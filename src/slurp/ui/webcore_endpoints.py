@@ -255,7 +255,8 @@ class EndpointCommands:
     name, what is required, the secrets it needs: typed, or in the keyring), then its secrets to the keyring of the
     machine slurp runs on, then its definition into the store (endpoints.save_with_secrets: a secret the keyring
     refuses: those written before it are put back, nothing is saved). One edited that was deleted meanwhile is not
-    put back -> (its id, "") or (None, why not: the form stays open and says it)"""
+    put back; a save refused at the store (its name taken, or it was deleted, while its keys were written): its keys
+    as they were before -> (its id, "") or (None, why not: the form stays open and says it)"""
     s, typed, why = self.rclone_fields(kind, values, keys)
     why = why or text_refusal(name)
     if why:
@@ -270,13 +271,13 @@ class EndpointCommands:
         have = set(old.secrets) - set(S.missing(old)) if old is not None else set()
         d, refused = EV.rclone_draft(kind, name, s, typed, old, defs, have, S.available())
         if refused:
-          return None, refused[0]
+          return None, refused[0], None
         try:
-          E.save_with_secrets(Unsaved(store), d, typed)
+          undo = E.save_with_secrets(Unsaved(store), d, typed)
         except (ValueError, RuntimeError) as e: # (their words name no value: the keyring's refusal says its kind)
-          return None, str(e)
-        return d, ""
-      d, why = await asyncio.to_thread(keep)
+          return None, str(e), None
+        return d, "", undo
+      d, why, undo = await asyncio.to_thread(keep)
       if d is None:
         return None, why
       def store_it():
@@ -285,9 +286,11 @@ class EndpointCommands:
           return EV.GONE
         return EV.save_globus(m, d) # (its definition; its state of this session forgotten, the views told)
       why = await self.call(store_it)
-      if why: # (its name taken, or it was deleted, while its keys were written: none of an endpoint that is not there stays)
-        if not eid or why == EV.GONE:
+      if why: # (its name taken, or it was deleted, while its keys were written)
+        if why == EV.GONE: # (none of an endpoint that is not there stays in the keyring)
           await asyncio.to_thread(lambda: [S.delete(S.user(d.id, key)) for key in typed])
+        else: # (none of one that is there is replaced, none of one that is not added stays: each as it was before)
+          await asyncio.to_thread(undo)
         return None, why
       return d.id, ""
 
