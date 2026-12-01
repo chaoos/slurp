@@ -29,7 +29,13 @@ def test_web_imports_no_textual(check):
   modules += ["slurp.web.dirview", "slurp.web.filepick", "slurp.web.download"] # (directories, the file picker, downloads)
   modules += ["slurp.transferview", "slurp.transferlist", "slurp.transferwizard", "slurp.endpointview"] # (transfers: what both frontends show of them)
   modules += ["slurp.web.transfers", "slurp.web.transferlist", "slurp.web.chosenrow", "slurp.web.flow", "slurp.web.transferview", "slurp.web.transfer_login",
-              "slurp.web.transferwizard", "slurp.web.pathpick", "slurp.web.endpoints", "slurp.web.endpoint_forms"] # (the Transfers tab)
+              "slurp.web.transfer_runs", "slurp.web.transferwizard", "slurp.web.pathpick", "slurp.web.endpoints", "slurp.web.endpoint_forms"] # (the Transfers tab)
+  modules += ["slurp.web.jobview", "slurp.web.clipboard"] # (a job's view, the browser's clipboard)
+  import pathlib
+  import slurp.web
+  there = {f"slurp.web.{f.stem}" for f in pathlib.Path(slurp.web.__file__).parent.glob("*.py") if f.stem != "__init__"}
+  check("every module of slurp.web is among them (pagertext: imported below, it needs nicegui)", there - set(modules) == {"slurp.web.pagertext"},
+        sorted(there - set(modules)))
   code = BLOCKER + "".join(f"import {m}\n" for m in modules) + """
 import asyncio, importlib.util
 if importlib.util.find_spec("nicegui"): # (the code where the web UI imports things: its start, a page built and served)

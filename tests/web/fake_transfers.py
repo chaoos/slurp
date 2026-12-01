@@ -64,6 +64,8 @@ class TransferApp:
     from slurp.state import ClusterState
     where = (destination.get("ssh") or {}).get("host") or destination.get("destination") or ""
     cluster = ClusterState(where, where)
+    # (a uid of its own: the app's counter gives small numbers, which may be those the tests gave their tabs' rows)
+    cluster.uid = max([1000, *self.core.clusters, *(row["id"] for row in self.core.rows)]) + 1
     cluster.pre_login = destination.get("pre_login", "")
     self.core.rows.append(tab(cluster.uid, where, where, "○ not connected", "warn", where, "new", ready=False, needs_login=True))
     self.core.clusters[cluster.uid] = cluster

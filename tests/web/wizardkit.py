@@ -6,11 +6,7 @@ from nicekit import emit
 from transferkit import until, view_of, with_tabs
 
 
-def tabs(core):
-  """The fake core's three tabs (transferkit.with_tabs), daint with a home as a connection has one -> (local, daint, jureca)"""
-  local, daint, jureca = with_tabs(core)
-  daint.connection.home = "/users/me"
-  return local, daint, jureca
+tabs = with_tabs # (the fake core's three tabs: local, daint (connected, its home /users/me), jureca)
 
 def click(control):
   """A click on a button (a wizard's own: with its tooltip's wrapper)"""

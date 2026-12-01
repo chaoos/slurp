@@ -40,7 +40,7 @@ def test_the_tab_its_label_and_switching(check, core):
     ok = await until(core, lambda: view.transfers_tab.label == "⇅ Transfers · 1 waiting" and view.connection.text == "Transfers · ⇅ waiting")
     check("…following the transfers: one that waits", ok, (view.transfers_tab.label, view.connection.text))
     panel.show("endpoints")
-    await user.should_see("The endpoints are not there yet")
+    await user.should_see("New endpoint…")
     ok = await until(core, lambda: core.transfers()["endpoints"] is not None)
     check("the Endpoints subtab: its view, made when first shown; the app is told that the endpoints are shown (they are in the "
           "snapshot then)", ok and shown(panel.endpoints_box) and not shown(panel.list.box) and core.transfer_viewers == {panel.viewer: ((), True)},

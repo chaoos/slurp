@@ -7,8 +7,8 @@ import types
 
 
 def connected():
-  """A connection that is ready and answers (the dot of its tab: ●)"""
-  return types.SimpleNamespace(ready=True, state="ready", wanted=True, latency=0.012, identity="user@daint", responding=lambda: None)
+  """A connection that is ready and answers (the dot of its tab: ●), with a home as a connection has one"""
+  return types.SimpleNamespace(ready=True, state="ready", wanted=True, latency=0.012, identity="user@daint", responding=lambda: None, home="/users/me")
 
 def with_tabs(core):
   """The fake core's three tabs as the app has them: Local (10), daint (11: connected), jureca (12: not connected)
