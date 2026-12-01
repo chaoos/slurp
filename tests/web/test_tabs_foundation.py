@@ -17,50 +17,54 @@ pytest.importorskip("nicegui")
 from slurp import sshform as SF  # noqa: E402
 
 
-def test_the_header_reaches_the_parts(check, core, monkeypatch):
+def test_the_header_reaches_the_parts(check, core, monkeypatch, tmp_path):
+  from endpointkit import button, closed, dialogs, field, opened as dialog_opened, text_of, type_in
   from test_pages import simulate, tab_labels
-  from slurp.web import connwindow, sshform, tabsbar
+  ssh_home(tmp_path, monkeypatch)
   with_tabs(core)
   async def scenario(user, server):
     view = await opened(user, server, core)
+    came_through(user, server, "w1")
     check("+ once in the header, a ✕ in each tab (not in Transfers)", len(tab_buttons(user, "+")) == 1 and len(tab_buttons(user, "✕")) == 3
           and tab_labels(user) == ["Local", "daint ●", "jureca ○"], (tab_buttons(user, "+"), tab_labels(user)))
     check("the server knows which tab the page shows (who else shows a tab: asked when one is closed)", server.showing == {user.client.id: 11}, server.showing)
     click(tab_buttons(user, "+")[0])
-    await until(core, lambda: any("new SSH connection" in m for m in notes(user)), 2)
-    check("the stubs say what is not there yet", notes(user)[-1] == "the form of a new SSH connection is not there yet: see it in slurp's terminal", notes(user))
-    calls = []
-    async def new_tab(v):
-      calls.append(("new_tab", v))
-      return (await core.tab_add(values(destination="eiger"), by="w1"))["uid"]
-    async def close_tab(v, uid):
-      calls.append(("close_tab", v, uid))
-    async def open_connection(v, uid):
-      calls.append(("open_connection", v, uid))
-    monkeypatch.setattr(sshform, "new_tab", new_tab)
-    monkeypatch.setattr(tabsbar, "close_tab", close_tab)
-    monkeypatch.setattr(connwindow, "open_connection", open_connection)
-    click(tab_buttons(user, "+")[0])
+    form = await dialog_opened(user, core)
+    check("+: the form of a new tab (web/sshform.py), which asks", by_testid(form, "ssh-form") is not None and text_of(form).startswith(SF.NEW_TITLE)
+          and button(form, "Add") is not None and form.props.get("no-backdrop-dismiss") is True, text_of(form)[:80])
+    type_in(field(form, "SSH destination"), "eiger")
+    click(button(form, "Add"))
     await until(core, lambda: view.shown not in (10, 11, 12), 3)
+    await closed(user, core)
     uid = view.shown
-    check("+: the form (part A); the tab it added is shown in this browser, with its login at once (it asked)", calls[:1] == [("new_tab", view)]
+    check("…Add: the tab it added is shown in this browser, with its login at once (it asked); the form is gone", dialogs(user) == []
           and view.rows[uid]["name"] == "eiger" and view.panels[uid].asked and view.tabs.value == str(uid) and tab_labels(user)[-1] == "eiger ○",
-          (calls, view.shown, tab_labels(user)))
+          (dialogs(user), view.shown, tab_labels(user)))
     check("…the terminal keeps showing what it shows; the tab logs in", ("add_cluster", "eiger", False) in core.calls and ("connect", uid) in core.calls, core.calls)
     check("…every view hears who added it (this browser too: its answer)", notes(user)[-1] == "tab eiger added from a browser (through web link w1): ssh eiger"
           and core.xfer.notes[-1][:3] == ("tab eiger added from a browser (through web link w1): ssh eiger", "information", "eiger"), (notes(user), core.xfer.notes))
     check("…the server follows the tab shown", server.showing[user.client.id] == uid)
     emit(tab_buttons(user, "✕")[1], "click.stop", {})
-    await until(core, lambda: len(calls) == 2, 2)
-    check("✕ of a tab: its question (part B), for that tab; the click does not choose the tab", calls[1] == ("close_tab", view, 11) and view.shown == uid, calls)
+    question = await dialog_opened(user, core)
+    check("✕ of a tab: its question (web/tabsbar.py), for that tab; the click does not choose the tab", by_testid(question, "tab-close-question") is not None
+          and text_of(question).startswith("Close the tab daint?") and button(question, "Close tab") is not None and view.shown == uid, text_of(question))
+    click(button(question, "No"))
+    await closed(user, core)
+    check("…No: the tab stays", 11 in view.rows and 11 in core.clusters)
     click(view.connection)
-    await until(core, lambda: len(calls) == 3, 2)
-    check("a click on the connection's words: the window of the tab shown (part C)", calls[2] == ("open_connection", view, uid), calls)
+    window = await dialog_opened(user, core)
+    await until(core, lambda: "eiger" in text_of(window), 2)
+    check("a click on the connection's words: the window of the tab shown (web/connwindow.py)", by_testid(window, "conn-window") is not None
+          and "eiger" in text_of(by_testid(window, "conn-title")) and core.conn_viewers == {(user.client.id, "connection"): uid}, (text_of(window)[:80], core.conn_viewers))
+    click(button(window, "Close"))
+    await closed(user, core)
+    await until(core, lambda: core.conn_viewers == {}, 2)
     view.tabs.set_value("transfers")
     await until(core, lambda: view.in_transfers, 2)
     click(view.connection)
     await until(core, lambda: False, 0.2)
-    check("…none while it shows Transfers (which no page shows as a tab)", len(calls) == 3 and server.showing[user.client.id] is None, (calls, server.showing))
+    check("…none while it shows Transfers (which no page shows as a tab)", dialogs(user) == [] and core.conn_viewers == {} and server.showing[user.client.id] is None,
+          (dialogs(user), server.showing))
     why = await core.tab_close(uid, by="")
     await until(core, lambda: uid not in view.rows, 2)
     check("a tab closed: gone from the page, said with who closed it", why == "" and uid not in view.rows and notes(user)[-1] == "tab eiger closed from a browser"
