@@ -125,7 +125,7 @@ class ConnectionScreen(ModalScreen):
       yield Static(id="conn-title")
       with VerticalScroll(id="conn-body"):
         if self.cluster.destination:
-          yield Static(icons.label("drive", "Drive on this machine"), id="conn-drive-title")
+          yield Static(icons.label("drive", "Drive on the machine slurp runs on"), id="conn-drive-title")
           yield Static(id="conn-drive")
           with Horizontal(id="conn-drive-buttons"):
             yield Button("Mount…", id="conn-drive-mount", variant="primary", tooltip=LV.DRIVE_TIPS["mount"], compact=True)

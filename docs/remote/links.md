@@ -9,7 +9,7 @@ The latter makes a *link*: an `ssh` command and a password for the terminal or
 SSH client on your own machine (OpenSSH in any terminal, cmd or PowerShell,
 PuTTY, …). **Map a directory…** (in the menu, `F`) asks where your login directory goes as a drive:
 
-- **On this machine** (where slurp runs): `sshfs` through the session of the tab
+- **On the machine slurp runs on**: `sshfs` through the session of the tab
   (no login). **Directory** is the directory of the cluster: your home, scratch,
   project, … from the list (`$SCRATCH`, `$PROJECT`, `$STORE`, `$WORK`, those set
   on the cluster) or a path typed in (`~/…` and relative paths are in your home).
@@ -20,7 +20,7 @@ PuTTY, …). **Map a directory…** (in the menu, `F`) asks where your login dir
   Mount…, Unmount, Remount and Force unmount. When the session of the tab
   breaks, the drive stops answering and comes back with the session; if sshfs
   gives up or dies, slurp mounts it again when the session is there. Quitting
-  slurp (or closing the tab) unmounts it. Needs `sshfs` on this machine.
+  slurp (or closing the tab) unmounts it. Needs `sshfs` on the machine slurp runs on.
 - **On your own machine**: a link (below): `sshfs` on Linux and macOS,
   SSHFS-Win on Windows, or WinSCP, Cyberduck and file managers.
 
@@ -67,7 +67,7 @@ one chosen; the choice is a setting (`"link_relay"` in the settings):
   itself (the same network, a VPN), `direct` makes the link listen on that
   machine (every interface, a free port) and your ssh connects straight to it,
   no third party. With `direct` the setup panel shows **Host**, the name or
-  address your machine connects to (by default this machine's fully qualified
+  address your machine connects to (by default that machine's fully qualified
   name; often another one: its name on your VPN, an alias, an address), and
   **Port** (empty: a free one; or a fixed one your firewall lets through).
   slurp keeps both for the machine it runs on (`"link_direct"` in the settings,

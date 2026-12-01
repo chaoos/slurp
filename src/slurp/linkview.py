@@ -29,7 +29,7 @@ def plain(parts):
 # ---- the setup
 # the relay choices of the setup panel: (id, label, what it is in short); the details below when chosen
 RELAYS = [
-  ("direct", "direct", "no relay: your machine reaches this one itself"),
+  ("direct", "direct", "no relay: your machine reaches the machine slurp runs on"),
   ("cloudflare", "Cloudflare", "an HTTPS address, nothing on your side, no account"), # (web links only)
   ("sshj", "ssh-j.com", "public, no account, the default: ssh jumps through"),
   ("serveo", "serveo.net", "public, no account: the same way as ssh-j.com"),
@@ -47,7 +47,7 @@ PUBLIC_POINTS = (
   "time.\n"
   "• Your site's rules may not allow access through third-party relays.\n"
   "A relay is just an SSH host both ends reach: your own (custom) does the same without a third party; direct needs "
-  "none, if your machine reaches this one itself.")
+  "none, if your machine reaches the machine slurp runs on itself.")
 PUBLIC_INTRO = {
   "ssh-j": ("{relay}: a PUBLIC relay run by a third party, made for exactly this. No account on either end: slurp "
             "registers this link there under a random name, your ssh jumps through {relay} to that name (ssh -J)."),
@@ -58,7 +58,8 @@ PUBLIC_INTRO = {
              "link a port on the internet; your ssh connects to that host and port itself, no jump. Anyone on the "
              "internet can reach that port and try the password (5 wrong ones lock the link: a scanner may lock it). "
              "A free tunnel lasts 60 minutes, then slurp opens a new one at another address (copy the command, or "
-             "open the link in the helper, again). The address names the public IP of this machine's network."),
+             "open the link in the helper, again). The address names the public IP of the network of the machine slurp "
+             "runs on."),
   "sshreach": ("sshreach.me: a service run by a third party, with an account (a 10-day trial, then paid). Create a "
                "client in its web interface; its page \"manual control\" shows the client's user, the forwarding "
                "server and the port: give them as user@fw1.sshreach.me:10248. slurp logs in there with your key (the "
@@ -71,7 +72,7 @@ OWN_NOTE = ("Relay {relay}: a plain OpenSSH jump host that both ends reach, no t
             "ssh-j.com.")
 
 CLOUDFLARE_NOTE = (
-  "Cloudflare: a free quick tunnel (no account). slurp runs Cloudflare's tunnel client, cloudflared, here; it gets a "
+  "Cloudflare: a free quick tunnel (no account). slurp runs Cloudflare's tunnel client, cloudflared, on its machine; it gets a "
   "random public HTTPS address (https://<words>.trycloudflare.com) that leads to this slurp's web view. On your side "
   "nothing at all: open the address in any browser, anywhere. No ssh, no password, no helper.\n"
   "• The address (with its token) is the key: anyone who has it gets this slurp itself, with all its tabs, shells "
@@ -110,11 +111,11 @@ def web_intro(cloudflare, web_ui):
     return WEB_UI_INTRO_CLOUDFLARE if cloudflare else WEB_UI_INTRO
   return WEB_INTRO_CLOUDFLARE if cloudflare else WEB_INTRO
 
-DIRECT_NOTE = ("Direct, no relay: your machine connects to {host} port {port} itself, so it must reach this machine (the "
-               "same network, a VPN; no firewall in between). For this link slurp listens on that port on every "
-               "interface of this machine (with an address as the host: only on that one); whoever reaches it can "
-               "try the password (5 wrong ones lock the link). Host: the name your machine knows this one by (a "
-               "fully qualified name, an alias, an address); slurp remembers it, and the port, for this machine.")
+DIRECT_NOTE = ("Direct, no relay: your machine connects to {host} port {port} itself, so it must reach the machine slurp "
+               "runs on (the same network, a VPN; no firewall in between). For this link slurp listens on that port on "
+               "every interface of that machine (with an address as the host: only on that one); whoever reaches it can "
+               "try the password (5 wrong ones lock the link). Host: the name your machine knows it by (a "
+               "fully qualified name, an alias, an address); slurp remembers it, and the port, for that machine.")
 
 def relay_choice(relay):
   """The radio button of a relay setting: (id, the text of its field)"""
@@ -249,8 +250,8 @@ FIELDS = {
              "an SSH server you (and your machine) log in to with a key: host or user@host"),
   "sshreach": ("sshreach.me", "user@fw1.sshreach.me:10248 (from its page: manual control)",
                "the client's user, the forwarding server and the port, as sshreach.me shows them"),
-  "host": ("Host", "", "the name or address your machine connects to: this machine's fully qualified name, "
-                       "or the one it has on your network or VPN"),
+  "host": ("Host", "", "the name or address your machine connects to: the fully qualified name of the machine slurp "
+                       "runs on, or the one it has on your network or VPN"),
   "port": ("Port", "a free one", "a fixed port (e.g. one the firewall lets through), or empty for a free one"),
 }
 NO_RELAY = "give the relay: user@host of an SSH server both ends log in to (or sshj://host)"
@@ -365,7 +366,7 @@ def download_question():
   from .links import cloudflare
   return ("Download cloudflared?",
           f"A web link through Cloudflare needs cloudflared, Cloudflare's tunnel client (one program, {cloudflare.SIZE}). "
-          f"It is not on this machine yet. slurp downloads it from Cloudflare's releases on GitHub "
+          f"It is not on the machine slurp runs on yet. slurp downloads it from Cloudflare's releases on GitHub "
           f"({cloudflare.RELEASES}{cloudflare.asset()}) into {cloudflare.data_dir()}, checks that it runs, and uses it "
           "from there for every Cloudflare link (nothing is installed system-wide; delete the file to remove it). "
           "The link window shows the download.\n\nOr put cloudflared on PATH, or name it in the config "
@@ -883,15 +884,16 @@ DRIVE_OWN_TEXT = ("A link: sshfs on Linux and macOS, SSHFS-Win on Windows, WinSC
                   "machine is (through a relay).")
 DRIVE_FIELD_TIPS = {"place": "the directory of the cluster: home, scratch, project, …",
                     "remote": "the directory of the cluster to map (~ and relative paths: in your home); remembered for this tab",
-                    "path": "an empty or new directory here; remembered for this tab"}
-LOCAL_TAB = "this is the local tab: its files are already here"
+                    "path": "an empty or new directory on the machine slurp runs on; remembered for this tab"}
+LOCAL_TAB = "this is the local tab: its files are already on the machine slurp runs on"
 NO_PATH = "give a path"
+NO_SFTP = "no sftp-server on the machine slurp runs on: a drive is not possible" # (a drive link of the local tab)
 
 def drive_title(name):
   return f"Map a directory: {name}"
 
 def drive_here_title(hostname=None):
-  return f"On this machine ({hostname or socket.gethostname()}, where slurp runs)"
+  return f"On the machine slurp runs on ({hostname or socket.gethostname()})"
 
 def drive_here_text(local_reason=None):
   return DRIVE_HERE_TEXT + (f"\nNot possible: {local_reason}" if local_reason else "")

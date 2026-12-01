@@ -39,6 +39,12 @@ version may need the helper of the same version).
   browser. A secret typed in a form goes to slurp and the keyring of the machine slurp runs on, and is never sent
   back to a browser; a page that came through a Cloudflare link says that Cloudflare carries what is typed. In the
   terminal only: New endpoint… → SSH, a tab's connection window and its SSH settings.
+- Wording: where a text of links, drives, transfers or endpoints means the machine slurp runs on, it says so (*the
+  machine slurp runs on*) and no longer *this machine* or *here*, which in a browser reads as the browser's: the
+  direct relay's texts, Cloudflare's note and the question before cloudflared is downloaded, *Map a directory*
+  (**On the machine slurp runs on (host)**, Mount at), the connection window's **Drive on the machine slurp runs
+  on**, what sshfs or FUSE is missing where, an endpoint's and the Globus login's notes on the keyring, and some
+  refusals of transfers. Labels stay (*Local (this machine)*, *rclone … on this machine*).
 - Transfers, in the terminal too: the automatic reload is shared by the views of the transfers (a view's reload
   counts for the others: every endpoint was tested once per view), and the countdown counts from the last reload by
   any of them.

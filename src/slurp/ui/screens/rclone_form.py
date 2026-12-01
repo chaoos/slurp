@@ -48,7 +48,7 @@ class RcloneEndpointScreen(ModalScreen):
     with Vertical(id="rc-dialog"):
       yield Static(EV.rclone_title(self.kind, d.name if d else ""), id="rc-title")
       with VerticalScroll():
-        yield Static(EV.rclone_note(self.kind), classes="rc-note")
+        yield Static(EV.rclone_note(self.kind, EV.ELSEWHERE), classes="rc-note")
         with Horizontal(classes="rc-row"):
           yield Label("Name")
           yield Input(d.name if d else "", placeholder=EV.NAME_HINT, id="rc-name")

@@ -1406,7 +1406,7 @@ class Slurp(TransfersTab, App):
       self.push_screen(DriveScreen(cluster, home, local_reason), chosen)
     def link_setup(path, dirs):
       if not path and not cluster.destination:
-        self.notify("no sftp-server on this machine: a drive is not possible", severity="error")
+        self.notify(LV.NO_SFTP, severity="error")
         return
       def make(read_only):
         if path:

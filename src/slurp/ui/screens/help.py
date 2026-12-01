@@ -400,7 +400,7 @@ wrong, with ssh's verbose log.
 - **Reconnect** (`R`) logs in again; **Disconnect** ends the session until you press **Connect** (overview, job list). When the
   login fails, the cluster may be down or in maintenance: a site's status page (from its rule pack, e.g.
   status.cscs.ch) shows as a link here and in the status at the bottom right; a click opens it.
-- **Drive:** your login directory mounted on this machine (state, Mount/Unmount/Remount/Force unmount).
+- **Drive:** your login directory mounted on the machine slurp runs on (state, Mount/Unmount/Remount/Force unmount).
 - **Links:** shells and drives made for your own terminal: their state and sessions; select one for its commands,
   a new password, more time or Revoke. **Health** is as for the SSH login: healthy (a heartbeat's round trip), slow
   or unstable (reconnects in the last 10 minutes), no answer or relay lost. A drive lists the folders its clients
@@ -555,13 +555,13 @@ go through **Cloudflare**: a public https address that opens in any browser, not
 address is the key; Cloudflare can read what passes).
 """),
   "DriveScreen": ("Map a directory", """
-A directory of the cluster as a drive (Map a directory…, `F`): **on this machine** (sshfs through the tab's session,
+A directory of the cluster as a drive (Map a directory…, `F`): **on the machine slurp runs on** (sshfs through the tab's session,
 optionally read only; the connection window shows its state), or **on your own machine** (a link with commands for
 sshfs, SSHFS-Win, WinSCP).
 
-On this machine, **Directory** is the one of the cluster: choose it in the list (your home, scratch, project, …:
+On the machine slurp runs on, **Directory** is the one of the cluster: choose it in the list (your home, scratch, project, …:
 `$SCRATCH`, `$PROJECT`, `$STORE`, `$WORK`, those set on the cluster), or type a path next to it (`~/…` and relative
-paths: in your home; the list then says Other). **Mount at** is an empty or new directory here. Both are remembered
+paths: in your home; the list then says Other). **Mount at** is an empty or new directory there. Both are remembered
 for the tab; while it is mounted they stay as they are (Unmount first).
 """),
   "ShellChoiceScreen": ("Shell", """

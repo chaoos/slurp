@@ -24,9 +24,9 @@ from ..config import load_config, update_config
 def available():
   """None if drives can be mounted here, else why not"""
   if not shutil.which("sshfs"):
-    return "needs sshfs on this machine (e.g. apt install sshfs, brew install macfuse sshfs)"
+    return "needs sshfs on the machine slurp runs on (e.g. apt install sshfs, brew install macfuse sshfs)"
   if sys.platform.startswith("linux") and not os.path.exists("/dev/fuse"):
-    return "needs FUSE on this machine (/dev/fuse is missing)"
+    return "needs FUSE on the machine slurp runs on (/dev/fuse is missing)"
   return None
 
 def default_path(cluster):
@@ -119,7 +119,7 @@ class LocalDrive:
     if self.proc is not None and self.proc.returncode is None:
       return "already mounted"
     if not self.cluster.destination:
-      return "the local tab: its files are already here"
+      return "the local tab: its files are already on the machine slurp runs on"
     if c is None or not c.ready:
       return f"{self.cluster.name}: not connected"
     missing = available()

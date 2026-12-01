@@ -253,7 +253,7 @@ class Manager:
       return
     if t.route == "rclone-cluster" and not self.secrets_agreed(t):
       t.state, t.message = "failed", ("its run sends the secrets of its endpoint (keys, a password) to the cluster: agree to it first "
-                                      "(Edit…, Route), or run it through this machine")
+                                      "(Edit…, Route), or run it through the machine slurp runs on")
       t.event(t.message)
       self.changed(t)
       return
@@ -757,7 +757,7 @@ class Manager:
     def work():
       try:
         if t.route != "rclone-here":
-          raise OSError("Verify runs on this machine: for rclone on a cluster, Check again says what remains")
+          raise OSError("Verify runs where slurp does: for rclone on a cluster, Check again says what remains")
         differ, missing, words = 0, 0, []
         for argv, env in self.rclone_steps(t):
           src, dst = argv[-2], argv[-1]
@@ -832,7 +832,7 @@ class Manager:
         else:
           here = RC.version()
           if not here:
-            raise RC.RcloneError("rclone is not installed on this machine")
+            raise RC.RcloneError("rclone is not installed on the machine slurp runs on")
           if tab is not None and cluster is not None and cluster.destination:
             ok, words_ = RC.relay_ready()
             if not ok:

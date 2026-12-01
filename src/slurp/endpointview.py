@@ -96,7 +96,7 @@ def tab_test(e):
 def not_open(name):
   return f"{name}: its tab is not open"
 
-NOTHING_TO_SET = "this machine has nothing to set"
+NOTHING_TO_SET = "the machine slurp runs on has nothing to set"
 TABS_STAY = "this machine and the cluster tabs are endpoints as long as they are open: close a tab to remove it"
 
 def in_use_words(name, why):
@@ -270,7 +270,7 @@ NOTES = {
   "webdav": "A WebDAV folder: Nextcloud, ownCloud, SharePoint, a site's file service.",
 }
 DEFAULTS = {"provider": "Other", "vendor": "other"}
-HERE = "this machine" # (where the keyring is, as the terminal says it; the web UI: ELSEWHERE)
+HERE = "this machine" # (where the keyring is: what a test of the terminal pins; both frontends say ELSEWHERE)
 ELSEWHERE = "the machine slurp runs on"
 NAME_HINT = "shown everywhere"
 WRITE_LABEL, WRITE_TIP = "as a destination (also write)", "Test also writes a marker (.slurp-test-…) and deletes it"
@@ -284,7 +284,7 @@ def rclone_title(kind, name=""):
   return f"The {TITLES[kind]} {name}" if name else f"A new {TITLES[kind]}"
 
 def rclone_note(kind, machine=HERE):
-  return f"{NOTES[kind]} rclone moves the data, on this machine or on a cluster. Its secrets are kept only in the keyring of {machine}."
+  return f"{NOTES[kind]} rclone moves the data, on the machine slurp runs on or on a cluster. Its secrets are kept only in the keyring of {machine}."
 
 def default_of(key, hint):
   """What a setting with choices starts with"""
@@ -370,7 +370,7 @@ def rclone_draft(kind, name, s, keys, old, defs, have, keyring=(True, "")):
 
 # ---- the form of a Globus endpoint, and of a tab's link to a collection
 GLOBUS_NOTE = ("A Globus collection is a place Globus moves data from and to (a site's storage, a guest collection). Globus moves "
-               "the data between collections itself: not through this machine, and on without slurp.")
+               "the data between collections itself: not through the machine slurp runs on, and on without slurp.")
 GLOBUS_TAB_NOTE = " Linked to a collection, the tab's transfers to and from other collections can go through Globus."
 GLOBUS_NAME_HINT = "shown everywhere, e.g. CSCS Globus"
 SEARCH_LABEL, SEARCH_HINT = "Find the collection", "its name (a search at Globus), or its id"

@@ -59,7 +59,7 @@ class GlobusLoginScreen(ModalScreen):
           yield Button("Use it", id="gl-client-use", variant="primary", compact=True)
       # step 2: the login
       with Vertical(id="gl-step-login"):
-        yield Static(Text.assemble(*EV.login_note()), id="gl-login-note", classes="gl-note")
+        yield Static(Text.assemble(*EV.login_note(machine=EV.ELSEWHERE)), id="gl-login-note", classes="gl-note")
         yield Static(id="gl-url")
         with Horizontal(classes="gl-row"):
           yield Button("Open the login page", id="gl-open", variant="primary", compact=True)
@@ -95,7 +95,7 @@ class GlobusLoginScreen(ModalScreen):
       self.status(e.words, "red")
       return
     url = self.login.url()
-    q("#gl-login-note", Static).update(Text.assemble(*EV.login_note(change or not self.had_client)))
+    q("#gl-login-note", Static).update(Text.assemble(*EV.login_note(change or not self.had_client, EV.ELSEWHERE)))
     q("#gl-url", Static).update(Text.assemble(("The login page: ", "bold"), (url, "underline")))
     self.status(EV.consent_words(len(self.login.collections)), "dim")
     q("#gl-open", Button).focus()

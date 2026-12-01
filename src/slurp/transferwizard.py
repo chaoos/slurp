@@ -485,8 +485,8 @@ def route_note(route, login, src, dst):
   if route == "same-fs":
     return f"Both see the same filesystem: rsync runs on {src['cluster'] or '?'}, no network."
   if route == "globus":
-    return (f"Globus moves the data from {src['name']} to {dst['name']} itself: not through this "
-            "machine. What is there already is skipped (by time and size; with checksums: by content).")
+    return (f"Globus moves the data from {src['name']} to {dst['name']} itself: not through the machine slurp "
+            "runs on. What is there already is skipped (by time and size; with checksums: by content).")
   if route == "rclone-here":
     tab = next((e for e in (src, dst) if e["is_tab"] and e["cluster"] is not None and e["remote"]), None)
     if tab is not None:
@@ -510,7 +510,7 @@ def secrets_texts(route, src, dst):
           f"⚠ rclone on {tab} needs the secrets of {s3} (its keys, password or token). For each run they are written to the run's folder there "
           "(~/.cache/slurp/transfers/…, readable only by you), read when the run starts and deleted at once "
           f"(and when it ends, in any case). Root and the administrators of {tab} could read them meanwhile. "
-          "Without it: choose a route through this machine, where one is possible.")
+          "Without it: choose a route through the machine slurp runs on, where one is possible.")
 
 def job_test_key(route, runs_on, partition, time, account):
   """What an sbatch --test-only is for (None: no transfer job)"""

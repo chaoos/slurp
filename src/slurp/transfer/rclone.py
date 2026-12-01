@@ -194,16 +194,16 @@ def relay_ready():
   """(True, "") if rclone here can reach a cluster over slurp's SSH session; else (False, why)"""
   have = version()
   if not have:
-    return False, "rclone is not installed on this machine"
+    return False, "rclone is not installed on the machine slurp runs on"
   if have < SFTP_SSH:
-    return False, (f"rclone {'.'.join(map(str, SFTP_SSH[:2]))} or newer is needed on this machine to reach a cluster over "
+    return False, (f"rclone {'.'.join(map(str, SFTP_SSH[:2]))} or newer is needed on the machine slurp runs on to reach a cluster over "
                    f"slurp's SSH (here {'.'.join(map(str, have))}: rclone.org/install)")
   return True, ""
 
 def run(args, env, timeout=120):
   """rclone args with the remotes of env (no config file) -> CompletedProcess"""
   if not installed():
-    raise RcloneError("rclone is not installed on this machine")
+    raise RcloneError("rclone is not installed on the machine slurp runs on")
   try:
     return subprocess.run(["rclone", "--config", "", *args], capture_output=True, text=True, timeout=timeout,
                           env={**os.environ, **env}, stdin=subprocess.DEVNULL)
