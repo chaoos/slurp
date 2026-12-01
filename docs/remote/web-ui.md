@@ -262,7 +262,8 @@ Globus app yet, its Client UUID is asked first.
 Secrets: what is typed into a secret's field (S3 keys, an SMB or WebDAV password, the Globus code) goes through the
 web link to slurp and into the keyring of the machine slurp runs on; the page never gets it back, and it is not
 logged. A secret that is stored never comes to a browser: a form says only that the keyring has it (empty keeps it).
-A page that came through a Cloudflare web link says in these dialogs that Cloudflare carries what is typed there.
+A page that came through a Cloudflare web link says in these dialogs, and over the terminal of your login of a
+direct route (a password or a one-time code is typed there), that Cloudflare carries what is typed there.
 
 In slurp's terminal only, each said so where the browser would open it: **New endpoint… → SSH** (a cluster is a tab:
 the terminal's `+` adds it), a tab's connection window (the name of a tab's row in Endpoints) and a tab's SSH

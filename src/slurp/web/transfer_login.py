@@ -22,7 +22,7 @@ class LoginTerminal:
   """The dialog: its title and note, the state of the login, the terminal (argv runs in it), Again and Close.
   await answer() -> whether it logged in (the command ended with 0)"""
 
-  def __init__(self, view, title, note, argv):
+  def __init__(self, view, title, note, argv, cloudflare=False):
     from nicegui import ui
     self.view, self.client, self.argv = view, view.client, list(argv)
     self.pty = None
@@ -34,6 +34,9 @@ class LoginTerminal:
          ui.card().classes("gap-2").style("width: min(960px, 96vw); max-width: 96vw"): # (as wide as its terminal's 100 columns)
       ui.label(title).classes("text-weight-bold")
       ui.label(note).classes("text-grey-7")
+      if cloudflare: # (a password or a one-time code is typed here: its page came through a Cloudflare web link)
+        from .endpoint_forms import cloudflare_note
+        cloudflare_note()
       self.status = ui.label("").props('data-testid="login-status"')
       self.term = ui.xterm({"cols": SIZE[0], "rows": SIZE[1], "scrollback": 1000}, on_data=self.typed).mark("transfer-login")
       with ui.row().classes("w-full justify-end gap-2"):
@@ -151,10 +154,12 @@ async def log_in(view, transfer):
   if cluster is None or cluster.destination and (connection is None or not connection.ready): # (its tab closed, or lost, meanwhile)
     tell(f"connect {parts['cluster']} first", "warning", name)
     return False
+  from .endpoint_forms import through_cloudflare
+  cloudflare = await through_cloudflare(view) # (what is typed in the terminal passes Cloudflare then: said, as the forms do)
   if view.client.is_deleted:
     return False
   dialog = LoginTerminal(view, TV.login_title(parts["cluster"], parts["other"]), TV.login_note(parts["cluster"], parts["other"]),
-                         shell_argv(connection, parts["command"]))
+                         shell_argv(connection, parts["command"]), cloudflare)
   ok = await dialog.answer()
   try:
     await core.transfer_login_done(transfer, ok) # (your login is looked at anew; logged in: in the transfer's log)
