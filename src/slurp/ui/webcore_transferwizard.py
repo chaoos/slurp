@@ -14,7 +14,7 @@ does (their secrets are read from the keyring here, in the thread: they never go
 import asyncio
 import logging
 
-from .. import files, transferwizard as TW
+from .. import endpointview as EV, files, transferwizard as TW
 from ..cluster import remote
 from ..transfer import endpoints as E, model as M
 
@@ -175,8 +175,8 @@ class TransferWizardCommands:
       return path, plain(entries), ""
     except (OSError, NotThere) as e:
       return None, None, str(e)
-    except Exception as e: # (Globus, rclone: their words)
-      return None, None, getattr(e, "words", None) or str(e)
+    except Exception as e: # (Globus, rclone: their words; without the password of a URL they may name)
+      return None, None, EV.without_password(getattr(e, "words", None) or str(e))
 
   @staticmethod
   def defined_list(definition, path):
@@ -210,7 +210,7 @@ class TransferWizardCommands:
       return "" if result.returncode == 0 else (result.stderr or "").strip()[:200] or f"mkdir ended with {result.returncode}"
     try:
       if definition is not None:
-        return "", await asyncio.to_thread(self.defined_mkdir, definition, path)
+        return "", EV.without_password(await asyncio.to_thread(self.defined_mkdir, definition, path))
       return (await self.in_thread(eid, make))[1], ""
     except Exception as e:
-      return getattr(e, "words", None) or str(e), ""
+      return EV.without_password(getattr(e, "words", None) or str(e)), ""

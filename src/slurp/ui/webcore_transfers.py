@@ -74,6 +74,15 @@ def what_changed(old, new):
   return ids if ids or old["label"] != new["label"] or old["footer"] != new["footer"] else False
 
 
+def for_browsers(t):
+  """A copy of a transfer as it goes to the browsers: what it says (its message, its log, the errors of single files,
+  why its check failed) without the password of a URL an engine may have named (endpointview.without_password)"""
+  t.message, t.log, t.errors = EV.without_password(t.message), EV.public(t.log), EV.public(t.errors)
+  if isinstance(t.plan.get("error"), str):
+    t.plan["error"] = EV.without_password(t.plan["error"])
+  return t
+
+
 class ForBrowsers:
   """The app, as the endpoints' states ask it (endpoints.resolve, listing: clusters, login_visible), for the browsers:
   a tab "needs you" by the web's rule (its row's may_need_user: its login printed something and takes more than a
@@ -160,7 +169,7 @@ class TransferCommands:
       if kept is None or kept[0] != mark or t.id in dirty:
         # (copy.deepcopy: Transfer.from_json would pause a run that is under way. The runs of its history are not
         # copied: a run never changes once it is recorded (model.record_run), the copy's list holds the same entries)
-        kept = (mark, copy.deepcopy(t, {id(run): run for run in t.runs}))
+        kept = (mark, for_browsers(copy.deepcopy(t, {id(run): run for run in t.runs})))
       copies[t.id] = kept
       src, dst = m.ends(t)
       client = m.client_cluster(t)
@@ -332,14 +341,16 @@ class TransferCommands:
 
   async def transfer_command(self, tid):
     """Copy as a command: the command of a run as text -> (the text, "") or (None, why: as the terminal says it).
-    Asked in a thread (it asks ssh for the settings of the tabs)"""
+    Asked in a thread (it asks ssh for the settings of the tabs). A password written into an endpoint's URL
+    (https://me:secret@host: made in the terminal) is masked: a stored secret never goes to a browser (the terminal's
+    own Copy has it as it is stored)"""
     t = await self.call(self.app.transfers.get, tid)
     if t is None:
       return None, "this transfer was deleted"
     try:
-      return await asyncio.to_thread(self.app.transfers.command_text, t), ""
+      return EV.without_password(await asyncio.to_thread(self.app.transfers.command_text, t)), ""
     except Exception as e:
-      return None, f"the command of the transfer failed: {e}"
+      return None, EV.without_password(f"the command of the transfer failed: {e}")
 
   async def transfer_save(self, new, tid=None, tell=None):
     """The wizard's Add (tid None) or Save of the transfer tid: new's settings (a draft of the page's: checked and
