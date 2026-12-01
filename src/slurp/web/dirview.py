@@ -457,7 +457,12 @@ async def ask_directory(panel, cluster, home):
         ui.label(LOOKING).classes("text-grey-6 text-italic q-px-md")
   show([("Home", home)], looking=cluster.places is None)
   with_places(panel, PageScheduler(panel.view.client, dialog), show)
-  return await answer_of(dialog)
+  from .tabsbar import closes_with_tab
+  end = closes_with_tab(panel.view, panel.uid, dialog) # (its tab closed by another view: as Cancel)
+  try:
+    return await answer_of(dialog)
+  finally:
+    end()
 
 async def open_directory(panel):
   """Open a directory… of the panel's tab (home, $SCRATCH, $PROJECT, … or a path, asked in a dialog) in a new subtab:

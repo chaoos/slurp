@@ -187,7 +187,7 @@ async def drive_window(view, uid):
   async def unmount_it():
     await ask(view, core.drive_unmount, uid, links.teller(view))
 
-  end = timer = None
+  end = end_tab = timer = None
   try:
     await core.links_shown(viewer, uid) # (its state follows the app while the window is open)
     if client.is_deleted:
@@ -227,11 +227,14 @@ async def drive_window(view, uid):
           link.tooltip(data["can_link"])
       timer = ui.timer(1.0, draw) # (the seconds of a mount that connects, of the next attempt)
     end = links.subscribe(view, draw)
+    from .tabsbar import closes_with_tab
+    end_tab = closes_with_tab(view, uid, dialog) # (its tab closed by another view: the window goes with it)
     draw()
     return await answer_of(dialog)
   finally:
-    if end is not None:
-      end()
+    for ended in (end, end_tab):
+      if ended is not None:
+        ended()
     if timer is not None:
       timer.cancel()
     await core.links_unshown(viewer)

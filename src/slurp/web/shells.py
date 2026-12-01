@@ -752,10 +752,11 @@ def panel_made(panel):
   if page.tab is not None:
     page.show_shells(panel)
 
-async def ask_where(title, nodes=None, node=None, missing=""):
+async def ask_where(title, nodes=None, node=None, missing="", panel=None):
   """Where a shell opens (the TUI's ShellChoiceScreen): in slurp (a subtab of this page), or from the user's own
   terminal (a link: missing: why none can be made here, the links' snapshot's "can_link"); with nodes (a job's), also on
-  which one -> "slurp" or "own" (with nodes: (where, node)), None: cancelled"""
+  which one -> "slurp" or "own" (with nodes: (where, node)), None: cancelled (also: the tab of panel, whose shell it asks
+  for, was closed meanwhile)"""
   from nicegui import ui
   from .. import linkview as LV
   from .job_actions import asking
@@ -774,7 +775,13 @@ async def ask_where(title, nodes=None, node=None, missing=""):
         own.disable()
         own.tooltip(missing)
       ui.button("In slurp", on_click=lambda: dialog.submit("slurp")).props("no-caps")
-  where = await dialog
+  from .tabsbar import closes_with_tab
+  end = closes_with_tab(panel.view, panel.uid, dialog) if panel is not None else None
+  try:
+    where = await dialog
+  finally:
+    if end is not None:
+      end()
   if not dialog.is_deleted:
     dialog.delete()
   if where is None:
@@ -822,7 +829,7 @@ async def open_tab_shell(panel):
   if cluster is None:
     return None
   args, title = tab_shell(cluster)
-  where = await ask_where(f"Shell on {shell_place(cluster)}", missing=can_link(panel))
+  where = await ask_where(f"Shell on {shell_place(cluster)}", missing=can_link(panel), panel=panel)
   if where == "own":
     from .linksetup import open_setup
     await open_setup(panel.view, "shell", panel.uid)
@@ -852,7 +859,7 @@ async def open_node_shell(panel, job):
     ui.notify("the nodes of the job are not known yet, try again in a moment", type="warning")
     return None
   picked = getattr(getattr(getattr(view, "nodes", None), "node", None), "value", None) # (Run on the nodes' node)
-  result = await ask_where(f"Shell on a node of job {job.jid}", nodes, picked if picked in nodes else nodes[0], missing=can_link(panel))
+  result = await ask_where(f"Shell on a node of job {job.jid}", nodes, picked if picked in nodes else nodes[0], missing=can_link(panel), panel=panel)
   if result and result[0] == "own":
     from .linksetup import open_setup
     await open_setup(panel.view, "shell", panel.uid, job=job.jid, node=result[1])

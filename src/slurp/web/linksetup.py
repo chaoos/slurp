@@ -91,7 +91,15 @@ class LinkSetup:
         if client.is_deleted:
           return None
       self.build(data)
-      return await answer_of(self.dialog)
+      end = None
+      if not web and self.uid is not None: # (a link to a tab's shell or drive: its tab closed by another view, the setup goes with it)
+        from .tabsbar import closes_with_tab
+        end = closes_with_tab(self.view, self.uid, self.dialog)
+      try:
+        return await answer_of(self.dialog)
+      finally:
+        if end is not None:
+          end()
     finally:
       if web:
         try:
