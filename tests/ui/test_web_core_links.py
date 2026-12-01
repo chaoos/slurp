@@ -127,7 +127,9 @@ def test_links_from_a_browser(check):
         check("…nothing was made", app.link_manager.links == [] and await core.link_create(local.uid, "nonsense", DIRECT) == {"error": "no such link"})
         told = len(notes(app))
         got = await core.link_create(local.uid, "shell", {**DIRECT, "uses": 0}, by="w1")
+        there = [l.id for l in core.links()["links"]] # (at once: the page opens the link's window from the snapshot when Create link returns)
         link = app.link_manager.links[0] if app.link_manager.links else None
+        check("…the snapshot has it when Create link returns (not only a turn of the app's loop later: the page found \"that link is gone\")", link is not None and there == [link.id], there)
         check("Create link: the app's link, as the terminal makes it; its id for the page", link is not None and got == {"link": link.id}
               and (link.kind, link.title, link.tab, link.uses, link.expiry, link.auth, link.relay) == ("shell", "shell on this machine", local.name, None, 3600, "password", "direct://127.0.0.1"), got)
         check("…its command: of the tab the page shows", callable(link.argv) and link.argv()[-1:] == ["-l"], link.argv())

@@ -409,6 +409,7 @@ class LinkCommands:
         if kind == "web":
           self.app.web_port = web[0]
         self.app.refresh_status()
+        self.flush_links() # (the snapshot has the link when this returns: the page opens its window at once, from it)
         return ""
       why = await self.call(create)
       return {"error": why} if why else {"link": link.id}
