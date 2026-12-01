@@ -651,3 +651,75 @@ def test_a_link_that_goes_while_its_window_is_open(check, core):
     await until(core, lambda: state_of(first)["Sessions"].startswith("1 open"))
     check("…one closed: the other goes on", await ended(core, task2) and len(core.link_viewers) == 1 and state_of(first)["Sessions"].startswith("1 open") and seen(first))
   simulate(core, scenario)
+
+
+def test_a_secret_does_not_arrive_after_the_page_said_it_was_not_copied(check, core, monkeypatch):
+  """NiceGUI keeps what it could not send, and what it sent in the last seconds, to send it when the page's socket is
+  back: a Copy's script would put the password on the clipboard long after "not copied". A page without a socket is
+  sent no secret, and a script that got no answer in time is withdrawn (web/clipboard.py: run_secret)"""
+  from test_pages import simulate
+  from nicegui import ui
+  from slurp.web import clipboard, linkwindow
+  with_tabs(core)
+  async def scenario(user, server):
+    view = await opened(user, server, core)
+    browser = Browser(user)
+    shell, web = core.link("shell", "daint"), core.link("web", "daint")
+    dialog, task = await window_of(user, core, view, shell)
+    outbox = user.client.outbox
+    held = lambda: [m[2].get("code", "") for m in list(outbox.messages) + [e[2] for e in outbox.message_history] if m[1] == "run_javascript"]  # noqa: E731
+    secret = lambda: any(s in code for code in held() for s in (shell.password, TOKEN))  # noqa: E731
+    # no answer in time: the script is withdrawn, wherever NiceGUI holds it
+    answers = ui.run_javascript
+    sent = []
+    async def no_answer(code, timeout=1):
+      user.client.run_javascript(code) # (enqueued, as NiceGUI does; nobody answers)
+      sent.append(code)
+      raise TimeoutError("JavaScript did not respond within 5.0 s")
+    monkeypatch.setattr(ui, "run_javascript", no_answer)
+    click(copy_of(dialog, "link-password"))
+    await eventually(lambda: any("not copied" in m for m in notes(user)))
+    monkeypatch.setattr(ui, "run_javascript", answers)
+    check("a Copy that got no answer: said so, and why", len(sent) == 1 and shell.password in sent[0]
+          and f"the password of link {shell.id}: not copied. {clipboard.NO_ANSWER}" in notes(user), notes(user)[-1:])
+    await eventually(lambda: not outbox.messages)
+    check("…its script is withdrawn: what NiceGUI holds to send (again) has no secret, and none reached the clipboard", not secret() and browser.copied == []
+          and "return false;" in held(), held())
+    check("…what was sent meanwhile had none either", browser.leaks(shell.password, TOKEN) == [], browser.leaks(shell.password, TOKEN))
+    # the page's socket is down: nothing is sent
+    socket = next(iter(user.client._socket_to_document_id), "")
+    tab = user.client.tab_id
+    user.client.handle_disconnect(socket)
+    before = len(held())
+    click(copy_of(dialog, "link-password"))
+    await eventually(lambda: any(m[1] == "notify" and "not connected" in str(m[2]) for m in outbox.messages))
+    check("a Copy while the page has no socket: no script with the password waits for it to come back", not user.client.has_socket_connection and not secret()
+          and len(held()) == before, held())
+    check("…said so (the page shows it once it is connected again)", any(m[1] == "notify" and f"the password of link {shell.id}: not copied. {clipboard.NOT_CONNECTED}" in str(m[2])
+                                                                           for m in outbox.messages), [m[1] for m in outbox.messages])
+    click(button(dialog, "Open on my computer"))
+    said = by_testid(dialog, "link-helper-said")
+    await eventually(lambda: said.visible)
+    check("Open on my computer the same: nothing sent, said in the helper's box", not secret() and len(held()) == before and browser.helper == []
+          and said.text == linkwindow.HELPER_NOT_OPENED.format(why=linkwindow.NOT_CONNECTED), said.text)
+    user.client.tab_id = tab # (connected again)
+    user.client._socket_to_document_id[socket] = "document"
+    await eventually(lambda: not outbox.messages)
+    check("connected again: nothing lands on the clipboard, nothing is opened", browser.copied == [] and browser.helper == [] and browser.leaks(shell.password, TOKEN) == [])
+    click(copy_of(dialog, "link-password"))
+    await until(core, lambda: browser.copied)
+    check("…and a Copy copies", browser.copied == [shell.password], len(browser.copied))
+    check("the web link is not in any of it", web.web_token not in repr(held()))
+  simulate(core, scenario)
+
+
+def test_withdraw_reaches_what_is_not_sent_and_what_is_kept(check):
+  import types
+  from slurp.web import clipboard
+  waiting, kept, other = {"code": "copy(SECRET)", "request_id": "r1"}, {"code": "copy(SECRET)", "_id": 3}, {"code": "scroll()"}
+  box = types.SimpleNamespace(messages=[("c", "run_javascript", waiting), ("c", "notify", {"message": "x"}), ("c", "run_javascript", other)],
+                              message_history=[(3, 0.0, ("c", "run_javascript", kept)), (4, 0.0, ("c", "update", {}))])
+  clipboard.withdraw(types.SimpleNamespace(outbox=box), "copy(SECRET)")
+  check("the script not sent yet and the one kept to send again run nothing; the others stay", waiting == {"code": "return false;", "request_id": "r1"}
+        and kept == {"code": "return false;", "_id": 3} and other == {"code": "scroll()"}, (waiting, kept, other))
+  clipboard.withdraw(types.SimpleNamespace(), "copy(SECRET)") # (a NiceGUI that keeps them elsewhere: logged, not raised)

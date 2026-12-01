@@ -32,6 +32,7 @@ NOT_THERE = "that is not there (any more)"
 HELPER_NOT_OPENED = ("This browser did not open the helper's link ({why}). Copy helper link copies it, to open by hand "
                      "(Windows: Win+R, paste, Enter; Linux: xdg-open 'link').")
 NO_ANSWER, REFUSED = "it did not answer in time", "it did not let the page"
+NOT_CONNECTED = "this page is not connected to slurp at the moment: nothing was sent to it"
 
 # the helper's link is opened in a frame nobody sees: a browser without the helper shows nothing, and the page stays
 # (a browser that does not know slurp:// would put the link, with a web link's token, into its address bar, or an
@@ -177,17 +178,18 @@ class LinkWindow:
 
   async def open_helper(self):
     """Open on my computer: the page opens the helper's link itself (decision 11); it is shown nowhere"""
-    from nicegui import ui
+    from .clipboard import NotConnected, run_secret
     url = await links.helper_url(self.view, self.link_id)
     if self.closed:
       return
     if url is None:
       tell(links.GONE if self.link() is None else NOT_THERE, "warning")
       return
-    try:
-      why = "" if await ui.run_javascript(OPEN % json.dumps(url), timeout=5) else REFUSED
-    except TimeoutError:
-      why = NO_ANSWER
+    try: # (a web link's has its token: not sent to a page without its socket, withdrawn when no answer comes)
+      answer = await run_secret(OPEN % json.dumps(url))
+      why = "" if answer else NO_ANSWER if answer is None else REFUSED
+    except NotConnected:
+      why = NOT_CONNECTED
     if not self.closed and not self.helper_said.is_deleted: # (not opened: said, with what to do, as the terminal does)
       self.helper_said.text, self.helper_said.visible = HELPER_NOT_OPENED.format(why=why) if why else LV.HELPER_OPENED, True
       self.helper_said.classes(add="text-amber-9" if why else "text-green-8", remove="text-green-8" if why else "text-amber-9")
