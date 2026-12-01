@@ -273,15 +273,15 @@ runs can be changed, and the check is not run again (what the last one found sta
 4. **Route**: slurp checks both sides and changes nothing: rsync on both, the paths, what remains to copy (an rsync
    dry run), the room there (free space, quota, a scratch that is purged). Each route is a choice that shows what its
    check found, as it comes: ✓ passed (its speed, an estimate; the recommended one is chosen), ! only with the
-   temporary key, ✗ failed (why; it cannot be chosen): the same filesystem (a marker file, removed at once), direct
+   temporary key, ✗ failed (why): the same filesystem (a marker file, removed at once), direct
    (one cluster logs in to the other by itself), the relay through slurp (always possible). Any route will do (also
    one that failed, or is not checked yet: **Run now** checks first and runs only if it passes). For large transfers it suggests Globus or a similar service, where both sites offer it. A
    picture shows how the data flows (push, pull, relay through slurp, the same filesystem, where rsync runs), the
    bandwidth measured under its arrows and the estimate below it (with checksums: their time too). A direct route
-   as a transfer job is checked from a node of its partition too (srun): refused there, Next refuses. As a transfer
+   as a transfer job is checked from a node of its partition too (srun): refused there, it says so (Next goes on: Run now checks again). As a transfer
    job: its account (a list of yours there to choose from; a field where none can be found), and its batch script tested with `sbatch --test-only` as soon as
    it is chosen and when its partition, time limit or account change: when and where it would start, or Slurm's
-   error (then Next refuses). Below: where it runs (in slurp; detached on the cluster's login node; as a transfer job
+   error (a warning: Next goes on, Run now says it again). Below: where it runs (in slurp; detached on the cluster's login node; as a transfer job
    where the site has a transfer partition, e.g. xfer). A direct route asks, under the routes, **how it logs in**: by
    itself; with a **temporary key** (made on the cluster that runs rsync, only its public half on the other: rsync
    only, expiring; with rrsync there only in the transfer's folder, one way); or **with your login now** (a password,

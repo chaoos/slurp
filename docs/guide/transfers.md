@@ -48,9 +48,9 @@ as they are (they can be changed once it is connected), the other steps can be c
       filesystem that is purged (from the [rule pack](checks.md) of the site);
     - many small files: bundling them first (tar) is suggested;
     - the routes (below), each a choice that shows its check as it comes: ✓ passed, with its speed (measured with a
-      sample of the data, a few seconds) and an estimate; ! only with the temporary key; ✗ failed, and why (it
-      cannot be chosen). When the check is done the recommended route is chosen; **Next** comes as soon as the
-      chosen route passed (the other routes may still be checked). A transfer can be added with any route, also
+      sample of the data, a few seconds) and an estimate; ! only with the temporary key; ✗ failed, and why. When the
+      check is done the recommended route is chosen; **Next** comes as soon as a route is chosen (the other routes
+      may still be checked). A transfer can be added with any route, also
       one that failed or is not checked yet: **Run now** checks it first and runs only if it passes.
 
     For a large transfer (about a terabyte, or hours) slurp suggests Globus or a similar service, where both sites
@@ -184,7 +184,8 @@ ssh, where it runs: on the login node it starts on, or on a node of the transfer
 may accept a key only from some hosts (JSC, for example, `from=` in `authorized_keys`): refused there, the run ends at
 once and says which host could not log in where, what ssh said, and where the check had logged in. A direct route as
 a transfer job is therefore checked from a node of the partition too, in the wizard (`srun --immediate`, a minute at
-most): refused there, the wizard does not go on; with no node free, it says it could not check there.
+most): refused there, the wizard says so and goes on (**Run now** checks again first, and runs only if it passes); with
+no node free, it says it could not check there.
 
 ### How a direct route logs in
 
@@ -225,7 +226,7 @@ in the backups and snapshots of that filesystem after it is deleted. Many sites 
   a list of yours there to choose from, looked up with sacctmgr; where none can be found, a field to type one; where you
   have accounts, one must be chosen). The wizard tests its batch script with
   `sbatch --test-only` as soon as it is chosen and when these change: it shows when and where the job would start, or
-  Slurm's error, and then does not go on. It goes on
+  Slurm's error (a warning: **Next** goes on; **Run now** submits it and says the error again). It goes on
   without slurp. When its time limit ends, slurp can submit the next job (the default): the next run goes on where this
   one stopped (slurp must run then, or does it at its next start).
 
