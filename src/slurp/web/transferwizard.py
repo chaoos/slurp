@@ -586,11 +586,7 @@ class Wizard:
       dialog.close()
     else:
       await dialog
-    login.on_change = None
-    async def nothing():
-      return False
-    login.attach = nothing # (its subscription lives until the page goes: a later login of the tab is not drawn into it)
-    await self.core.login_unview(login.sink)
+    await login.end() # (a later login of the tab is not drawn into it)
     if not dialog.is_deleted:
       dialog.delete()
 
@@ -770,7 +766,7 @@ class Wizard:
     """The end as the transfer names it"""
     e = self.side(side)
     more = {"paths": list(self.paths)} if side == "src" else {"path": self.dest_path}
-    # (a tab that is not open: as the edited transfer names it, to open it again; the terminal's wizard drops that)
+    # (a tab that is not open: as the edited transfer names it, to open it again)
     tab = self.known(e["id"])["tab"] if e["state"] != "tab not open" else (self.ref_of_side(side) or {}).get("tab")
     return TW.end_ref(e["id"], e["name"], e["kind"], tab, **more)
 

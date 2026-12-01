@@ -20,6 +20,7 @@ class LoginView:
     self.loop = nicegui.loop
     self.session = None  # the login it shows (its id), None: none
     self.done, self.code = False, None
+    self.over = False    # end() was called: it shows nothing more
     self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
     with ui.card().classes("w-full q-pa-sm") as self.card:
       with ui.row().classes("items-center w-full no-wrap"):
@@ -30,7 +31,7 @@ class LoginView:
         self.again.visible = False
         ui.button("✕", on_click=self.give_up).props("flat dense").tooltip("close the login: this gives up the connection")
       self.term = ui.xterm({"cols": 100, "rows": 30, "scrollback": 1000}, on_data=self.typed)
-    hub.subscribe(client, uid, "login", self.login_event)
+    self.unsubscribe = hub.subscribe(client, uid, "login", self.login_event)
     client.on_delete(lambda: background_tasks.create(self.core.login_unview(self.sink), name="login view gone"))
 
   # ---- from the app (the sink is called on Textual's loop: hand it over to NiceGUI's)
@@ -40,8 +41,18 @@ class LoginView:
     except RuntimeError: # (NiceGUI's loop ended)
       pass
 
+  async def end(self):
+    """It is no longer shown (a dialog that closes; its page stays): it hears no more of the tab's logins, and the
+    app no longer sends it the login's output"""
+    self.over, self.on_change = True, None
+    self.unsubscribe()
+    try:
+      await self.core.login_unview(self.sink)
+    except RuntimeError: # (slurp is ending)
+      pass
+
   def show(self, kind, data):
-    if self.client.is_deleted:
+    if self.client.is_deleted or self.over:
       return
     with self.client:
       if kind == "data":
@@ -70,8 +81,13 @@ class LoginView:
   async def attach(self):
     """Show the tab's login as it is now, and follow it -> whether there is one (the app's sink draws it: "reset",
     ahead of its output that follows)"""
+    if self.over:
+      return False
     got = await self.core.login_view(self.uid, self.sink)
     if self.client.is_deleted:
+      return False
+    if self.over: # (ended while the app was asked: its tap goes again)
+      await self.core.login_unview(self.sink)
       return False
     if got is None:
       self.session = None
