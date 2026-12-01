@@ -1,5 +1,5 @@
 """Text to this browser's clipboard: a page may put it there only in a secure context (https, localhost); elsewhere a
-dialog shows it to copy by hand"""
+dialog shows it to copy by hand; a secret (a link's password, a URL with its token: copy_secret) is shown nowhere"""
 import json
 
 COPY = "if (window.isSecureContext && navigator.clipboard) return navigator.clipboard.writeText(%s).then(() => true, () => false); return false;"
@@ -30,4 +30,23 @@ async def copy_text(text, label, caption=None, parent=None):
   await dialog # (open until it is closed)
   if not dialog.is_deleted:
     dialog.delete()
+  return False
+
+
+NOT_HERE = ("This browser does not let the page put it on the clipboard here (it does over https and on localhost), and "
+            "the page does not show it: open slurp at such an address, or copy it in slurp's terminal.")
+
+async def copy_secret(text, label, caption=None, parent=None):
+  """A secret (a link's password, a URL with its token) to the clipboard, said so ("copied {label}"): never shown, also
+  not where the browser does not let the page (said instead: no dialog with the text) -> whether it was copied"""
+  from nicegui import ui
+  try:
+    took = await ui.run_javascript(COPY % json.dumps(text), timeout=5)
+  except TimeoutError:
+    took = None
+  if took:
+    ui.notify(f"copied {label} (the browser's clipboard)", caption=caption, timeout=4000)
+    return True
+  if parent is None or not parent.is_deleted:
+    ui.notify(f"{label}: not copied. {NOT_HERE}", type="warning", multi_line=True, timeout=12000)
   return False
