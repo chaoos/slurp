@@ -363,6 +363,8 @@ class WebUI:
         self.healing = True
         from ..cluster.remote import in_background
         in_background(self.app, self.heal, lambda _: None, group="web-ui", connection=None)
+    elif self.core.transfer_viewers: # (it stopped: its pages are gone, whether or not each said so)
+      self.core.transfers_unshown()
 
 # W of a slurp started in a shell of another slurp: its session holder is that one's, which takes the web commands only
 # from its own app

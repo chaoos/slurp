@@ -287,6 +287,13 @@ class TransferCommands:
     for tid in before:
       shown.discard(tid)
 
+  def transfers_unshown(self):
+    """(on Textual's loop) The web UI does not run (any more): no page shows anything. What its pages showed is no
+    longer shown: their transfers' runs are looked at as those nobody shows (the manager's shown, counted), whether
+    or not each page could still say that it went"""
+    for viewer in list(self.transfer_viewers):
+      self.show_for(viewer, (), False)
+
   # ---- a page's draft (the wizard's: a Transfer that is not in the store)
   @staticmethod
   def draft_of(draft):
