@@ -6,8 +6,8 @@ parts share: which link a page came through, a Copy, the snapshot and its topic.
 
 What they show is the app's snapshot of the links (core.links(): ui/webcore_links.py), heard of by the topic "links";
 linkview.py says it in words (the terminal's). A link's password and the token of its URL are dots in the snapshot
-(decision 3 of M4): only copy() asks the app for the real text, hands it to the browser's clipboard, and shows it
-nowhere."""
+(decision 3 of M4): only copy() and helper_url() ask the app for the real text, which goes to the browser's clipboard
+or, as the helper's link, to the slurp helper (Open on my computer), and is shown nowhere."""
 
 import time
 

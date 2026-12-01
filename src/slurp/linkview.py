@@ -578,9 +578,11 @@ REVOKE_THIS_VIEW = ("The browser you are using now is connected through this lin
                     "It goes blank, and you get back to slurp only from a terminal or through a new web link.")
 DISCONNECT_THIS_VIEW = ("This is the session of the browser you are using now: disconnecting it ends this very view. "
                         "It loses slurp until you log in through a web link again (this one, if it takes more logins) or use a terminal.")
-# (what is copied in a browser passes Cloudflare's servers when its page came through a Cloudflare web link)
-CLOUDFLARE_COPY = ("This page came through a Cloudflare web link: Cloudflare carries what is copied here, and can read it "
-                   "(it ends the HTTPS). An SSH web link, or slurp's terminal, passes it only between this browser and slurp.")
+# (what a browser is sent to copy, or to open with the slurp helper, passes Cloudflare's servers when its page came
+# through a Cloudflare web link: a password, a URL with its token, the helper's link of a web link with its token)
+CLOUDFLARE_COPY = ("This page came through a Cloudflare web link: Cloudflare carries what Copy and Open on my computer send "
+                   "to this browser, and can read it (it ends the HTTPS). An SSH web link, or slurp's terminal, passes it "
+                   "only between this browser and slurp.")
 # In a page of the web UI (web=True in the functions below): what the terminal says of itself ("this terminal", "this
 # very screen", "this view", the browser as another view than the one that looks) a page says of slurp's terminal and
 # of itself. A page knows the link it came through, not its session (decision 8 of M4): it says so of the link, in the

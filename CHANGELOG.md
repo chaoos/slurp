@@ -47,8 +47,9 @@ version may need the helper of the same version).
   password or a key, Cloudflare for a web link); then the link's window: its state, the commands with **Copy**, the
   slurp helper (**Open on my computer** by the browser itself, **Set up the helper…** with the setup as a download),
   **New password**, **Extend lifetime…**, **Revoke**. A link's password and the token of a web link's URL are dots in
-  the page and never sent to it as text: only **Copy** puts the real one on the browser's clipboard; a page that came
-  through a Cloudflare link says that Cloudflare carries what is copied. In the list, **Open** and **Disconnect** act
+  the page and never text in it: only **Copy** (to the browser's clipboard) and **Open on my computer** (the helper's link, for
+  the slurp helper) send the real one to the browser that clicked; a page that came through a Cloudflare link says
+  that Cloudflare carries what they send. In the list, **Open** and **Disconnect** act
   on the row chosen, the link a page came through is marked (**◀ this page**; revoking it or disconnecting a session
   of it warns that this may end this page), and a tab's drive is mounted, unmounted and remounted **on the machine
   slurp runs on**, said so in its titles. A browser may make, extend and revoke links as the terminal, web links

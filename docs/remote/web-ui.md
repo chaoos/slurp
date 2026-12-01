@@ -302,11 +302,12 @@ that is not created yet.
 **A link's window** shows its state, counted each second (Started, Valid, Relay, Logins, Host key, Sessions), what
 its relay means if a third party runs it, and, once the relay is ready, the commands for your own machine, each with
 **Copy**. **The link's password and the token in a web link's URL are dots in the page.** They are never text in it,
-nor in a tooltip, a notification or anything else sent to the browser: **Copy** puts the real password, command or
-URL on the clipboard of the browser that clicked, and says only what it copied. A browser that does not let the page
+nor in a tooltip or a notification. Only two buttons send the real one, to the browser that clicked: **Copy** puts the
+real password, command or URL on its clipboard and says only what it copied, and **Open on my computer** hands it the
+helper's link (a web link's has its token) for the slurp helper, shown nowhere. A browser that does not let the page
 write its clipboard (it does over https and on localhost) is told so, and the secret is not shown instead: open slurp
 at such an address, or copy it in slurp's terminal. On a page that came through a Cloudflare web link, a note in the
-window says that Cloudflare carries what is copied there, and can read it. The link the page came through says
+window says that Cloudflare carries what Copy and Open on my computer send, and can read it. The link the page came through says
 **◀ this page came through this link**. **New password** (the old one stops working), **Extend lifetime…** (how much
 longer, from 1 hour to 1 week), **Revoke** (asked first) and **Close** (the link stays) are the terminal's; what they
 did is said by slurp to every view. Revoke of the link the page came through warns that this may end this page, and

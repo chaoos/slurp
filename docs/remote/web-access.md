@@ -97,10 +97,12 @@ UI's own code, the same for everyone, to anyone who reaches the holder):
 
 - **The page needs the token of a live web link in its URL, every time.** The token is not passed on to the web UI,
   and the page it opens does not have it. A link's window in the web UI ([Links](web-ui.md#links)) shows a link's
-  password and the token of a web link's URL as dots: they are no text in the page, and only **Copy** sends the real
-  one to the browser that clicked, for its clipboard. That Copy travels the way the page does: through an SSH web
-  link only that browser and slurp can read it; a page that came through a Cloudflare link says that Cloudflare
-  carries what is copied, and can read it (it ends the HTTPS). A web link's token opens nothing once the link ended. (Until no link has a token of its
+  password and the token of a web link's URL as dots: they are no text in the page. Only **Copy** and **Open on my
+  computer** send the real one to the browser that clicked: Copy for its clipboard, Open on my computer as the
+  helper's link (a web link's has its token), which that browser hands to the slurp helper and shows nowhere. What
+  they send travels the way the page does: through an SSH web link only that browser and slurp can read it; a page
+  that came through a Cloudflare link says that Cloudflare carries what Copy and Open on my computer send, and can
+  read it (it ends the HTTPS). A web link's token opens nothing once the link ended. (Until no link has a token of its
   own, the web view's first token does; it is never shown.)
 - **Then a ticket for this browser** (a cookie, `slurp_web_<port>`, or `__Host-slurp_web` over HTTPS: HttpOnly,
   SameSite=Strict, no expiry date), for that link, shared by the browser's tabs. It is live until the page's socket
