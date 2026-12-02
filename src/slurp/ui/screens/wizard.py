@@ -81,6 +81,8 @@ class NewScriptScreen(ModalScreen):
     self.app.call_from_thread(self.facts_loaded, facts)
 
   def facts_loaded(self, facts):
+    if self not in self.app.screen_stack: # (closed before they came)
+      return
     self.facts = facts
     accounts = NS.account_choices(facts)
     self.query_one("#ns-account", Select).set_options(accounts)

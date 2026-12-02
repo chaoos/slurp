@@ -47,3 +47,34 @@ def test_a_relative_file_is_in_the_home(check, tmp_path, monkeypatch):
               and opened[-1:] == [str(made)], (opened, sorted(os.listdir(made.parent))))
       check("nothing in slurp's working directory", os.listdir(elsewhere) == [], os.listdir(elsewhere))
   asyncio.run(main())
+
+
+def test_closed_before_the_facts_come(check, monkeypatch, caplog):
+  """New job script closed before the cluster's facts came: they are dropped (they were put into the closed dialog's
+  fields: NoMatches, logged and said as slurp's error)"""
+  import logging
+  import threading
+  gate = threading.Event()
+  def slow():
+    gate.wait(5)
+    return Facts(partitions={"normal": Partition("normal", default=True, max_minutes=60, cpus=8)}, accounts=["a"])
+  monkeypatch.setattr(NS, "load_facts", slow)
+  caplog.set_level(logging.WARNING)
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 50)) as pilot:
+      await until(pilot, lambda: app.main is not None)
+      said = []
+      notify = app.notify
+      app.notify = lambda message, *a, **kw: said.append((message, kw.get("severity"))) or notify(message, *a, **kw)
+      app.action_new_script()
+      await until(pilot, lambda: isinstance(app.screen, NewScriptScreen))
+      screen = app.screen
+      screen.action_cancel()
+      await until(pilot, lambda: not isinstance(app.screen, NewScriptScreen))
+      gate.set()
+      await pilot.pause(0.5)
+      errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+      check("the facts dropped: nothing failed, nothing said", errors == [] and not [s for s in said if s[1] == "error"] and screen.facts is None,
+            (errors, said))
+  asyncio.run(main())
