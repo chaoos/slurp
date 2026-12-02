@@ -51,13 +51,15 @@ class ChangeFor(Scheduler):
 
   # ---- the scheduler of its worker: the app's, on Textual's loop; its error goes to the browser
   def submit(self, body, group, exclusive, name):
+    """(exclusive: start_worker has aborted the group's others already; Textual is not asked to cancel them, which
+    drops one whose thread has not started yet: its answer never came)"""
     self.started = True
     def run():
       try:
         return body()
       finally: # (aborted: nothing was said, the browser does not wait for good)
         self.finish(False)
-    return self.workers.submit(run, group, exclusive, name)
+    return self.workers.submit(run, group, False, name)
 
   def call_soon(self, fn):
     self.workers.call_soon(fn)

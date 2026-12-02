@@ -80,3 +80,23 @@ def test_categories_from_a_browser(check, monkeypatch):
       answer = await core.change_categories(local.uid, ["rename", "gone", "x"], "renaming a category")
       check("a change that no longer fits (another view deleted it): not made, said to that browser", not answer["done"] and answer["notices"], answer)
   asyncio.run(main())
+
+
+def test_an_ask_replaced_before_it_ran_is_answered(check):
+  """A newer ask of the same page started before the one before ran (Textual's workers busy): the one before is
+  answered all the same (aborted: done False), not waited for for good"""
+  from slurp.ui.webcore_actions import ChangeFor
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 45)) as pilot:
+      await until(pilot, lambda: app.main is not None)
+      askers = [ChangeFor(app), ChangeFor(app)]
+      for asker in askers: # (in one step of Textual's loop: the first one's worker has not started)
+        def work(asker=asker):
+          remote.check_cancelled()
+          asker.finish(True, "found")
+        remote.start_worker(asker, work, "categories of p1", exclusive=True, connection=None, name="loading the jobs of the categories")
+      ok = await until(pilot, lambda: all(a.answer.done() for a in askers), 3)
+      check("both answered: the newer with what it found, the one before aborted", ok and askers[1].answer.result()["result"] == "found"
+            and askers[0].answer.result()["done"] is False, [a.answer.done() for a in askers])
+  asyncio.run(main())
