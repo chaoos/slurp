@@ -74,3 +74,29 @@ def test_every_views_help_shown_by_its_question_mark(check, core):
       button.delete()
     check("the ? of each view shows the web's text and what is true everywhere, never marked as not reworded", wrong == [] and shown == KEYS, wrong)
   simulate(core, scenario)
+
+
+def test_slurps_links_in_a_help(check, core, monkeypatch):
+  """A help's links to slurp (rule:R01, guides:<heading>) are kept as #rule:… (the browser's sanitizer drops a scheme it
+  does not know) and open the catalogue at the rule, the guides at the heading, of the tab shown"""
+  from test_pages import simulate
+  from slurp.web import catalogue, guides
+  with_categories(core)
+  opened_ = []
+  monkeypatch.setattr(helptexts, "web_help", lambda key: ("A view", "See [R01](rule:R01) and [arrays](guides:arrays-and-dependencies).", True))
+  monkeypatch.setattr(catalogue, "open_catalogue", lambda panel, rule_id="": opened_.append(("rule", panel.uid, rule_id)))
+  monkeypatch.setattr(guides, "open_guides", lambda panel, anchor="": opened_.append(("guides", panel.uid, anchor)))
+  async def scenario(user, server):
+    view = await opened(user, server, core)
+    for href, want in (("#rule:R01", ("rule", view.shown, "R01")), ("#guides:arrays-and-dependencies", ("guides", view.shown, "arrays-and-dependencies"))):
+      with view.area:
+        button = web_help.help_button("MainScreen")
+      emit(button, "click", {})
+      await until(core, lambda: dialogs(user), 2)
+      doc = next(e for e in top(user).descendants() if getattr(e, "content", None) and "R01" in e.content)
+      check(f"{href}: kept in the page as such", f"]({href})" in doc.content, doc.content)
+      emit(doc, "click", href)
+      ok = await until(core, lambda: not dialogs(user), 2)
+      check("…a click: the dialog closes, the tab shown's view opens there", ok and opened_[-1:] == [want], opened_)
+      button.delete()
+  simulate(core, scenario)

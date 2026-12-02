@@ -6,21 +6,22 @@ what is true everywhere; Guides and Rule catalogue, as the terminal's. The view 
 its classes' names: "MainScreen" the job list, "JobScreen" a job, …), or the web's own (helptexts.WEB_VIEWS).
 
 Rendered as ui.markdown does it (sanitized in the browser); its links: a web address in a new browser tab, rule:R01 the
-rule catalogue at that rule, #… a heading of it; none takes slurp's page away."""
+rule catalogue at that rule, guides:<heading> the guides there (slurp's own links kept as #rule:… : the sanitizer drops a
+scheme it does not know), #… a heading of it; none takes slurp's page away."""
 
 from .. import helptexts
 
 TIP = "about this view: what it shows, what it can do" # (the terminal's, without its keys)
-# a click on a link: a web address in a new browser tab, #… the heading of that name, rule:… to slurp
+# a click on a link: a web address in a new browser tab, #rule:… and #guides:… to slurp, #… the heading of that name
 LINK = """(e) => { const a = e.target.closest('a'); if (!a) return; e.preventDefault();
   const href = a.getAttribute('href') || '';
   if (/^https?:/i.test(href)) { window.open(a.href, '_blank', 'noopener'); return; }
+  if (/^#?(rule|guides):/.test(href)) { emit(href); return; }
   if (href.startsWith('#')) {
     const slug = (t) => t.trim().toLowerCase().replace(/[^\\w\\- ]+/g, '').replace(/ /g, '-');
     const name = slug(decodeURIComponent(href.slice(1)));
     const h = [...e.currentTarget.querySelectorAll('h1, h2, h3, h4')].find((h) => slug(h.textContent) === name);
-    if (h) h.scrollIntoView({block: 'start'}); return; }
-  if (href.startsWith('rule:')) emit(href); }"""
+    if (h) h.scrollIntoView({block: 'start'}); } }"""
 
 
 def help_markdown(key):
@@ -54,8 +55,10 @@ def help_corner(key):
 async def open_help(key, client=None):
   """The help of a view, in a dialog that only shows"""
   from nicegui import context, ui
+  from .guides import own_links
   view = getattr(client or context.client, "slurp_view", None) # (the page's BrowserView)
   title, markdown = help_markdown(key)
+  markdown = own_links(markdown)
   with ui.dialog() as dialog, ui.card().style("width: min(110ch, 96vw); max-width: 96vw").props(f'data-testid="help-dialog-{key}"'):
     doc = ui.markdown(markdown).classes("w-full").style("max-height: 70vh; overflow: auto")
     doc.on("click", lambda e: rule_clicked(view, dialog, e.args), js_handler=LINK)
@@ -70,19 +73,24 @@ async def open_help(key, client=None):
   dialog.delete()
 
 def rule_clicked(view, dialog, href):
-  """A rule:R01 link of a help: the rule catalogue at that rule (the dialog closes, as the terminal's)"""
-  href = href if isinstance(href, str) else ""
-  if href.startswith("rule:") and view is not None:
+  """A link of a help to slurp: rule:R01 the rule catalogue at that rule, guides:<heading> the guides there (the dialog
+  closes, as the terminal's)"""
+  from .guides import target
+  kind, arg = target(href)
+  if kind in ("rule", "guides") and view is not None:
     dialog.close()
-    catalogue(view, href[5:])
+    if kind == "rule":
+      catalogue(view, arg)
+    else:
+      guides(view, arg)
 
-def guides(view):
-  """Guides: the guides of the tab shown (web/guides.py)"""
+def guides(view, anchor=""):
+  """Guides: the guides of the tab shown (web/guides.py), at a heading"""
   from .guides import open_guides
   from .menu import shown_panel
   panel = shown_panel(view)
   if panel is not None:
-    open_guides(panel)
+    open_guides(panel, anchor)
 
 def catalogue(view, rule_id):
   """Rule catalogue: the catalogue of the tab shown, at a rule (web/catalogue.py)"""
