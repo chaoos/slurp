@@ -135,6 +135,9 @@ version may need the helper of the same version).
 - New job script, also in a browser: Create in a tab whose session ended meanwhile says so as a write that failed
   (*…/myjob.sh: the session ended*; a browser in the dialog, which stays). It said *create failed: …* as an error of
   slurp's, logged with its traceback, and a browser's dialog said nothing.
+- New job script, also in a browser: Create says when `logs/` cannot be made next to the script (*…/logs: mkdir: …*,
+  as a write that failed; the dialog stays, the script is not left behind). The script was written and opened without
+  it, and its job's output had nowhere to go.
 - New SSH connection and a tab's SSH settings: a destination, host, user or jump host that starts with `-` is refused
   by Add, Save and Test (*the SSH destination starts with -: '…' (ssh would read it as an option)*). ssh read it as an
   option of its own: with an older OpenSSH, a destination `-oProxyCommand=…` ran its command on the machine slurp runs

@@ -82,6 +82,15 @@ def test_create(check, tmp_path, monkeypatch):
   except OSError as e:
     said = str(e)
   check("…a write that fails: OSError", said is not None)
+  os.makedirs(tmp_path / "b")
+  (tmp_path / "b" / "logs").write_text("a file, no directory")
+  try:
+    NS.create(str(tmp_path / "b" / "job.sh"), "x")
+    said = None
+  except OSError as e:
+    said = str(e)
+  check("…logs/ that cannot be made: a write that failed, said with mkdir's words; the script not left behind",
+        said and said.startswith(f"{tmp_path / 'b' / 'logs'}: mkdir:") and not os.path.exists(tmp_path / "b" / "job.sh"), said)
   class Lost:
     destination = "daint"
     def exists(self, path):
