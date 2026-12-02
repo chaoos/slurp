@@ -51,6 +51,13 @@ class LabCore:
     from slurp import linkview
     return linkview.no_links() # (no links here: the header's control is there, empty)
 
+  def start_page(self):
+    return "jobs" # (the smoke scenarios are about the job list; a tab's overview has its own)
+
+  async def update_info(self):
+    from slurp import update
+    return {"version": None, "current": update.current(), "how": "pip", "command": ""} # (no newer slurp: no ⬆)
+
   async def reload(self, uid):
     from slurp import headless
     cluster = self.cluster(uid)
