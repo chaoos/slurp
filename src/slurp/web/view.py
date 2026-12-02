@@ -17,6 +17,7 @@ class SubtabPanel:
   def init_subtabs(self):
     self.fixed = {} # subtab name -> the box of a subtab that stays
     self.views = {} # subtab name ("job <id>", "array <id>", "shell <n>", …) -> (its tab, its box, the view)
+    self.told_shown = {} # subtab name -> what its view was told last (shown_changed)
 
   def open_view(self, name, make, label=None):
     """Show the subtab of that name (its label: the name, unless given), made the first time: make(box) -> its view"""
@@ -43,6 +44,7 @@ class SubtabPanel:
       background_tasks.create(ask(), name="closing a subtab", context=self.view.client)
       return
     tab, box, view = self.views.pop(name, (None, None, None))
+    self.told_shown.pop(name, None)
     if tab is None:
       return
     end_view(view)
@@ -62,6 +64,22 @@ class SubtabPanel:
       box.visible = key == name
     for key, (_, box, _) in self.views.items():
       box.visible = key == name
+    self.tell_shown()
+
+  def tell_shown(self):
+    """The views whose being shown changed are told (a view with shown_changed(shown): e.g. what it asks of the
+    cluster only while it is shown): one is shown while its subtab is and its panel is (the page shows its tab)"""
+    panel = getattr(self, "box", None)
+    for key, (_, box, view) in list(self.views.items()):
+      tell = getattr(view, "shown_changed", None)
+      shown = bool(box.visible and (panel is None or panel.visible))
+      if tell is not None and self.told_shown.get(key) != shown:
+        self.told_shown[key] = shown
+        try:
+          tell(shown)
+        except Exception:
+          from ..state import log
+          log.exception("telling a view that it is shown or hidden")
 
 
 class TabPanel(SubtabPanel):
@@ -359,7 +377,9 @@ class BrowserView:
       self.tabs.value = TRANSFERS
     for other in self.panels.values():
       other.box.visible = False
+      other.tell_shown()
     panel.box.visible = True
+    panel.tell_shown()
     self.no_tabs.visible = False
     if sub is not None:
       panel.show(sub)
@@ -446,12 +466,14 @@ class BrowserView:
     if self.transfers_panel is not None:
       self.transfers_panel.box.visible = False
       self.transfers_panel.hidden()
+      self.transfers_panel.tell_shown()
     if uid not in self.panels:
       with self.area:
         self.panels[uid] = TabPanel(self, uid)
       self.panels[uid].update(self.rows[uid])
     for u, panel in self.panels.items():
       panel.box.visible = u == uid
+      panel.tell_shown()
     self.show_connection()
     ui.page_title(f"slurp · {self.rows[uid]['name']}")
 

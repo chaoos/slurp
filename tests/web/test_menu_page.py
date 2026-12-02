@@ -133,3 +133,36 @@ def test_job_list_of_a_category_and_notes(check, core):
     top(user).submit("new")
     check("…its answer", await task == "new")
   simulate(core, scenario)
+
+
+def test_a_view_is_told_when_it_is_shown(check, core):
+  """A view of a subtab with shown_changed(shown) is told when it is shown or hidden: its subtab chosen or another, its
+  tab shown or another, the Transfers tab (what it asks of the cluster only while shown: the categories' jobs)"""
+  from test_pages import simulate
+  with_categories(core)
+  class Told:
+    def __init__(self):
+      self.said = []
+    def shown_changed(self, shown):
+      self.said.append(shown)
+  async def scenario(user, server):
+    view = await opened(user, server, core)
+    told = Told()
+    with view.area:
+      panel = view.show_cluster(11)
+      panel.open_view("categories", lambda box: told, "Categories")
+    check("opened: shown", told.said == [True], told.said)
+    with view.area:
+      panel.show_subtab("jobs")
+      panel.show_subtab("categories")
+    check("another subtab chosen, then it again: hidden, shown", told.said == [True, False, True], told.said)
+    with view.area:
+      view.show_cluster(10)
+      view.show_cluster(11)
+      view.show_transfers()
+    check("another tab shown, its tab again, Transfers: hidden, shown, hidden", told.said == [True, False, True, False, True, False], told.said)
+    with view.area:
+      view.show_cluster(11)
+      panel.close_view("categories")
+    check("closed: not told again (its ended() ends what it does)", told.said == [True, False, True, False, True, False, True], told.said)
+  simulate(core, scenario)
