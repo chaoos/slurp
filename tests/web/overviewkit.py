@@ -51,9 +51,6 @@ def asked(core, uid, kind="overview"):
   return sum(1 for c in core.calls if c[0] == kind and c[1] == uid)
 
 def with_tabs(core):
-  """categorykit.with_categories, its connected tab with what the overview's snapshot reads of a connection (the error
-  of its last login: transferkit.connected has none) -> (local, daint, jureca)"""
+  """categorykit.with_categories -> (local, daint, jureca)"""
   from categorykit import with_categories
-  tabs = with_categories(core)
-  tabs[1].connection.error = ""
-  return tabs
+  return with_categories(core)

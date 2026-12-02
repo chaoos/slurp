@@ -122,9 +122,10 @@ def said(user):
   return list(user.notify.messages)
 
 
-def test_overview_and_a_closable_jobs(check, core):
+def test_overview_and_a_closable_jobs(check, core, caplog):
   from test_pages import simulate
   from slurp.web.overview import OverviewView
+  caplog.set_level(logging.WARNING)
   with_categories(core)
   core.start = "overview"
   async def scenario(user, server):
@@ -134,6 +135,9 @@ def test_overview_and_a_closable_jobs(check, core):
     panel = view.panels[11]
     check("start_page: the overview: shown first, Jobs not open (as the terminal)", panel.subtabs.value == "overview" and not panel.jobs_tab.visible
           and isinstance(panel.overview, OverviewView) and panel.fixed["overview"].visible and not panel.jobs.box.visible)
+    await until(core, lambda: ("overview", 11) in [c[:2] for c in core.calls], 2)
+    await until(core, lambda: False, 0.3)
+    check("…the real overview of a connected tab: no error", not errors(caplog), errors(caplog))
     choose(user, "job_list")
     ok = await until(core, lambda: panel.subtabs.value == "jobs", 2)
     check("the menu's Job list: Jobs opened and shown", ok and panel.jobs_tab.visible and panel.jobs.box.visible)
