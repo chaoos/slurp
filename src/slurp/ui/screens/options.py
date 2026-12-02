@@ -33,6 +33,7 @@ class OptionsScreen(ModalScreen):
   .op-note { color: $text-muted; height: auto; padding-left: 24; }
   #op-muted { height: 14; }
   .op-forget { margin-left: 1; }
+  #op-remembered { height: auto; }
   #op-path { color: $text-muted; height: auto; margin-top: 1; }
   #op-changed { color: $warning; height: auto; margin-top: 1; display: none; }
   #op-buttons { height: auto; align-horizontal: right; margin: 1 0; }
@@ -105,22 +106,24 @@ class OptionsScreen(ModalScreen):
         yield SelectionList(*[Selection(f"{r.id}  {r.title}", r.id, r.id in muted) for r in checks.RULES.values()],
                             id="op-muted")
         yield Static(OV.SECTIONS[6], classes="op-section")
-        entries, (tabs_label, tabs) = OV.remembered(c)
-        for entry in entries:
-          with Horizontal(classes="op-row"):
-            yield Label((icons.label(entry["icon"], entry["label"]) if entry["icon"] else entry["label"])[:23])
-            yield Static(entry["text"])
-            if entry["button"]:
-              yield Button(entry["button"], classes="op-forget", name=entry["id"], compact=True)
-        with Horizontal(classes="op-row"):
-          yield Label(tabs_label)
-          yield Static(tabs)
+        with Vertical(id="op-remembered"):
+          yield from self.remembered_rows(c)
         yield Static(OV.note("tabs"), classes="op-note")
       yield Static(OV.stored_text(), id="op-path")
       yield Static(id="op-changed", markup=False)
       with Horizontal(id="op-buttons"):
         yield Button("Cancel", id="op-cancel", compact=True)
         yield Button("Save", id="op-save", variant="primary", compact=True)
+
+  def remembered_rows(self, config):
+    """What slurp remembers, each with its Forget (one chosen here: marked so), and the tabs of the next start"""
+    entries, (tabs_label, tabs) = OV.remembered(config)
+    for entry in entries:
+      forgotten = entry["id"] in self.forget
+      yield Horizontal(Label((icons.label(entry["icon"], entry["label"]) if entry["icon"] else entry["label"])[:23]), Static(entry["text"]),
+                       *([Button(OV.FORGOTTEN if forgotten else entry["button"], classes="op-forget", name=entry["id"], disabled=forgotten,
+                                 compact=True)] if entry["button"] else []), classes="op-row")
+    yield Horizontal(Label(tabs_label), Static(tabs), classes="op-row")
 
   def on_mount(self):
     self.progress_warning()
@@ -152,6 +155,11 @@ class OptionsScreen(ModalScreen):
       if (rid in muted.selected) != (rid in now["checks_muted"]):
         (muted.select if rid in now["checks_muted"] else muted.deselect)(rid)
     self.shown = new
+    config = load_config()
+    self.forget &= {e["id"] for e in OV.remembered(config)[0] if e["button"]} # (forgotten meanwhile: nothing to forget)
+    box = self.query_one("#op-remembered", Vertical)
+    box.remove_children()
+    box.mount_all(list(self.remembered_rows(config)))
     changed = self.query_one("#op-changed", Static)
     changed.update(OV.CHANGED.format(said=said))
     changed.display = True

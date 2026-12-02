@@ -115,6 +115,34 @@ def test_the_terminals_open_options_follow_a_browsers_save(check):
   asyncio.run(main())
 
 
+def test_the_terminals_open_options_follow_a_browsers_forget(check):
+  """The terminal's Options open while a browser forgets what slurp remembers: its list of what slurp remembers shows
+  what is left (a Forget chosen there of what is left stays chosen; Save forgets it)"""
+  async def main():
+    update_config(drive_mounts={"a": {"path": "/x"}, "b": {"path": "/y"}}, progress_files={"1": "/p"})
+    app = Slurp()
+    async with app.run_test(size=(140, 50)) as pilot:
+      await until(pilot, lambda: app.main is not None)
+      core, _pushed, _server = web_runs(app)
+      app.action_options()
+      await until(pilot, lambda: isinstance(app.screen, OptionsScreen) and app.screen.query("#op-relay"))
+      op = app.screen
+      forgets = lambda: {str(b.name): (str(b.label), b.disabled) for b in op.query(".op-forget")}
+      check("what slurp remembers: two drives, progress files", set(forgets()) == {"drive:a", "drive:b", "progress_files"}, forgets())
+      next(b for b in op.query(".op-forget") if b.name == "drive:b").press() # (below the dialog's fold)
+      await pilot.pause(0.1)
+      v = (await core.options())["values"]
+      answer = await core.options_save(v, v, forget=["drive:a", "progress_files"], by="w1", page="p1")
+      await pilot.pause(0.2)
+      check("a browser forgot a drive and the progress files", answer.get("ok"), answer)
+      check("…the terminal's list shows what is left: the drive chosen there still chosen", forgets() == {"drive:b": (OV.FORGOTTEN, True)}, forgets())
+      check("…the progress files: none remembered", any("0 remembered" in str(w.render()) for w in op.query("#op-remembered Static")))
+      await pilot.click("#op-save")
+      await until(pilot, lambda: not isinstance(app.screen, OptionsScreen))
+      check("its Save forgets the drive chosen there", not load_config().get("drive_mounts"), load_config().get("drive_mounts"))
+  asyncio.run(main())
+
+
 def test_the_terminals_mute_everywhere_tells_the_browsers(check):
   """Mute … everywhere of a finding in the terminal's window: the config, the browsers told who did it (the terminal
   says its own words, once), the window checks again"""

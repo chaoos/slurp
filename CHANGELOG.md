@@ -95,7 +95,8 @@ version may need the helper of the same version).
   muted from a browser …*), and the terminal's windows check their jobs again when the muted rules changed, as after
   its own Save. The terminal's Options, open meanwhile, follows: the fields not changed in it show the new values,
   those changed in it keep theirs, and it says so (*Changed meanwhile: … What you did not change here shows the new
-  values; Save writes only what you changed.*). What the terminal saves or mutes is said to the browsers the same way.
+  values; Save writes only what you changed.*), and its list of what slurp remembers shows what a browser's Forget
+  left. What the terminal saves or mutes is said to the browsers the same way.
 - **The web UI**'s job wizard: **New job script** and **Interactive job** in the ☰ menu (as the terminal's menu
   orders them), and **New job script…** above the job list, each the terminal's dialog for the tab shown. New job
   script: the kind of job, the cluster's accounts and partitions (with their numbers), the fields a kind and a
