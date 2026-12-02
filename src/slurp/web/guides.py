@@ -37,6 +37,13 @@ TO_ELEMENT = ('(function go(n) { const e = document.getElementById("ID"); if (e 
 OWN = re.compile(r"\]\((rule|guides):")
 GUIDES_KEY = " (F1)" # (the terminal's key of the guides in the texts of the checks)
 GUIDES_WEB = " (☰ Menu → Guides)"
+# the guides' words that name the terminal's keys or windows, and the web's (checks/guides.py is both frontends': its
+# texts as the terminal has them)
+WEB_WORDS = [("(or *Interactive job*, `i` in the job list)", "(or *Interactive job* in the ☰ Menu)"),
+             ("(`n` in the job list)", "(**New job script…** above the job list, or the ☰ Menu)"),
+             ("**Quota** (`Q`) shows yours, **Old scratch files** (`X`) what the purge would take.",
+              "**Quota** (☰ Menu) shows yours, **Old files in scratch** (☰ Menu) what the purge would take."),
+             ("job window", "job view")]
 
 
 def own_links(markdown):
@@ -44,8 +51,15 @@ def own_links(markdown):
   return OWN.sub(r"](#\1:", markdown)
 
 def keyless(text):
-  """A text of the checks with the web's way to the guides where the terminal names its key (F1)"""
-  return text.replace(GUIDES_KEY, GUIDES_WEB)
+  """A text of the checks with the web's way to the guides where the terminal names its key (F1), and the job's view
+  where it names its window"""
+  return text.replace(GUIDES_KEY, GUIDES_WEB).replace("job window", "job view")
+
+def web_words(markdown):
+  """The guides as a page shows them: the web's words where the terminal's name a key or a window"""
+  for terminal, web in WEB_WORDS:
+    markdown = markdown.replace(terminal, web)
+  return markdown
 
 def target(href):
   """What a link of a document points to -> ("rule", id) | ("guides", heading) | ("anchor", heading)"""
@@ -112,7 +126,7 @@ class GuidesView:
       return
     if answer is None or self.box.is_deleted: # (the tab closed, the subtab or the page gone)
       return
-    html, headings = await asyncio.to_thread(render, guides_markdown(answer["facts"], answer["name"]))
+    html, headings = await asyncio.to_thread(render, web_words(guides_markdown(answer["facts"], answer["name"])))
     if not self.box.is_deleted:
       self.show(html, headings)
 
