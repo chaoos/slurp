@@ -13,7 +13,7 @@ from ..cluster.jobs import COLLAPSE_MIN, array_task_id, collapse_arrays, fmt_tim
 STYLE_CLASS = {"": "", "bold": "text-weight-bold", "dim": "text-grey-6", "green": "text-green-8",
                "bold green": "text-green-8 text-weight-bold", "blue": "text-blue-8", "yellow": "text-amber-9",
                "bold yellow": "text-amber-9 text-weight-bold", "red": "text-red-8", "bold red": "text-red-8 text-weight-bold",
-               "bold magenta": "text-purple-7 text-weight-bold",
+               "magenta": "text-purple-7", "bold magenta": "text-purple-7 text-weight-bold",
                # (the transfers': a path, what moves the data, the words on an arrow, …)
                "cyan": "text-cyan-8", "bold cyan": "text-cyan-8 text-weight-bold", "italic": "text-italic",
                "bold dim": "text-grey-6 text-weight-bold", "dim italic": "text-grey-6 text-italic"}

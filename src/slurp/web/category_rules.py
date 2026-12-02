@@ -33,23 +33,19 @@ CELL = '<q-td :props="props"><span v-for="p in props.value" :class="p.c" style="
 OPEN = set() # the pages (their client ids) whose list is open
 
 
-def styles():
-  from .job_actions import STYLES
-  return {**STYLES, "magenta": "text-purple-7"} # (the terminal's "in another category")
-
 def cells(parts):
   """Parts as a cell of the table takes them"""
-  classes = styles()
-  return [{"t": text, "c": classes.get(style, "")} for text, style in parts if text]
+  from .job_actions import STYLES
+  return [{"t": text, "c": STYLES.get(style, "")} for text, style in parts if text]
 
 def show(box, parts):
   """Parts in box, in a line (a new line where a text has one)"""
   from nicegui import ui
-  classes = styles()
+  from .job_actions import STYLES
   box.clear()
   with box:
     for text, style in parts:
-      ui.label(text).classes(classes.get(style, "")).style("display: inline; white-space: pre-wrap")
+      ui.label(text).classes(STYLES.get(style, "")).style("display: inline; white-space: pre-wrap")
 
 def rows_of(store, pairs):
   """The rules as the table takes them (CV.rule_rows), with the title of each (its mark's name)"""
