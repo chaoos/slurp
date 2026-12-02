@@ -44,6 +44,13 @@ def test_values_and_what_they_make(check):
                                                                               "'nonsense' is no option: write Key=Value (e.g. ForwardAgent=yes)",
                                                                               "a tab is called Alps already"]
         and SF.errors(full, ["other"]) == [], SF.errors({**full, "port": "x", "options": "nonsense"}, ["Alps"]))
+  dash = lambda what, value: f"{what} starts with -: '{value}' (ssh would read it as an option)"
+  check("…a destination, host, user or jump host that starts with - (ssh would read it as an option: -oProxyCommand=…)",
+        SF.errors({**v, "destination": " -oProxyCommand=touch /tmp/x"}) == [dash("the SSH destination", "-oProxyCommand=touch /tmp/x")]
+        and SF.errors({**full, "host": "-oProxyCommand=touch${IFS}x", "user": "-x", "jump": "-J"})
+        == [dash("the host", "-oProxyCommand=touch${IFS}x"), dash("the user", "-x"), dash("the jump", "-J")]
+        and SF.errors({**v, "destination": "me@-x"}) == [] and SF.errors({**full, "host": "a-b", "jump": "me@ela-1"}) == [],
+        SF.errors({**full, "host": "-oProxyCommand=touch${IFS}x", "user": "-x", "jump": "-J"}))
   tab = ClusterState("Alps", "daint.cscs.ch")
   tab.ssh, tab.pre_login, tab.pre_login_fallback = SF.result(full)["ssh"], "sign", True
   values, is_full = SF.values_of(tab)

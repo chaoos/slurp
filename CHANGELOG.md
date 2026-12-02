@@ -74,6 +74,10 @@ version may need the helper of the same version).
   *not connected* in its title; it said *local*. A tab closed from a browser closes the terminal's windows of it (its
   connection window with a check over it, its SSH settings, its drive), and what such a window would still do to the
   closed tab does nothing (Reconnect, Disconnect, Mount): its Reconnect logged in again for a tab no view had.
+- New SSH connection and a tab's SSH settings: a destination, host, user or jump host that starts with `-` is refused
+  by Add, Save and Test (*the SSH destination starts with -: '…' (ssh would read it as an option)*). ssh read it as an
+  option of its own: with an older OpenSSH, a destination `-oProxyCommand=…` ran its command on the machine slurp runs
+  on, and the notice of a tab added from a browser did not show it as a command.
 - New SSH connection, **From a site**: a user filled in before the site is chosen is followed by the site's jump
   host and its command before the login when it is changed afterwards (they kept the first user: *bob@ela.cscs.ch*
   stayed when the user became *alice*).

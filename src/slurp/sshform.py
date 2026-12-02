@@ -139,11 +139,17 @@ def result(values):
 def name_taken(name):
   return f"a tab is called {name} already"
 
-def errors(values, names=()):
-  """What keeps the form from being taken: [text] (the full settings' own: a port that is none, an option that is
-  none, a space in a name; a name another tab has: names, those of the other tabs)"""
+def setting_errors(values):
+  """What is wrong with the settings of the form before ssh is asked: [text] (the full settings' own: a port that is
+  none, an option that is none, a space in a name, a host that starts with -; else the destination's: one that starts
+  with -)"""
   full = settings(values)
-  out = sshsetup.option_errors(full) if full else []
+  return sshsetup.option_errors(full) if full else sshsetup.destination_errors(values.get("destination"))
+
+def errors(values, names=()):
+  """What keeps the form from being taken: [text] (setting_errors; a name another tab has: names, those of the other
+  tabs)"""
+  out = setting_errors(values)
   name = str(values.get("name") or "").strip()
   if name and name in names:
     out.append(name_taken(name))

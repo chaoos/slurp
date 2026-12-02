@@ -105,6 +105,11 @@ def test_a_browser_adds_saves_and_closes_tabs(check, home):
               (remote.connection.state, remote.connection.error))
         check("a name another tab has, a setting that is none: refused, nothing added", await core.tab_add(values(destination="x", name="nowhere")) == {"error": "a tab is called nowhere already"}
               and (await core.tab_add(values(host="h", port="99999")))["error"].startswith("the port 99999 is no port number") and len(app.clusters) == 3)
+        dash = "the SSH destination starts with -: '-oProxyCommand=touch /tmp/x' (ssh would read it as an option)"
+        check("…a destination that starts with - (an ssh option): refused by Add and by Test, nothing added, no check",
+              await core.tab_add(values(destination="-oProxyCommand=touch /tmp/x"), by="w1") == {"error": dash}
+              and await core.ssh_check(values(destination="-oProxyCommand=touch /tmp/x")) == {"error": dash}
+              and (await core.ssh_validate(values(destination="-oProxyCommand=touch /tmp/x")))["errors"] == [dash] and len(app.clusters) == 3)
         # ---- the connection window's snapshot
         snapshot = await core.connection_shown(("p1", "connection"), remote.uid)
         rows = dict(snapshot["rows"])

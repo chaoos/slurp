@@ -925,9 +925,8 @@ class AddClusterScreen(ModalScreen):
   def check_pressed(self, event):
     """The check in a window with a terminal, as the login goes (it may ask: a passphrase, a password, a code)"""
     event.stop()
-    from ...cluster import sshsetup
     destination, settings = self.query_one("#cluster-destination", Input).value.strip(), self.settings()
-    errors = sshsetup.option_errors(settings) if settings else []
+    errors = SF.setting_errors(self.values())
     if errors:
       self.notify("; ".join(errors), severity="error")
       return
@@ -947,9 +946,7 @@ class AddClusterScreen(ModalScreen):
   @on(Input.Submitted, "#cluster-destination")
   @on(Input.Submitted, "#cluster-name")
   def add_pressed(self):
-    from ...cluster import sshsetup
-    settings = self.settings()
-    errors = sshsetup.option_errors(settings) if settings else []
+    errors = SF.setting_errors(self.values())
     name = self.query_one("#cluster-name", Input).value.strip()
     if name and any(c.name == name for c in self.app.clusters if c is not self.cluster):
       errors.append(SF.name_taken(name))

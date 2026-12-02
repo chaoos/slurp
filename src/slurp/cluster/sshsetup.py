@@ -97,7 +97,19 @@ def option_errors(settings):
   for name in ("host", "user", "jump"):
     if re.search(r"\s", str(settings.get(name) or "")):
       errors.append(f"the {name} has a space: '{settings[name]}'")
+    elif str(settings.get(name) or "").startswith("-"):
+      errors.append(dash_error(f"the {name}", settings[name]))
   return errors
+
+def dash_error(what, value):
+  """A destination, host, user or jump host that starts with -: ssh would read it as an option of its own (as
+  -oProxyCommand=…, which runs a command on the machine slurp runs on), and has no use for one"""
+  return f"{what} starts with -: '{value}' (ssh would read it as an option)"
+
+def destination_errors(destination):
+  """What is wrong with an SSH destination (no full settings) before ssh is asked: [text]"""
+  destination = str(destination or "").strip()
+  return [dash_error("the SSH destination", destination)] if destination.startswith("-") else []
 
 
 def config_hosts(path=None):

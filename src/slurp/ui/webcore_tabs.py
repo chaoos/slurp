@@ -220,7 +220,7 @@ class TabCommands:
     if why:
       return {"error": why}
     destination, full = values["destination"].strip(), SF.settings(values)
-    errors = sshsetup.option_errors(full) if full else []
+    errors = SF.setting_errors(values)
     if errors:
       return {"error": "; ".join(errors)}
     if not destination and not full:
