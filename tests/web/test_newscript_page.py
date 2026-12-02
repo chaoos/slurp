@@ -9,6 +9,7 @@ tests/e2e/test_web_newjob.py.)"""
 import logging
 import os
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -161,6 +162,8 @@ def test_the_form_on_an_ssh_tab(check, core, cluster_side, caplog):
 
 
 def test_entries_local_and_not_logged_in(check, core, cluster_side, monkeypatch):
+  # (the terminal shows an SSH tab: a local tab's work bound to remote.CURRENT would run there, not with no connection)
+  monkeypatch.setattr(remote, "ssh_connection", SimpleNamespace(destination="elsewhere", ready=True))
   from test_pages import simulate
   local, daint, jureca = tabs(core)
   async def scenario(user, server):
@@ -175,6 +178,12 @@ def test_entries_local_and_not_logged_in(check, core, cluster_side, monkeypatch)
           and form.path.value == os.path.join(os.path.expanduser("~"), "myjob.sh") and cluster_side["facts"] == [(None, True)], cluster_side["facts"])
     click(button(top(user), "Cancel"))
     check("Cancel closes it, nothing written", await until(core, lambda: not dialogs(user), 2) and cluster_side["create"] == [])
+    panel, form = await open_form(user, core, view, 10, how="button")
+    await until(core, lambda: form.facts is not None, 3)
+    click(by_testid(top(user), "newscript-create"))
+    ok = await until(core, lambda: cluster_side["opened"], 3)
+    check("…its Create: written with no connection, on the machine slurp runs on", ok and [c[2:] for c in cluster_side["create"]] == [(None, True)],
+          cluster_side["create"])
     with view.area:
       view.show_cluster(12)
     choose(user, "new_script")
@@ -188,7 +197,7 @@ def test_entries_local_and_not_logged_in(check, core, cluster_side, monkeypatch)
           and not dialogs(user) and notes(user).count("log in first") == 2, (view.in_transfers, view.shown))
     panel, form = await open_form(user, core, view, 11)
     top(user).value = False # (Esc)
-    check("Esc closes it", await until(core, lambda: not dialogs(user), 2) and cluster_side["create"] == [])
+    check("Esc closes it", await until(core, lambda: not dialogs(user), 2) and len(cluster_side["create"]) == 1)
   simulate(core, scenario)
 
 

@@ -137,7 +137,9 @@ def test_the_dialog_and_submit(check, core, slurm, caplog):
   simulate(core, scenario)
 
 
-def test_failed_local_and_not_logged_in(check, core, slurm):
+def test_failed_local_and_not_logged_in(check, core, slurm, monkeypatch):
+  # (the terminal shows an SSH tab: a local tab's work bound to remote.CURRENT would run there, not with no connection)
+  monkeypatch.setattr(remote, "ssh_connection", SimpleNamespace(destination="elsewhere", ready=True))
   from test_pages import simulate
   local, daint, jureca = tabs(core)
   slurm["answer"] = SimpleNamespace(returncode=1, stdout="", stderr="sbatch: error: invalid partition specified: x\n")
