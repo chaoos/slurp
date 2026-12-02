@@ -84,7 +84,9 @@ jobs or else the one selected (`m` marks a job and moves on, `M` marks all of
 them or none, as in the job list), **In the job list** (`l`) and **Reload** (`r`). **Notes…** (`o`)
 annotates the category selected in Markdown (what it is for, how its runs
 differ, links); the window shows the notes rendered under its numbers, a
-rename takes them along.
+rename takes them along. The [web UI](../remote/web-ui.md#categories) has the
+same window with its rules, from its ☰ Menu or a click on a job's category,
+with buttons in place of the keys.
 
 ### Hidden categories
 

@@ -27,6 +27,11 @@ checks do not report), `"link_relay"` (the relay of links), `"copy"`,
 `"progress_tail_kib"` (default 64), `"progress_tail_lines"` (600),
 `"progress_pace_points"` (6).
 
+**Options** in the ☰ Menu of the [web UI](../remote/web-ui.md#options) changes
+the same settings of slurp's work from a browser (Save writes only what was
+changed in that dialog); the terminal's look (the themes, the icons, Copy) is
+shown there, and set in slurp's terminal.
+
 ## Icons
 
 Tabs, buttons, menu items, the states of jobs and the files of a folder have a

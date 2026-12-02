@@ -14,7 +14,7 @@ version may need the helper of the same version).
   the nodes; Cancel job with its why, Restart, Run array, Notes, Categorize), an array's view (cancel all of it or
   its pending tasks), and the browser's own shells, on the tab or on a job's node: they stay a while after their page
   goes (Options: *Browser shells*, 5 minutes) and come back with a reload of the same browser tab. What the job list,
-  the job window, the array window and the file windows reach by a key is a button there; the categories window, the
+  the job window, the array window, the file windows and the categories window reach by a key is a button there; the
   guides and the rest follow. See [The web UI](remote/web-ui.md). The terminal page (slurp's terminal in
   the browser, with Take over) is at `/terminal`. It needs `nicegui`, now in the `web` and `all` extras; without it the
   web links open the terminal page, as before.
@@ -75,6 +75,21 @@ version may need the helper of the same version).
   title; it said *local*. A tab closed from a browser closes the terminal's windows of it (its connection window with
   a check over it, its SSH settings, its drive), and what such a window would still do to the closed tab does nothing
   (Reconnect, Disconnect, Mount): its Reconnect logged in again for a tab no view had.
+- **The web UI**'s ☰ menu, categories and Options: **☰ Menu**, first in the header as the terminal's, with what the
+  web UI has of it: **Categories** and **Options**. Categories opens the categories window of the tab shown in a
+  subtab of the browser's, a job's category opens it at that category in a subtab of its own: the tree with its
+  counts, a category's numbers, notes with their links and jobs (asked of Slurm only while the subtab is shown), a
+  click chooses a row and its id opens the job; New, Rename, Delete, Hide, Notes…, In the job list (this browser's
+  job list filtered to it), Categorize… and Take job out (the marked jobs, else the one chosen), Reload with the
+  terminal's questions; **Rules…** with what each rule matches now, New…, Edit…, On / off, Delete and Apply now…, the
+  form with what its pattern matches as you type. A change goes to the categories as they are then: one of a
+  category or a rule another view took away meanwhile is said, not made, and every view follows at once. Options
+  changes slurp's work from a browser (what a tab starts on, the shells' scrollback, the browser shells' minutes, the
+  progress settings, the relay, the muted rules with a filter, Forget of what slurp remembers); the terminal's look
+  (its themes, icons, the Copy settings) is shown as the terminal's, set in slurp's terminal. Save writes only what
+  was changed in that dialog; what slurp refuses is said in it. A dialog open in another browser takes what was
+  saved in the fields it did not change and says so; the open job and script views check again when the muted rules
+  changed. See [The web UI: Categories](remote/web-ui.md#categories) and [Options](remote/web-ui.md#options).
 - **Options and the web UI**: what a browser saves of Options, or a rule it mutes with *Mute … everywhere*, is said in
   the terminal with who did it (*options saved from a browser (through web link …): Browser shells …*, *rule R07
   muted from a browser …*), and the terminal's windows check their jobs again when the muted rules changed, as after

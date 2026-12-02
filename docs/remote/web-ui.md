@@ -6,18 +6,19 @@ any number of browsers, each with its own view. How a browser gets there (the li
 [One slurp, several views](web-access.md); the terminal page (slurp's terminal in the browser) stays at `/terminal`.
 
 The web UI needs the Python package `nicegui` 4.1 or newer (`pip install "slurp-ui[web]"`). It has no keys of its
-own: what the job list, the job window, the array window and the file windows reach by a key is a button, a checkbox
-or a link there.
-The categories window, the guides and the rest of the terminal's windows follow; what of the transfers stays in the
-terminal is said under [Transfers](#transfers).
+own: what the job list, the job window, the array window, the file windows, the categories window and its rules reach
+by a key is a button, a checkbox or a link there.
+The guides and the rest of the terminal's windows follow; what of the transfers stays in the terminal is said under
+[Transfers](#transfers).
 
 A dialog that asks for something (Notes…, Categorize…, Cancel job's why, Restart, Run array, a progress file, where
 a shell opens, which node, the transfer wizard, its path picker, an endpoint's form, the Globus login, the setup of
 a link, Extend lifetime…, Revoke's and Disconnect's questions, the warning before a web link ends, Map a directory…,
-the SSH form, its site chooser and Browse…, the question of ✕) closes only by its buttons or Esc, as the terminal's
-windows: a click beside it leaves it open, with what you typed. One that only shows something (a file's end, a help,
-ids to copy, an endpoint's window, a link's window, the list of links, the helper's setup, a tab's connection window)
-closes also by a click beside it. A dialog with a login's terminal in it (the check of an SSH connection too) gives its
+the SSH form, its site chooser and Browse…, the question of ✕, New and Rename of a category and Delete's question, a
+rule's form, Apply now… and Delete of a rule, Options) closes only by its buttons or Esc, as the terminal's windows: a
+click beside it leaves it open, with what you typed. One that only shows something (a file's end, a help, ids to copy,
+an endpoint's window, a link's window, the list of links, the helper's setup, a tab's connection window, the rules of
+the categories) closes also by a click beside it. A dialog with a login's terminal in it (the check of an SSH connection too) gives its
 keys to that login, Esc too: only its buttons close it.
 
 ## Shared, and each browser's own
@@ -26,7 +27,8 @@ The tabs, their connections and logins, the job lists (one load per tab, for eve
 the reasons kept for cancelling, a job's checks, the memory watch of a job, and the settings are slurp's: a change in
 one browser shows in the others and in the terminal. Each browser has its own view of them: the tab it shows (a new
 browser starts on the terminal's), the subtabs it opened, the job list's sort, filter, **Only problems**, marks,
-**group arrays** and opened arrays, and its own shells. The transfers and their endpoints are slurp's too; a
+**group arrays** and opened arrays, the category chosen in a categories window with its row chosen and its marks, and
+its own shells. The transfers and their endpoints are slurp's too; a
 browser's own are whether it shows the Transfers tab, the subtabs it opened there, the sort of the list and the row
 chosen in it. The links and the tabs' drives are slurp's as well ([Links](#links)); a browser's own is only the row
 chosen in their list.
@@ -36,6 +38,12 @@ logins and losses of a tab's shell and drive links, the rules of the categories,
 slurp's threads log) go to the terminal and to every browser that shows their tab. What a transfer says on its own (a
 run ended: `done`, `failed: …`, `paused`), what a web link says (a login, its relay lost) and what someone did to a
 link (made, extended, a new password, revoked) go to the terminal and to every browser, whatever it shows.
+
+## The ☰ menu
+
+**☰ Menu**, first in the header as the terminal's, has what the web UI has of the terminal's menu, in its order:
+**Categories** (of the tab shown; from the Transfers tab it shows that tab first; without a tab it cannot be chosen)
+and **Options**. What the web UI does not have yet is not in it. A click beside it closes it.
 
 ## Tabs and connecting
 
@@ -146,6 +154,66 @@ As the terminal's array window: the overview (tasks by state, node hours, queue 
 progress (a click on a header sorts), **⊘ Cancel pending tasks** and **⊘ Cancel the whole array** (with why), Reload
 and its countdown, **?** for what it shows. Copying uses the browser's clipboard where the browser lets the page (over
 https and on localhost); elsewhere a dialog shows the ids (or the fix, or the screen) to copy by hand.
+
+## Categories
+
+**Categories** in the ☰ menu opens the categories window of the tab shown in a subtab of the page's (**◆ Categories**);
+a click on a job's category (in its view's details) opens it at that category, in a subtab of its own (**◆ category
+a/b**), one per category as in the terminal, shown again when it is open. Before the job list has read the
+categories, it says so (*Reload in the job list*) and opens nothing. It is the terminal's window ([Categories](../guide/job-list.md#categories)):
+
+- **The tree**, with how many jobs each category has, the hidden ones marked, **not categorized** (the jobs of the job
+  list in no category) at the end; a click chooses one. **New**, **Rename** (another path moves it with all it has,
+  into an existing one they merge) and **Delete** (the terminal's question: its jobs go to the category it is in)
+  under it.
+- **The category chosen**: its numbers (its jobs by state, node, CPU and GPU hours, from the first submit to the last
+  end, partitions, accounts, whether it is hidden, its rules), its notes rendered with their links (a web address
+  opens a new browser tab, a path opens in slurp), and its jobs. slurp asks Slurm for them (`sacct -j`, in chunks,
+  with the tab's connection) only while the subtab is shown; *asking Slurm … 4 s* counts meanwhile, and the jobs
+  Slurm no longer knows are named. While the cluster cannot be reached, the numbers are those of the job list's jobs.
+- **The jobs**: a click chooses a row (it is marked, and named under the table), the job's id or a double click opens
+  it in a subtab (an array: its view); the checkboxes mark rows (the header's: all or none). **Categorize…** and
+  **Take job out** work on the marked jobs, else on the one chosen, and say how many.
+- **The bar**: **↻ Reload** (the categories read again from the cluster's file, where another slurp may have changed
+  them, and the jobs asked of Slurm again), **In the job list** (this page's job list, filtered to the category:
+  `cat:a/b`), **Categorize…**, **Take job out**, **Notes…** (Markdown), **Rules…**, and **Hide jobs in this category
+  in the job list** (**Show …** again), with the terminal's questions and words.
+
+The categories are the tab's, kept on the cluster: a change from any view (a browser's, the terminal's) goes to them as
+they are then, and every view of the tab follows at once, its categories windows and job lists. A change to a category
+that another view deleted or renamed meanwhile is not made: the page says *the category … is not there any more*,
+and a window that showed it shows the category it was in. While the cluster cannot be reached a change is kept on the
+machine slurp runs on and written with the next load, as the terminal says. What is said of a change goes to the
+page that made it, as the terminal tells no other view either.
+
+### Rules
+
+**Rules…** opens the rules of the tab's categories in a dialog, as the terminal's: each rule with whether it is on,
+its pattern, its category, which jobs it takes and how many jobs of the job list it matches now; a click chooses one
+(what it does is said under the list), a double click or **Edit…** opens its form. **New…** (into the category chosen
+in the window), **Edit…**, **On / off**, **Delete** (the terminal's question; the jobs it put in stay) and **Apply
+now…** (the jobs of the job list in no category, or also those in another one, which move) act on the rule chosen.
+The form shows what the pattern matches in the job list as you type, and what is not a rule in red; Save (or Enter
+in a field) keeps it, an edit that changes nothing writes nothing. The rules run by themselves at every load of the
+job list, in every view. A rule another view deleted meanwhile is said, and nothing is done to it; Save of the form of
+such a rule says so, and a second Save makes it again, as the terminal's Save does.
+
+## Options
+
+**Options** in the ☰ menu is the terminal's dialog with its seven sections. A browser changes the settings of slurp's
+work: what a tab shows at the start (in slurp's terminal; the web UI has no overview yet), the scrollback of shells,
+**Browser shells** (how long a browser's shell outlives its page), the progress of jobs (with the terminal's warning as
+you type), the relay of links, the rules the checks do not report (a list of checkboxes, with a filter on a rule's id
+or the words of its title), and what slurp remembers with **Forget** (*forgotten (on Save)*). The terminal's look (its
+themes, the icons, the two Copy settings) is shown as *the terminal's: set in slurp's terminal*, with no field; the web
+UI keeps its own look.
+
+**Save** writes only what was changed in that dialog, into slurp's config as it is then; what slurp refuses (a number
+out of its range) is said in the dialog, which stays with what was typed. **Cancel** and Esc close it without a change.
+slurp's terminal and the other browsers are told who saved what (*options saved from a browser (through web link …):
+Browser shells …*). A dialog open in another browser meanwhile takes the new values in the fields it did not change,
+keeps what was typed in it, and says so. When the muted rules change (here, in another browser, in the terminal or
+with **Mute … everywhere**), the open job views and script views check again.
 
 ## Files and directories
 
@@ -403,5 +471,5 @@ What a page is told of links and drives is shown at its bottom left, clear of th
 **Shell…** of a running job one on a node of the job. They are this browser's own,
 not the terminal's: **Start again** after it ended, **ⓘ Help** (copying and pasting, the keys a browser keeps for
 itself, **Copy the screen**), ✕ closes it. A shell stays a while after its page goes (a reload of the same browser
-tab gets it back, as it was): *Browser shells* in Options (5 minutes; 0: it ends with its page). It ends with its tab,
+tab gets it back, as it was): *Browser shells* in [Options](#options) (5 minutes; 0: it ends with its page). It ends with its tab,
 its web link, or slurp.
