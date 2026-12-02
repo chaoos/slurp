@@ -693,21 +693,22 @@ Your quotas (and those of your groups where they use space or have a limit) on e
 used, soft limit, limit, and a bar coloured by how full it is; also what the site's own quota command says. A full
 quota (space *or* files) makes writes fail. **Reload** asks again, **Close** (or a click beside it) closes the window.
 """),
-  "ScratchScreen": ("Old scratch files", """
-Your files in `$SCRATCH` with the oldest access (or modification) time: the ones a purge deletes first. Older than the
-given days: red, close to it: yellow. An exclude regex leaves paths out.
+  "ScratchScreen": ("Old files in scratch", """
+Your files in `$SCRATCH` (or the **directory** typed) with the oldest access (or modification: **by**) time: the ones
+a purge deletes first. Older than the days in **older than**: red, close to it: yellow. An exclude regex (the field
+below them) leaves paths out.
 
-- A click on a row selects it (again: not), **Select all** selects all; **Touch selected / Touch all listed / Touch
-  all my files there** set their access time to now (after asking). Many sites do not allow keeping files this way:
-  move what you keep to permanent storage.
+- A click on a row selects it (again: not), **Select all** selects all listed (again: none); **Touch selected / Touch
+  all listed / Touch all my files there** set their access time to now (after asking). Many sites do not allow keeping
+  files this way: move what you keep to permanent storage.
 - **Search** searches again (**Abort** stops it; the tab has one search, shown by every view of it).
 """),
   "H5Screen": ("HDF5 file", """
 An HDF5 file, read in place (only the parts you look at are fetched).
 
-- The tree: groups and datasets (a group's members are listed when it is opened); beside it the one chosen:
-  attributes, shape, type, and the data in pages of 200 rows (**Rows ↑**, **Rows ↓**) and of columns (**Cols ←**,
-  **Cols →**).
+- The tree: groups and datasets (a click shows one, its arrow opens a group: its members are listed then); beside it
+  the one shown: attributes, shape, type, and the data in pages of 200 rows (**Rows ↑**, **Rows ↓**) and of columns
+  (**Cols ←**, **Cols →**). An external link opens its file in a subtab of its own.
 - The selection field takes numpy slicing like `0:10, 3` (**Apply**). A string dataset named `*.md` is rendered as
   Markdown.
 - **Reload** reads it again.
