@@ -114,6 +114,8 @@ class OptionCommands:
     if rule_id not in checks.RULES:
       return f"there is no rule {rule_id}"
     await asyncio.to_thread(OV.mute, rule_id, muted is not False)
-    await self.call(lambda: self.app.options_changed(["checks_muted"], by if isinstance(by, str) else "", page=page,
-                                                     said=OV.muted_text(rule_id, muted is not False, by if isinstance(by, str) else "")))
+    by = by if isinstance(by, str) else ""
+    told = getattr(self.app, "options_changed", None) # (an app without the views to tell: a test's stand-in of the checks)
+    if told is not None:
+      await self.call(lambda: told(["checks_muted"], by, page=page, said=OV.muted_text(rule_id, muted is not False, by)))
     return ""
