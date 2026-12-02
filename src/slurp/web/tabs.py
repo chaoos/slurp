@@ -21,10 +21,6 @@ def by(view):
   holder said it (never what the browser says of itself)"""
   return page_link(view)
 
-def not_there(what):
-  """(the stubs of M5's stage 4: its parts replace them) What a part will show is not there yet"""
-  tell(f"{what} is not there yet: see it in slurp's terminal", "warning")
-
 async def through_cloudflare(view):
   """The page came through a Cloudflare web link: Cloudflare carries what is typed in it"""
   try:
