@@ -84,7 +84,8 @@ which it warns of), and warns when the script never uses
 usual kinds of jobs (serial, OpenMP, MPI, hybrid MPI+OpenMP, GPU, array,
 dependency chain, long run with checkpoints), with the numbers of the
 cluster's partitions (cores, NUMA domains, GPUs), creates `logs/` and opens it
-in the script view.
+in the script view. The [web UI](../remote/web-ui.md#new-job-script) has it in its ☰ menu and above
+its job list.
 
 **The guides** (`F1`) explain the background with this cluster's numbers:
 Slurm in five minutes, writing a job script, common mistakes, arrays and

@@ -96,6 +96,17 @@ version may need the helper of the same version).
   its own Save. The terminal's Options, open meanwhile, follows: the fields not changed in it show the new values,
   those changed in it keep theirs, and it says so (*Changed meanwhile: … What you did not change here shows the new
   values; Save writes only what you changed.*). What the terminal saves or mutes is said to the browsers the same way.
+- **The web UI**'s job wizard: **New job script** and **Interactive job** in the ☰ menu (as the terminal's menu
+  orders them), and **New job script…** above the job list, each the terminal's dialog for the tab shown. New job
+  script: the kind of job, the cluster's accounts and partitions (with their numbers), the fields a kind and a
+  partition fill in, the file following the job's name, the script as it will be written; **Create** writes it with
+  `logs/` next to it and opens it in the browser's script view (Test, Submit…); a file that exists or a write that
+  fails is said in the dialog, which stays. On a local tab it says that it writes on the machine slurp runs on.
+  Interactive job: the account (typed, completed or picked), the partitions `sinfo` lists, the time, nodes, GPUs and
+  name write the editable `sbatch` command; **Submit** runs it once, in the login directory, says its answer in that
+  browser and loads the tab's job list again. What they ask of the cluster runs with the connection of the tab the
+  browser shows. See [The web UI: New job script](remote/web-ui.md#new-job-script) and
+  [Interactive job](remote/web-ui.md#interactive-job).
 - **Options**: Save writes only what was changed in that dialog. It wrote every setting it showed, as it was when it
   opened: what was saved meanwhile elsewhere (a rule muted with *Mute … everywhere*, a drive remembered, a theme
   chosen, another view's Options) was put back. The muted rules are written as the ones added and taken out in the

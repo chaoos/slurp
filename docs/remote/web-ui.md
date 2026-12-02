@@ -15,7 +15,7 @@ A dialog that asks for something (Notes…, Categorize…, Cancel job's why, Res
 a shell opens, which node, the transfer wizard, its path picker, an endpoint's form, the Globus login, the setup of
 a link, Extend lifetime…, Revoke's and Disconnect's questions, the warning before a web link ends, Map a directory…,
 the SSH form, its site chooser and Browse…, the question of ✕, New and Rename of a category and Delete's question, a
-rule's form, Apply now… and Delete of a rule, Options) closes only by its buttons or Esc, as the terminal's windows: a
+rule's form, Apply now… and Delete of a rule, Options, New job script, Interactive job) closes only by its buttons or Esc, as the terminal's windows: a
 click beside it leaves it open, with what you typed. One that only shows something (a file's end, a help, ids to copy,
 an endpoint's window, a link's window, the list of links, the helper's setup, a tab's connection window, the rules of
 the categories) closes also by a click beside it. A dialog with a login's terminal in it (the check of an SSH connection too) gives its
@@ -42,8 +42,9 @@ link (made, extended, a new password, revoked) go to the terminal and to every b
 ## The ☰ menu
 
 **☰ Menu**, first in the header as the terminal's, has what the web UI has of the terminal's menu, in its order:
-**Categories** (of the tab shown; from the Transfers tab it shows that tab first; without a tab it cannot be chosen)
-and **Options**. What the web UI does not have yet is not in it. A click beside it closes it.
+**Interactive job**, **New job script** and **Categories** (of the tab shown; from the Transfers tab it shows that tab
+first; without a tab they cannot be chosen) and **Options**. What the web UI does not have yet is not in it. A click
+beside it closes it.
 
 ## Tabs and connecting
 
@@ -117,8 +118,9 @@ texts, arrays as one row (▸ lists the tasks under it, in this browser), the st
 the next refresh (a click: automatic refreshing off or on, for every view), **Reload** (**Abort** while it loads),
 *finished since* and whose jobs (both the tab's: they change the list of every view). In place of the keys: a click on
 a header sorts by it, the filter field filters as `/` does (`cat:a/b`, `cat:-`), **Only problems**, the checkboxes mark
-rows (the header's: all or none; a mark the filter hides stays), **Categorize…** for the marked ones. A click on a row
-opens the job (or the array) in a subtab of this browser's, next to **Jobs**; ✕ closes it.
+rows (the header's: all or none; a mark the filter hides stays), **Categorize…** for the marked ones, **New job
+script…** (the terminal's `n` there: see [New job script](#new-job-script)). A click on a row opens the job (or the
+array) in a subtab of this browser's, next to **Jobs**; ✕ closes it.
 
 ## A job
 
@@ -154,6 +156,31 @@ As the terminal's array window: the overview (tasks by state, node hours, queue 
 progress (a click on a header sorts), **⊘ Cancel pending tasks** and **⊘ Cancel the whole array** (with why), Reload
 and its countdown, **?** for what it shows. Copying uses the browser's clipboard where the browser lets the page (over
 https and on localhost); elsewhere a dialog shows the ids (or the fix, or the screen) to copy by hand.
+
+## New job script
+
+**New job script** in the ☰ menu, or **New job script…** above the job list, opens the terminal's dialog for the tab
+shown ([Checks](../guide/checks.md)): the kind of job (serial, OpenMP, MPI, hybrid, GPU, array, chain, a long run with
+checkpoints), the account and the partition (the cluster's, asked with the tab's connection; the default partition
+first, each with its CPUs, GPUs and time limit; *default* leaves it to the cluster), the time, nodes, tasks per node,
+CPUs per task and GPUs per node (a kind or a partition chosen fills them in, the partition's numbers under them), the
+job's name (the file's name follows it, in the file's directory) and the file (first in your home there), and the script
+as it will be written, which follows every field. **Create** writes it with a `logs/` directory next to it and opens it
+in the script view in a subtab of this browser's ([A job script](#files-and-directories): Test, Submit…). A file that
+exists is not written over, and a write that fails is said: both in the dialog, which stays with what you typed. On a
+local tab the dialog says that it writes **on the machine slurp runs on**. A tab that is not logged in says *log in
+first*, as the terminal.
+
+## Interactive job
+
+**Interactive job** in the ☰ menu opens the terminal's dialog for the tab shown: the `sbatch` command of a job that
+only holds its nodes (`sleep infinity`) in an editor, with its explanation and fields that write it: the account
+(typed, completed from your accounts, or picked from them), the partition (as `sinfo` lists them on the cluster), the
+time (completed from the terminal's limits: 30 minutes to a day), nodes, GPUs per node and the job's name. The command
+stays editable and must start with `sbatch` (else it is said in the dialog, which stays). **Submit** closes it and
+runs the command once, in your login directory on the tab's cluster: a second click does nothing, and it is never sent
+again (not after a reconnect). Its answer (*submitted interactive job N*, or why `sbatch` failed) is said in this
+browser, and the tab's job list loads again; once the job runs, its view has **Shell…** on its node.
 
 ## Categories
 

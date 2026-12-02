@@ -132,6 +132,6 @@ that closes it (after asking). Notifications name the tab they belong to.
 holds a node (`sleep infinity`) in a bash editor, with fields for the account
 (one of yours or typed), the partition, the time limit, nodes, GPUs and the job
 name; the fields write the command, which stays editable. Once the job runs, its job
-window opens shells on its node.
+window opens shells on its node. The [web UI](../remote/web-ui.md#interactive-job) has it in its ☰ menu.
 
 While no subtab of a tab is open it shows its [overview](overview.md).
