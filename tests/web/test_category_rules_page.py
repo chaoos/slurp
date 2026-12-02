@@ -147,7 +147,7 @@ def test_edit_and_on_off(check, core, caplog):
   from test_pages import simulate
   caplog.set_level(logging.WARNING)
   local, daint, jureca = with_categories(core)
-  daint.categories.rules[0].update(after=5000, made="2026-11-30T09:00:00")
+  daint.categories.rules[0].update(after=5000) # (no "made": an older file's rule, as categorykit's r1)
   async def scenario(user, server):
     view = await opened(user, server, core)
     open_list(view, category="proj X/production")
@@ -169,8 +169,8 @@ def test_edit_and_on_off(check, core, caplog):
     click(f, "Save")
     ok = await until(core, lambda: changes(core), 2)
     rule = daint.categories.rule("r1")
-    check("…changed: saved through the app; it starts again (in no category: all the jobs, its \"after\" 0)", ok
-          and changes(core)[-1][0] == "set_rule" and rule["pattern"] == "ci-.*" and rule["after"] == 0 and rule["made"]
+    check("…changed: saved through the app; it starts again (in no category: all the jobs, its \"after\" 0), its \"made\" its own", ok
+          and changes(core)[-1][0] == "set_rule" and rule["pattern"] == "ci-.*" and rule["after"] == 0 and rule["made"] == ""
           and chosen(rules) == ["r1"], rule)
     click(rules, "On / off")
     ok = await until(core, lambda: not daint.categories.rule("r1")["on"], 2)

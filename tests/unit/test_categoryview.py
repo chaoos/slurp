@@ -107,6 +107,9 @@ def test_rules():
   same = CV.rule_entry(dict(rule, after=9500), "ci-[0-9]+", "CI", "new", True, pairs)
   assert same["after"] == 9500 and same["id"] == rule["id"]
   assert CV.rule_entry(dict(rule), "ci-.*", "CI", "uncategorized", True, pairs)["after"] == 0
+  assert rule["made"] and same["made"] == rule["made"]
+  old = cat.rule_entry({"id": "r0", "pattern": "x", "category": "CI", "scope": "uncategorized", "after": 0}) # (an older file's: no "made")
+  assert CV.rule_entry(old, "x", "CI", "uncategorized", True, pairs) == old # (an edit that changes nothing is the same rule: nothing written)
   parts, valid = CV.rule_preview(store, pairs, "ci-[0-9]+", "CI", "uncategorized")
   assert valid and CV.plain(parts) == "matches 1 job of the job list: 1 in no category\ne.g. ci-1\nit takes the 1 in no category, when the job list loads next"
   assert CV.rule_preview(store, pairs, "", "", "new") == ([(CV.FORM_EMPTY, "dim")], False)

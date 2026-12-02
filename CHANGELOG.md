@@ -168,6 +168,9 @@ version may need the helper of the same version).
   the shown tab's).
 - The array window: why its tasks were cancelled is kept also when it is closed before Slurm answered.
 - Categories: two changes at once (two windows, the terminal and a browser) no longer lose one.
+- Rules of the categories: a rule changed in its form keeps when it was made, and Save of a rule left as it was writes
+  nothing. A rule of an older file (one without the time it was made) got the time of the edit as when it was made,
+  so it was written to the cluster even when nothing was changed.
 - A job's check is shared by its windows (the terminal's and the browsers'): the latest one shows when the job is
   opened again.
 - Web links: each has a token of its own, and once it ended (revoked, its time limit) its URL opens nothing any more,

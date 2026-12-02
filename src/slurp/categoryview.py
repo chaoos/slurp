@@ -412,10 +412,10 @@ def rule_delete_question(rule):
 def rule_entry(rule, pattern, category, scope, on, pairs):
   """The rule of the form (rule: the one changed, None: a new one) (ValueError: what is wrong). Its "after": kept if
   it stays the same rule; a new or changed one starts again (new jobs: those above the newest of the job list; else all
-  of them)"""
+  of them). "made": a new one's now; a changed one keeps its own (none, of an older file: none)"""
   r = rule or {}
   entry = {"id": r.get("id") or uuid.uuid4().hex[:8], "pattern": pattern.strip(), "category": category, "scope": scope,
-           "on": on, "made": r.get("made") or time.strftime("%Y-%m-%dT%H:%M:%S")}
+           "on": on, "made": r.get("made", "") if rule else time.strftime("%Y-%m-%dT%H:%M:%S")}
   new = cat.rule_entry(dict(entry, after=0))
   same = r and all(r.get(k) == new[k] for k in ("pattern", "category", "scope")) and (r.get("on") or not new["on"])
   new["after"] = r.get("after", 0) if same else newest(pairs) if new["scope"] == "new" else 0
