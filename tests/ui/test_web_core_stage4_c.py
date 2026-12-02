@@ -14,8 +14,17 @@ from slurp.ui.app import Slurp
 from test_web_core_tabs import until, web_runs
 
 
+def on_a_loop():
+  try:
+    asyncio.get_running_loop()
+  except RuntimeError:
+    return False
+  return True
+
+
 def test_without_h5py(check, monkeypatch, tmp_path):
-  monkeypatch.setattr(h5view, "has_h5py", lambda: False)
+  looked = [] # (whether h5py was looked for on a loop: its import, never there)
+  monkeypatch.setattr(h5view, "has_h5py", lambda: looked.append(on_a_loop()) or False)
   bin_dir = tmp_path / "bin"
   bin_dir.mkdir()
   dump = bin_dir / "h5dump"
@@ -35,6 +44,7 @@ def test_without_h5py(check, monkeypatch, tmp_path):
       monkeypatch.setenv("PATH", "/nonexistent")
       answer = await core.h5_open(local.uid, "/x/data.h5", ("p1", "hdf5 /x/data.h5 /"))
       check("…and no h5dump there: why not", answer == {"missing": h5view.no_h5py("/x/data.h5")}, answer)
+      check("h5py looked for off the loop (its first import takes a while)", looked == [False, False], looked)
   asyncio.run(main())
 
 

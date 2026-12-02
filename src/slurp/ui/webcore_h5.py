@@ -69,7 +69,7 @@ class H5Commands:
     over its tree, "listings": {group path: (members, how many not listed)} of the groups to start (start: the path to
     show)}; without h5py on the machine slurp runs on: {"fallback": h5dump -H's text, "note", "command"} (the cluster has
     h5dump) or {"missing": what to say}; {"error": what failed}; None: the tab is closed"""
-    if not H.has_h5py():
+    if not await asyncio.to_thread(H.has_h5py): # (its first import takes a while: never on NiceGUI's loop)
       def fallback():
         if not remote.command_exists(H.FALLBACK[0]):
           return {"missing": H.no_h5py(path)}
