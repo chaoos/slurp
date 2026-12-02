@@ -44,10 +44,9 @@ def test_run_on_the_nodes(check, core, monkeypatch):
     cmd = [i for i in user.find(ui.input).elements if i.props.get("placeholder") == "command, e.g. nvidia-smi"][0]
     cmd.set_value("echo hi")
     press(user, "Run")
-    import gc
     from slurp.web.pager import Pager
-    from slurp.web.view import TabPanel
-    panel = next(o for o in gc.get_objects() if isinstance(o, TabPanel) and o.uid == 11)
+    from transferkit import view_of
+    panel = view_of(user).panels[11] # (this page's: an earlier test's page that showed tab 11 may be among all objects still)
     def output(key):
       entry = panel.views.get(f"text 9001 nodes {key}")
       return "\n".join(entry[2].lines) if entry and isinstance(entry[2], Pager) else ""
