@@ -14,10 +14,14 @@ from .webcore_actions import ActionCommands
 from .webcore_cancel import CancelCommands
 from .webcore_checks import CheckCommands
 from .webcore_diagnostics import DiagnosticCommands
+from .webcore_docs import DocCommands
 from .webcore_endpoints import EndpointCommands
+from .webcore_h5 import H5Commands
 from .webcore_links import LinkCommands, empty as no_links
 from .webcore_options import OptionCommands
+from .webcore_overview import OverviewCommands
 from .webcore_shells import ShellCommands
+from .webcore_storage import StorageCommands
 from .webcore_tabs import TabCommands
 from .webcore_transfers import TransferCommands, empty as no_transfers
 from .webcore_transferwizard import TransferWizardCommands
@@ -26,7 +30,8 @@ log = logging.getLogger("slurp")
 
 
 class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands, ShellCommands, TransferCommands,
-              TransferWizardCommands, EndpointCommands, LinkCommands, TabCommands, OptionCommands):
+              TransferWizardCommands, EndpointCommands, LinkCommands, TabCommands, OptionCommands, OverviewCommands,
+              StorageCommands, H5Commands, DocCommands):
   """What the web UI gets of the app (web/ imports nothing of slurp.ui: the app hands it this). On NiceGUI's loop it
   reads plain data the app builds on Textual's loop (update) and the tabs' shared objects (ClusterState: read only), and
   hears what the app publishes (WebServer.push, web/hub.py). What changes the app's state runs on Textual's loop:
@@ -56,6 +61,10 @@ class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands,
     self.conn_viewers = {}      # (a page's client id, a view's name) -> the tab whose connection window it shows
     self.conn_data = {}         # a tab's uid -> its window's last snapshot (replaced as a whole; None: its tab is closed)
     self.conn_facts = {}        # a tab's uid -> what its window asked of the machine (ssh -G, the ssh process's TCP)
+    # the overview, Health, Quota, scratch, HDF5, the documents, the updates (webcore_overview.py, webcore_storage.py,
+    # webcore_h5.py, webcore_docs.py)
+    self.scratch_viewers = {}   # (a page's client id, a view's name) -> the tab whose old files in scratch it shows
+    self.h5_files = {}          # a handle -> an HDF5 file a page's view has open (webcore_h5.OpenFile)
 
   def tabs(self):
     return list(self.rows)
@@ -379,6 +388,10 @@ class WebUI:
       self.core.transfers_update(tuple(self.server.pages)) # (after the tabs: an endpoint's state reads its tab's row)
       self.core.links_update(dict(self.server.pages), set(getattr(self.server, "away", ()))) # (a test's stand-in server has no away)
       self.core.connections_update(tuple(self.server.pages)) # (the connection windows some page shows)
+      if self.core.scratch_viewers or self.core.h5_files: # (of pages that are gone: their search left, their files closed)
+        pages = set(self.server.pages)
+        self.core.storage_pages(pages)
+        self.core.h5_pages(pages)
       self.app.show_warnings() # (also those of a browser's work: to the views showing their tab)
       self.server.keep_fresh()
       if not self.healing and not self.server.socket_ok():
@@ -392,6 +405,9 @@ class WebUI:
         self.core.links_gone()
       if self.core.conn_viewers or self.core.conn_data:
         self.core.connections_gone()
+      if self.core.scratch_viewers or self.core.h5_files:
+        self.core.storage_pages(set())
+        self.core.h5_pages(set())
 
 # W of a slurp started in a shell of another slurp: its session holder is that one's, which takes the web commands only
 # from its own app

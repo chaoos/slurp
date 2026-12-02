@@ -10,6 +10,10 @@ Topics (data):
               data None; published while some page shows that window
   notice      a notification nobody caused (an automatic reconnect, "connected to", a link event): (title, message,
               severity)
+  overview    the tab's overview loads, or has its answer (ui/webcore_overview.py's overview_snapshot: health, Slurm,
+              nodes, Jobs' counts, what ssh said last, the site; no secrets); Health reads the same answer
+  scratch     the tab's one search of old files in scratch changed (ui/webcore_storage.py's scratch_snapshot; None: no
+              view shows it any more): its state, its directory, the last result, an Abort with who did it
 Of no tab (published with the tab None, to every page that subscribed with uid ANY), besides tabs:
   transfers   the transfers' snapshot is a new one (core.transfers(): ui/webcore_transfers.py): the ids of the
               transfers that changed ([]: only the tab's label or the footer), None: the list itself, the endpoints
@@ -18,11 +22,14 @@ Of no tab (published with the tab None, to every page that subscribed with uid A
   links       the snapshot of the links and drives is a new one (core.links(): ui/webcore_links.py); data None
   link-notice what someone did to a link (made, extended, revoked, a new password) and what a web link says (a login,
               its relay lost): (title, message, severity, seconds), shown by every page whatever it shows
-  tab-notice  what someone did to a tab (added it, saved its SSH settings, closed it), with who did it: (the tab's
+  tab-notice  what someone did to a tab (added it, saved its SSH settings, closed it, touched files in its scratch), with who did it: (the tab's
               name, message, severity, seconds), shown by every page whatever it shows
   options     a view saved Options or muted a rule (ui/webcore_options.py): {"keys": the config keys written, "by": who
               (None: slurp's terminal; else a web link's id, "": not known), "said": the notice (shown by every page
               but the one that did it: "page", its client id)}; open dialogs and windows follow
+  update      a newer slurp is known, or it was skipped (ui/webcore_docs.py's update_snapshot: {"version": None when
+              there is none, "current", "how", "command", "by": who skipped it (None: slurp's terminal), "skipped": the
+              version skipped, else None}); the header's ⬆ follows
 Subscribers must be quick: they run on NiceGUI's loop, which serves every browser."""
 
 import logging
