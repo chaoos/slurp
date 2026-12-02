@@ -14,7 +14,7 @@ from .. import newscript as NS
 from ..cluster import remote
 from ..files import home_of
 from .files import connection
-from .job_actions import answer_of, asking, in_worker, show_parts, tell
+from .job_actions import answer_of, asking, in_worker, only_one, show_parts, tell
 
 WIDE = "width: min(120ch, 96vw); max-width: 96vw"
 FIELD = "dense outlined stack-label"
@@ -174,7 +174,7 @@ class NewScriptForm:
 
 async def open_new_script(panel):
   """New job script for the panel's tab (the TUI's action_new_script): the dialog, then the script it wrote in its view,
-  in a subtab of this browser's"""
+  in a subtab of this browser's; one at a time in a page"""
   view = panel.view
   cluster = view.core.cluster(panel.uid)
   if cluster is None:
@@ -182,6 +182,9 @@ async def open_new_script(panel):
   if cluster.destination and not (cluster.connection and cluster.connection.ready):
     tell(NS.LOG_IN_FIRST, "warning", cluster.name)
     return
-  path = await NewScriptForm(panel, home_of(cluster) or ".", not cluster.destination).ask()
+  with only_one(view, "new_script") as first:
+    if not first:
+      return
+    path = await NewScriptForm(panel, home_of(cluster) or ".", not cluster.destination).ask()
   if path and not panel.box.is_deleted and view.core.cluster(panel.uid) is not None:
     panel.open_path(path)

@@ -206,6 +206,31 @@ def test_the_tab_closed_under_it(check, core, cluster_side, caplog):
   simulate(core, scenario)
 
 
+def test_one_dialog(check, core, cluster_side):
+  from test_pages import simulate
+  tabs(core)
+  async def scenario(user, server):
+    view = await opened(user, server, core)
+    with view.area:
+      panel = view.show_cluster(11)
+    new = button(panel.jobs.box, "✚ New job script…")
+    click(new)
+    click(new) # (a double click: both come before the first one's dialog is there)
+    await until(core, lambda: False, 0.3)
+    check("New job script… clicked twice: one dialog (as the terminal's)", len(dialogs(user)) == 1 and len(cluster_side["facts"]) == 1, len(dialogs(user)))
+    choose(user, "new_script")
+    await until(core, lambda: False, 0.3)
+    check("…and the menu's entry while it is open: none more", len(dialogs(user)) == 1, len(dialogs(user)))
+    click(button(top(user), "Cancel"))
+    await until(core, lambda: not dialogs(user), 2)
+    choose(user, "new_script")
+    choose(user, "new_script")
+    ok = await until(core, lambda: dialogs(user), 2)
+    await until(core, lambda: False, 0.3)
+    check("closed: it opens again, once for the menu's entry chosen twice", ok and len(dialogs(user)) == 1, len(dialogs(user)))
+  simulate(core, scenario)
+
+
 def test_closed_while_create_runs(check, core, cluster_side, caplog):
   from test_pages import simulate
   caplog.set_level(logging.WARNING)

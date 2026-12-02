@@ -6,6 +6,7 @@ the TUI's); a job's notes and categories are the tab's, shared by every view: th
 view of the tab shows the change at once (Categorize… of the job list is here too)."""
 
 import asyncio
+import contextlib
 import shlex
 
 from .. import jobactions
@@ -18,6 +19,7 @@ from .joblist import STYLE_CLASS
 SEVERITY = {"information": None, "warning": "warning", "error": "negative"} # (the TUI's severities: ui.notify's types)
 STYLES = {**STYLE_CLASS, "dim italic": "text-grey-6 text-italic"}
 NOTES_NOTE = notes_note("in the job window", web=True) # (the TUI's, without its key: Ctrl+S saves)
+OPEN = set() # (page, kind): the dialogs of only_one that are open
 TREE_NODE = '<span v-for="p in props.node.parts" :class="p.c" style="white-space: pre">{{ p.t }}</span>'
 
 
@@ -88,6 +90,20 @@ def buttons(dialog, label, on_click):
   with ui.row().classes("w-full justify-end gap-2"):
     ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
     return ui.button(label, on_click=on_click).props("no-caps")
+
+@contextlib.contextmanager
+def only_one(view, kind):
+  """One dialog of a kind on a page, as the terminal's modal screen takes a second key: yields True to open it, False
+  while one is open (a double click's second click comes before the first one's dialog is there)"""
+  key = (view.client.id, kind)
+  if key in OPEN:
+    yield False
+    return
+  OPEN.add(key)
+  try:
+    yield True
+  finally:
+    OPEN.discard(key)
 
 def asking():
   """A dialog that asks (something typed or picked in it): only its buttons and Esc (the TUI's) close it, not a click

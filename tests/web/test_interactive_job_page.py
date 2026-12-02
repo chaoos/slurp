@@ -186,6 +186,26 @@ def test_the_tab_closed(check, core, slurm, caplog):
   simulate(core, scenario)
 
 
+def test_one_dialog(check, core, slurm):
+  from test_pages import simulate
+  tabs(core)
+  async def scenario(user, server):
+    view = await opened(user, server, core)
+    with view.area:
+      view.show_cluster(11)
+    choose(user, "interactive_job")
+    choose(user, "interactive_job") # (a double click: both come before the first one's dialog is there)
+    await until(core, lambda: False, 0.3)
+    check("Interactive job chosen twice: one dialog (as the terminal's)", len(dialogs(user)) == 1 and len(slurm["sinfo"]) == 1, len(dialogs(user)))
+    click(by_testid(top(user), "interactive-submit"))
+    ok = await until(core, lambda: slurm["sbatch"] and not dialogs(user), 3)
+    await until(core, lambda: False, 0.3)
+    check("…its Submit: sbatch once, no dialog left to submit again", ok and len(slurm["sbatch"]) == 1 and not dialogs(user), slurm["sbatch"])
+    choose(user, "interactive_job")
+    check("closed: it opens again", await until(core, lambda: dialogs(user), 2))
+  simulate(core, scenario)
+
+
 def test_the_page_gone_while_sbatch_runs(check, core, slurm, caplog):
   from test_pages import simulate
   caplog.set_level(logging.WARNING)

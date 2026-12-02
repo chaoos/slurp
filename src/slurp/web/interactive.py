@@ -17,7 +17,7 @@ from ..cluster import remote
 from ..files import home_of
 from ..newscript import LOG_IN_FIRST
 from .files import connection
-from .job_actions import answer_of, asking, command_editor, in_worker, tell
+from .job_actions import answer_of, asking, command_editor, in_worker, only_one, tell
 
 WIDE = "width: min(110ch, 96vw); max-width: 96vw"
 FIELD = "dense outlined stack-label"
@@ -130,13 +130,17 @@ async def submit(panel, args):
     await core.reload(uid)
 
 async def open_interactive_job(panel):
-  """Interactive job for the panel's tab (the TUI's action_interactive_job): the dialog, then sbatch"""
+  """Interactive job for the panel's tab (the TUI's action_interactive_job): the dialog (one at a time in a page), then
+  sbatch"""
   cluster = panel.view.core.cluster(panel.uid)
   if cluster is None:
     return
   if cluster.destination and not (cluster.connection and cluster.connection.ready):
     tell(LOG_IN_FIRST, "warning", cluster.name)
     return
-  args = await InteractiveJobForm(panel, cluster).ask()
+  with only_one(panel.view, "interactive_job") as first:
+    if not first:
+      return
+    args = await InteractiveJobForm(panel, cluster).ask()
   if args:
     await submit(panel, args)
