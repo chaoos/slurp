@@ -65,6 +65,11 @@ def find_site(site_id):
   """(it reads the packs) A site's cluster by its id (None: none)"""
   return next((c for c in SF.site_clusters() if c["id"] == site_id), None) if isinstance(site_id, str) and site_id else None
 
+def marks_of(values, site_id, red, pressed):
+  """(it waits: it stats the identity files, reads the packs) sshform.marks -> {"marks", "missing"}"""
+  marks, missing = SF.marks(values, find_site(site_id), red=[k for k in red if isinstance(k, str)], pressed=pressed)
+  return {"marks": marks, "missing": missing}
+
 
 class TabCommands:
   """(a part of WebCore: self.app, self.call, self.cluster, self.update, self.tabs are WebCore's; its state:
@@ -160,10 +165,7 @@ class TabCommands:
     values, why = clean(values)
     if why:
       return {"marks": {}, "missing": []}
-    def look():
-      marks, missing = SF.marks(values, find_site(site_id), red=[k for k in red if isinstance(k, str)], pressed=pressed is True)
-      return {"marks": marks, "missing": missing}
-    return await asyncio.to_thread(look)
+    return await asyncio.to_thread(marks_of, values, site_id, red, pressed is True)
 
   async def ssh_validate(self, values, action="Add", uid=None, site_id=None, red=()):
     """Add, Save or Test was clicked: {"errors": [what keeps the form from being taken: a port that is none, an
@@ -174,10 +176,11 @@ class TabCommands:
     if why:
       return {"errors": [why], "marks": {}, "missing": [], "said": ""}
     names = await self.call(lambda: self.tab_names(self.cluster(uid) if uid is not None else None))
-    found = await self.ssh_marks(values, site_id, red, pressed=True)
     action = action if action in ("Add", "Test") else "Add"
-    return {"errors": SF.errors(values, names if action == "Add" else ()), **found,
-            "said": SF.missing_text(action, found["missing"], values) if found["missing"] else ""}
+    def look(): # (what is said of the marks looks at the identity files again: in the thread too, never on a loop)
+      found = marks_of(values, site_id, red, True)
+      return {**found, "said": SF.missing_text(action, found["missing"], values) if found["missing"] else ""}
+    return {"errors": SF.errors(values, names if action == "Add" else ()), **await asyncio.to_thread(look)}
 
   async def ssh_config(self, values):
     """What applies to the destination as the form has it now: parts (the blocks of ~/.ssh/config of the machine slurp

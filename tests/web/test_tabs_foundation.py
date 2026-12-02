@@ -122,6 +122,27 @@ def test_the_forms_commands(check, core, monkeypatch, tmp_path):
   simulate(core, scenario)
 
 
+def test_the_identity_files_are_looked_at_in_a_thread(check, core, monkeypatch, tmp_path):
+  """Add, Save and Test of a form stat the identity files typed (a path under a mount that hangs would stop every
+  page): in a thread, never on NiceGUI's loop, what is said of them too"""
+  import threading
+  from test_pages import simulate
+  ssh_home(tmp_path, monkeypatch)
+  with_tabs(core)
+  looked, real = [], SF.field_problem
+  monkeypatch.setattr(SF, "field_problem", lambda key, value: looked.append((key, threading.get_ident())) or real(key, value))
+  async def scenario(user, server):
+    loop = threading.get_ident()
+    found = await core.ssh_validate(values(destination="x", identities="~/.ssh/nope"), "Add")
+    check("Add with an identity file that is not there: said", found["said"].startswith("Add: ~/.ssh/nope does not exist"), found)
+    check("…it was looked at in a thread only, never on the loop", any(key == "identities" for key, _ in looked)
+          and all(thread != loop for _, thread in looked), (loop, looked))
+    looked.clear()
+    await core.ssh_marks(values(identities="~/.ssh/nope"))
+    check("…the marks as the form is typed too", looked and all(thread != loop for _, thread in looked), (loop, looked))
+  simulate(core, scenario)
+
+
 def test_add_save_close(check, core):
   from test_pages import simulate
   local, daint, jureca = with_tabs(core)
