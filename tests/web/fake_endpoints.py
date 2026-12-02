@@ -8,8 +8,9 @@ from slurp.ui.webcore_endpoints import EndpointCommands
 class FakeEndpointCommands(EndpointCommands):
   cloudflare = frozenset() # the web links that go through Cloudflare (a page of the simulated browser: the link "")
 
-  def disconnect_tab(self, cluster):
+  def disconnect_tab(self, cluster, by=""):
     self.calls.append(("disconnect", cluster.uid))
+    self.disconnected_by = by
     cluster.connection = None
 
   def cloudflare_links(self):

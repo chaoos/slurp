@@ -220,7 +220,8 @@ class EndpointsView:
   async def disconnect(self):
     e = self.current()
     if e is not None and e["connected"] and e["kind"] != "local":
-      await self.core.endpoint_disconnect(e["id"])
+      from .tabs import by
+      await self.core.endpoint_disconnect(e["id"], by=by(self.panel.view)) # (a tab's: the views showing it are told who did it)
 
   async def test(self):
     e = self.current()
@@ -393,7 +394,8 @@ class EndpointWindow:
         await self.ask_facts()
 
   async def disconnect(self):
-    await self.core.endpoint_disconnect(self.eid, window=True)
+    from .tabs import by
+    await self.core.endpoint_disconnect(self.eid, window=True, by=by(self.panel.view))
 
   async def copy(self):
     from .clipboard import copy_text

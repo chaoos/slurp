@@ -906,7 +906,9 @@ class Slurp(TransfersTab, App):
 
   def tab_told(self, cluster, said, by=None):
     """What someone did to a tab's connection (Reconnect, Disconnect), to the views showing that tab (decision L1.8 of
-    M5): the browsers that show it, and the terminal when a browser did it"""
+    M5): the browsers that show it, and the terminal when a browser did it. The terminal is told whichever tab it
+    shows, titled with the tab, as of everything else that happens to a tab (notice(): "connected to …", a link's
+    events); a browser only while it shows the tab"""
     text, severity, seconds = said
     if by is not None:
       self.notify(text, title=cluster.name, severity=severity, timeout=seconds)

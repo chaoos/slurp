@@ -67,10 +67,10 @@ class EndpointCommands:
   endpoint_saving = None # one save at a time (a name is checked, then the keys are written, then it is stored)
 
   # ---- what the app is asked (overridden where there is no app: tests/web/fake_endpoints.py)
-  def disconnect_tab(self, cluster):
+  def disconnect_tab(self, cluster, by=""):
     from .. import connview as CV
     self.app.disconnect(cluster)
-    self.app.tab_told(cluster, CV.disconnect_notice(cluster.name, ""), "") # (a browser's Disconnect: the views showing the tab are told)
+    self.app.tab_told(cluster, CV.disconnect_notice(cluster.name, by), by) # (a browser's Disconnect: the views showing the tab are told who did it)
 
   def cloudflare_links(self):
     """(on Textual's loop) The ids of the web links that go through Cloudflare"""
@@ -192,16 +192,17 @@ class EndpointCommands:
       return ("say", *note)
     return await self.endpoint_connect(eid, tell, quiet=False)
 
-  async def endpoint_disconnect(self, eid, window=False):
-    """Disconnect: a tab: its session ends, it stays disconnected until Connect; a defined one: not connected until it
-    is used or tested again (window: from its window: a line in its course) -> whether anything was disconnected"""
+  async def endpoint_disconnect(self, eid, window=False, by=""):
+    """Disconnect: a tab: its session ends, it stays disconnected until Connect (by: the web link the page came
+    through: the views showing the tab are told who did it); a defined one: not connected until it is used or tested
+    again (window: from its window: a line in its course) -> whether anything was disconnected"""
     def off():
       m = self.app.transfers
       if E.is_tab(eid):
         cluster = self.tab_of(eid)
         if cluster is None or not cluster.destination or cluster.connection is None:
           return False
-        self.disconnect_tab(cluster)
+        self.disconnect_tab(cluster, by or "")
         self.transfers_changed(None)
         return True
       if m.endpoint_store.get(eid) is None or (m.endpoint_status.get(eid) or ("",))[0] != "connected":
