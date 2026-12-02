@@ -8,6 +8,7 @@ import os
 
 from .checks import engine as checks, templates
 from .cluster.remote import fs_exists, fs_write, run_cmd
+from .files import expand_path
 
 TITLE = "New job script"
 INTRO = ("Pick what kind of job; the numbers come from the cluster (change them as you need). The script is commented line "
@@ -33,6 +34,11 @@ def first_path(directory):
 def named_path(path, name, directory):
   """The file once the job's name changed: that name, in the file's directory (none typed: directory)"""
   return os.path.join(os.path.dirname(path) or directory, f"{name or 'job'}.sh")
+
+def full_path(path, directory):
+  """The file as Create writes it (directory: the tab's home): one typed relative, or with ~, is in the home, where
+  the script's --chdir and logs/ are (a local tab's was in slurp's working directory); "" if none was typed"""
+  return expand_path(path, directory) if (path or "").strip() else ""
 
 
 # ---- the cluster's facts
@@ -84,13 +90,13 @@ def script(facts, kind, name, account, partition_name, nodes, ntasks_per_node, c
   return templates.make_script(
     kind, name or NAME, account if isinstance(account, str) else "", partition_name if isinstance(partition_name, str) else "",
     number(nodes, 1), number(ntasks_per_node, 1), number(cpus_per_task, 1), number(gpus_per_node, 0), time or TIME,
-    site=facts.site if facts else {}, directory=os.path.dirname(path) or directory)
+    site=facts.site if facts else {}, directory=os.path.dirname(full_path(path, directory)) or directory)
 
 
 # ---- Create
 def create(path, text):
-  """(in a worker bound to the tab) The script into its file, never over one that exists, and a logs/ directory next to
-  it. Raises OSError (the file exists, it cannot be written)"""
+  """(in a worker bound to the tab) The script into its file (full_path's), never over one that exists, and a logs/
+  directory next to it. Raises OSError (the file exists, it cannot be written)"""
   if fs_exists(path):
     raise OSError(f"{path} exists already: pick another name")
   fs_write(path, text, exclusive=True)

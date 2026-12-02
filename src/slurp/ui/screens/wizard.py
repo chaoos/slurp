@@ -130,7 +130,7 @@ class NewScriptScreen(ModalScreen):
   @on(Button.Pressed, "#ns-create")
   def create_pressed(self, event):
     event.stop()
-    self.create(self.query_one("#ns-path", Input).value, self.text())
+    self.create(NS.full_path(self.query_one("#ns-path", Input).value, self.directory), self.text()) # (typed relative: in the home)
 
   @cluster_work("create")
   def create(self, path, text):

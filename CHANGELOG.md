@@ -114,6 +114,10 @@ version may need the helper of the same version).
   newer slurp's, one written by hand) stays: Save took it out, and said *Muted rules* saved when another field was.
   *Mute … everywhere*, a drive's mount and a progress file or pattern chosen no longer put back what a browser
   saved, muted or forgot at the same moment.
+- New job script, also in a browser: a file typed without a full path (`sim.sh`, `run/sim.sh`, `~/run/sim.sh`) is in
+  the tab's home, where the script runs. On a local tab it was written in the directory slurp was started in, with
+  `logs/` there, while the script's `--chdir` was the home, which had no `logs/`; on a cluster tab `--chdir` was the
+  relative directory, and `~` was not the home.
 - New SSH connection and a tab's SSH settings: a destination, host, user or jump host that starts with `-` is refused
   by Add, Save and Test (*the SSH destination starts with -: '…' (ssh would read it as an option)*). ssh read it as an
   option of its own: with an older OpenSSH, a destination `-oProxyCommand=…` ran its command on the machine slurp runs

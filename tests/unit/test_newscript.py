@@ -46,6 +46,12 @@ def test_file_and_script(check):
   check("the first file: myjob.sh in the home", NS.first_path("/users/me") == "/users/me/myjob.sh")
   check("the file follows the job's name, in its directory", NS.named_path("/scratch/x/myjob.sh", "sim", "/users/me") == "/scratch/x/sim.sh")
   check("…no name: job.sh; no directory typed: the home", NS.named_path("myjob.sh", "", "/users/me") == "/users/me/job.sh")
+  check("the file as Create writes it: typed relative or with ~, in the home (not in slurp's working directory)",
+        NS.full_path("sim.sh", "/users/me") == "/users/me/sim.sh" and NS.full_path("run/sim.sh", "/users/me") == "/users/me/run/sim.sh"
+        and NS.full_path("~/run/sim.sh", "/users/me") == "/users/me/run/sim.sh" and NS.full_path("/scratch/x/sim.sh", "/users/me") == "/scratch/x/sim.sh"
+        and NS.full_path("  ", "/users/me") == "")
+  text = NS.script(None, "serial", "sim", "", "", "1", "1", "1", "0", "", "run/sim.sh", "/users/me")
+  check("…the script of one typed relative runs in its directory in the home", "--chdir=/users/me/run" in text, text[:500])
   text = NS.script(facts(), "gpu", "sim", "proj2", "gpu", "1", "4", "x", "4", "02:00:00", "/scratch/x/sim.sh", "/users/me")
   check("the script of the fields: name, account, partition, time, the directory of the file", all(s in text for s in (
     "#SBATCH --job-name=sim", "#SBATCH --account=proj2", "#SBATCH --partition=gpu", "#SBATCH --time=02:00:00", "--chdir=/scratch/x",

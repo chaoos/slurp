@@ -180,10 +180,13 @@ def test_entries_local_and_not_logged_in(check, core, cluster_side, monkeypatch)
     check("Cancel closes it, nothing written", await until(core, lambda: not dialogs(user), 2) and cluster_side["create"] == [])
     panel, form = await open_form(user, core, view, 10, how="button")
     await until(core, lambda: form.facts is not None, 3)
+    type_in(form.path, "run/sim.sh")
+    made = os.path.join(os.path.expanduser("~"), "run", "sim.sh")
+    check("a file typed relative: the script runs in its directory in the home", f"--chdir={os.path.dirname(made)}" in form.preview.value)
     click(by_testid(top(user), "newscript-create"))
     ok = await until(core, lambda: cluster_side["opened"], 3)
-    check("…its Create: written with no connection, on the machine slurp runs on", ok and [c[2:] for c in cluster_side["create"]] == [(None, True)],
-          cluster_side["create"])
+    check("…its Create: written with no connection, on the machine slurp runs on, in the home (not in slurp's working directory)",
+          ok and [(c[0], *c[2:]) for c in cluster_side["create"]] == [(made, None, True)] and cluster_side["opened"][-1][2] == made, cluster_side["create"])
     with view.area:
       view.show_cluster(12)
     choose(user, "new_script")

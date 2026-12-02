@@ -142,7 +142,7 @@ class NewScriptForm:
     its path"""
     if self.creating:
       return
-    path, text = self.path.value, self.text()
+    path, text = NS.full_path(self.path.value, self.directory), self.text() # (typed relative: in the home, as the terminal)
     self.creating = True
     self.create_button.disable()
     self.say("")
