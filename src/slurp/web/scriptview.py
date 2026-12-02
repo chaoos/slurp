@@ -294,7 +294,8 @@ class ScriptView:
   async def mute(self, f):
     """Mute … everywhere: the rule into the config (the app's), then the script checked again"""
     from nicegui import ui
-    await self.core.mute_rule(f.rule.id)
+    from .tabs import by
+    await self.core.mute_rule(f.rule.id, by=by(self.panel.view), page=self.client.id) # (every other view is told)
     ui.notify(findings.MUTED.format(f.rule.id), timeout=6000, caption=self.caption())
     self.check()
 

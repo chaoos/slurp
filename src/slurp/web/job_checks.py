@@ -184,7 +184,8 @@ class ChecksSection:
   async def mute(self, f):
     """Mute … everywhere: the rule into the config (the app's: on its loop), then this job checked again"""
     from nicegui import ui
-    await self.view.core.mute_rule(f.rule.id)
+    from .tabs import by
+    await self.view.core.mute_rule(f.rule.id, by=by(self.view.panel.view), page=self.view.client.id) # (every other view is told)
     ui.notify(findings.MUTED.format(f.rule.id), timeout=6000, caption=self.caption())
     self.run()
 
