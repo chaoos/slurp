@@ -110,7 +110,7 @@ class OptionsDialog:
         self.filter = ui.input(placeholder=FILTER, on_change=lambda _e: self.filtered()) \
           .props('dense outlined clearable spellcheck="false" data-testid="options-filter"').style("width: min(34rem, 100%)")
         muted = set(v["checks_muted"])
-        with ui.column().classes("w-full gap-0 q-pa-xs rounded-borders").style("height: 14rem; overflow-y: auto; flex-wrap: nowrap; border: 1px solid #ccc") \
+        with ui.column().classes("w-full gap-0 q-pa-xs rounded-borders").style("height: 14rem; flex-shrink: 0; overflow-y: auto; flex-wrap: nowrap; border: 1px solid #ccc") \
             .props('data-testid="options-rules"'):
           for rid, title in s["rules"]:
             self.rules[rid] = ui.checkbox(f"{rid}  {title}", value=rid in muted).props(f'dense data-testid="options-rule-{rid}"') \
