@@ -16,8 +16,8 @@ from .. import optionsview as OV
 
 log = logging.getLogger(__name__)
 
-# what the web says in its own way (drafts, for Roman's OK): the terminal's dialog is the only view that changes it
-CHANGED = "Changed meanwhile: {said}. What you did not change here shows the new values; Save writes only what you changed."
+CHANGED = OV.CHANGED # (another view's Save while it is open: said as in the terminal's dialog)
+# what the web says in its own way (drafts, for Roman's OK)
 FILTER = "Filter: a rule's id or words of its title"
 ENDING = "slurp is ending"
 WIDE = "width: min(110ch, 96vw); max-width: 96vw"

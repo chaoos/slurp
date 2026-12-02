@@ -14,6 +14,11 @@ from ...config import load_config
 from ...resources import icons
 
 ICON_CHOICES, PROGRESS_FIELDS, COPY_CHOICES = OV.ICON_CHOICES, OV.PROGRESS_FIELDS, OV.COPY_CHOICES
+# (a field's widget: its id, its kind)
+WIDGETS = {"theme": ("#op-theme", Select), "theme_web": ("#op-theme-web", Select), "icons": ("#op-icons", Select),
+           "start_page": ("#op-start-page", Select), "terminal_scrollback": ("#op-scrollback", Input),
+           "web_shell_minutes": ("#op-web-shell", Input), **{key: (f"#op-{key}", Input) for key, *_ in PROGRESS_FIELDS},
+           "copy": ("#op-copy", Select), "copy_web": ("#op-copy-web", Select), "link_relay": ("#op-relay", Input)}
 
 class OptionsScreen(ModalScreen):
   DEFAULT_CSS = """
@@ -29,6 +34,7 @@ class OptionsScreen(ModalScreen):
   #op-muted { height: 14; }
   .op-forget { margin-left: 1; }
   #op-path { color: $text-muted; height: auto; margin-top: 1; }
+  #op-changed { color: $warning; height: auto; margin-top: 1; display: none; }
   #op-buttons { height: auto; align-horizontal: right; margin: 1 0; }
   #op-buttons Button { margin-left: 1; }
   """
@@ -111,6 +117,7 @@ class OptionsScreen(ModalScreen):
           yield Static(tabs)
         yield Static(OV.note("tabs"), classes="op-note")
       yield Static(OV.stored_text(), id="op-path")
+      yield Static(id="op-changed", markup=False)
       with Horizontal(id="op-buttons"):
         yield Button("Cancel", id="op-cancel", compact=True)
         yield Button("Save", id="op-save", variant="primary", compact=True)
@@ -125,11 +132,29 @@ class OptionsScreen(ModalScreen):
   def values(self):
     """What the dialog has now, as optionsview takes it"""
     q = self.query_one
-    return {"theme": q("#op-theme", Select).value, "theme_web": q("#op-theme-web", Select).value, "icons": q("#op-icons", Select).value,
-            "start_page": q("#op-start-page", Select).value, "terminal_scrollback": q("#op-scrollback", Input).value,
-            "web_shell_minutes": q("#op-web-shell", Input).value, **{key: q(f"#op-{key}", Input).value for key, *_ in PROGRESS_FIELDS},
-            "copy": q("#op-copy", Select).value, "copy_web": q("#op-copy-web", Select).value, "link_relay": q("#op-relay", Input).value,
-            "checks_muted": list(q("#op-muted", SelectionList).selected)}
+    return {**{key: q(*widget).value for key, widget in WIDGETS.items()}, "checks_muted": list(q("#op-muted", SelectionList).selected)}
+
+  def follow(self, said):
+    """Another view saved Options or muted a rule (said: what every view was told): the fields not changed here take
+    the config's values now, those changed here keep theirs (the muted rules: what was checked and unchecked here, on
+    the new ones); what it shows becomes what Save compares with; said in the dialog"""
+    if not self.query("#op-muted"): # (not drawn yet: drawn from the config as it is then)
+      self.config = load_config()
+      return
+    new = OV.values_of(load_config(), sorted(self.app.available_themes), self.app.theme)
+    now = OV.followed(self.shown, self.values(), new)
+    for key, widget in WIDGETS.items():
+      field = self.query_one(*widget)
+      if field.value != now[key]:
+        field.value = now[key]
+    muted = self.query_one("#op-muted", SelectionList)
+    for rid in checks.RULES:
+      if (rid in muted.selected) != (rid in now["checks_muted"]):
+        (muted.select if rid in now["checks_muted"] else muted.deselect)(rid)
+    self.shown = new
+    changed = self.query_one("#op-changed", Static)
+    changed.update(OV.CHANGED.format(said=said))
+    changed.display = True
 
   @on(Input.Changed, "#op-progress_tail_kib, #op-progress_tail_lines, #op-progress_pace_points")
   def progress_warning(self, event=None):

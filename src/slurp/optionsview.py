@@ -85,6 +85,7 @@ FORGET_ALL = "Forget all"
 FORGOTTEN = "forgotten (on Save)"
 REMEMBERED = (("progress_files", "progress files chosen for jobs"), ("array_progress_patterns", "progress patterns of arrays"))
 SAVED = "options saved"
+CHANGED = "Changed meanwhile: {said}. What you did not change here shows the new values; Save writes only what you changed."
 ICONS_LATER = " · the icons change at the next start"
 
 
@@ -279,6 +280,15 @@ def save(changes, forget=(), shown=None):
   keys = sorted({*changes, *(["drive_mounts"] if any(i.startswith("drive:") for i in forget) else []), *(i for i in forget if i in dict(REMEMBERED))})
   modify_config(change)
   return keys
+
+def followed(shown, now, new):
+  """An open dialog follows another view's Save (shown: what it showed, now: what it has, new: values_of the config
+  now) -> what it shows then: the fields not changed in it take the new values, those changed keep theirs; the muted
+  rules: the new ones with what was checked and unchecked in it"""
+  out = {key: new[key] if now[key] == shown[key] else now[key] for key in now if key != "checks_muted"}
+  before, mine = set(shown["checks_muted"]), set(now["checks_muted"])
+  out["checks_muted"] = sorted((set(new["checks_muted"]) | (mine - before)) - (before - mine))
+  return out
 
 def mute(rule_id, muted=True):
   """(it writes the config) A rule muted (never reported again) or reported again"""

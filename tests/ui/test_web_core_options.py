@@ -78,3 +78,38 @@ def test_options_from_a_browser(check):
         {"keys": ["link_relay"], "by": None, "said": "options saved in slurp's terminal: Relay", "page": None}]
         and await heard(pilot, app, "options saved") and not any("in slurp's terminal" in n for n in notes(app)), (published(pushed)[before:], notes(app)))
   asyncio.run(main())
+
+
+def test_the_terminals_open_options_follow_a_browsers_save(check):
+  """The terminal's Options open while a browser saves: the fields not changed there take the new values, those changed
+  there keep theirs (the muted rules too), it says so; its Save then writes what it shows (a value set back to what
+  it showed when it opened is written)"""
+  async def main():
+    update_config(checks_muted=["R07"])
+    app = Slurp()
+    async with app.run_test(size=(140, 50)) as pilot:
+      await until(pilot, lambda: app.main is not None)
+      core, _pushed, _server = web_runs(app)
+      app.action_options()
+      await until(pilot, lambda: isinstance(app.screen, OptionsScreen) and app.screen.query("#op-relay"))
+      op = app.screen
+      op.query_one("#op-relay").value = "serveo.net" # (changed here)
+      op.query_one("#op-muted").select("R08")
+      v = (await core.options())["values"]
+      answer = await core.options_save({**v, "web_shell_minutes": "20", "link_relay": "pinggy", "checks_muted": ["S07"]}, v, by="w1", page="p1")
+      await pilot.pause(0.1)
+      said = "options saved from a browser (through web link w1): Muted rules, Relay, Browser shells: kept after their page goes (minutes)"
+      check("a browser saved", answer.get("ok"), answer)
+      check("…the terminal's dialog: the field not changed there shows the new value, the one changed there keeps its own",
+            op.query_one("#op-web-shell").value == "20" and op.query_one("#op-relay").value == "serveo.net", op.values())
+      check("…the muted rules: the browser's, with the one checked there", sorted(op.query_one("#op-muted").selected) == ["R08", "S07"],
+            op.query_one("#op-muted").selected)
+      check("…it says so", op.query_one("#op-changed").display and str(op.query_one("#op-changed").render()) == OV.CHANGED.format(said=said),
+            str(op.query_one("#op-changed").render()))
+      op.query_one("#op-web-shell").value = "5" # (what it showed when it opened)
+      await pilot.click("#op-save")
+      await until(pilot, lambda: not isinstance(app.screen, OptionsScreen))
+      cfg = load_config()
+      check("its Save: what it shows is written, the minutes set back too", cfg.get("web_shell_minutes") is None and cfg.get("link_relay") == "serveo.net"
+            and cfg.get("checks_muted") == ["R08", "S07"], cfg)
+  asyncio.run(main())

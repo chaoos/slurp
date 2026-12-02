@@ -2376,11 +2376,18 @@ class Slurp(TransfersTab, App):
       if recheck:
         recheck()
 
+  def follow_options(self, said):
+    """A browser saved Options or muted a rule (said: what every view was told): the terminal's Options, open, follows"""
+    from .screens.options import OptionsScreen
+    for screen in self.screen_stack:
+      if isinstance(screen, OptionsScreen):
+        screen.follow(said)
+
   def options_changed(self, keys, by=None, page=None, said=None):
     """What a view saved of the options (keys: the config keys written; by None: the terminal, else a browser, by the
     web link its page came through, "": not known; page: that page; said: the notice, else optionsview.saved_text):
-    to every browser (the topic "options": their dialogs and windows follow); a browser's: said here, and the
-    terminal's windows check again when the muted rules changed (as after its own Save)"""
+    to every browser (the topic "options": their dialogs and windows follow); a browser's: said here, the terminal's
+    open Options follows, and its windows check again when the muted rules changed (as after its own Save)"""
     from .. import optionsview as OV
     keys = sorted(keys or ())
     if not keys:
@@ -2388,6 +2395,7 @@ class Slurp(TransfersTab, App):
     said = said or OV.saved_text(keys, by)
     if by is not None:
       self.notify(said, title="Options", timeout=6)
+      self.follow_options(said)
       if "checks_muted" in keys:
         self.recheck_screens()
     self.webui.publish(None, "options", {"keys": keys, "by": by, "said": said, "page": page})

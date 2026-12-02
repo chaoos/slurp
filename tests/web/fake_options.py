@@ -24,6 +24,9 @@ class OptionApp:
   def recheck_screens(self):
     self.rechecked += 1
 
+  def follow_options(self, said):
+    pass
+
 
 class FakeOptionCommands(OptionCommands):
   """The app's OptionCommands over the stand-in app (self.call runs at once: fake_transfers.FakeTransferCommands)"""

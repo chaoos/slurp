@@ -93,7 +93,9 @@ version may need the helper of the same version).
 - **Options and the web UI**: what a browser saves of Options, or a rule it mutes with *Mute … everywhere*, is said in
   the terminal with who did it (*options saved from a browser (through web link …): Browser shells …*, *rule R07
   muted from a browser …*), and the terminal's windows check their jobs again when the muted rules changed, as after
-  its own Save. What the terminal saves or mutes is said to the browsers the same way.
+  its own Save. The terminal's Options, open meanwhile, follows: the fields not changed in it show the new values,
+  those changed in it keep theirs, and it says so (*Changed meanwhile: … What you did not change here shows the new
+  values; Save writes only what you changed.*). What the terminal saves or mutes is said to the browsers the same way.
 - **Options**: Save writes only what was changed in that dialog. It wrote every setting it showed, as it was when it
   opened: what was saved meanwhile elsewhere (a rule muted with *Mute … everywhere*, a drive remembered, a theme
   chosen, another view's Options) was put back. The muted rules are written as the ones added and taken out in the
