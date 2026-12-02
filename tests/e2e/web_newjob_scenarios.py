@@ -69,9 +69,13 @@ async def t_web_newjob(app, pilot):
     await shot(page, "form")
     n0 = len(calls())
     await browser.run(lambda: form().get_by_test_id("newscript-create").click())
-    ok = await until(pilot, lambda: os.path.exists(path), 15)
-    check("Create: the script written on the lab, logs/ next to it", ok and f"#SBATCH --job-name={name}" in open(path).read()
-          and os.path.isdir(os.path.join(where, "logs")), ok)
+    def written(): # (the file is there empty before it is filled; logs/ comes after it, a command of its own)
+      try:
+        return f"#SBATCH --job-name={name}" in open(path).read() and os.path.isdir(os.path.join(where, "logs"))
+      except OSError:
+        return False
+    check("Create: the script written on the lab, logs/ next to it", await until(pilot, written, 15),
+          (os.path.exists(path), os.path.isdir(os.path.join(where, "logs"))))
     check("…the dialog closed, the script in the browser's script view, in its subtab", await absent(browser, form)
           and await visible(browser, lambda: page.get_by_role("tab", name=f"{name}.sh")) and await shows(browser, page, path))
     await shot(page, "script")
