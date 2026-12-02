@@ -100,3 +100,31 @@ def test_an_ask_replaced_before_it_ran_is_answered(check):
       check("both answered: the newer with what it found, the one before aborted", ok and askers[1].answer.result()["result"] == "found"
             and askers[0].answer.result()["done"] is False, [a.answer.done() for a in askers])
   asyncio.run(main())
+
+
+def test_the_terminals_reload_tells_the_browsers(check):
+  """The categories window's Reload in the terminal reads the file again (another slurp deleted a category): every
+  browser of the tab is told (jobs), its window drops what is gone as the terminal's does"""
+  from slurp.ui.screens.categories import CategoriesScreen
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 45)) as pilot:
+      await until(pilot, lambda: app.main is not None and app.cluster.loader is None)
+      core, pushed, _server = web_runs(app)
+      local = app.clusters[0]
+      local.slurm_cluster = "lab"
+      cat.change("lab", lambda st: st.add("proj/a") or st.add("proj/b"))
+      local.categories = cat.load("lab")
+      app.open_category("proj/b")
+      await until(pilot, lambda: isinstance(app.screen, CategoriesScreen))
+      screen = app.screen
+      await pilot.pause(0.3)
+      cat.change("lab", lambda st: st.delete("proj/b")) # (another slurp)
+      pushed.clear()
+      screen.action_reload()
+      ok = await until(pilot, lambda: "proj/b" not in local.categories.paths)
+      await pilot.pause(0.3)
+      check("the terminal's Reload: read again", ok)
+      check("…every browser of the tab told", any(t == "jobs" and u == local.uid for u, t, _d in pushed), pushed)
+      check("…the terminal's window shows the one it was in", screen.path == "proj", screen.path)
+  asyncio.run(main())

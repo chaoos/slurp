@@ -653,6 +653,7 @@ class CategoriesScreen(SplitScreen):
       self.app.load_categories(cluster)
       return True
     def done(_):
+      self.app.jobs_changed(cluster) # (every view of the tab: the job list's categories, the job windows, the browsers)
       self.known, self.asked = {}, set()
       self.refresh_tree()
       self.show_category()

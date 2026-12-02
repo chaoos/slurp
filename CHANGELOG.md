@@ -90,6 +90,9 @@ version may need the helper of the same version).
   was changed in that dialog; what slurp refuses is said in it. A dialog open in another browser takes what was
   saved in the fields it did not change and says so; the open job and script views check again when the muted rules
   changed. See [The web UI: Categories](remote/web-ui.md#categories) and [Options](remote/web-ui.md#options).
+- **Categories**: the categories window's Reload in the terminal (the file read again: another slurp may have changed
+  it) is followed by the job list, the job windows and the browsers of the tab; only the window itself showed it, a
+  browser kept a category another slurp had deleted until it reloaded it too.
 - **Options and the web UI**: what a browser saves of Options, or a rule it mutes with *Mute … everywhere*, is said in
   the terminal with who did it (*options saved from a browser (through web link …): Browser shells …*, *rule R07
   muted from a browser …*), and the terminal's windows check their jobs again when the muted rules changed, as after
