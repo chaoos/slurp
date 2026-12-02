@@ -4,7 +4,6 @@ matches of the lab's job list), kept in the categories' file on the cluster; App
 its category (the file again); the terminal's store follows. The file is put back as it was. Run in the logged-in app
 of a UI session (ui_scenarios.UISession), as web_connwindow_scenarios.py's."""
 import asyncio
-import inspect
 import json
 import os
 
@@ -19,23 +18,6 @@ from web_shells_scenarios import web_link
 BROWSER = "chromium"
 RUNS = [str(9010 + i) for i in range(5)] # (the lab's run10 … run14)
 
-
-def stand_in_for_the_window():
-  """While the categories window is the foundation's stub (M5 stage 2, part A: built beside this part), the menu's
-  Categories opens the rules of the tab at once, as its Rules… does -> the function that puts it back (None: the
-  window is there, its Rules… is clicked)"""
-  from slurp.web import categories
-  if "not_there" not in inspect.getsource(categories.open_categories):
-    return None
-  real = categories.open_categories
-  def open_categories(panel, path=""):
-    from nicegui import background_tasks
-    from slurp.web.category_rules import open_rules
-    background_tasks.create(open_rules(panel.view, panel.uid, path), name="the rules", context=panel.view.client)
-  categories.open_categories = open_categories
-  def back():
-    categories.open_categories = real
-  return back
 
 def file_of_lab():
   """The lab's categories as the file on the cluster has them"""
@@ -59,7 +41,6 @@ async def t_web_category_rules(app, pilot):
   browser = await asyncio.to_thread(BrowserThread(BROWSER, uis.OUT).start)
   holder = HolderThread().start()
   holder.attach_app()
-  back = stand_in_for_the_window()
   try:
     await to_job_list(app, pilot)
     link = await web_link(app, pilot, holder)
@@ -87,8 +68,7 @@ async def t_web_category_rules(app, pilot):
     async def to_rules():
       await page.get_by_test_id("menu").click()
       await page.get_by_test_id("menu-categories").click()
-      if back is None: # (the categories window: its Rules…)
-        await page.get_by_role("button", name="Rules…").filter(visible=True).first.click()
+      await page.get_by_role("button", name="Rules…").filter(visible=True).first.click() # (the categories window's)
     await browser.run(to_rules)
     check("☰ Menu → Categories → Rules…: the rules of the lab's tab", await visible(browser, rules)
           and await has(rules, "Rules of the categories") and await has(rules, "when the job list loads"), await text(rules) if await visible(browser, rules, 2000) else "")
@@ -137,8 +117,6 @@ async def t_web_category_rules(app, pilot):
     await browser.run(lambda: rules().get_by_role("button", name="Close").click())
     check("Close closes the list", await absent(browser, rules))
   finally:
-    if back is not None:
-      back()
     await to_job_list(app, pilot)
     await browser.finish(keep=len(uis.CURRENT.failed) > failed_before, label="web_category_rules")
     browser.stop()
