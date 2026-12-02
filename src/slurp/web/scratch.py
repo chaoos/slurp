@@ -111,8 +111,12 @@ class ScratchView:
       snap = await self.core.scratch_view(self.uid, self.viewer)
     except RuntimeError: # (slurp is ending)
       return
-    if self.gone(): # (it went meanwhile: it leaves again)
+    if self.gone(): # (it went meanwhile: it leaves again, also when its leave reached the app before its join)
       self.leave()
+      try:
+        await self.core.scratch_unview(self.viewer)
+      except RuntimeError:
+        pass
       return
     if snap is not None:
       self.changed(snap)
