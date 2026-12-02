@@ -251,7 +251,8 @@ def test_facts_about_and_updates(check, monkeypatch):
       facts = await core.tab_facts(local.uid)
       check("the facts for the guides: asked in a worker bound to the tab's connection", seen == [None] and facts["where"] == "Local"
             and isinstance(facts["facts"], checks.Facts), (seen, facts))
-      monkeypatch.setattr("slurp.links.holder.under_holder", lambda: False)
+      from slurp.links import holder # (not imported yet when no test before it started the holder's side)
+      monkeypatch.setattr(holder, "under_holder", lambda: False)
       about = await core.about(local.uid)
       check("About's facts: the web UI as the view, the page's tab", about["view"] == "the web UI, in a browser" and about["tab"].startswith(local.name)
             and about["version"] and about["host"], about)
