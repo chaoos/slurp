@@ -2361,7 +2361,7 @@ class Slurp(TransfersTab, App):
       if changes is None:
         return
       self.apply_theme() # (the theme of the kind of view that is active now)
-      same = (changes.get("icons") or "nerd") == icons.style()
+      same = "icons" not in changes or (changes["icons"] or "nerd") == icons.style() # (only what was changed is in changes)
       self.notify("options saved" + ("" if same else " · the icons change at the next start"), timeout=3 if same else 6)
       if "checks_muted" in changes:
         for screen in self.screen_stack:

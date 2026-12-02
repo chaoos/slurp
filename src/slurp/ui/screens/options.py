@@ -149,11 +149,11 @@ class OptionsScreen(ModalScreen):
   def save(self, event=None):
     if event is not None:
       event.stop()
-    changes, errors, _warnings = OV.validate(self.values())
+    changes, errors, _warnings = OV.validate(self.values(), self.shown) # (only what was changed here: L2.3)
     if errors:
       self.notify(errors[0], severity="error")
       return
-    OV.save(changes, self.forget)
+    OV.save(changes, self.forget, self.shown)
     self.dismiss(changes)
 
   @on(Button.Pressed, "#op-cancel")

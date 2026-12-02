@@ -75,6 +75,10 @@ version may need the helper of the same version).
   title; it said *local*. A tab closed from a browser closes the terminal's windows of it (its connection window with
   a check over it, its SSH settings, its drive), and what such a window would still do to the closed tab does nothing
   (Reconnect, Disconnect, Mount): its Reconnect logged in again for a tab no view had.
+- **Options**: Save writes only what was changed in that dialog. It wrote every setting it showed, as it was when it
+  opened: what was saved meanwhile elsewhere (a rule muted with *Mute … everywhere*, a drive remembered, a theme
+  chosen, another view's Options) was put back. The muted rules are written as the ones added and taken out in the
+  dialog, a forgotten drive is taken out of the drives as they are then.
 - New SSH connection and a tab's SSH settings: a destination, host, user or jump host that starts with `-` is refused
   by Add, Save and Test (*the SSH destination starts with -: '…' (ssh would read it as an option)*). ssh read it as an
   option of its own: with an older OpenSSH, a destination `-oProxyCommand=…` ran its command on the machine slurp runs
