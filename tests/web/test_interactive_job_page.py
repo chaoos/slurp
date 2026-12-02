@@ -186,6 +186,25 @@ def test_the_tab_closed(check, core, slurm, caplog):
   simulate(core, scenario)
 
 
+def test_the_page_gone_while_sbatch_runs(check, core, slurm, caplog):
+  from test_pages import simulate
+  caplog.set_level(logging.WARNING)
+  tabs(core)
+  async def scenario(user, server):
+    view = await opened(user, server, core)
+    await open_form(user, core, view, 11)
+    slurm["hold"] = threading.Event()
+    click(by_testid(top(user), "interactive-submit"))
+    await until(core, lambda: slurm["sbatch"], 3)
+    user.client.delete() # (reloaded, or its browser tab closed)
+    slurm["hold"].set()
+    ok = await until(core, lambda: reloads(core), 3)
+    check("its page gone while sbatch runs: submitted, the tab's job list loads again all the same (the terminal's and the other browsers')",
+          ok and reloads(core) == [("reload", 11)] and len(slurm["sbatch"]) == 1, reloads(core))
+    check("nothing logged as an error", not errors(caplog), errors(caplog))
+  simulate(core, scenario)
+
+
 def test_two_browsers(check, core, slurm):
   from nicegui import core as ngcore
   from nicegui.testing import User

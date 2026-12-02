@@ -121,11 +121,12 @@ async def submit(panel, args):
     except (OSError, subprocess.TimeoutExpired) as e: # (the tab's connection went: said as sbatch's failure)
       return SimpleNamespace(returncode=255, stdout="", stderr=str(e))
   res = await in_worker(PageScheduler(panel.view.client), connection(panel), work, "submit", "submit", exclusive=False)
-  if res is None or panel.view.client.is_deleted:
+  if res is None:
     return
   message, severity = jobactions.submitted_text(res)
-  tell(message, severity, caption, 12 if severity == "error" else 6)
-  if severity != "error" and core.cluster(uid) is not None:
+  if not panel.view.client.is_deleted:
+    tell(message, severity, caption, 12 if severity == "error" else 6)
+  if severity != "error" and core.cluster(uid) is not None: # (also with the page gone: the list is every view's)
     await core.reload(uid)
 
 async def open_interactive_job(panel):
