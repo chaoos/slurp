@@ -17,7 +17,7 @@ pytest.importorskip("nicegui")
 from fake_stage4 import fake_pypi  # noqa: E402
 from nicekit import emit  # noqa: E402
 from slurp import VERSION_TEXT, helptexts, update  # noqa: E402
-from slurp.web import about, catalogue, clusterinfo, guides, menu, quota, scratch  # noqa: E402
+from slurp.web import about, catalogue, clusterinfo, files, guides, menu, quota, scratch  # noqa: E402
 
 
 def errors(caplog):
@@ -142,21 +142,21 @@ def test_overview_and_a_closable_jobs(check, core, caplog):
     ok = await until(core, lambda: panel.subtabs.value == "jobs", 2)
     check("the menu's Job list: Jobs opened and shown", ok and panel.jobs_tab.visible and panel.jobs.box.visible)
     with view.area:
-      panel.open_job("9001")
+      files.open_text(panel, "t", "a text", "hello") # (a subtab that asks nothing of the tab's fake connection)
     with view.area:
       panel.show_jobs()
       panel.close_jobs()
-    check("✕ of Jobs: the subtab shown before it (the job), as the terminal", panel.subtabs.value == "job 9001" and not panel.jobs_tab.visible)
+    check("✕ of Jobs: the subtab shown before it (the text), as the terminal", panel.subtabs.value == "text t" and not panel.jobs_tab.visible)
     with view.area:
-      panel.close_view("job 9001")
+      panel.close_view("text t")
     check("…the last one closed: the overview", panel.subtabs.value == "overview")
     with view.area:
       panel.show_jobs()
-      panel.open_job("9001")
+      files.open_text(panel, "t", "a text", "hello") # (a subtab that asks nothing of the tab's fake connection)
       panel.show_overview()
-      panel.show_subtab("job 9001")
-      panel.subtabs.set_value("job 9001")
-      panel.close_view("job 9001")
+      panel.show_subtab("text t")
+      panel.subtabs.set_value("text t")
+      panel.close_view("text t")
     check("a subtab closed: the one shown before it", panel.subtabs.value == "overview", panel.subtabs.value)
   simulate(core, scenario)
   core.start = "jobs"
