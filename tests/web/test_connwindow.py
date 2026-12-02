@@ -342,8 +342,9 @@ def test_its_tab_is_closed_meanwhile(check, core, monkeypatch):
     await until(core, lambda: len(dialogs(user)) == 2, 2)
     await core.tab_close(12, by="")
     ok = await until(core, lambda: window_of(user) is None and win.dialog.is_deleted and core.conn_viewers == {}, 3)
-    check("its tab closed while the window is open: it says so and closes, the app hears that no page shows it", ok and "jureca: its tab is closed" in notes(user)
-          and notes(user).count("jureca: its tab is closed") == 1 and 12 not in view.rows, notes(user))
+    check("its tab closed while the window is open: it closes, the app hears that no page shows it; said is who closed the tab, once, and nothing more",
+          ok and notes(user)[-1] == "tab jureca closed from a browser" and notes(user).count("tab jureca closed from a browser") == 1
+          and not any("its tab is closed" in n for n in notes(user)) and 12 not in view.rows, notes(user))
     check("…what a button of it opened is not its own: it stays, to end its own way", forms and not forms[0].is_deleted and forms[0].value and dialogs(user) == forms, dialogs(user))
     forms[0].close()
     await until(core, lambda: not dialogs(user), 2)

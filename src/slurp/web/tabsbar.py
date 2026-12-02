@@ -9,8 +9,8 @@ every browser (core.tab_add, core.tab_close: ui/webcore_tabs.py). The question's
 (core.tab_close_question); who added or closed a tab the app says to every browser itself (the topic "tab-notice":
 BrowserView shows it, in this browser too: it is its answer). This page says only what the app refused. A page loses a
 closed tab by the topic "tabs" (BrowserView.update: its panel ends, it shows another tab, or NO_TABS); the dialogs of
-that tab which the page has open go with it (closes_with_tab: the close question, where a shell opens, Open a
-directory…, Map a directory, the setup of a link to it)."""
+that tab which the page has open go with it (web/tabs.py's closes_with_tab: the close question, where a shell opens,
+Open a directory…, Map a directory, the setup of a link to it, its SSH settings, its check, its connection window)."""
 
 import weakref
 
@@ -109,17 +109,9 @@ async def ask(view, uid, title, message, label):
     with ui.row().classes("w-full justify-end gap-2"):
       ui.button("No", on_click=lambda: dialog.submit(False)).props("flat no-caps")
       ui.button(label, color="negative", on_click=lambda: dialog.submit(True)).props("no-caps")
+  from .tabs import closes_with_tab
   end = closes_with_tab(view, uid, dialog)
   try:
     return bool(await answer_of(dialog))
   finally:
     end()
-
-def closes_with_tab(view, uid, dialog):
-  """A dialog of a tab (it asks about the tab, or for something on it) goes when its tab is closed by another view,
-  as closed without an answer -> the function that ends this (call it when the dialog closes). Every browser is told
-  who closed the tab: nothing more is said"""
-  def tabs_changed(rows):
-    if all(row["id"] != uid for row in rows) and not dialog.is_deleted:
-      dialog.submit(None)
-  return view.hub.subscribe(view.client, None, "tabs", tabs_changed)

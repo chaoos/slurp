@@ -315,8 +315,8 @@ def test_the_form_of_a_tabs_settings(check, core, monkeypatch, tmp_path):
     count = len(notes(user))
     await core.tab_close(12, by="")
     await until(core, lambda: dialogs(user) == [], 3)
-    check("its tab closed in some view while the form is open: said, the form goes, nothing saved", await first is False and dialogs(user) == []
-          and "its tab is closed" in notes(user)[count:], notes(user)[count:])
+    check("its tab closed in some view while the form is open: the form goes, nothing saved; said is who closed the tab, and nothing more", await first is False
+          and dialogs(user) == [] and len(notes(user)[count:]) == 1 and notes(user)[-1].endswith(" closed from a browser"), notes(user)[count:])
     # ---- no form
     count = len(notes(user))
     check("the local tab has no SSH settings (as in the terminal): said, no form", await start(view, sshform.edit_settings, 10) is False and dialogs(user) == []

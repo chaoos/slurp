@@ -9,7 +9,7 @@ The form asks: only its buttons and Esc close it. What it shows and what its val
 the machine slurp runs on is asked there), and Add and Save are the app's too (core.tab_add, core.tab_save, with the
 web link the page came through: the app logs it and says to every view who did it, with a command typed here). What the
 app refuses (a port that is none, a name another tab has, settings another view saved meanwhile, …) is said in the
-form, which stays open with what was typed. Nothing secret is typed here: the paths of the identity files, the command
+form, which stays open with what was typed. A tab's form goes when another view closes its tab. Nothing secret is typed here: the paths of the identity files, the command
 before the login and the ssh options are settings; a passphrase or a password is asked by the check's terminal or the
 tab's login. A reload loses a form that is not saved."""
 
@@ -168,12 +168,11 @@ class SshForm:
       button.set_enabled(not on)
 
   def tabs_changed(self):
-    """(a tab's form) Its tab was closed meanwhile, in some view: said, the form goes (with what is open over it)"""
+    """(a tab's form) Its tab was closed meanwhile, in some view: the form goes, with what is open over it, as closed
+    without an answer (every browser is told who closed the tab: nothing more is said, as of every dialog of a tab)"""
     from nicegui import ui
-    from .tabs import GONE, tell
     if self.dialog.is_deleted or self.uid in self.view.rows:
       return
-    tell(GONE, "warning", self.data["name"])
     for inner in [e for e in self.card.descendants() if isinstance(e, ui.dialog) and e.value]: # (Browse…)
       inner.submit(None)
     self.dialog.submit(False)
@@ -353,7 +352,7 @@ class SshForm:
       elif "nothing" in check:
         tell(check["nothing"], timeout=4)
       else:
-        await open_check(self.view, check)
+        await open_check(self.view, check if self.uid is None else {**check, "uid": self.uid}) # (a tab's: it goes with its tab)
     finally:
       if not self.gone():
         self.working(False)

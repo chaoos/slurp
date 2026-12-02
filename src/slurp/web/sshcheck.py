@@ -119,15 +119,27 @@ class CheckTerminal:
 
 async def open_check(view, check):
   """The check of a connection (check: core.ssh_check's or core.tab_check's {"what", "title", "argv"}) in a terminal
-  of this page, in a dialog that only its buttons close (Again, Close), until it is closed"""
+  of this page, in a dialog that only its buttons close (Again, Close), until it is closed. With "uid" in check (the
+  check of a tab: its window's Check…, Test of its settings): it goes with its tab when another view closes that, a
+  check that runs ended"""
   from contextlib import nullcontext
-  from .tabs import through_cloudflare
+  from .tabs import closes_with_tab, through_cloudflare
   cloudflare = await through_cloudflare(view) # (what is typed in the terminal passes Cloudflare then: said over it)
   if view.client.is_deleted:
+    return
+  uid = check.get("uid")
+  if uid is not None and uid not in view.rows: # (its tab was closed while the page was asked: no check of it)
+    from .tabs import GONE, tell
+    tell(GONE, "warning")
     return
   # (the page's own, not the asking dialog's: a form or a window that goes under it (its tab closed) does not take a
   # running check and its terminal with it, unended)
   area = getattr(view, "area", None)
   with area if area is not None else nullcontext():
     terminal = CheckTerminal(view, check, cloudflare)
-  await terminal.answer()
+  end = closes_with_tab(view, uid, terminal.dialog) if uid is not None else None
+  try:
+    await terminal.answer()
+  finally:
+    if end is not None:
+      end()

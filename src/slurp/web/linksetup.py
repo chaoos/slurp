@@ -93,7 +93,7 @@ class LinkSetup:
       self.build(data)
       end = None
       if not web and self.uid is not None: # (a link to a tab's shell or drive: its tab closed by another view, the setup goes with it)
-        from .tabsbar import closes_with_tab
+        from .tabs import closes_with_tab
         end = closes_with_tab(self.view, self.uid, self.dialog)
       try:
         return await answer_of(self.dialog)

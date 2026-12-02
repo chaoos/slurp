@@ -227,7 +227,7 @@ async def drive_window(view, uid):
           link.tooltip(data["can_link"])
       timer = ui.timer(1.0, draw) # (the seconds of a mount that connects, of the next attempt)
     end = links.subscribe(view, draw)
-    from .tabsbar import closes_with_tab
+    from .tabs import closes_with_tab
     end_tab = closes_with_tab(view, uid, dialog) # (its tab closed by another view: the window goes with it)
     draw()
     return await answer_of(dialog)

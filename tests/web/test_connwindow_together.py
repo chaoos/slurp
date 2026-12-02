@@ -121,8 +121,8 @@ def test_two_browsers_with_the_window_of_one_tab(check, core, caplog):
       count = len(notes(other))
       await core.tab_close(11, by="w1")
       ok = await until(core, lambda: not dialogs(other) and core.conn_viewers == {}, 3)
-      check("the tab is closed (by the first browser): the other's window says so and closes", ok and "daint: its tab is closed" in notes(other)[count:]
-            and "tab daint closed from a browser (through web link w1)" in notes(other)[count:] and window_of(other) is None, notes(other)[count:])
+      check("the tab is closed (by the first browser): the other's window closes, its page hears who closed the tab", ok
+            and notes(other)[count:] == ["tab daint closed from a browser (through web link w1)"] and window_of(other) is None, notes(other)[count:])
       check("nothing raised in a page", errors(caplog) == [], errors(caplog))
     finally:
       await other.http_client.aclose()

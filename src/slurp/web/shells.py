@@ -775,7 +775,7 @@ async def ask_where(title, nodes=None, node=None, missing="", panel=None):
         own.disable()
         own.tooltip(missing)
       ui.button("In slurp", on_click=lambda: dialog.submit("slurp")).props("no-caps")
-  from .tabsbar import closes_with_tab
+  from .tabs import closes_with_tab
   end = closes_with_tab(panel.view, panel.uid, dialog) if panel is not None else None
   try:
     where = await dialog

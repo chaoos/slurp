@@ -12,8 +12,9 @@ browser keeps where the window is scrolled to and what has the focus. What a but
 tab's uid; what it did the app says to the views showing the tab: the page says only what was refused.
 
 The window only shows and acts: a click beside it closes it too (it asks nothing: Disconnect does not ask in the
-terminal either). What its buttons open (the SSH form, the check, the list of links) is no part of it: it stays when
-the window goes with its tab."""
+terminal either). It goes when another view closes its tab (every browser is told who did: the window says nothing
+more). What its buttons open (the SSH form, the check, the list of links) is no part of it: the form and the check of
+the tab go with the tab themselves, the list is of the tab the page shows then."""
 
 from .. import connview as CV
 from . import tabs as T
@@ -26,7 +27,6 @@ MACHINE_NOTE = ("What ssh makes of the destination, the ssh process and its TCP 
 SECTIONS = {"SSH process": "SSH process on the machine slurp runs on"} # (a section's title in the TUI -> here)
 LINKS_TIP = "the links and the drive of this tab: its shells and directories for your own terminal, the web links" # (the TUI's window has them in it)
 LINKS_OTHER_TIP = LINKS_TIP + " (this page shows the tab then)" # (the window of a tab the page does not show: from the Endpoints)
-CLOSED = "{name}: {gone}" # (its tab was closed while the window was open)
 ENDING = "slurp is ending"
 
 BORDER = {"good": "#2e7d32", "warn": "#ff8f00", "bad": "#c62828"} # (the TUI's $success, $warning, $error border)
@@ -137,8 +137,7 @@ class ConnectionWindow:
     snapshot = self.core.connection(self.uid)
     if snapshot is None:
       if self.uid not in self.view.rows: # (its tab was closed; None while its row is there: the row goes in a moment)
-        T.tell(CLOSED.format(name=self.name, gone=T.GONE) if self.name else T.GONE, "warning")
-        self.dialog.close()
+        self.dialog.close() # (every browser is told who closed the tab: nothing more is said, as of every dialog of a tab)
       return
     self.name = snapshot["name"]
     if snapshot["title"] != self.shown_title:
@@ -211,7 +210,7 @@ class ConnectionWindow:
             button.enable()
 
   def refused(self, why):
-    """What the app refused, said (a tab that is closed: the window says it itself as it closes)"""
+    """What the app refused, said (a tab that is closed: the window goes, every browser is told who closed it)"""
     if why and not self.client.is_deleted and (why != T.GONE or self.uid in self.view.rows):
       T.tell(f"{self.name}: {why}" if self.name and not why.startswith(self.name) else why, "warning")
 

@@ -46,6 +46,16 @@ def subscribe_connection(view, uid, fn):
   return view.hub.subscribe(view.client, uid, "connection", lambda _data=None: fn())
 
 # ---- a tab of this browser
+def closes_with_tab(view, uid, dialog):
+  """A dialog of a tab (it asks about the tab, or for something on it, or shows it) goes when its tab is closed by
+  another view, as closed without an answer -> the function that ends this (call it when the dialog closes). Every
+  browser is told who closed the tab (the app's notice): the dialog says nothing more. (A dialog made in the tab's
+  panel needs none of it: it goes with the panel.)"""
+  def tabs_changed(rows):
+    if all(row["id"] != uid for row in rows) and not dialog.is_deleted:
+      dialog.submit(None)
+  return view.hub.subscribe(view.client, None, "tabs", tabs_changed)
+
 async def show_new(view, uid, login=True):
   """Show the tab the app just added for this page (core.tab_add's uid): its row comes with the app's next publish.
   login: its login shows in this browser at once (this browser asked for the tab: as Connect) -> its panel, None: the
@@ -95,4 +105,4 @@ async def check_tab(view, uid):
   if "error" in check:
     tell(check["error"], "warning")
     return
-  await open_check(view, check)
+  await open_check(view, {**check, "uid": uid}) # (the check of a tab: it goes with its tab)
