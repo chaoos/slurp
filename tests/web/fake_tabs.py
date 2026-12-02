@@ -70,6 +70,10 @@ class TabApp:
     self.tab_said(cluster.name, SF.added_notice(SF.facts(cluster), by), by)
     return cluster
 
+  def offline(self, cluster):
+    from slurp import joblist
+    return joblist.offline(cluster)
+
   def connect_from_view(self, cluster):
     self.core.calls.append(("connect", cluster.uid))
     return True

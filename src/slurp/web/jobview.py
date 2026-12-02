@@ -13,7 +13,7 @@ from .joblist import STYLE_CLASS, with_symbol
 SECTION = "text-subtitle1 text-primary text-weight-bold q-mt-sm" # (a section's title: the TUI's .section)
 
 
-LINKS = ("array", "job") # (the links the web follows in M1; the categories' and the guides' come with their windows)
+LINKS = ("array", "job", "category") # (the links the web follows; the guides' come with their window)
 # a click on a link in notes: a web address in a new browser tab; any other (a path) to slurp, which opens it. The page
 # itself stays (its subtabs, its dialogs; a relative link would go to the holder, which has no such page)
 NEW_TAB = """(e) => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); const href = a.getAttribute('href') || '';
@@ -227,12 +227,20 @@ class JobView:
           row.on("click", lambda _, e=e: self.open_entry(e))
 
   def link(self, target):
-    """A click on a link of the details: the array, the job a kept reason names (its view; an array's: the array's)"""
+    """A click on a link of the details: the array, the job a kept reason names (its view; an array's: the array's),
+    the job's category (the categories window there, in a subtab of its own: web/categories.py)"""
     from nicegui import ui
     from ..cancel import find_job
     kind, _, arg = target.partition(":")
     if kind == "array":
       self.panel.open_array(self.jid.partition("_")[0])
+    elif kind == "category":
+      from .categories import open_categories
+      cluster = self.cluster()
+      store = cluster.categories if cluster is not None else None
+      category = store.category_of(self.jid) if store is not None else ""
+      if category:
+        open_categories(self.panel, category)
     elif kind == "job":
       cluster = self.cluster()
       found = find_job(cluster.jobs, arg) if cluster is not None else None

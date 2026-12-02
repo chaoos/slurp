@@ -287,8 +287,8 @@ def test_a_reload_replaces_the_one_that_runs(check, core, monkeypatch):
 
 def test_notes_and_links(check, core, monkeypatch, tmp_path):
   """The notes: their web addresses as links, which open in a new browser tab (slurp's page stays); the paths in them
-  that exist (looked up in the background, against the job's directory and variables) as links, which open in slurp; a
-  link the web does not follow yet (the category's) is plain text, without its tip"""
+  that exist (looked up in the background, against the job's directory and variables) as links, which open in slurp; the
+  job's category as a link with its tip: a click opens the categories window there (web/categories.py)"""
   from slurp.cluster import details
   from slurp.cluster.categories import Store
   from slurp.web.jobview import NEW_TAB
@@ -330,7 +330,12 @@ def test_notes_and_links(check, core, monkeypatch, tmp_path):
     view.panel.show_subtab("job 9001")
     category = [e for e in user.client.elements.values() if isinstance(e, ui.label) and e.text == "proj/prod"]
     tips = [e for e in user.client.elements.values() if isinstance(e, ui.label) and "a click: the category" in e.text]
-    check("the category: plain text (its window comes later), no tip", category and "cursor-pointer" not in category[0].classes
-          and not tips, (category and category[0].classes, [t.text for t in tips]))
+    check("the category: a link, with its tip", category and "cursor-pointer" in category[0].classes and len(tips) == 1,
+          (category and category[0].classes, [t.text for t in tips]))
+    from slurp.web import categories
+    opened = []
+    monkeypatch.setattr(categories, "open_categories", lambda panel, path="": opened.append((panel, path)))
+    emit(category[0], "click", {})
+    check("…a click: the categories window at the job's category, in this tab's panel", opened == [(view.panel, "proj/prod")], opened)
   from test_pages import simulate
   simulate(core, scenario)

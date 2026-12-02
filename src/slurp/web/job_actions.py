@@ -9,6 +9,7 @@ import asyncio
 import shlex
 
 from .. import jobactions
+from ..categoryview import notes_note
 from ..cluster import remote
 from ..cluster.jobs import array_task_id, restart_args, with_array_spec
 from ..resources.icons import ICONS
@@ -16,8 +17,7 @@ from .joblist import STYLE_CLASS
 
 SEVERITY = {"information": None, "warning": "warning", "error": "negative"} # (the TUI's severities: ui.notify's types)
 STYLES = {**STYLE_CLASS, "dim italic": "text-grey-6 text-italic"}
-NOTES_NOTE = ("Markdown: # headings, **bold**, - lists, `code`, [links](https://…). Shown in the job window. Empty: no "
-              "notes.") # (the TUI's, without its key: Ctrl+S saves)
+NOTES_NOTE = notes_note("in the job window", web=True) # (the TUI's, without its key: Ctrl+S saves)
 TREE_NODE = '<span v-for="p in props.node.parts" :class="p.c" style="white-space: pre">{{ p.t }}</span>'
 
 
@@ -165,12 +165,13 @@ async def run_array_dialog(parent, args, states, ids):
   update()
   return await answer_of(dialog)
 
-async def notes_dialog(jid, text):
-  """Notes' dialog (the TUI's NotesScreen): the job's notes in Markdown -> the text ("": none), or None"""
+async def notes_dialog(jid, text, what=None, shown="in the job window"):
+  """Notes' dialog (the TUI's NotesScreen): the job's notes in Markdown (what: of what else, e.g. a category's path;
+  shown: where they are shown) -> the text ("": none), or None"""
   from nicegui import ui
   with asking() as dialog, ui.card().classes("w-full max-w-4xl"):
-    ui.label(f"Notes of job {jid}").classes("text-weight-bold")
-    ui.label(NOTES_NOTE).classes("text-grey-7")
+    ui.label(f"Notes of {what}" if what else f"Notes of job {jid}").classes("text-weight-bold")
+    ui.label(notes_note(shown, web=True)).classes("text-grey-7")
     editor = ui.textarea(value=text).props('outlined autofocus input-style="min-height: 18rem"').classes("w-full")
     buttons(dialog, "Save", lambda: dialog.submit(editor.value))
   return await answer_of(dialog)

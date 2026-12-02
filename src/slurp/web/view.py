@@ -145,6 +145,14 @@ class TabPanel(SubtabPanel):
     if not await self.view.core.connect(self.uid):
       self.asked = False
 
+  def show_jobs(self, filter=None):
+    """The job list (its subtab, as the terminal's l of the categories window); filter: its filter set to that (a
+    category's: cat:a/b)"""
+    self.subtabs.set_value(self.HOME)
+    self.show_subtab(self.HOME)
+    if filter is not None:
+      self.jobs.filter_input.value = filter # (its on_change: the list filtered)
+
   # ---- subtabs (this browser's)
   def row_opened(self, row):
     """A row of the job list opened: its job, or its array"""
@@ -234,6 +242,8 @@ class BrowserView:
     from nicegui import ui
     from ..resources import logo
     with ui.header().classes("items-center gap-3 py-1"):
+      from . import menu
+      menu.add_menu(self) # (☰ Menu, first: as the terminal's)
       ui.html(logo.svg(size=32, boxed=True), sanitize=False) # (slurp's own drawing)
       ui.label("slurp").classes("text-xl font-bold")
       self.tabs = ui.tabs(on_change=lambda e: self.show(e.value)).props("dense inline-label no-caps")
@@ -261,6 +271,7 @@ class BrowserView:
     self.hub.subscribe(self.client, None, "transfer-notice", self.transfer_notice)
     self.hub.subscribe(self.client, None, "link-notice", self.link_notice)
     self.hub.subscribe(self.client, None, "tab-notice", self.link_notice) # (what someone did to a tab: shown the same way)
+    self.hub.subscribe(self.client, None, "options", self.options_saved) # (a view saved Options, muted a rule)
     self.client.on_delete(self.ended) # (the page gone: its work stops)
 
   def ended(self):
@@ -284,6 +295,15 @@ class BrowserView:
     from .links import said
     title, message, severity, seconds = data
     said(message, severity, title, seconds) # (clear of the buttons of a link's window, which may be open)
+
+  def options_saved(self, data):
+    """A view saved Options or muted a rule: every browser but the page that did it (it says its own answer) is told,
+    whatever it shows; then what the page shows follows (web/options.py)"""
+    from .links import said
+    from .options import options_changed
+    if data.get("said") and data.get("page") != self.client.id:
+      said(data["said"], "information", "Options", 6)
+    options_changed(self, data)
 
   SEVERITY = {"warning": "warning", "error": "negative"}
 
@@ -401,6 +421,8 @@ class BrowserView:
     self.no_tabs.visible = not rows and not self.in_transfers
     if not rows:
       self.shown = None
+    from . import menu
+    menu.update(self) # (an entry for a tab: while there is one)
     self.show_connection()
 
   def show(self, name):

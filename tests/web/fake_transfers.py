@@ -16,10 +16,11 @@ from slurp.transfer.manager import Manager
 from slurp.ui.webcore_transfers import TransferCommands
 
 from fake_links import LinkApp
+from fake_options import OptionApp
 from fake_tabs import TabApp
 
 
-class TransferApp(TabApp, LinkApp):
+class TransferApp(TabApp, LinkApp, OptionApp):
   """The app, as the manager and the transfers' commands ask it: the tabs (the core's ClusterState objects, in the
   order of its rows), the manager, notify (kept: notes), call_from_thread (queued: pump), what it publishes; and as the
   links' commands ask it (fake_links.LinkApp) and the tabs' (fake_tabs.TabApp: a tab added, changed, closed)"""
@@ -34,6 +35,7 @@ class TransferApp(TabApp, LinkApp):
     self.webui = types.SimpleNamespace(running=True, publish=self.publish)
     self.setup_links()
     self.setup_tabs()
+    self.setup_options()
     self.transfers = Manager(self, M.Store(), E.EndpointStore())
     self.transfers.listeners.append(core.transfers_changed)
     self.transfers.notices.append(lambda t, message, severity, seconds:

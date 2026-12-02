@@ -14,5 +14,7 @@ class FakeCheckCommands:
     if server is not None:
       server.push(uid, "checks", (jid, checked))
 
-  async def mute_rule(self, rule_id):
+  async def mute_rule(self, rule_id, by="", page=None):
+    """Recorded only (the config stays: the rule is still found); the app's own, which writes it and tells every
+    view: core.options_mute (fake_options.py)"""
     self.calls.append(("mute_rule", rule_id))

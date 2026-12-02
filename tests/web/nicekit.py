@@ -4,11 +4,13 @@ import asyncio
 import json
 import re
 from fake_actions import FakeActionCommands
+from fake_categories import FakeCategoryCommands
 from fake_cancel import FakeCancelCommands
 from fake_checks import FakeCheckCommands
 from fake_diagnostics import FakeDiagnosticCommands
 from fake_endpoints import FakeEndpointCommands
 from fake_links import FakeLinkCommands
+from fake_options import FakeOptionCommands
 from fake_shells import FakeShellCommands
 from fake_tabs import FakeTabCommands
 from fake_transfers import FakeTransferCommands
@@ -24,8 +26,8 @@ TABS = [tab(10, "Local", "this machine", "● local", "good"),
         tab(12, "jureca", "jureca", "○ not connected", "warn", "jureca", "new", ready=False, needs_login=True)]
 
 
-class FakeCore(FakeCheckCommands, FakeDiagnosticCommands, FakeActionCommands, FakeCancelCommands, FakeShellCommands,
-               FakeTabCommands, FakeLinkCommands, FakeTransferCommands, FakeTransferWizardCommands, FakeEndpointCommands):
+class FakeCore(FakeCheckCommands, FakeDiagnosticCommands, FakeActionCommands, FakeCategoryCommands, FakeCancelCommands, FakeShellCommands,
+               FakeTabCommands, FakeLinkCommands, FakeTransferCommands, FakeTransferWizardCommands, FakeEndpointCommands, FakeOptionCommands):
   """What the app gives the web UI (ui/webui.py's WebCore): the tabs as plain data, the commands (recorded), a login
   (login_view's answer: login; its sink: sinks)"""
   def __init__(self, rows=()):
@@ -37,6 +39,7 @@ class FakeCore(FakeCheckCommands, FakeDiagnosticCommands, FakeActionCommands, Fa
     self.setup_transfers() # (fake_transfers.py: the transfers' snapshot, a real manager on first use)
     self.setup_links() # (fake_links.py: the links' snapshot, the knobs; a real ShareManager with the stand-in app)
     self.setup_tabs() # (fake_tabs.py: the connection windows' snapshots, the knobs)
+    self.setup_categories() # (fake_categories.py: what Slurm and the cluster's file have)
 
   def tabs(self):
     return list(self.rows)
