@@ -48,8 +48,11 @@ async def health(user, server, core, uid=11):
 def test_health(check, core, caplog):
   from test_pages import simulate
   caplog.set_level(logging.WARNING)
+  import types
   _, daint, _ = with_tabs(core)
-  OV.data(daint).update(info=info(), info_at=time.time() - 30) # (the overview's last answer: the tab's)
+  part = types.SimpleNamespace(name="normal", default=True, cpus=128, sockets=2, cores=64, threads=1, gpus=0, mem_mb=256000, exclusive=False)
+  facts = types.SimpleNamespace(partitions={"normal": part}, site={"numa_domains": 8}) # (the node topology, its NUMA row)
+  OV.data(daint).update(info=info(facts=facts), info_at=time.time() - 30) # (the overview's last answer: the tab's)
   async def scenario(user, server):
     view, d = await health(user, server, core)
     check("the menu's Health: its dialog, the tab's one load asked (the terminal's at its start)", ("health", 11, True) in core.calls
@@ -63,7 +66,8 @@ def test_health(check, core, caplog):
     labels = [e for e in grid.descendants() if "text-weight-bold" in e.classes]
     check("…a grid, the labels and the tables' headers bold, the titles underlined", grid is not None and labels
           and any("underline" in (e.props.get("style") or "") or "underline" in str(e.style) for e in grid.descendants()))
-    check("…the guides as the web says where they are", "Guides in the ☰ menu" in text or "NUMA" not in text)
+    check("…the node topology, the guides as the web says where they are", "Node topology" in text
+          and "NUMA placement: the guides (Guides in the ☰ menu)" in text and "(F1)" not in text, text[-300:])
     check("its border: the level's colour (degraded: the terminal's $warning)", card_of(d).props.get("data-level") == "warn"
           and clusterinfo.BORDER["warn"] in str(card_of(d).style))
     check("its ?", by_testid(d, "help-ClusterInfoScreen") is not None)
