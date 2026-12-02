@@ -104,7 +104,7 @@ version may need the helper of the same version).
   fails is said in the dialog, which stays. On a local tab it says that it writes on the machine slurp runs on.
   Interactive job: the account (typed, completed or picked), the partitions `sinfo` lists, the time, nodes, GPUs and
   name write the editable `sbatch` command; **Submit** runs it once, in the login directory, says its answer in that
-  browser and loads the tab's job list again. What they ask of the cluster runs with the connection of the tab the
+  browser and loads the tab's job list again; on a local tab it says that it runs on the machine slurp runs on. What they ask of the cluster runs with the connection of the tab the
   browser shows. See [The web UI: New job script](remote/web-ui.md#new-job-script) and
   [Interactive job](remote/web-ui.md#interactive-job).
 - **Options**: Save writes only what was changed in that dialog. It wrote every setting it showed, as it was when it

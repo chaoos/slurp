@@ -16,7 +16,9 @@ def test_the_command(check):
   check("empty fields: their defaults", "--job-name=interactive" in jobactions.interactive_job_command("", "", "")
         and "--nodes=1 " in jobactions.interactive_job_command("", "", "") and "--time=01:00:00" in jobactions.interactive_job_command("", "", ""))
   check("the time limits offered", jobactions.TIME_LIMITS[0] == "00:30:00" and "1-00:00:00" in jobactions.TIME_LIMITS)
-  check("the title names the tab", jobactions.interactive_title("daint") == "Interactive job on daint")
+  check("the title names the tab, also a browser's on an SSH tab and the terminal's on a local one", jobactions.interactive_title("daint") == "Interactive job on daint"
+        and jobactions.interactive_title("daint", web=True) == "Interactive job on daint" and jobactions.interactive_title("Local", local=True) == "Interactive job on Local")
+  check("…a browser's on a local tab: where it runs (L3.2)", jobactions.interactive_title("Local", local=True, web=True) == "Interactive job on the machine slurp runs on")
   check("the explanation, no key in it", jobactions.INTERACTIVE_EXPLANATION.startswith("The job runs 'sleep infinity'"))
 
 

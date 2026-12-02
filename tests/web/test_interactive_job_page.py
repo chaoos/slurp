@@ -150,6 +150,8 @@ def test_failed_local_and_not_logged_in(check, core, slurm, monkeypatch):
     form = await open_form(user, core, view, 10)
     check("a local tab's: the partitions asked with no connection (the machine slurp runs on)", form is not None
           and await until(core, lambda: slurm["sinfo"], 2) and slurm["sinfo"] == [(None, True)])
+    check("…titled with where it runs (L3.2)", by_testid(top(user), "interactive-title").text == "Interactive job on the machine slurp runs on",
+          by_testid(top(user), "interactive-title").text)
     click(by_testid(top(user), "interactive-submit"))
     ok = await until(core, lambda: "sbatch failed: sbatch: error: invalid partition specified: x" in notes(user), 3)
     check("sbatch failed: said (sbatch's words), no load", ok and reloads(core) == [], (notes(user), reloads(core)))

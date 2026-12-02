@@ -326,9 +326,9 @@ INTERACTIVE_EXPLANATION = ("The job runs 'sleep infinity' and so holds its nodes
                            "Once it runs, open it in the job list: Shell gives a shell on its node. Change the options as needed "
                            "(partition, account, nodes, time, GPUs).")
 
-def interactive_title(name):
-  """The dialog's title (name: the tab's)"""
-  return f"Interactive job on {name}"
+def interactive_title(name, local=False, web=False):
+  """The dialog's title (name: the tab's); a browser's on a local tab says where it runs (decision L3.2 of M5)"""
+  return "Interactive job on the machine slurp runs on" if web and local else f"Interactive job on {name}"
 
 def interactive_job_command(name="interactive", nodes="1", time_limit="01:00:00", partition="", account="", gpus=""):
   """sbatch command of a job that only holds its nodes (sleep infinity), one option per line"""

@@ -6,6 +6,7 @@ limits complete it), nodes, GPUs per node (integers only, as the terminal's) and
 which stays editable and must start with sbatch (else said in the dialog, which stays). Submit closes it and runs
 sbatch once, in a worker bound to the tab (never sent again: not after a reconnect, not for a second click), in the
 login directory; its answer is said on this page and the tab's job list (the tab this browser acted on) loads again.
+A local tab's is titled "on the machine slurp runs on": it submits there (decision L3.2).
 
 It asks: only its buttons and Esc close it. It goes when its tab is closed (web/tabs.py's closes_with_tab)."""
 
@@ -30,6 +31,7 @@ class InteractiveJobForm:
   def __init__(self, panel, cluster):
     self.panel, self.view = panel, panel.view
     self.name_of_tab, self.accounts = cluster.name, list(cluster.accounts or [])
+    self.local = not cluster.destination
     self.sent = False # (Submit answered once: a second click does nothing)
 
   def build(self):
@@ -37,7 +39,8 @@ class InteractiveJobForm:
     from .workers import PageScheduler
     with self.panel.box: # (it goes with the panel: its tab closed, its page gone)
       with asking() as self.dialog, ui.card().style(WIDE).props('data-testid="interactive-job"'):
-        ui.label(jobactions.interactive_title(self.name_of_tab)).classes("text-weight-bold")
+        ui.label(jobactions.interactive_title(self.name_of_tab, self.local, web=True)).classes("text-weight-bold") \
+          .props('data-testid="interactive-title"')
         ui.label(jobactions.INTERACTIVE_EXPLANATION)
         with ui.row().classes("items-center gap-2 w-full"):
           self.account = ui.input("account", placeholder=DEFAULT, autocomplete=self.accounts) \

@@ -180,7 +180,8 @@ time (completed from the terminal's limits: 30 minutes to a day), nodes, GPUs pe
 stays editable and must start with `sbatch` (else it is said in the dialog, which stays). **Submit** closes it and
 runs the command once, in your login directory on the tab's cluster: a second click does nothing, and it is never sent
 again (not after a reconnect). Its answer (*submitted interactive job N*, or why `sbatch` failed) is said in this
-browser, and the tab's job list loads again; once the job runs, its view has **Shell…** on its node.
+browser, and the tab's job list loads again; once the job runs, its view has **Shell…** on its node. On a local tab
+the dialog says that it runs **on the machine slurp runs on**.
 
 ## Categories
 
