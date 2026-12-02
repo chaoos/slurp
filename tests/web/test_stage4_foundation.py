@@ -9,7 +9,7 @@ import pathlib
 
 import pytest
 
-from categorykit import choose, opened, until, view_of, with_categories
+from categorykit import choose, opened, until, with_categories
 from endpointkit import button, dialogs, text_of, top
 
 pytest.importorskip("nicegui")
@@ -89,7 +89,7 @@ def test_updates(check, core, monkeypatch):
   with_categories(core)
   monkeypatch.delenv("SLURP_NO_UPDATE_CHECK", raising=False)
   async def scenario(user, server):
-    view = await opened(user, server, core)
+    await opened(user, server, core)
     up = by_testid(user, "update")[0]
     check("no newer slurp known: no ⬆", not up.visible)
     fake_pypi(monkeypatch, "99.0.0")

@@ -247,6 +247,7 @@ def test_facts_about_and_updates(check, monkeypatch):
       seen = []
       monkeypatch.setattr(remote, "ssh_connection", object())
       monkeypatch.setattr(checks, "gather_facts", lambda force=False: seen.append(remote.conn()) or checks.Facts())
+      monkeypatch.setattr(checks, "_facts", {}) # (none kept by an earlier test)
       facts = await core.tab_facts(local.uid)
       check("the facts for the guides: asked in a worker bound to the tab's connection", seen == [None] and facts["where"] == "Local"
             and isinstance(facts["facts"], checks.Facts), (seen, facts))
