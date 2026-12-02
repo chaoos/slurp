@@ -35,10 +35,6 @@ def cloudflare_note():
   from nicegui import ui
   return ui.label(EV.CLOUDFLARE).classes("text-amber-9").props('data-testid="cloudflare-note"')
 
-def not_there(what):
-  """(the stubs) What a part of M5's stage 1 will show is not there yet"""
-  tell(f"{what} is not there yet: see it in slurp's terminal", "warning")
-
 # ---- a tab's connection window: its snapshot (core.connection(uid)) and its topic
 def subscribe_connection(view, uid, fn):
   """fn() at each new snapshot of the tab's connection window, in the page's context, until the page is gone or the
