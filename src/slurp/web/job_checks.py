@@ -12,13 +12,11 @@ from ..checks import placement
 from ..cluster import remote
 from ..cluster.jobs import FAILED_JOB_STATES
 from ..state import log
-from .findings_list import MONO, FindingsList, fix_preview, keyless, mark_lines, show_parts # (also the script view's)
+from .findings_list import FindingsList, fix_preview, mark_lines, show_parts # (also the script view's)
 from .jobview import SECTION
-from .help import help_button, help_corner
+from .help import help_corner
 
-# (the scroll to a part of a dialog, once the dialog shows it)
-SCROLL = ('(function go(n) {{ const e = document.getElementById("{id}"); if (e && e.offsetParent !== null) '
-          'e.scrollIntoView({{block: "start"}}); else if (n > 0) setTimeout(() => go(n - 1), 100); }})(50);')
+NUMA_GUIDE = "numa-placement" # (the heading of the guides on NUMA placement: Placement's pointer, the terminal's "NUMA guide: F1")
 
 
 class ChecksSection:
@@ -35,7 +33,6 @@ class ChecksSection:
     self.opened = False  # the checks ran when the job opened
     self.at_line = None  # the line of the script a finding went to (marked)
     self.script = None   # the checked script, read only (made with the first one)
-    self.rules = None    # the rule catalogue (made when it is first asked for): its dialog
     with ui.row().classes("items-center gap-2 w-full") as self.bar: # (also the place of the dialogs: they stay while it does)
       ui.label("Checks").classes(SECTION)
       ui.button("☑ Check", on_click=lambda: self.run(asked=True)).props("no-caps dense") \
@@ -280,11 +277,9 @@ class ChecksSection:
     remote.in_background(view.scheduler, lambda: checks.what_changed(job), done, group="changed", connection=view.connection())
 
   def catalogue(self, rule_id=""):
-    """The rule catalogue (at a rule): its dialog, made once"""
-    if self.rules is None or self.rules.dialog.is_deleted:
-      with self.bar:
-        self.rules = Catalogue(self.view)
-    self.rules.open(rule_id)
+    """The rule catalogue of the tab (at a rule): its subtab (web/catalogue.py)"""
+    from .catalogue import open_catalogue
+    open_catalogue(self.view.panel, rule_id)
 
 
 class PlacementDialog:
@@ -302,13 +297,22 @@ class PlacementDialog:
       with ui.column().classes("w-full gap-2 no-wrap").style("max-height: 70vh; overflow: auto"):
         self.problems = ui.element("div").classes("w-full")
         self.map = ui.element("div").classes("w-full")
-        ui.label(placement.LEGEND).classes("text-grey-6") # (the TUI's says more: "NUMA guide: F1", the guides are later)
+        with ui.row().classes("items-baseline gap-0"):
+          ui.label(placement.LEGEND + ". ").classes("text-grey-6").style("white-space: pre-wrap")
+          ui.label("NUMA guide").classes("text-primary cursor-pointer underline").props('data-testid="numa-guide"') \
+            .on("click", self.numa_guide).tooltip("the guides at NUMA placement, in a subtab of the tab")
       with ui.row().classes("w-full justify-end"):
         ui.button("↻ Refresh", on_click=self.probe).props("no-caps flat")
         ui.button("Close", on_click=self.dialog.close).props("no-caps")
     self.scheduler = PageScheduler(view.client, self.dialog)
     self.dialog.open()
     self.probe()
+
+  def numa_guide(self):
+    """NUMA guide (the terminal's F1 there): the guides at NUMA placement (this dialog closes: they are a subtab)"""
+    from .guides import open_guides
+    self.dialog.close()
+    open_guides(self.view.panel, NUMA_GUIDE)
 
   def fill(self, box, parts, mono=False):
     box.clear()
@@ -332,68 +336,3 @@ class PlacementDialog:
     for node in result["nodes"]:
       parts += placement.node_map(node) + [("\n", "")]
     self.fill(self.map, parts, mono=True)
-
-
-class Catalogue:
-  """The rule catalogue, its text as it is (in M1: the TUI's is a window of its own), opened at a rule; the rules that
-  do not apply on the tab's cluster say so as far as its facts are known (asked once, with the tab's connection)"""
-
-  def __init__(self, view):
-    from nicegui import ui
-    from .workers import PageScheduler
-    cluster = view.cluster()
-    self.where = (cluster.destination or "Local") if cluster is not None else "Local" # (the tab's name, as its checks use it)
-    self.rule_id = ""
-    self.parts = {} # rule id ("": the top) -> its part of the text
-    with ui.dialog() as self.dialog, ui.card().classes("w-full max-w-5xl"):
-      with ui.row().classes("items-center w-full no-wrap"):
-        self.title = ui.label("Rule catalogue").classes("font-bold")
-        ui.space()
-        help_button("RuleCatalogueScreen")
-        ui.button("✕", on_click=self.dialog.close).props("flat dense")
-      self.text = ui.column().classes("w-full gap-0 no-wrap").style("max-height: 75vh; overflow: auto")
-    facts = checks.cached_facts(self.where)
-    self.show(facts)
-    if facts is None and cluster is not None and not (cluster.destination and cluster.connection is None):
-      remote.in_background(PageScheduler(view.client, self.dialog), checks.gather_facts, self.facts_known, group="facts",
-                           connection=view.connection())
-
-  def open(self, rule_id=""):
-    self.rule_id = rule_id
-    self.title.text = "Rule catalogue" + (f" › {rule_id}" if rule_id else "")
-    self.dialog.open()
-    self.scroll()
-
-  def scroll(self):
-    from nicegui import ui
-    part = self.parts.get(self.rule_id) or self.parts.get("")
-    if part is not None:
-      ui.run_javascript(SCROLL.format(id=part.html_id))
-
-  def facts_known(self, facts):
-    if facts is not None:
-      self.show(facts)
-      self.scroll()
-
-  def show(self, facts):
-    """The catalogue in parts, one per heading (outside its examples)"""
-    from nicegui import ui
-    sections, lines, example = [], [], False
-    for line in keyless(checks.rules_markdown(facts, self.where, window=False)).split("\n"):
-      if line.startswith("```"):
-        example = not example
-      if line.startswith("#") and lines and not example:
-        sections.append(lines)
-        lines = []
-      lines.append(line)
-    sections.append(lines)
-    self.text.clear()
-    self.parts = {}
-    with self.text:
-      for lines in sections:
-        part = ui.label("\n".join(lines)).style(f"white-space: pre-wrap; {MONO}")
-        words = lines[0].split()
-        if not self.parts:
-          self.parts[""] = part # (the top)
-        elif lines[0].startswith("### ") and len(words) > 1:
-          self.parts[words[1]] = part

@@ -254,17 +254,20 @@ def test_findings_and_the_script(check, core, monkeypatch, tmp_path):
           and panel.subtabs.value == f"path {tmp_path}/job5.fixed2.sh", list(panel.views))
     panel.subtabs.set_value("job 9005") # (back to the job)
     panel.show_subtab("job 9005")
-    # the rule catalogue: its text as it is (M1), at a rule
+    # the rule catalogue: the tab's subtab (web/catalogue.py; M5), at a rule
     user.find(kind=ui.button, content="Rule catalogue").click() # (the checks' button: the ☰ menu has one too)
-    await user.should_see("# Rule catalogue")
-    text = next((label.text for label in user.find(ui.label).elements if label.text.startswith("# Rule catalogue")), "")
-    check("Rule catalogue: its text, without the TUI's keys", "The guides explain the background" in text and "(F1)" not in text, text[:600])
+    ok = await until(lambda: "rules" in panel.views and panel.views["rules"][2].parts)
+    rules = panel.views["rules"][2]
+    top = rules.parts[""].props.get("innerHTML", "")
+    check("Rule catalogue: the catalogue of the job's tab in its subtab, without the TUI's keys", ok and panel.subtabs.value == "rules"
+          and "The guides explain the background" in top and "(F1)" not in top, top[:600])
+    panel.subtabs.set_value("job 9005") # (back to the job)
+    panel.show_subtab("job 9005")
     link = next(label for label in user.find(ui.label).elements if label.text == "R01 in the rule catalogue →")
     emit(link, "click", {})
-    await user.should_see("Rule catalogue › R01")
-    rule = [label for label in user.find(ui.label).elements if label.text.startswith("### R01 ")]
-    check("a finding's rule: the same catalogue, scrolled to the rule's part", len(rule) == 1 and "**How to fix:**" in rule[0].text
-          and scripts and f'getElementById("{rule[0].html_id}")' in scripts[-1], (scripts[-1:], [r.text[:80] for r in rule]))
+    ok = await until(lambda: rules.title.text == "Rule catalogue › R01" and panel.subtabs.value == "rules")
+    check("a finding's rule: the same catalogue, shown at the rule's part", ok and scripts
+          and f'getElementById("{rules.parts["R01"].html_id}")' in scripts[-1], (scripts[-1:], rules.title.text))
   from test_pages import simulate
   simulate(core, scenario)
 
@@ -291,9 +294,9 @@ def test_placement_what_changed_and_no_script(check, core, monkeypatch, tmp_path
     await user.should_see("⚠ nid1: tasks 0.0 and 0.1 share 2 CPUs (2-3)")
     await user.should_see("bound: the CPUs a task may run on · now: where its threads are at the moment · # several tasks · · none")
     shown = " ".join(label.text for label in user.find(ui.label).elements)
-    check("Placement: its problems, the map of each node (NUMA domains, cores, GPUs), with the tab's connection",
+    check("Placement: its problems, the map of each node (NUMA domains, cores, GPUs), the NUMA guide, with the tab's connection",
           "nid1" in shown and "NUMA 0  bound " in shown and "task 0.2 app: 20 threads, CPUs 8-15, NUMA 2,3" in shown
-          and "NUMA guide" not in shown and lab.probes == [("9001", "daint")], lab.probes)
+          and "NUMA guide" in shown and lab.probes == [("9001", "daint")], lab.probes)
     user.find("Close").click()
     ok = await until(lambda: len(lab.checks) == 2)
     check("Close: the job checked again with where its tasks run (N05)", ok and lab.checks[-1][1] is not None

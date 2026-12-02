@@ -61,7 +61,6 @@ class ScriptView:
     self.running = None     # the check that runs (its results; an older one's are dropped)
     self.live_timer = None
     self.setting = False    # the editor's text is set here, not typed
-    self.rules = None
     self.unsaved_said = False
     self.outer = box
     with box:
@@ -99,7 +98,7 @@ class ScriptView:
     self.show_status_parts([(path, "bold"), (" · checking …", "dim")])
     self.check()
 
-  # ---- the tab (as the job view's: the Catalogue asks these)
+  # ---- the tab
   def cluster(self):
     return self.core.cluster(self.uid)
 
@@ -283,12 +282,9 @@ class ScriptView:
       self.checked(self.findings, self.ctx, self.mtime)
 
   def catalogue(self, rule_id=""):
-    """The rule catalogue (at a rule): the job view's dialog, made once"""
-    from .job_checks import Catalogue
-    if self.rules is None or self.rules.dialog.is_deleted:
-      with self.bar:
-        self.rules = Catalogue(self)
-    self.rules.open(rule_id)
+    """The rule catalogue of the tab (at a rule): its subtab (web/catalogue.py)"""
+    from .catalogue import open_catalogue
+    open_catalogue(self.panel, rule_id)
 
   async def copy(self, f):
     from .clipboard import copy_text
