@@ -105,8 +105,6 @@ def test_the_terminal_and_a_browser_share_the_search(check, monkeypatch, tmp_pat
   asyncio.run(main())
 
 
-@pytest.mark.xfail(strict=True, reason="ui/screens/storage.py: ScratchScreen.on_mount's scratch_changed() returns at once (is_mounted is "
-                   "False in on_mount): a window that joins a running search shows Search and no directory until it changes")
 def test_the_terminals_window_joins_a_running_search(check, monkeypatch, tmp_path, scratch):
   stand_in = tmp_path / "bin"
   stand_in.mkdir()
@@ -131,4 +129,31 @@ def test_the_terminals_window_joins_a_running_search(check, monkeypatch, tmp_pat
       app.action_close_view()
       await pilot.pause(0.3)
       assert shown == ("Abort", str(scratch)), shown
+  asyncio.run(main())
+
+
+def test_the_terminals_window_after_a_touch_that_failed(check, monkeypatch, scratch):
+  """A touch that failed (no new search follows): the terminal's window says its result again, not "touching …" """
+  from slurp import storageview as SV
+  from slurp.ui import scratchsearch
+  def fails(*a, **kw):
+    raise OSError("no touch")
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(160, 45)) as pilot:
+      await until(pilot, lambda: app.main is not None)
+      local = app.clusters[0]
+      app.action_scratch()
+      await until(pilot, lambda: isinstance(app.screen, ScratchScreen) and app.screen.search is not None)
+      screen = app.screen
+      search = app.scratch_searches[local.uid]
+      ok = await until(pilot, lambda: search.result is not None and search.worker is None, 20)
+      before = status_of(screen)
+      check("the window joined the tab's search: its result", ok and screen.query_one("#scratch-files").row_count == 4, before)
+      monkeypatch.setattr(scratchsearch, "touch_files", fails)
+      screen.touch([str(scratch / "old.dat")], "atime", None)
+      check("a touch: said while it runs", status_of(screen) == SV.TOUCHING, status_of(screen))
+      ok = await until(pilot, lambda: not search.touching)
+      await pilot.pause(0.1)
+      check("…it failed: the result is said again, no new search", ok and status_of(screen) == before and search.worker is None, status_of(screen))
   asyncio.run(main())

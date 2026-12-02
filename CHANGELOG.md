@@ -112,6 +112,9 @@ version may need the helper of the same version).
   search of a tab is one, shared by every view that shows it (the terminal's subtab, a browser's): a second view shows
   the search that runs or ran instead of starting another; Abort stops it for all of them, said with who did it; it
   stops when no view shows it any more. A touch is written to the log with who did it and said in every view.
+- **Old files in scratch**: the window opened while the tab's search runs or ran (in a browser) shows it at once, its
+  directory, *Abort* and its files; it showed *Search*, no directory and no files until the search changed. A touch
+  that failed no longer leaves *touching …* in the window: it lists its files again.
 - **The overview and Health** of a tab ask the cluster once for both (and for a browser's): Health's Reload joins a
   load the overview started, and its answer is the overview's (each asked on its own before).
 - **Options**: Save writes only what was changed in that dialog. It wrote every setting it showed, as it was when it

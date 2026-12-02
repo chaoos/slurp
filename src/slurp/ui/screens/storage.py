@@ -124,6 +124,7 @@ class ScratchScreen(SplitScreen):
     self.search = None # the tab's search (the app's), while shown
     self.shown_dir = None # the search's directory put in its field last
     self.own_abort = False # this window aborted the search last
+    self.touching = False # a touch ran when the search was shown last
     self.crumbs = [SV.SCRATCH_TITLE]
 
   @property
@@ -155,16 +156,18 @@ class ScratchScreen(SplitScreen):
     for key, label in SV.COLUMNS:
       table.add_column(label, key=key)
     self.search = self.app.scratch_join(self.cluster, self, self.scratch_changed)
-    self.scratch_changed()
+    self.show_search() # (the search it joined, also one that runs or ran: is_mounted is not yet True here)
 
   def on_unmount(self):
     self.app.scratch_leave(self.cluster.uid, self)
 
   def scratch_changed(self):
     """The tab's search changed (here, or in another view): its directory, its state, its result"""
+    if self.search is not None and self.is_mounted:
+      self.show_search()
+
+  def show_search(self):
     s = self.search
-    if s is None or not self.is_mounted:
-      return
     self.query_one("#scratch-search", Button).label = "Abort" if s.worker is not None else "Search"
     if s.directory and s.directory != self.shown_dir:
       self.shown_dir = s.directory
@@ -176,6 +179,9 @@ class ScratchScreen(SplitScreen):
       if self.result is not None and by.value != self.result["by"]:
         by.value = self.result["by"]
       self.show()
+    elif self.touching and not s.touching and s.state == "done":
+      self.show() # (a touch ended and no search follows, e.g. it failed: the result says it again, not "touching …")
+    self.touching = s.touching
     if s.state != "done" or s.touching:
       self.status(*s.status(self.own_abort))
 
