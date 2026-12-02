@@ -68,11 +68,11 @@ async def t_web_scratch(app, pilot):
       return await browser.run(look)
 
     # ---- ☰ Menu → Quota
-    quota = lambda: page.get_by_test_id("quota-dialog").filter(visible=True)
+    quota = lambda: page.get_by_test_id("quota-window").filter(visible=True)
     await choose(page, "quota")
     check("☰ Menu → Quota: its dialog, the lab's quotas asked", await visible(browser, quota) and await has(quota, "as of"))
     check("…50 % of the space, 60 % of the files, a bar each", await has(quota, "100.0 GiB (soft 80.0 GiB)") and await has(quota, "50%")
-          and await has(quota, "60%") and await browser.run(lambda: quota().locator(".q-linear-progress").count()) >= 2)
+          and await has(quota, "60%") and await browser.run(lambda: quota().get_by_test_id("quota-bar").count()) >= 2)
     await shot(page, "quota")
     await browser.run(lambda: quota().get_by_role("button", name="Close").click())
     check("…Close", await absent(browser, quota))
