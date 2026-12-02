@@ -17,10 +17,9 @@ from .. import h5view as HV
 from ..resources.icons import ICONS
 from . import files
 from .help import help_button
-from .job_actions import STYLES as JA_STYLES, show_parts, tell
+from .job_actions import STYLES, show_parts, tell
 
 RELOAD = ICONS["reload"][0]
-STYLES = {**JA_STYLES, "bold blue": "text-blue-8 text-weight-bold"} # (a group's name, as the terminal's)
 PAGING = [("Rows ↑", -1, 0), ("Rows ↓", 1, 0), ("Cols ←", 0, -1), ("Cols →", 0, 1)] # (the terminal's bindings' words)
 MORE = "\0more" # (the key of a group's line "… n more members not listed")
 FAILED = "\0error" # (the key of the line of a group that cannot be listed)
