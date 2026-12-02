@@ -37,6 +37,8 @@ def slurm(monkeypatch):
     seen["sbatch"].append((args, home, remote.conn(), threading.get_ident() != main))
     if seen["hold"] is not None:
       seen["hold"].wait(5)
+    if isinstance(seen["answer"], Exception): # (the tab's connection went while it ran)
+      raise seen["answer"]
     return seen["answer"]
   monkeypatch.setattr(jobactions, "interactive_partitions", partitions)
   monkeypatch.setattr(jobactions, "submit_interactive", submit)
@@ -167,6 +169,21 @@ def test_failed_local_and_not_logged_in(check, core, slurm, monkeypatch):
     form = await open_form(user, core, view, 11)
     top(user).value = False # (Esc)
     check("Esc: closed, nothing submitted", await until(core, lambda: not dialogs(user), 2) and len(slurm["sbatch"]) == 1)
+  simulate(core, scenario)
+
+
+def test_the_connection_gone_while_it_submits(check, core, slurm):
+  """The tab's session ended while sbatch ran: said in the terminal's words (its submit's failure), no load"""
+  from test_pages import simulate
+  tabs(core)
+  slurm["answer"] = OSError("the session ended")
+  async def scenario(user, server):
+    view = await opened(user, server, core)
+    await open_form(user, core, view, 11)
+    click(by_testid(top(user), "interactive-submit"))
+    ok = await until(core, lambda: "submit failed: the session ended" in notes(user), 3)
+    check("said as the terminal says it, no load", ok and reloads(core) == [] and not [n for n in notes(user) if n.startswith("sbatch failed")],
+          (notes(user), reloads(core)))
   simulate(core, scenario)
 
 

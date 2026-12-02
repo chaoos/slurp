@@ -11,7 +11,6 @@ A local tab's is titled "on the machine slurp runs on": it submits there (decisi
 It asks: only its buttons and Esc close it. It goes when its tab is closed (web/tabs.py's closes_with_tab)."""
 
 import subprocess
-from types import SimpleNamespace
 
 from .. import jobactions
 from ..cluster import remote
@@ -123,12 +122,13 @@ async def submit(panel, args):
   def work():
     try:
       return jobactions.submit_interactive(args, home)
-    except (OSError, subprocess.TimeoutExpired) as e: # (the tab's connection went: said as sbatch's failure)
-      return SimpleNamespace(returncode=255, stdout="", stderr=str(e))
+    except (OSError, subprocess.TimeoutExpired) as e: # (the tab's connection went)
+      return e
   res = await in_worker(PageScheduler(panel.view.client), connection(panel), work, "submit", "submit", exclusive=False)
   if res is None:
     return
-  message, severity = jobactions.submitted_text(res)
+  # (the terminal's words: its worker's failure, "submit failed: …"; sbatch's own: "sbatch failed: …")
+  message, severity = (f"submit failed: {res}", "error") if isinstance(res, Exception) else jobactions.submitted_text(res)
   if not panel.view.client.is_deleted:
     tell(message, severity, caption, 12 if severity == "error" else 6)
   if severity != "error" and core.cluster(uid) is not None: # (also with the page gone: the list is every view's)
