@@ -359,13 +359,13 @@ def test_hide(check, core):
           and win.hide.props.get("color") == "primary", (win.hide.text, win.hide.props))
     await press(core, win, win.hide)
     ok = await until(core, lambda: "the 2 jobs of proj X/production in the job list: hidden (the status line counts them)" in said(user), 2)
-    check("…Hide: through the app, said once done with the store as it is then", ok and changes(core)[-1] == ["hide", "proj X/production", True]
+    check("…Hide: through the app, said once done with the store as it is then", ok and changes(core)[-1] == ["hide", "proj X/production", True, True]
           and "proj X/production" in daint.categories.hidden, said(user))
     ok = await until(core, lambda: win.hide.text == "Show jobs in this category in the job list", 2)
     check("…the button says Show, marked", ok and win.hide.props.get("color") == "warning" and "Hidden in the job list" in info(win))
     await press(core, win, win.hide)
     ok = await until(core, lambda: "the 2 jobs of proj X/production in the job list: shown again" in said(user), 2)
-    check("Show: shown again", ok and changes(core)[-1] == ["hide", "proj X/production", False], said(user))
+    check("Show: shown again", ok and changes(core)[-1] == ["hide", "proj X/production", False, True], said(user))
     click_node(win, "proj X/tests/sub")
     ok = await until(core, lambda: win.path == "proj X/tests/sub", 2)
     check("in a hidden one: 'Hidden with …', disabled", ok and win.hide.text == "Hidden with proj X/tests" and not win.hide.enabled, win.hide.text)
@@ -408,13 +408,13 @@ def test_notes(check, core, monkeypatch, tmp_path):
     next(e for e in dialog.descendants() if isinstance(e, ui.textarea)).value = "the **new** notes"
     emit(button(dialog, "Save"), "click", {})
     ok = await until(core, lambda: "the **new** notes" in win.notes.content, 2)
-    check("…changed: written through the app, shown", ok and changes(core)[-1] == ["note", "proj X/production", "the **new** notes"] and win.notes_box.visible)
+    check("…changed: written through the app, shown", ok and changes(core)[-1] == ["note", "proj X/production", "the **new** notes", True] and win.notes_box.visible)
     await press(core, win, win.notes_edit)
     dialog = await until(core, lambda: dialogs(user), 2) and top(user)
     next(e for e in dialog.descendants() if isinstance(e, ui.textarea)).value = ""
     emit(button(dialog, "Save"), "click", {})
     ok = await until(core, lambda: not win.notes_box.visible, 2)
-    check("…emptied: none, the box hidden", ok and changes(core)[-1] == ["note", "proj X/production", ""])
+    check("…emptied: none, the box hidden", ok and changes(core)[-1] == ["note", "proj X/production", "", True])
     click_node(win, CV.NONE)
     await until(core, lambda: win.path == CV.NONE, 2)
     check("not categorized: Notes… disabled", not win.notes_edit.enabled)

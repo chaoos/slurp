@@ -178,7 +178,7 @@ def test_edit_and_on_off(check, core, caplog):
     check("On / off: off (kept, it does nothing)", ok and rows(rules)[0][1] == "○ off" and "(jobs in no category, off)" in detail(rules), rows(rules))
     click(rules, "On / off")
     ok = await until(core, lambda: daint.categories.rule("r1")["on"], 2)
-    check("…on again", ok and changes(core)[-1][1]["on"] is True)
+    check("…on again, only if the rule is there then (deleted meanwhile: not made again)", ok and changes(core)[-1][1]["on"] is True and changes(core)[-1][2] is True, changes(core)[-1])
     check("no error", not errors(caplog), errors(caplog))
   simulate(core, scenario)
 

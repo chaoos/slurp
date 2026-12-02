@@ -36,4 +36,32 @@ def test_a_rule_deleted_meanwhile(check):
       answer = await core.change_categories(local.uid, ["set_rule", again], "changing a rule")
       check("…Save of the rule changed: made again", answer["done"] and cat.load("lab").rule(rule["id"])["pattern"] == "ci-x[0-9]+", answer)
       check("every view of the tab told each time", sum(t == "jobs" for _u, t, _d in pushed) >= 3, pushed)
+      cat.change("lab", lambda st: st.drop_rule(rule["id"]))
+      answer = await core.change_categories(local.uid, ["set_rule", CV.toggled(again, pairs), True], "turning a rule on or off")
+      check("On / off of a rule the file no longer has: not made again, said to that page", not answer["done"] and answer["notices"]
+            and "is not there any more" in answer["notices"][0][0] and cat.load("lab").rule(rule["id"]) is None, answer)
+  asyncio.run(main())
+
+
+def test_a_category_deleted_meanwhile(check):
+  """Notes… and Hide of a category the file no longer has (another view's delete still being written, another slurp's):
+  not made again with only its notes or hidden, said to that page"""
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 45)) as pilot:
+      await until(pilot, lambda: app.main is not None and app.cluster.loader is None)
+      core, _pushed, _server = web_runs(app)
+      local = app.clusters[0]
+      local.slurm_cluster = "lab"
+      cat.change("lab", lambda st: st.assign(["100"], "proj/x", {"100": "ci-1"}))
+      local.categories = cat.load("lab")
+      cat.change("lab", lambda st: st.delete("proj/x")) # (this slurp has it still)
+      answer = await core.change_categories(local.uid, ["note", "proj/x", "notes", True], "writing notes")
+      check("Notes… of it: not made, said", not answer["done"] and "the category proj/x is not there any more" in answer["notices"][0][0]
+            and "proj/x" not in cat.load("lab").paths, answer)
+      answer = await core.change_categories(local.uid, CV.hide_op(local.categories, "proj/x"), "hiding a category")
+      check("Hide of it: not made, said", not answer["done"] and "is not there any more" in answer["notices"][0][0]
+            and "proj/x" not in cat.load("lab").paths and not cat.load("lab").hidden, answer)
+      answer = await core.change_categories(local.uid, CV.hide_op(local.categories, "proj"), "hiding a category")
+      check("…of one that is there: made", answer["done"] and cat.load("lab").hidden == {"proj"}, answer)
   asyncio.run(main())

@@ -54,7 +54,7 @@ def test_two_pages(check, core):
       check("the category shown in the other deleted: it shows the one it was in", ok and changes(core)[-1] == ["delete", "proj X/production/again"], two.path)
       await press(core, two, two.hide)
       ok = await until(core, lambda: one.hide.text == "Show jobs in this category in the job list", 2)
-      check("hidden in one: the other's button says Show", ok and changes(core)[-1] == ["hide", "proj X/production", True])
+      check("hidden in one: the other's button says Show", ok and changes(core)[-1] == ["hide", "proj X/production", True, True])
       check("…the other page's job list leaves its jobs out", await until(core, lambda: "9001" not in [r["key"] for r in view.panels[11].jobs.table.rows], 2))
       mark(one, "9001")
       await press(core, one, one.take_out)

@@ -186,6 +186,9 @@ version may need the helper of the same version).
   the shown tab's).
 - The array window: why its tasks were cancelled is kept also when it is closed before Slurm answered.
 - Categories: two changes at once (two windows, the terminal and a browser) no longer lose one.
+- Categories: Notes… and Hide of a category, and On / off of a rule, that another view or slurp deleted meanwhile
+  say so (*writing notes failed: the category … is not there any more (deleted meanwhile?)*) instead of making it
+  again, with only its notes, hidden, or the rule alone.
 - Rules of the categories: a rule changed in its form keeps when it was made, and Save of a rule left as it was writes
   nothing. A rule of an older file (one without the time it was made) got the time of the edit as when it was made,
   so it was written to the cluster even when nothing was changed.

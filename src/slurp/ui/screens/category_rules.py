@@ -253,7 +253,7 @@ class RulesScreen(ModalScreen):
     if rule is None:
       return
     new = CV.toggled(rule, job_pairs(self.cluster)) # (on again, for new jobs: those from now on)
-    self.change(["set_rule", new], "turning a rule on or off", rule["id"])
+    self.change(["set_rule", new, True], "turning a rule on or off", rule["id"]) # (deleted meanwhile: said, not made again)
 
   @on(Button.Pressed, "#ru-delete")
   def action_delete(self, event=None):

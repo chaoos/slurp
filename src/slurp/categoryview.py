@@ -269,12 +269,12 @@ def hide_button(store, path):
           not (not path or bool(by and by != path)), bool(shown))
 
 def hide_op(store, path):
-  """Hide's change of the category shown (["hide", path, hide]), None: nothing to do (no category; hidden with the one
-  it is in)"""
+  """Hide's change of the category shown (["hide", path, hide, True]: of one that is there, see categories.Store.there),
+  None: nothing to do (no category; hidden with the one it is in)"""
   path = "" if path == NONE else path
   if not path or store.hidden_by(path) not in ("", path):
     return None
-  return ["hide", path, path not in store.hidden]
+  return ["hide", path, path not in store.hidden, True]
 
 def hidden_text(store, path, hide, listed):
   """What Hide says once done (store: as it is then; listed: the jobs of the job list)"""

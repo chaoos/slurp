@@ -241,8 +241,16 @@ class Store:
     return self.job_notes.get(str(jid), "")
 
   # ---- changes (on a store just read from the file: see change())
-  def note(self, path, text):
-    """Notes of a category (Markdown; empty: none)"""
+  def there(self, path):
+    """(there=True of a change: of a category a view showed) another view or slurp deleted it meanwhile: not made
+    again, said"""
+    if normalize(path) not in self.paths:
+      raise ValueError(f"the category {path} is not there any more (deleted meanwhile?)")
+
+  def note(self, path, text, there=False):
+    """Notes of a category (Markdown; empty: none; there: of one that is there, see there())"""
+    if there:
+      self.there(path)
     path = self.add(path)
     text = (text or "").strip()
     if text:
@@ -272,8 +280,11 @@ class Store:
       self.cancelled[jid] = cancel_entry(jid, entry)
     return jid
 
-  def hide(self, path, hidden=True):
-    """Hide the jobs of a category (and of those in it) in the job list, or show them again"""
+  def hide(self, path, hidden=True, there=False):
+    """Hide the jobs of a category (and of those in it) in the job list, or show them again (there: of one that is
+    there, see there())"""
+    if there:
+      self.there(path)
     path = self.add(path)
     if hidden:
       self.hidden.add(path)
@@ -281,9 +292,12 @@ class Store:
       self.hidden.discard(path)
     return path
 
-  def set_rule(self, entry):
-    """Add a rule, or change the one with its id (in its place)"""
+  def set_rule(self, entry, there=False):
+    """Add a rule, or change the one with its id (in its place; there: only one that is there: deleted meanwhile, it
+    is not made again, said)"""
     rule = rule_entry(entry)
+    if there and self.rule(rule["id"]) is None:
+      raise ValueError(f"the rule {rule_text(rule)} is not there any more (deleted meanwhile?)")
     self.paths.update(lineage(rule["category"]))
     for i, r in enumerate(self.rules):
       if r["id"] == rule["id"]:

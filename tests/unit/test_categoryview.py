@@ -88,7 +88,7 @@ def test_texts_and_questions():
   assert CV.hide_button(store, "proj X/tests") == ("Show jobs in this category in the job list", True, True)
   assert CV.hide_button(store, "proj X") == ("Hide jobs in this category in the job list", True, False)
   assert CV.hide_button(store, CV.NONE)[1] is False
-  assert CV.hide_op(store, "proj X/tests") == ["hide", "proj X/tests", False] and CV.hide_op(store, "") is None
+  assert CV.hide_op(store, "proj X/tests") == ["hide", "proj X/tests", False, True] and CV.hide_op(store, "") is None
   assert CV.hidden_text(store, "proj X/tests", True, listed) == "the 1 job of proj X/tests in the job list: hidden (the status line counts them)"
   assert CV.list_filter(CV.NONE) == "cat:-" and CV.list_filter("a/b") == "cat:a/b"
   assert CV.categorize_label(2) == "Categorize 2 jobs…" and CV.take_out_label(0) == "Take job out"

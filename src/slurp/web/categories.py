@@ -563,7 +563,7 @@ class CategoriesView:
       if self.path in ("", CV.NONE):
         self.select_first()
       return
-    _, path, hide = op
+    _, path, hide, _there = op
     if await self.still_there(path) is None:
       return
     done, result = await self.change(op, "hiding a category" if hide else "showing a category")
@@ -587,7 +587,7 @@ class CategoriesView:
     facts = await self.still_there(path)
     if facts is None or text.strip() == facts["store"].notes_of(path): # (unchanged: nothing written)
       return
-    done, result = await self.change(["note", path, text], "writing notes")
+    done, result = await self.change(["note", path, text, True], "writing notes")
     if done and not self.gone():
       await self.changed(result)
 

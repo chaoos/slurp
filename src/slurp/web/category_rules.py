@@ -260,7 +260,7 @@ class RulesList:
     async def work():
       rule, facts = await self.current()
       if rule is not None:
-        await self.change(["set_rule", CV.toggled(rule, facts["pairs"])], "turning a rule on or off", rule["id"])
+        await self.change(["set_rule", CV.toggled(rule, facts["pairs"]), True], "turning a rule on or off", rule["id"]) # (deleted meanwhile: said, not made again)
     await self.run(work)
 
   async def delete(self):

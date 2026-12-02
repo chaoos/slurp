@@ -516,7 +516,7 @@ class CategoriesScreen(SplitScreen):
       if self.path in ("", NONE):
         self.notify(CV.SELECT_FIRST, severity="warning")
       return
-    _, path, hide = op
+    _, path, hide, _there = op
     def done(st, p):
       self.changed(p)
       self.notify(CV.hidden_text(st, path, hide, self.cluster.jobs.values()), title=self.cluster.name)
@@ -553,7 +553,7 @@ class CategoriesScreen(SplitScreen):
       return
     def saved(text):
       if text is not None and text.strip() != self.store.notes_of(path):
-        change_categories(self.app, self.cluster, ["note", path, text], lambda st, p: self.changed(p), "writing notes")
+        change_categories(self.app, self.cluster, ["note", path, text, True], lambda st, p: self.changed(p), "writing notes")
     self.app.push_screen(NotesScreen(path, self.store.notes_of(path)), saved)
 
   def changed(self, select=None):
