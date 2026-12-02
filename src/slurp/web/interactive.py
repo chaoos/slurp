@@ -2,10 +2,10 @@
 action_interactive_job and submit_job; slurp/jobactions.py says what it shows, writes and answers): one dialog for the
 tab the page shows, as the terminal's: the account (typed, with the tab's accounts to complete it, or picked from
 them), the partition (sinfo's, asked in the page's worker with the tab's connection), the time (the terminal's time
-limits complete it), nodes, GPUs per node and the job's name write the command, which stays editable and must start
-with sbatch (else said in the dialog, which stays). Submit closes it and runs sbatch once, in a worker bound to the tab
-(never sent again: not after a reconnect, not for a second click), in the login directory; its answer is said on this
-page and the tab's job list (the tab this browser acted on) loads again.
+limits complete it), nodes, GPUs per node (integers only, as the terminal's) and the job's name write the command,
+which stays editable and must start with sbatch (else said in the dialog, which stays). Submit closes it and runs
+sbatch once, in a worker bound to the tab (never sent again: not after a reconnect, not for a second click), in the
+login directory; its answer is said on this page and the tab's job list (the tab this browser acted on) loads again.
 
 It asks: only its buttons and Esc close it. It goes when its tab is closed (web/tabs.py's closes_with_tab)."""
 
@@ -17,7 +17,7 @@ from ..cluster import remote
 from ..files import home_of
 from ..newscript import LOG_IN_FIRST
 from .files import connection
-from .job_actions import answer_of, asking, command_editor, in_worker, only_one, tell
+from .job_actions import answer_of, asking, command_editor, in_worker, integer_input, only_one, tell
 
 WIDE = "width: min(110ch, 96vw); max-width: 96vw"
 FIELD = "dense outlined stack-label"
@@ -49,8 +49,8 @@ class InteractiveJobForm:
         with ui.row().classes("items-center gap-2 w-full"):
           self.time = ui.input("time", value="01:00:00", autocomplete=jobactions.TIME_LIMITS) \
             .props(f'{FIELD} autofocus data-testid="interactive-time"').classes("w-36")
-          self.nodes = ui.input("nodes", value="1").props(f'{FIELD} data-testid="interactive-nodes"').classes("w-24")
-          self.gpus = ui.input("GPUs/node", value="", placeholder="-").props(f'{FIELD} data-testid="interactive-gpus"').classes("w-24")
+          self.nodes = integer_input("nodes", "1").props(f'{FIELD} data-testid="interactive-nodes"').classes("w-24")
+          self.gpus = integer_input("GPUs/node", "", placeholder="-").props(f'{FIELD} data-testid="interactive-gpus"').classes("w-24")
           self.name = ui.input("name", value="interactive").props(f'{FIELD} data-testid="interactive-name"').classes("w-44")
         self.command = command_editor(jobactions.interactive_job_command()).props('data-testid="interactive-command"')
         self.result = ui.label("").classes("text-red-8").style("white-space: pre-wrap").props('data-testid="interactive-result"')

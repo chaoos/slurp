@@ -7,6 +7,7 @@ view of the tab shows the change at once (Categorize… of the job list is here 
 
 import asyncio
 import contextlib
+import re
 import shlex
 
 from .. import jobactions
@@ -19,6 +20,7 @@ from .joblist import STYLE_CLASS
 SEVERITY = {"information": None, "warning": "warning", "error": "negative"} # (the TUI's severities: ui.notify's types)
 STYLES = {**STYLE_CLASS, "dim italic": "text-grey-6 text-italic"}
 NOTES_NOTE = notes_note("in the job window", web=True) # (the TUI's, without its key: Ctrl+S saves)
+INTEGER = re.compile(r"[-+]?(?:\d*|\d+_)*") # (what Textual's Input(type="integer") lets be typed)
 OPEN = set() # (page, kind): the dialogs of only_one that are open
 TREE_NODE = '<span v-for="p in props.node.parts" :class="p.c" style="white-space: pre">{{ p.t }}</span>'
 
@@ -64,6 +66,22 @@ def command_editor(text):
   """A command to submit, in an editor (bash: the TUI's bash_editor)"""
   from nicegui import ui
   return ui.codemirror(text, language="Shell", line_wrapping=True).classes("w-full").style("height: 7rem")
+
+def integer_input(label, value, **kw):
+  """A field that takes only an integer, as the TUI's Input(type="integer"): what is typed that is none (2.5, two) is
+  refused, the field keeps what it had"""
+  from nicegui import ui
+  field = ui.input(label, value=value, **kw)
+  kept = [value]
+  def typed(e):
+    if INTEGER.fullmatch(e.value or ""):
+      kept[0] = e.value
+    elif e.value != kept[0]:
+      field.value = kept[0]
+      field.update() # (a value set while the browser's is taken in is not sent by itself)
+      field.run_method("updateValue") # (the browser's value prop has not changed: its field shown takes it again)
+  field.on_value_change(typed)
+  return field
 
 def choices(options, value, disabled=()):
   """Radio buttons (QOptionGroup) of which those in disabled (their values) cannot be chosen, as the TUI's disabled

@@ -117,9 +117,16 @@ def test_the_form_on_an_ssh_tab(check, core, cluster_side, caplog):
           form.path.value)
     type_in(form.path, "/scratch/me/run/sim.sh")
     type_in(form.time, "00:20:00")
-    type_in(form.numbers["cpus_per_task"], "x")
-    check("…the file typed: the script runs there; the time typed; a number that is none: its default", "--chdir=/scratch/me/run" in form.preview.value
+    type_in(form.numbers["cpus_per_task"], "")
+    check("…the file typed: the script runs there; the time typed; a number left empty: its default", "--chdir=/scratch/me/run" in form.preview.value
           and "--time=00:20:00" in form.preview.value and "--cpus-per-task=1" in form.preview.value, form.preview.value[:700])
+    type_in(form.numbers["nodes"], "3")
+    for typed in ("3.5", "4,", "two", "1e3"):
+      type_in(form.numbers["nodes"], typed)
+    type_in(form.numbers["gpus_per_node"], "a100:2")
+    check("the numbers take only integers, as the terminal's (what is none is refused, the field keeps what it had)",
+          form.numbers["nodes"].value == "3" and form.numbers["gpus_per_node"].value == "4" and "--nodes=3" in form.preview.value,
+          (form.numbers["nodes"].value, form.numbers["gpus_per_node"].value))
     type_in(form.name, "sim2")
     check("…the name again: the file follows it in the directory typed (as the terminal)", form.path.value == "/scratch/me/run/sim2.sh", form.path.value)
     check("the preview is read only", form.preview.props.get("disable") is True or not form.preview.enabled)

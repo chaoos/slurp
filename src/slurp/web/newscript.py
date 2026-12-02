@@ -1,8 +1,9 @@
 """New job script in a browser (the TUI's NewScriptScreen, ui/screens/wizard.py; slurp/newscript.py says what it shows,
 fills in and writes): one dialog, as the terminal's (decision L3.3 of M5), for the tab the page shows: the kind of
 job, account, partition (the cluster's, asked in the page's worker with the tab's connection), time, nodes, tasks,
-CPUs and GPUs (a kind or a partition chosen fills them in, the partition's numbers under them), the job's name (the
-file follows it), the file, the script as it will be written (its preview follows every field). Create writes it in
+CPUs and GPUs (integers only, as the terminal's; a kind or a partition chosen fills them in, the partition's numbers
+under them), the job's name (the file follows it), the file, the script as it will be written (its preview follows
+every field). Create writes it in
 a worker bound to the tab (never over a file: said in the dialog, which stays with what was typed; a write that fails
 likewise) with logs/ next to it, then the script opens in its view in a subtab of this browser's (also when the
 dialog was closed while it wrote: the writing is not stopped halfway).
@@ -14,7 +15,7 @@ from .. import newscript as NS
 from ..cluster import remote
 from ..files import home_of
 from .files import connection
-from .job_actions import answer_of, asking, in_worker, only_one, show_parts, tell
+from .job_actions import answer_of, asking, in_worker, integer_input, only_one, show_parts, tell
 
 WIDE = "width: min(120ch, 96vw); max-width: 96vw"
 FIELD = "dense outlined stack-label"
@@ -48,7 +49,7 @@ class NewScriptForm:
             .props(f'{FIELD} options-dense data-testid="newscript-partition"').classes("w-80")
           self.time = ui.input("time", value=NS.TIME).props(f'{FIELD} data-testid="newscript-time"').classes("w-36")
         with ui.row().classes("items-center gap-2 w-full"):
-          self.numbers = {key: ui.input(label, value="1" if key != "gpus_per_node" else "0").props(f'{FIELD} data-testid="newscript-{key}"')
+          self.numbers = {key: integer_input(label, "1" if key != "gpus_per_node" else "0").props(f'{FIELD} data-testid="newscript-{key}"')
                           .classes("w-24") for key, label in NUMBERS}
         with ui.row().classes("items-center gap-2 w-full no-wrap"):
           self.name = ui.input("name", value=NS.NAME).props(f'{FIELD} data-testid="newscript-name"').classes("w-48")

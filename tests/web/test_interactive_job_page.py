@@ -96,6 +96,15 @@ def test_the_dialog_and_submit(check, core, slurm, caplog):
     text = form.command.value
     check("the fields write the command", all(x in text for x in ("--account=proj2", "--partition=debug", "--time=00:30:00", "--gpus-per-node=4"))
           and form.account.value == "proj2", text)
+    type_in(form.nodes, "2")
+    type_in(form.nodes, "two")
+    type_in(form.gpus, "a100:2")
+    check("nodes and GPUs/node take only integers, as the terminal's (what is none is refused, the field keeps what it had)",
+          form.nodes.value == "2" and form.gpus.value == "4" and "--nodes=2" in form.command.value and "--gpus-per-node=4" in form.command.value,
+          (form.nodes.value, form.gpus.value, form.command.value))
+    type_in(form.gpus, "")
+    check("…GPUs/node emptied: none asked", "--gpus" not in form.command.value and form.gpus.value == "", form.command.value)
+    type_in(form.gpus, "4")
     type_in(form.account, "myown")
     check("an own account typed", "--account=myown" in form.command.value)
     text = form.command.value

@@ -64,6 +64,17 @@ async def t_web_newjob(app, pilot):
     await browser.run(lambda: field(form, "newscript-name").fill(name))
     followed = await browser.run(lambda: field(form, "newscript-path").input_value())
     check("the job's name typed: the file follows it (in the lab's home)", followed == os.path.join(app.ssh.home, f"{name}.sh"), followed)
+    nodes = await browser.run(lambda: field(form, "newscript-nodes").input_value())
+    await browser.run(lambda: field(form, "newscript-nodes").fill("2.5"))
+    async def kept():
+      from playwright.async_api import expect
+      try:
+        await expect(field(form, "newscript-nodes")).to_have_value(nodes, timeout=5000)
+        return True
+      except AssertionError:
+        return False
+    check("a number that is none typed: refused, the field keeps what it had (as the terminal's)", await browser.run(kept),
+          await browser.run(lambda: field(form, "newscript-nodes").input_value()))
     await browser.run(lambda: field(form, "newscript-path").fill(path))
     check("…the preview has it", await visible(browser, lambda: form().get_by_test_id("newscript-preview").get_by_text(f"--chdir={where}", exact=False)))
     await shot(page, "form")
