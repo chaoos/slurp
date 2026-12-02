@@ -112,6 +112,7 @@ async def t_web_newjob(app, pilot):
     check("the fields write the command", await visible(browser, lambda: ij().get_by_test_id("interactive-command").get_by_text("--time=00:30:00", exact=False))
           and await visible(browser, lambda: ij().get_by_test_id("interactive-command").get_by_text("--partition=debug", exact=False)))
     await shot(page, "interactive")
+    await until(pilot, lambda: lab.loader is None, 20) # (the load after the script's Submit ended: it is not taken for this one's)
     n0, loaded = len(calls()), lab.updated
     await browser.run(lambda: ij().get_by_test_id("interactive-submit").dblclick())
     check("Submit: the dialog closes, said in the browser", await absent(browser, ij) and await shows(browser, page, "submitted interactive job 9100"))
