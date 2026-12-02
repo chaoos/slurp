@@ -277,11 +277,14 @@ def test_own_save_of_muted_rules_checks_the_pages_views(check, core, monkeypatch
 def stand_in_views(view, monkeypatch):
   """A job view and a script view in the page's tab daint (the classes' own, not built: their checks stood in for) ->
   what checked again ("job", "script")"""
+  from slurp.web.job_checks import ChecksSection
   from slurp.web.jobview import JobView
   from slurp.web.scriptview import ScriptView
   ran = []
   job = JobView.__new__(JobView)
-  job.checks = SimpleNamespace(run=lambda: ran.append("job"))
+  job.checks = ChecksSection.__new__(ChecksSection)
+  job.checks.ran = ran
+  monkeypatch.setattr(ChecksSection, "run", lambda self, asked=False: self.ran.append("job"))
   script = ScriptView.__new__(ScriptView)
   script.ran = ran
   monkeypatch.setattr(ScriptView, "check", lambda self: self.ran.append("script"))
