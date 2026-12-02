@@ -267,6 +267,18 @@ def test_cancel_and_reload(check, core, lab):
     server.push(10, "jobs") # (as the app publishes a change of the tab's categories)
     ok = await until(lambda: "kept by another view" in texts(view.info))
     check("why it was cancelled, kept by another view: pushed at once", ok)
+    cluster.categories.cancel_reason("9600", {"reason": "dependency", "related": "9500"})
+    server.push(10, "jobs")
+    ok = await until(lambda: "dependencies in the guides →" in texts(view.info))
+    from slurp.web import guides
+    real, opened = guides.open_guides, []
+    guides.open_guides = lambda panel, anchor="": opened.append((panel, anchor))
+    try:
+      emit(next(e for e in view.info.descendants() if getattr(e, "text", "") == "dependencies in the guides →"), "click", {})
+    finally:
+      guides.open_guides = real
+    from slurp.cancel import DEPENDENCY_GUIDE
+    check("a kept dependency's guides: a link, the guides at arrays and dependencies in the tab", ok and opened == [(view.panel, DEPENDENCY_GUIDE)], opened)
     from slurp import arrayview
     real = arrayview.array_info
     arrayview.array_info = lambda *a, **kw: 1 / 0

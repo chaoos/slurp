@@ -34,9 +34,9 @@ def bar(progress):
   return progress.current / max(progress.total, 1) if progress else None
 
 
-def parts_row(parts, link=None, kinds=("job",)):
-  """Texts with style names in a row; a link (text, "link", target) of those kinds: link(target) on a click (the
-  others, e.g. the guides of a later milestone: plain text)"""
+def parts_row(parts, link=None, kinds=("job", "guides")):
+  """Texts with style names in a row; a link (text, "link", target) of those kinds: link(target) on a click (others:
+  plain text)"""
   from nicegui import ui
   with ui.row().classes("gap-0 items-baseline"):
     for part in parts:
@@ -200,9 +200,14 @@ class ArrayView:
           ui.label(value).style("white-space: pre-wrap")
 
   def link(self, target):
-    """A click on a link of the information: the job a kept reason names (its view; an array's: the array's)"""
+    """A click on a link of the information: the job a kept reason names (its view; an array's: the array's), the
+    guides at a heading (a kept reason's: web/guides.py)"""
     from ..cancel import find_job
-    arg = target.partition(":")[2]
+    kind, _, arg = target.partition(":")
+    if kind == "guides":
+      from .guides import open_guides
+      open_guides(self.panel, arg)
+      return
     cluster = self.cluster()
     found = find_job(cluster.jobs, arg) if cluster is not None else None
     if found is None:
