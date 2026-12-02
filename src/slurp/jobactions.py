@@ -1,9 +1,10 @@
 """A job's actions as data, for both frontends (the TUI: ui/screens/job.py, its dialogs in ui/screens/dialogs.py and
 ui/screens/categories.py, ui/app.py's categorize_jobs; the web UI: web/job_actions.py, web/joblist.py): restarting a
 job (as it was submitted, with the environment and the script Slurm kept; the array ids that did not run or complete;
-an edited command), running its array with another range, putting jobs in a category, and what they say. No Textual,
-no Rich: texts come with style names (Rich's: "red", "bold yellow", "dim", …), which each frontend draws its own way.
-What runs on the cluster runs in a worker bound to the job's tab (never on a UI's loop)."""
+an edited command), running its array with another range, putting jobs in a category, an interactive job (a job that
+only holds its nodes), and what they say. No Textual, no Rich: texts come with style names (Rich's: "red", "bold
+yellow", "dim", …), which each frontend draws its own way. What runs on the cluster runs in a worker bound to the job's
+tab (never on a UI's loop)."""
 
 import os
 import re
@@ -316,3 +317,44 @@ def categorized_text(n, what, path):
   """What Categorize says once the n jobs are in the category (what "assign"), or out of theirs"""
   jobs = f"{n} job{'s' if n != 1 else ''}"
   return f"{jobs} put in {path}" if what == "assign" else f"{jobs} taken out of their category"
+
+
+# ---- an interactive job (the TUI's InteractiveJobScreen and ui/app.py's action_interactive_job, submit_job; the web
+# UI's web/interactive.py)
+TIME_LIMITS = ["00:30:00", "01:00:00", "02:00:00", "04:00:00", "08:00:00", "12:00:00", "1-00:00:00"]
+INTERACTIVE_EXPLANATION = ("The job runs 'sleep infinity' and so holds its nodes until its time limit or until it is cancelled. "
+                           "Once it runs, open it in the job list: Shell gives a shell on its node. Change the options as needed "
+                           "(partition, account, nodes, time, GPUs).")
+
+def interactive_title(name):
+  """The dialog's title (name: the tab's)"""
+  return f"Interactive job on {name}"
+
+def interactive_job_command(name="interactive", nodes="1", time_limit="01:00:00", partition="", account="", gpus=""):
+  """sbatch command of a job that only holds its nodes (sleep infinity), one option per line"""
+  lines = [f"sbatch --job-name={shlex.quote(name or 'interactive')}", f"--nodes={nodes or 1} --ntasks-per-node=1",
+           f"--time={time_limit or '01:00:00'}"]
+  lines += [f"--partition={shlex.quote(partition)}"] if partition else []
+  lines += [f"--account={shlex.quote(account)}"] if account else []
+  lines += [f"--gpus-per-node={gpus}"] if gpus else []
+  lines += ["--output=/dev/null", "--wrap='sleep infinity'"]
+  return " \\\n  ".join(lines)
+
+def interactive_partitions():
+  """(in a worker bound to the tab) The cluster's partitions, as sinfo names them (its default without the *)"""
+  from .cluster.remote import run
+  return [p.rstrip("*") for p in run(["sinfo", "-h", "-o", "%P"], quiet=True).split()]
+
+def submit_interactive(args, home):
+  """(in a worker bound to the tab) The interactive job's sbatch in the login directory (home), run once: never sent
+  again after a reconnect -> sbatch's answer"""
+  from .cluster.remote import SLURM_ENV, run_cmd
+  return run_cmd(args, timeout=60, env=SLURM_ENV, cwd=home or None, retry=False)
+
+def submitted_text(res):
+  """What the interactive job's sbatch answered -> (what it says, its severity: "information" when the job was
+  submitted, else "error")"""
+  if res.returncode:
+    return f"sbatch failed: {(res.stderr or res.stdout).strip()[:300]}", "error"
+  jid = (re.findall(r"\d+", res.stdout) or ["?"])[-1]
+  return f"submitted interactive job {jid}", "information"

@@ -4,7 +4,6 @@ import argparse
 import asyncio
 import math
 import os
-import re
 import threading
 import time
 from datetime import datetime
@@ -25,10 +24,11 @@ from textual.worker import get_current_worker
 
 from ..cluster import slurm as sl
 from ..cluster import sshsetup
+from .. import jobactions
 
 from ..state import ClusterSession, collector, is_local_destination, log, View
 from ..cluster.remote import (
-  command_exists, connection_health, CURRENT, fs_isdir, fs_isfile, HEALTH_STYLES, in_background, RemoteSSH, run, run_cmd, SLURM_ENV, start_worker
+  command_exists, connection_health, CURRENT, fs_isdir, fs_isfile, HEALTH_STYLES, in_background, RemoteSSH, run, start_worker
 )
 from ..cluster.jobs import (
   annotate, array_task_id, collapse_arrays, COLLAPSE_MIN, fmt_time, is_time, load_jobs, progress_for_job, slurm_accounts
@@ -2655,25 +2655,22 @@ class Slurp(TransfersTab, App):
     if cluster.destination and not (cluster.connection and cluster.connection.ready):
       self.notify("log in first", severity="warning")
       return
-    explanation = ("The job runs 'sleep infinity' and so holds its nodes until its time limit or until it is cancelled. "
-                   "Once it runs, open it in the job list: Shell gives a shell on its node. Change the options as needed "
-                   "(partition, account, nodes, time, GPUs).")
-    self.push_screen(InteractiveJobScreen(f"Interactive job on {cluster.name}", explanation, cluster.accounts,
+    self.push_screen(InteractiveJobScreen(jobactions.interactive_title(cluster.name), jobactions.INTERACTIVE_EXPLANATION, cluster.accounts,
                                           cluster.connection if cluster.destination else None),
                      lambda args: self.submit_job(cluster, args) if args else None)
 
   def submit_job(self, cluster, args):
     home = cluster.connection.home if cluster.connection else os.path.expanduser("~")
     def submit():
-      return run_cmd(args, timeout=60, env=SLURM_ENV, cwd=home or None, retry=False) # never twice
+      return jobactions.submit_interactive(args, home) # (never twice)
     def submitted(res):
       if res is None:
         return
-      if res.returncode:
-        self.notify(f"sbatch failed: {(res.stderr or res.stdout).strip()[:300]}", title=cluster.name, severity="error", timeout=12)
+      message, severity = jobactions.submitted_text(res)
+      if severity == "error":
+        self.notify(message, title=cluster.name, severity="error", timeout=12)
         return
-      jid = (re.findall(r"\d+", res.stdout) or ["?"])[-1]
-      self.notify(f"submitted interactive job {jid}", title=cluster.name, timeout=6)
+      self.notify(message, title=cluster.name, timeout=6)
       if cluster is self.cluster:
         self.reload_cluster(cluster)
     in_background(self, submit, submitted, group="submit", connection=cluster.connection)

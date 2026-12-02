@@ -21,7 +21,7 @@ from textual.suggester import SuggestFromList
 
 
 from ... import scriptview, sshform as SF
-from ...cluster.remote import in_background, run
+from ...cluster.remote import in_background
 from ...cluster.jobs import with_array_spec
 from ..widgets import bash_editor, command_args, open_clicked_url
 
@@ -115,17 +115,7 @@ class CommandScreen(ModalScreen[list[str] | None]):
 
 from ...jobactions import array_range # noqa: E402, F401 (a job's actions as data: also the web UI's)
 
-TIME_LIMITS = ["00:30:00", "01:00:00", "02:00:00", "04:00:00", "08:00:00", "12:00:00", "1-00:00:00"]
-
-def interactive_job_command(name="interactive", nodes="1", time_limit="01:00:00", partition="", account="", gpus=""):
-  """sbatch command of a job that only holds its nodes (sleep infinity), one option per line"""
-  lines = [f"sbatch --job-name={shlex.quote(name or 'interactive')}", f"--nodes={nodes or 1} --ntasks-per-node=1",
-           f"--time={time_limit or '01:00:00'}"]
-  lines += [f"--partition={shlex.quote(partition)}"] if partition else []
-  lines += [f"--account={shlex.quote(account)}"] if account else []
-  lines += [f"--gpus-per-node={gpus}"] if gpus else []
-  lines += ["--output=/dev/null", "--wrap='sleep infinity'"]
-  return " \\\n  ".join(lines)
+from ...jobactions import TIME_LIMITS, interactive_job_command, interactive_partitions # noqa: E402 (the interactive job as data: also the web UI's)
 
 class InteractiveJobScreen(CommandScreen):
   """CommandScreen for an interactive job: fields for account (from a list or typed), partition, time, nodes and
@@ -174,8 +164,7 @@ class InteractiveJobScreen(CommandScreen):
     def got(partitions):
       if partitions:
         self.query_one("#ij-partition", Select).set_options([(p, p) for p in partitions])
-    in_background(self, lambda: [p.rstrip("*") for p in run(["sinfo", "-h", "-o", "%P"], quiet=True).split()],
-                  got, group="partitions", connection=self.connection)
+    in_background(self, interactive_partitions, got, group="partitions", connection=self.connection)
 
   @on(Select.Changed, "#ij-account-list")
   def account_picked(self, event):
