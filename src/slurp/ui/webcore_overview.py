@@ -60,8 +60,9 @@ class OverviewCommands:
     return await self.call(self.on_tab, uid, look)
 
   async def overview_reload(self, uid):
-    """Reload of the overview: the tab's load now (one that runs is joined) -> whether one runs"""
-    return await self.call(self.on_tab, uid, lambda cluster: self.app.load_overview(cluster, force=True))
+    """Reload of the overview: the tab's load now (one that runs is joined; without Slurm none, as the terminal's r)
+    -> whether one runs"""
+    return await self.call(self.on_tab, uid, lambda cluster: not cluster.no_slurm and self.app.load_overview(cluster, force=True))
 
   async def health(self, uid, reload=False):
     """Health of the tab (as the terminal's window: the overview's last answer at once; reload: asked again, the tab's
