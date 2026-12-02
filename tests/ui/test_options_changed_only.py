@@ -47,3 +47,34 @@ def test_save_writes_only_what_was_changed(check):
       check("the notice: saved, no word of the icons (not changed)", await until(pilot, lambda: any(n.message == "options saved" for n in app._notifications), 3),
             [n.message for n in app._notifications])
   asyncio.run(main())
+
+
+def test_a_muted_rule_no_dialog_lists_stays(check):
+  """A muted id that is no rule of this slurp (a newer slurp's, a hand edit): the dialogs list only the rules there are,
+  so it is not taken out, and Save of another field writes no muted rules"""
+  from slurp import optionsview as OV
+  shown = OV.values_of({"checks_muted": ["R07", "X99"]})
+  values = {**shown, "web_shell_minutes": "9", "checks_muted": ["R07"]} # (as a dialog reads it back: X99 has no box)
+  changes, errors, _ = OV.validate(values, shown)
+  check("validate: only the field changed", changes == {"web_shell_minutes": 9} and not errors, changes)
+  changes, _, _ = OV.validate({**shown, "checks_muted": []}, shown)
+  check("a listed rule taken out: written without the unknown one going", changes == {"checks_muted": ["X99"]}, changes)
+
+  async def main():
+    update_config(checks_muted=["R07", "X99"])
+    app = Slurp()
+    published = []
+    async with app.run_test(size=(140, 50)) as pilot:
+      await until(pilot, lambda: app.main is not None)
+      app.webui.publish = lambda tab, topic, data: published.append((topic, data))
+      app.action_options()
+      await until(pilot, lambda: isinstance(app.screen, OptionsScreen) and app.screen.query("#op-web-shell"))
+      app.screen.query_one("#op-web-shell").value = "9"
+      await pilot.pause(0.2)
+      await pilot.click("#op-save")
+      ok = await until(pilot, lambda: not isinstance(app.screen, OptionsScreen))
+      cfg = load_config()
+      check("the terminal's Save of the shells' minutes: written, the unknown muted id kept",
+            ok and cfg.get("web_shell_minutes") == 9 and cfg.get("checks_muted") == ["R07", "X99"], cfg)
+      check("the browsers are told of the minutes only", [d["keys"] for t, d in published if t == "options"] == [["web_shell_minutes"]], published)
+  asyncio.run(main())

@@ -231,7 +231,12 @@ def validate(values, shown=None):
   """Save's check of a dialog's values -> (changes: {config key: value to write} (a default: None), errors: what keeps
   it from being saved (the terminal says the first), warnings: parts (progress_warning's, not those of errors)).
   shown: what the dialog showed when it opened (values_of): only what differs from it is in changes (decision L2.3);
-  None: every field"""
+  None: every field. A muted rule shown that no dialog lists (not a rule of this slurp: one a newer slurp has, a hand
+  edit) stays as shown"""
+  if shown is not None:
+    from .checks import engine
+    unknown = set(shown.get("checks_muted") or []) - set(engine.RULES)
+    values = {**values, "checks_muted": sorted(set(values.get("checks_muted") or []) | unknown)}
   changes, errors = parse(values)
   warnings = [p for p in progress_warning(values) if p[1] != "bold red"]
   if errors:

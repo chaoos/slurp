@@ -97,7 +97,8 @@ version may need the helper of the same version).
 - **Options**: Save writes only what was changed in that dialog. It wrote every setting it showed, as it was when it
   opened: what was saved meanwhile elsewhere (a rule muted with *Mute … everywhere*, a drive remembered, a theme
   chosen, another view's Options) was put back. The muted rules are written as the ones added and taken out in the
-  dialog, a forgotten drive is taken out of the drives as they are then.
+  dialog, a forgotten drive is taken out of the drives as they are then. A muted rule this slurp does not have (a
+  newer slurp's, one written by hand) stays: Save took it out, and said *Muted rules* saved when another field was.
 - New SSH connection and a tab's SSH settings: a destination, host, user or jump host that starts with `-` is refused
   by Add, Save and Test (*the SSH destination starts with -: '…' (ssh would read it as an option)*). ssh read it as an
   option of its own: with an older OpenSSH, a destination `-oProxyCommand=…` ran its command on the machine slurp runs
