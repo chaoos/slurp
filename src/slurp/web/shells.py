@@ -682,8 +682,8 @@ HELP_COMMON = """
 ## Scrolling back
 
 The mouse wheel scrolls through the lines that went off the top of the screen (the history), `Shift+PgUp` and
-`Shift+PgDn` by a page; typing goes back to the bottom. The history keeps the last {lines} lines (Options of slurp's
-terminal: the scrollback of shells, `"terminal_scrollback"` in slurp's config.json, 0: none); `clear` empties it. In
+`Shift+PgDn` by a page; typing goes back to the bottom. The history keeps the last {lines} lines (Options in the ☰
+menu: the scrollback of shells, `"terminal_scrollback"` in slurp's config.json, 0: none); `clear` empties it. In
 full-screen programs (less, vim, htop) the wheel sends arrow keys to them instead.
 
 ## Copying out of the terminal
@@ -734,8 +734,8 @@ def help_text(shell):
   """The help of a browser's shell (Markdown): what it is (the TUI's words), scrolling, copying, pasting, keys, closing"""
   seconds = web_shell_seconds()
   minutes = f"{seconds / 60:g} minute{'s' if seconds != 60 else ''}"
-  kept = ("it ends with its page (Options of slurp's terminal: Browser shells)." if seconds <= 0 else
-          f"it runs on for {minutes}, and the same browser tab gets it back meanwhile (Options of slurp's terminal: "
+  kept = ("it ends with its page (Options in the ☰ menu: Browser shells)." if seconds <= 0 else
+          f"it runs on for {minutes}, and the same browser tab gets it back meanwhile (Options in the ☰ menu: "
           "Browser shells).")
   return (f"# {shell.title}\n" + TERMINAL_HELP_KIND.get(shell.kind, "") + HELP_COMMON.replace("{lines}", str(scrollback_lines()))
           + HELP_CLOSE.replace("{kept}", kept))
