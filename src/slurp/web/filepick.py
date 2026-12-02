@@ -8,6 +8,7 @@ import os
 from .. import files
 from ..cluster import listing as lister, remote
 from .joblist import STYLE_CLASS
+from .help import help_corner
 
 STYLES = {**STYLE_CLASS, "bold blue": "text-blue-8 text-weight-bold"}
 CELL = ('<q-td :props="props" :class="[props.row[props.col.name + \'_c\'], props.row.key === props.row.sel ? \'bg-blue-1\' : \'\']">'
@@ -36,6 +37,7 @@ class FilePicker:
     self.panel, self.describe, self.chosen = panel, describe, chosen
     self.path, self.entries, self.selected, self.previewed = start or "/", [], "", None
     with asking() as self.dialog, ui.card().classes("w-full max-w-5xl").style("height: 85vh"):
+      help_corner("FilePickScreen")
       ui.label(title).classes("text-weight-bold")
       with ui.row().classes("items-center w-full no-wrap gap-2"):
         ui.button("↑ Up", on_click=self.up).props("no-caps dense flat").tooltip(UP_TIP)

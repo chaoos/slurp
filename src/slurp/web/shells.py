@@ -21,6 +21,7 @@ from ..config import web_shell_seconds
 from ..resources.icons import ICONS
 from ..shells import TERMINAL_HELP_KIND, Pty, node_shell, numbered, scrollback_lines, shell_argv, shell_kind, shell_place, tab_shell
 from .joblist import STYLE_CLASS
+from .help import help_corner
 
 SHELL_ICON, COPY_ICON, RESTART_ICON = ICONS["shell"][0], ICONS["copy"][0], ICONS["restart"][0] # (the TUI's symbols)
 REPLAY = 1 << 20          # bytes of a shell's latest output kept for a page that comes back (cut at a line start)
@@ -418,7 +419,8 @@ class ShellView:
         self.status = ui.label("")
         ui.space()
         self.again = ui.button(f"{RESTART_ICON} Start again", on_click=self.start_again).props("no-caps dense")
-        ui.button("ⓘ Help", on_click=self.help).props("no-caps dense flat").tooltip("copy, paste, keys, closing")
+        ui.button("ⓘ Help", on_click=self.help).props('no-caps dense flat data-testid="help-TerminalScreen"') \
+          .tooltip("copy, paste, keys, closing") # (the ? of a shell: its own help, as the terminal's ? of a shell)
       # (all its handlers now: one added after the page has the terminal makes the page draw it anew, empty)
       self.term = ui.xterm({"scrollback": scrollback_lines()}, on_data=self.typed, on_resize=self.resized) \
         .classes("w-full").style(f"height: {HEIGHT}").props('data-testid="shell"').mark("shell")
@@ -763,6 +765,7 @@ async def ask_where(title, nodes=None, node=None, missing="", panel=None):
   nodes = list(nodes) if nodes else None
   chosen = {"node": node if node in (nodes or []) else (nodes or [None])[0]}
   with asking() as dialog, ui.card().classes("q-pa-md"):
+    help_corner("ShellChoiceScreen")
     ui.label(title).classes("text-weight-bold")
     if nodes:
       ui.label(f"The node ({len(nodes)} of the job):")

@@ -21,6 +21,7 @@ from ..jobnodes import clean
 from ..resources.icons import ICONS
 from ..state import TAIL_BYTES
 from . import files as web_files
+from .help import help_button
 
 WATCH_EVERY = 5 # seconds between the runs of a watched text (the TUI's w)
 # the status' words where the TUI names its keys (a draft, for Roman's OK)
@@ -79,6 +80,7 @@ class Pager:
             self.follow_button = ui.button("", on_click=self.toggle_follow).props("no-caps dense flat") \
               .tooltip("show what is written to the file as it comes (each second)")
             ui.button(f"{RELOAD} Reload", on_click=self.reload).props("no-caps dense flat").tooltip("read the file again")
+            help_button("FileScreen")
             ui.button("Download", on_click=lambda: web_files.download(self.panel, self.path)).props("no-caps dense flat") \
               .tooltip("the file to this computer")
           elif refresher is not None:

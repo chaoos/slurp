@@ -18,6 +18,7 @@ did)."""
 from .. import categoryview as CV
 from ..cluster import categories as cat
 from . import tabs as T
+from .help import help_corner
 
 # where the TUI's texts name its keys, the web names its controls (drafts, for Roman's OK): the terminal's On / off is
 # its Space; the rest are the web's own words where the terminal has none (it shows one view only)
@@ -87,6 +88,7 @@ class RulesList:
       tell(CV.not_read(web=True), "warning", self.name)
       return
     with self.view.area, ui.dialog() as self.dialog, ui.card().classes("gap-2").style(LIST_WIDE).props('data-testid="rules"'):
+      help_corner("RulesScreen")
       ui.label(CV.RULES_TITLE).classes("text-weight-bold").props('data-testid="rules-title"')
       ui.label(CV.RULES_NOTE).classes("text-grey-7").props('data-testid="rules-note"')
       with ui.row().classes("items-center gap-2 w-full") as self.bar: # (what acts on the rule chosen; New… on none)
@@ -305,6 +307,7 @@ class RulesList:
     from nicegui import ui
     from .job_actions import asking
     with asking() as dialog, ui.card().classes("w-full max-w-2xl").props('data-testid="rule-question"'):
+      help_corner("ConfirmScreen")
       ui.label(title).classes("text-weight-bold")
       ui.label(message).style("white-space: pre-wrap")
       with ui.row().classes("w-full justify-end gap-2"):
@@ -319,6 +322,7 @@ class RulesList:
     from .job_actions import asking
     path = rule["category"]
     with asking() as dialog, ui.card().classes("w-full max-w-3xl").props('data-testid="rule-apply"'):
+      help_corner("ApplyRuleScreen")
       ui.label(CV.apply_title(rule)).classes("text-weight-bold")
       show(ui.element("div").props('data-testid="rule-apply-text"'), CV.apply_parts(count, path))
       with ui.row().classes("w-full justify-end gap-2"):
@@ -346,6 +350,7 @@ class RuleForm:
     from nicegui import ui
     r = self.rule or {}
     with asking() as self.dialog, ui.card().classes("gap-1").style(FORM_WIDE).props('data-testid="rule-form"'):
+      help_corner("RuleFormScreen")
       ui.label(CV.FORM_CHANGE if self.rule else CV.FORM_NEW).classes("text-weight-bold")
       label, placeholder, note = CV.FORM_PATTERN
       self.pattern = ui.input(label, value=r.get("pattern", ""), placeholder=placeholder).props(FIELD + " autofocus").classes("w-full q-mt-sm")

@@ -16,6 +16,7 @@ from types import SimpleNamespace
 
 from .. import categoryview as CV, joblist
 from .joblist import parts, with_symbol
+from .help import help_button, help_corner
 
 # where the TUI's texts name its keys or have none, the web's (drafts, for Roman's OK)
 GONE = "the category {} is not there any more (another view changed the categories)"
@@ -88,6 +89,7 @@ async def name_dialog(title, value, note, label):
       return
     dialog.submit(path)
   with asking() as dialog, ui.card().classes("w-full max-w-2xl").props('data-testid="category-name"'):
+    help_corner("NameScreen")
     ui.label(title).classes("text-weight-bold")
     field = ui.input(value=value, placeholder=CV.NAME_PLACEHOLDER).props("autofocus").classes("w-full")
     field.on("keydown.enter", ok)
@@ -154,6 +156,7 @@ class CategoriesView:
               .tooltip(CV.tip("take_out", web=True))
             self.notes_edit = ui.button(CV.BUTTONS["notes"][0], on_click=self.notes_pressed).props(flat).tooltip(CV.tip("notes", web=True))
             self.rules = ui.button(CV.BUTTONS["rules"][0], on_click=self.rules_pressed).props(flat).tooltip(CV.tip("rules", web=True))
+            help_button("CategoriesScreen")
           with ui.row().classes("items-center gap-2"):
             self.hide = ui.button(CV.BUTTONS["hide"][0], on_click=self.hide_pressed).props(flat).tooltip(CV.tip("hide", web=True))
           columns = [{"name": key, "label": label, "field": key, "align": "left", "sel": None} for key, label in CV.COLUMNS]

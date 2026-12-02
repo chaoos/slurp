@@ -7,6 +7,7 @@ from .. import coreview
 from ..cluster import remote
 from .files import connection, reachable
 from .job_actions import answer_of, asking, tell
+from .help import help_button, help_corner
 
 
 async def gdb_dialog(default_args):
@@ -20,6 +21,7 @@ async def gdb_dialog(default_args):
       return
     dialog.submit(args)
   with asking() as dialog, ui.card().classes("w-full max-w-4xl"):
+    help_corner("GdbCommandScreen")
     ui.label(coreview.GDB_TITLE).classes("text-weight-bold")
     command = ui.input(coreview.GDB_LABEL, value=shlex.join(default_args)).props("autofocus").classes("w-full")
     command.on("keydown.enter", run)
@@ -48,6 +50,7 @@ class CoreView:
     with self.box:
       self.info = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline")
       ui.button("Open with GDB", on_click=self.open_gdb).props("no-caps dense")
+      help_button("CoreScreen")
     self.show_info()
     self.inspect()
 

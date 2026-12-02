@@ -15,6 +15,7 @@ import time
 
 from .. import linkview as LV
 from .joblist import parts, symbol
+from .help import help_corner
 
 # where the TUI's texts name its keys or a click, the web names its controls or says nothing (drafts, for Roman's OK)
 TITLE = LV.LINKS_TITLE.replace(" (click one)", "")
@@ -86,6 +87,7 @@ class LinkList:
       if self.client.is_deleted:
         return
       with ui.dialog() as self.dialog, ui.card().style("width: min(150ch, 96vw); max-width: 96vw; max-height: 92vh"):
+        help_corner("LinksList")
         self.drive_box = ui.column().classes("w-full gap-1")
         self.draw_drive = drive_section(self.view, self.uid, self.drive_box) if self.uid is not None else None
         if self.draw_drive is None:
@@ -224,6 +226,7 @@ async def question(title, message, label):
   from nicegui import ui
   from .job_actions import answer_of, asking, show_parts
   with asking() as dialog, ui.card().classes("w-full max-w-2xl"):
+    help_corner("ConfirmScreen")
     ui.label(title).classes("text-weight-bold")
     show_parts(ui.element("div"), message)
     with ui.row().classes("w-full justify-end gap-2"):

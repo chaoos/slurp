@@ -17,6 +17,7 @@ from ..cluster import remote
 from .files import connection, reachable, ready
 from .findings_list import FindingsList, fix_preview, mark_lines, show_parts
 from .job_actions import answer_of, asking, buttons, command_editor, sym, tell
+from .help import help_button, help_corner
 
 STATUS = "q-px-xs"
 # (the browser asks before a page with unsaved edits goes: a reload, closing its tab; its own words)
@@ -30,6 +31,7 @@ async def confirm(title, message, label, color="negative"):
   """A question (the TUI's ConfirmScreen): No, or the button that confirms -> whether it was confirmed"""
   from nicegui import ui
   with asking() as dialog, ui.card().classes("w-full max-w-2xl"):
+    help_corner("ConfirmScreen")
     ui.label(title).classes("text-weight-bold")
     ui.label(message).style("white-space: pre-wrap")
     with ui.row().classes("w-full justify-end gap-2"):
@@ -87,6 +89,7 @@ class ScriptView:
         button("Fixed copy…", self.fixed_copy, "the fixes that are safe to make, in a copy of the script")
         button(sym("submit", "Submit…"), self.submit_pressed, color="primary")
         button("Rule catalogue", lambda: self.catalogue(""))
+        help_button("ScriptScreen")
       self.status = ui.element("div").classes(f"w-full {STATUS}")
       self.editor = ui.codemirror("", language="Shell", on_change=self.typed).classes("w-full")
       self.editor.disable()
@@ -577,6 +580,7 @@ async def submit_dialog(path, problems, script_array="", uses_task_id=True, erro
       return
     dialog.submit(args)
   with asking() as dialog, ui.card().classes("w-full max-w-4xl"):
+    help_corner("SubmitScriptScreen")
     ui.label(f"Submit {os.path.basename(path)}").classes("text-weight-bold")
     ui.label(sv.submit_intro(path, problems))
     array = ui.input(sv.ARRAY_LABEL, value=script_array, placeholder=sv.ARRAY_PLACEHOLDER).props("dense").classes("w-72") \

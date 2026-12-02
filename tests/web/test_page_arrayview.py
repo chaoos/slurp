@@ -69,7 +69,7 @@ def texts(element):
 def subtab_labels(user):
   from nicegui import ui
   for tabs in user.find(ui.tabs).elements:
-    labels = [t.label for t in tabs.default_slot.children]
+    labels = [t.label for t in tabs.default_slot.children if t.label != "Overview"] # (the overview: always there, M5's stage 4)
     if "Jobs" in labels:
       return labels
   return []
@@ -201,7 +201,7 @@ def test_the_array(check, core, lab):
     check("…a state's ids by hand: the dialog stays while the view reloads", ok and dialogs())
     for d in dialogs():
       d.close()
-    help_button = next(b for b in view.box.descendants() if isinstance(b, ui.button) and b.text == "?")
+    help_button = next(b for b in view.box.descendants() if b.props.get("data-testid") == "help-ArrayScreen") # (the ? of every view: web/help.py)
     emit(help_button, "click", {})
     await user.should_see("One job array as a whole.")
     check("? : what the view shows and can do (its keys named by their controls)", True)

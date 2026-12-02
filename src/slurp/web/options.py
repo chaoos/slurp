@@ -13,6 +13,7 @@ changed here take the new values, those changed here keep theirs, and it says so
 import logging
 
 from .. import optionsview as OV
+from .help import help_corner
 
 log = logging.getLogger(__name__)
 
@@ -75,6 +76,7 @@ class OptionsDialog:
       f.on_value_change(lambda _e: self.typed())
       return f
     with asking() as self.dialog, ui.card().classes("gap-1").style(WIDE).props('data-testid="options-dialog"'):
+      help_corner("OptionsScreen")
       ui.label(sym("options", OV.TITLE)).classes("text-weight-bold")
       self.changed_line = ui.label("").classes("text-amber-9").props('data-testid="options-changed"')
       self.changed_line.visible = False

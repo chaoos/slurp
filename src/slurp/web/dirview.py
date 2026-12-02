@@ -14,6 +14,7 @@ from ..cluster import listing as lister, remote
 from ..resources.icons import ICONS, file_kind
 from .files import connection, label_of, reachable, ready
 from .joblist import HEADER_CELL, PARTS_CELL, STYLE_CLASS
+from .help import help_button, help_corner
 
 FOLLOW_EVERY = 2.0 # seconds between listings while following (the TUI's)
 SEARCH_PAUSE = 0.5 # seconds of no typing before a search in the subdirectories starts (the TUI's)
@@ -107,6 +108,7 @@ class DirView:
         self.path_field.on("keydown.enter", self.path_submitted)
         self.places_box = ui.row().classes("items-center gap-1 no-wrap")
         ui.button(f"{ICONS['shell'][0]} Shell here", on_click=self.shell_here).props("no-caps dense flat").tooltip(SHELL_TIP)
+        help_button("DirScreen")
       with ui.row().classes("items-center w-full gap-3"):
         ui.button(f"{ICONS['reload'][0]} Reload", on_click=self.reload).props("no-caps dense")
         self.follow_box = ui.checkbox("Follow", on_change=self.follow_changed).props("dense") \
@@ -432,6 +434,7 @@ async def ask_directory(panel, cluster, home):
   from .job_actions import answer_of, asking
   from .workers import PageScheduler
   with asking() as dialog, ui.card().classes("w-full max-w-3xl"):
+    help_corner("OpenDirScreen")
     ui.label(f"Open a directory on {cluster.name}").classes("text-weight-bold")
     places_box = ui.column().classes("w-full gap-0")
     path = ui.input(placeholder="or a path (~/… and relative paths are in your home)").props("dense autofocus").classes("w-full")

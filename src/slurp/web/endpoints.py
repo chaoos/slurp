@@ -13,6 +13,7 @@ import time
 from .. import endpointview as EV, joblist
 from .joblist import PARTS_CELL, STYLE_CLASS, parts
 from .transferlist import NAME_CELL, sym
+from .help import help_button, help_corner
 
 # where the TUI's texts name its keys, the web names its controls or says nothing (drafts, for Roman's OK)
 HINTS = {"open": "", "untested": " (Test)"}
@@ -71,6 +72,7 @@ class EndpointsView:
         ui.space()
         self.countdown = ui.button("⟳", on_click=self.toggle_auto_refresh).props("flat dense no-caps") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
+        help_button("EndpointsScreen")
       with ui.row().classes("items-center gap-2 w-full") as self.actions: # (what acts on the row chosen)
         flat = "no-caps dense flat"
         self.buttons = {
@@ -298,6 +300,7 @@ class EndpointWindow:
       if e is None or e["definition"] is None:
         return
       with ui.dialog() as self.dialog, ui.card().style("width: min(110ch, 96vw); max-width: 96vw; max-height: 90vh") as self.card:
+        help_corner("EndpointScreen")
         self.title = ui.element("div").classes("text-weight-bold").props('data-testid="endpoint-title"')
         with ui.scroll_area().style("height: min(60vh, 40rem)"):
           self.parts = {}

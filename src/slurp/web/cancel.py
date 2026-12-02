@@ -6,6 +6,7 @@ and keeps why, also when the view or its page is gone by then; what it says goes
 from .. import cancel
 from ..state import log
 from .joblist import STYLE_CLASS
+from .help import help_corner
 
 # where the TUI's texts name its keys, the web names its controls (drafts, for Roman's OK): no Enter in the search
 # (a click chooses a job); the quota has no control in the web UI yet
@@ -53,6 +54,7 @@ class CancelDialog:
     self.reason = None # (the key chosen; None: not said)
     self.related_jid = "" # (the job chosen)
     with asking() as self.dialog, ui.card().classes("gap-2").style("width: min(110ch, 95vw); max-width: 95vw"):
+      help_corner("CancelScreen")
       ui.label(title).classes("text-weight-bold")
       ui.label(message).style("white-space: pre-wrap")
       with ui.column().classes("w-full gap-1 no-wrap").style("max-height: 60vh; overflow-y: auto"):

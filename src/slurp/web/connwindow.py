@@ -22,6 +22,7 @@ login shows, where the same is said)."""
 from .. import connview as CV
 from . import tabs as T
 from .joblist import STYLE_CLASS
+from .help import help_corner
 
 # where the TUI's texts name its keys or its windows, the web names its own, and what is of the machine slurp runs on
 # is titled so (drafts, for Roman's OK)
@@ -102,6 +103,7 @@ class ConnectionWindow:
       if self.client.is_deleted:
         return
       with ui.dialog() as self.dialog, ui.card().classes("gap-2").style(WIDE).props('data-testid="conn-window"') as self.card:
+        help_corner("ConnectionScreen")
         self.title = ui.element("div").classes("text-weight-bold").props('data-testid="conn-title"')
         self.note = ui.label(MACHINE_NOTE).classes("text-grey-7 text-caption").props('data-testid="conn-note"')
         with ui.scroll_area().style("height: min(66vh, 46rem)"):

@@ -17,7 +17,7 @@ def test_dialogs_that_ask_stay_open_on_a_click_beside(check):
   from slurp import cancel as texts
   from slurp.cluster.categories import Store
   from slurp.web import cancel, filepick, job_actions, shells
-  from slurp.web.arrayview import ArrayView
+  from slurp.web import help
   from slurp.web.job_diagnostics import DiagnosticsSection
   job = SimpleNamespace(jid="9001", stdout_path=lambda: "/w/slurm-9001.out")
   box = {}
@@ -34,7 +34,7 @@ def test_dialogs_that_ask_stay_open_on_a_click_beside(check):
   }
   shows = { # (read only)
     "Copy the screen (by hand)": lambda: shells.text_dialog("Copy the screen of the terminal", "$ ls", "select it", box["it"]),
-    "Array help": lambda: ArrayView.help(None),
+    "Array help": lambda: help.open_help("ArrayScreen"), # (the ? of every view: web/help.py)
   }
   def root():
     box["it"] = ui.column()

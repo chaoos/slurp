@@ -14,6 +14,7 @@ from ..cluster import remote
 from ..cluster.details import MEMORY_EVERY
 from .joblist import STYLE_CLASS
 from .jobview import SECTION
+from .help import help_button, help_corner
 
 AGAIN = " · Again: measure again" # (the TUI's " · r: again": the button's name instead of its key)
 SPAN_CLASS = {**STYLE_CLASS, "bold underline": "text-weight-bold underline"}
@@ -78,6 +79,7 @@ class DiagnosticsView:
           ui.label(f"diagnostics {job.jid}" + (f" {node}" if node else "")).classes("font-bold")
           ui.space()
           self.again_button = ui.button("↻ Again", on_click=self.again).props("no-caps dense flat").tooltip("measure again")
+          help_button("DiagnosticsScreen")
           ui.button("✕", on_click=self.dialog.close).props("flat dense")
         self.status = ui.label("").classes("text-grey-6")
         self.text = ui.html("", tag="pre").classes("w-full q-ma-none").style("max-height: 70vh; overflow: auto")
@@ -251,6 +253,7 @@ class DiagnosticsSection:
     from .job_actions import asking
     with self.box:
       with asking() as dialog, ui.card():
+        help_corner("NodeChoiceScreen")
         ui.label(f"Runtime diagnostics of job {job.jid}: on which node?").classes("font-bold")
         choice = ui.radio({diagnostics.ALL: f"All nodes ({len(nodes)})", **{n: n for n in nodes}}, value=diagnostics.ALL)
         with ui.row().classes("w-full justify-end"):

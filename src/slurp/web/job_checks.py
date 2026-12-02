@@ -14,6 +14,7 @@ from ..cluster.jobs import FAILED_JOB_STATES
 from ..state import log
 from .findings_list import MONO, FindingsList, fix_preview, keyless, mark_lines, show_parts # (also the script view's)
 from .jobview import SECTION
+from .help import help_button, help_corner
 
 # (the scroll to a part of a dialog, once the dialog shows it)
 SCROLL = ('(function go(n) {{ const e = document.getElementById("{id}"); if (e && e.offsetParent !== null) '
@@ -296,6 +297,7 @@ class PlacementDialog:
     from .workers import PageScheduler
     self.view, self.job, self.result = view, job, None
     with ui.dialog() as self.dialog, ui.card().classes("w-full max-w-6xl"):
+      help_corner("PlacementScreen")
       ui.label(f"Placement of job {job.jid}: where its tasks and threads run").classes("font-bold")
       with ui.column().classes("w-full gap-2 no-wrap").style("max-height: 70vh; overflow: auto"):
         self.problems = ui.element("div").classes("w-full")
@@ -347,6 +349,7 @@ class Catalogue:
       with ui.row().classes("items-center w-full no-wrap"):
         self.title = ui.label("Rule catalogue").classes("font-bold")
         ui.space()
+        help_button("RuleCatalogueScreen")
         ui.button("✕", on_click=self.dialog.close).props("flat dense")
       self.text = ui.column().classes("w-full gap-0 no-wrap").style("max-height: 75vh; overflow: auto")
     facts = checks.cached_facts(self.where)

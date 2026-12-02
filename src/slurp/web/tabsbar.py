@@ -13,6 +13,7 @@ that tab which the page has open go with it (web/tabs.py's closes_with_tab: the 
 Open a directory…, Map a directory, the setup of a link to it, its SSH settings, its check, its connection window)."""
 
 import weakref
+from .help import help_corner
 
 # (the TUI's words; its + is above too: in the header)
 NO_TABS = "No tabs. The + button above adds a connection (blank for the machine slurp runs on, or an SSH destination)."
@@ -104,6 +105,7 @@ async def ask(view, uid, title, message, label):
   from nicegui import ui
   from .job_actions import answer_of, asking
   with asking() as dialog, ui.card().classes("w-full max-w-2xl").props('data-testid="tab-close-question"'):
+    help_corner("ConfirmScreen")
     ui.label(title).classes("text-weight-bold")
     ui.label(message).style("white-space: pre-wrap")
     with ui.row().classes("w-full justify-end gap-2"):

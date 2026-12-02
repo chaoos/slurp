@@ -5,6 +5,7 @@ what it needs on the machine slurp runs on (core.ssh_site: it looks for the comm
 click chooses a row, Choose takes it."""
 
 from .. import sshform as SF
+from .help import help_corner
 
 
 class SitePick:
@@ -30,6 +31,7 @@ class SitePick:
     from .chosenrow import ChosenRow
     from .job_actions import asking
     with asking() as self.dialog, ui.card().classes("w-full max-w-5xl").props('data-testid="site-pick"'):
+      help_corner("SiteClusterScreen")
       ui.label(SF.SITE_TITLE).classes("text-weight-bold")
       self.search = ui.input(placeholder=SF.web_words(SF.SITE_SEARCH), on_change=lambda: self.populate()) \
         .props("dense outlined clearable autofocus").classes("w-full")

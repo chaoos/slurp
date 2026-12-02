@@ -9,6 +9,7 @@ import codecs
 from .. import transferview as TV
 from ..shells import Pty, shell_argv
 from .joblist import STYLE_CLASS
+from .help import help_corner
 
 # where the TUI's texts name its keys, the web names its controls (drafts, for Roman's OK)
 RUNNING = "logging in · answer what it asks in the terminal · Close ends it" # (the TUI's: … (it has the keys) · Ctrl-] closes)
@@ -32,6 +33,7 @@ class LoginTerminal:
     # (persistent: neither a click beside it nor Esc closes it: Esc is the terminal's; the two props say it one by one)
     with ui.dialog().props("persistent no-backdrop-dismiss no-esc-dismiss") as self.dialog, \
          ui.card().classes("gap-2").style("width: min(960px, 96vw); max-width: 96vw"): # (as wide as its terminal's 100 columns)
+      help_corner("TransferLoginScreen")
       ui.label(title).classes("text-weight-bold")
       ui.label(note).classes("text-grey-7")
       if cloudflare: # (a password or a one-time code is typed here: its page came through a Cloudflare web link)

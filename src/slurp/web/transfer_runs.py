@@ -6,6 +6,7 @@ windows over the transfer's, Esc goes back)."""
 
 from .. import transferview as TV
 from .joblist import STYLE_CLASS
+from .help import help_button
 
 RESULT_CELL = '<q-td :props="props" :class="props.row.result_c">{{ props.value }}</q-td>'
 
@@ -25,6 +26,7 @@ class RunsView:
         with ui.row().classes("items-center gap-2 w-full"):
           ui.button("← Back", on_click=lambda: owner.show_mode("details")).props("no-caps dense flat").tooltip("back to the transfer")
           self.title = ui.element("div").props('data-testid="runs-title"')
+          help_button("TransferRunsScreen")
         self.table = ui.table(columns=[{"name": key, "label": label, "field": key, "align": "left"} for key, label in TV.RUN_COLUMNS],
                               rows=[], row_key="key", pagination={"rowsPerPage": 0}).props("flat dense hide-bottom").classes("w-full cursor-pointer")
         self.table.add_slot("body-cell-result", RESULT_CELL)
@@ -33,6 +35,7 @@ class RunsView:
         with ui.row().classes("items-center gap-2 w-full"):
           ui.button("← Back", on_click=lambda: owner.show_mode("runs")).props("no-caps dense flat").tooltip("back to its runs")
           self.head = ui.element("div").props('data-testid="run-head"')
+          help_button("TransferRunScreen")
         with ui.row():
           self.job = ui.button(sym("jobs", "Its job"), on_click=self.open_job).props("no-caps dense outline").classes("q-px-sm") \
             .tooltip(TV.tip("run-job"))

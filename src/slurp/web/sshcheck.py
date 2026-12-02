@@ -14,6 +14,7 @@ import codecs
 from .. import sshform as SF
 from ..shells import Pty
 from .joblist import STYLE_CLASS
+from .help import help_corner
 
 SIZE = (100, 30) # (columns, rows of its terminal)
 HIDE_CURSOR = "\x1b[?25l" # (the check ended: nothing more is typed there; the terminal's draws no cursor then either; Again's reset shows it)
@@ -33,6 +34,7 @@ class CheckTerminal:
     # (persistent: neither a click beside it nor Esc closes it: Esc is the terminal's; the two props say it one by one)
     with ui.dialog().props("persistent no-backdrop-dismiss no-esc-dismiss") as self.dialog, \
          ui.card().classes("gap-2").style("width: min(960px, 96vw); max-width: 96vw").props('data-testid="ssh-check"'):
+      help_corner("SshCheckScreen")
       ui.label(check["title"]).classes("text-weight-bold")
       if cloudflare: # (a passphrase, a password or a code is typed here: its page came through a Cloudflare web link)
         from .tabs import cloudflare_note

@@ -8,6 +8,7 @@ import time
 from .. import joblist
 from ..resources import icons
 from ..cluster.jobs import COLLAPSE_MIN, array_task_id, collapse_arrays, fmt_time, progress_for_job
+from .help import help_button
 
 # the styles of joblist's texts, as the page's classes
 STYLE_CLASS = {"": "", "bold": "text-weight-bold", "dim": "text-grey-6", "green": "text-green-8",
@@ -134,6 +135,7 @@ class JobList:
           .tooltip("a commented job script with the cluster's numbers, written to a file and opened in the script view")
         self.countdown = ui.button("⟳", on_click=self.toggle_auto_refresh).props("flat dense no-caps") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
+        help_button("MainScreen")
       with ui.row().classes("items-center gap-2 w-full"):
         self.stale = ui.label("").classes("text-amber-9 text-weight-bold")
         self.status = ui.label("").props('data-testid="status"')

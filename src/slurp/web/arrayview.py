@@ -7,6 +7,7 @@ the rows in sight (virtual scroll), the ids of a state as one element."""
 
 import time
 
+from .help import help_button
 from .. import arrayview, joblist
 from ..cluster import remote
 from ..cluster.jobs import annotate, array_overview, compress_array_ids, load_jobs
@@ -20,16 +21,6 @@ IDS_CLICK = "(e) => { if (e.target.tagName === 'U') emit(e.target.textContent) }
 # the clipboard of the browser (only where it lets a page have it: https, localhost) -> whether it took the text
 
 # the TUI's help of the array window, its keys named by their controls (a draft, for Roman's OK; plain text in M1)
-HELP = """One job array as a whole.
-It refreshes by itself every 60 s ("refresh_seconds" in the config): ⟳ 0:42 beside Reload counts down to it; a click
-there switches automatic refreshing off (⟳ off) and on again, for the job list, the job window and the array window
-(kept). Reload reloads at once.
-
-- Overview: what it is, how many tasks in which state, node hours, queue waits and run times.
-- By state: the task ids of every state (ended ones also by exit code, pending ones by reason), compressed for
-  copying (Copy); a click on an id opens that task's job window, in a subtab of its own.
-- Tasks: every task with its progress bar; a click on a header sorts, a click on a task opens it (in a subtab).
-- Cancel the whole array or only its pending tasks (after asking). Reload reloads."""
 
 
 def state_label(state):
@@ -87,7 +78,7 @@ class ArrayView:
             ui.button("↻ Reload", on_click=self.reload).props("no-caps dense").classes("col-grow")
             self.countdown = ui.button("⟳", on_click=self.panel.jobs.toggle_auto_refresh).props("flat dense no-caps") \
               .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
-            ui.button("?", on_click=self.help).props("flat dense").tooltip("about this window: what it shows, what it can do")
+            help_button("ArrayScreen") # (its help: helptexts_web, the web's wording of the terminal's)
           ui.button("⧉ Copy all ids", on_click=self.copy_all).props("no-caps dense outline")
           ui.button("⊘ Cancel pending tasks", on_click=lambda: cancel_array(self, True), color="warning").props("no-caps dense") \
             .tooltip("scancel --state=PENDING: the tasks that have not started")
@@ -330,16 +321,6 @@ class ArrayView:
     """Copy all ids: every task id, sorted (nothing before the first load)"""
     if self.overview:
       await self.copy(sorted(self.overview["tasks"]), "all")
-
-  async def help(self):
-    from nicegui import ui
-    with ui.dialog() as dialog, ui.card().style("width: min(100ch, 95vw); max-width: 95vw"):
-      with ui.row().classes("items-center w-full no-wrap"):
-        ui.label("Array window").classes("text-weight-bold")
-        ui.space()
-        ui.button("✕", on_click=dialog.close).props("flat dense")
-      ui.label(HELP).style("white-space: pre-wrap")
-    await shown(dialog)
 
 
 async def shown(dialog):

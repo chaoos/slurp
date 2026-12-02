@@ -7,6 +7,7 @@ whose name matches (directories stay, to go on); a click on a file chooses it an
 field with it (core.ssh_browse_chosen)."""
 
 from .. import files, sshform as SF
+from .help import help_corner
 
 CELL = ('<q-td :props="props" :class="[props.row.dir ? \'text-blue-8 text-weight-bold\' : \'\', '
         'props.row.name === props.row.sel ? \'bg-blue-1\' : \'\']">{{ props.value }}</q-td>')
@@ -48,6 +49,7 @@ class Browse:
     from nicegui import ui
     from .job_actions import asking
     with asking() as self.dialog, ui.card().classes("w-full max-w-3xl").props('data-testid="ssh-browse"'):
+      help_corner("FilePickScreen")
       ui.label(SF.BROWSE_TITLE).classes("text-weight-bold")
       with ui.row().classes("items-center w-full no-wrap gap-2"):
         self.up_button = ui.button("↑ Up", on_click=self.up).props("no-caps dense flat").tooltip(UP_TIP)

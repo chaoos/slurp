@@ -12,6 +12,7 @@ import time
 
 from .. import transferview as TV, transferwizard as TW
 from .joblist import STYLE_CLASS
+from .help import help_corner
 
 STYLES = {**STYLE_CLASS, "bold blue": "text-blue-8 text-weight-bold"}
 CELL = '<q-td :props="props" :class="props.row[props.col.name + \'_c\']">{{ props.value }}</q-td>'
@@ -42,6 +43,7 @@ class PathPicker:
     self.abort = threading.Event() # set when it closes or its page goes: what the app asks its end for it stops
     self.pattern_field = self.new_row = self.marked_button = self.pattern_button = None
     with asking() as self.dialog, ui.card().classes("w-full max-w-5xl").style("height: 85vh"):
+      help_corner("PickPathsScreen")
       ui.label(TW.pick_title(self.name, multi)).classes("text-weight-bold")
       with ui.row().classes("items-center w-full no-wrap gap-2"):
         ui.button("↑ Up", on_click=self.up).props("no-caps dense flat").tooltip(UP_TIP)

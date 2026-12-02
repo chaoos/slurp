@@ -16,6 +16,7 @@ from .. import joblist, transferlist as TL, transferview as TV
 from ..diagnostics import plot_note
 from .joblist import symbol
 from .transfers import subtab_of
+from .help import help_button
 
 # where the TUI's texts name its keys, the web names its controls or says nothing (drafts, for Roman's OK): the
 # buttons' tooltips are the terminal's without their keys (transferview.tip); over the runs: no Enter
@@ -105,6 +106,7 @@ class TransferView:
         ui.space()
         self.countdown = ui.button("⟳", on_click=panel.list.toggle_auto_refresh).props("flat dense no-caps") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
+        help_button("TransferScreen")
       with ui.row().classes("items-center gap-3 w-full"):
         self.bar = ui.linear_progress(value=0, show_value=False, size="10px").style("width: 20rem")
         self.progress = ui.element("div").props('data-testid="transfer-progress"')

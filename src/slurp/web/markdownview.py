@@ -15,6 +15,7 @@ from ..cluster import remote
 from ..resources.icons import ICONS
 from ..state import TAIL_BYTES
 from . import files
+from .help import help_button
 
 EXTRAS = ["fenced-code-blocks", "tables"] # (ui.markdown's)
 HEADINGS = "h1, h2, h3, h4, h5, h6"
@@ -57,6 +58,7 @@ class MarkdownView:
           ui.label(path).classes("text-weight-bold").style("word-break: break-all")
           ui.space()
           ui.button(f"{RELOAD} Reload", on_click=self.reload).props("no-caps dense flat").tooltip("read the file again")
+          help_button("MarkdownScreen")
         self.note = ui.label("reading …").classes("text-grey-7")
         with ui.row().classes("w-full no-wrap gap-4 items-start"):
           self.toc = ui.column().classes("gap-0 shrink-0").style("width: 16rem; max-height: 75vh; overflow: auto")

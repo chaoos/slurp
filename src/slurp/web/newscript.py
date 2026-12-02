@@ -16,6 +16,7 @@ from ..cluster import remote
 from ..files import home_of
 from .files import connection
 from .job_actions import answer_of, asking, in_worker, integer_input, only_one, show_parts, tell
+from .help import help_corner
 
 WIDE = "width: min(120ch, 96vw); max-width: 96vw"
 FIELD = "dense outlined stack-label"
@@ -38,6 +39,7 @@ class NewScriptForm:
     from .workers import PageScheduler
     with self.panel.box: # (it goes with the panel: its tab closed, its page gone)
       with asking() as self.dialog, ui.card().style(WIDE).props('data-testid="newscript"'):
+        help_corner("NewScriptScreen")
         ui.label(NS.title(self.local, web=True)).classes("text-weight-bold").props('data-testid="newscript-title"')
         ui.label(NS.INTRO).classes("text-grey-7")
         self.kind = ui.select({kind: label for label, kind in NS.kinds()}, value=NS.KIND, label="kind") \

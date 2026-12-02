@@ -16,6 +16,7 @@ tab's login. A reload loses a form that is not saved."""
 import asyncio
 
 from .. import sshform as SF
+from .help import help_corner
 
 # what the web says in its own way (drafts, for Roman's OK): the terminal shows what applies without a title of its own
 # (it is its machine's), and says nowhere that a ProxyCommand runs where ssh runs
@@ -78,6 +79,7 @@ class SshForm:
       self.hints[key] = ui.label("").classes("text-red-8 q-ml-sm").props(f'data-testid="ssh-hint-{key}"')
       self.hints[key].visible = False
     with asking() as self.dialog, ui.card().style(WIDE).props('data-testid="ssh-form"') as self.card:
+      help_corner("AddClusterScreen")
       ui.label(data["title"]).classes("text-weight-bold")
       with ui.column().classes("w-full gap-2").style("max-height: 72vh; overflow-y: auto; flex-wrap: nowrap"): # (the buttons stay in view)
         ui.label(SF.NOTE).classes("text-grey-7")

@@ -11,6 +11,7 @@ is, and only its window hands them out (Copy). A reload loses a setup that is no
 import asyncio
 
 from .. import linkview as LV
+from .help import help_corner
 
 # what the terminal says of its own medium ("this terminal", "this very screen", "it shows an address"), and the web
 # says in its own way (drafts, for Roman's OK): the third step of a web link's intro, and the intro of one through
@@ -115,6 +116,7 @@ class LinkSetup:
     offered = [rid for rid, _, _ in data["relays"]]
     chosen = values["chosen"] if values["chosen"] in offered else "sshj"
     with asking() as self.dialog, ui.card().style(WIDE).props('data-testid="link-setup"'):
+      help_corner("LinkSetupScreen")
       ui.label(data["title"]).classes("text-weight-bold")
       with ui.column().classes("w-full gap-2").style("max-height: 72vh; overflow-y: auto; flex-wrap: nowrap"): # (the buttons stay in view)
         self.intro = None

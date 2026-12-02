@@ -19,6 +19,7 @@ from ..files import home_of
 from ..newscript import LOG_IN_FIRST
 from .files import connection
 from .job_actions import answer_of, asking, command_editor, in_worker, integer_input, only_one, tell
+from .help import help_corner
 
 WIDE = "width: min(110ch, 96vw); max-width: 96vw"
 FIELD = "dense outlined stack-label"
@@ -39,6 +40,7 @@ class InteractiveJobForm:
     from .workers import PageScheduler
     with self.panel.box: # (it goes with the panel: its tab closed, its page gone)
       with asking() as self.dialog, ui.card().style(WIDE).props('data-testid="interactive-job"'):
+        help_corner("InteractiveJobScreen")
         ui.label(jobactions.interactive_title(self.name_of_tab, self.local, web=True)).classes("text-weight-bold") \
           .props('data-testid="interactive-title"')
         ui.label(jobactions.INTERACTIVE_EXPLANATION)

@@ -14,6 +14,7 @@ typed (the form of a kind with secrets, the Globus login)."""
 
 from .. import endpointview as EV
 from .joblist import STYLE_CLASS
+from .help import help_corner
 
 # what the terminal says with its keys, or of its own medium, and the web says in its own way (drafts, for Roman's OK)
 DEVELOPERS_OPENED = f"opened in a new browser tab (nothing opened? Copy its link: {EV.DEVELOPERS})"
@@ -88,6 +89,7 @@ async def new_endpoint(view):
     offered = EV.kind_choices(snapshot["kinds"] or {})
     first = next((kind for kind, _, why in offered if not why), None)
     with asking() as dialog, ui.card().classes("w-full max-w-2xl"):
+      help_corner("NewEndpointScreen")
       ui.label(EV.NEW_TITLE).classes("text-weight-bold")
       kinds = choices({kind: words for kind, words, _ in offered}, first, [kind for kind, _, why in offered if why])
       ui.label(EV.NEW_NOTE).classes("text-grey-7")
@@ -166,6 +168,7 @@ class RcloneForm:
     s = d["settings"] if d else {}
     have = d["secrets"] if d else {} # (name -> whether the keyring has it: never its value)
     with asking() as self.dialog, ui.card().style(WIDE):
+      help_corner("RcloneEndpointScreen")
       ui.label(EV.rclone_title(kind, d["name"] if d else "")).classes("text-weight-bold")
       ui.label(EV.rclone_note(kind, EV.ELSEWHERE)).classes("text-grey-7")
       if cloudflare:
@@ -301,6 +304,7 @@ class GlobusForm:
     self.collection = EV.collection_of(settings)
     suggested, suggestion_parts = EV.suggestion(suggestion)
     with asking() as self.dialog, ui.card().style("width: min(110ch, 96vw); max-width: 96vw"):
+      help_corner("GlobusEndpointScreen")
       ui.label(EV.globus_title(self.tab_name, d["name"] if d else "")).classes("text-weight-bold")
       ui.label(EV.GLOBUS_NOTE + (EV.GLOBUS_TAB_NOTE if tab else "")).classes("text-grey-7")
       with ui.row().classes("w-full items-center gap-2"):
@@ -508,6 +512,7 @@ class GlobusLogin:
     from nicegui import ui
     from .job_actions import asking, show_parts
     with asking() as self.dialog, ui.card().style(WIDE):
+      help_corner("GlobusLoginScreen")
       self.title = ui.label(EV.LOGIN_TITLE).classes("text-weight-bold")
       if self.why:
         ui.label(self.why).classes("text-grey-7")

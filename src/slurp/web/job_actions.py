@@ -16,6 +16,7 @@ from ..cluster import remote
 from ..cluster.jobs import array_task_id, restart_args, with_array_spec
 from ..resources.icons import ICONS
 from .joblist import STYLE_CLASS
+from .help import help_corner
 
 SEVERITY = {"information": None, "warning": "warning", "error": "negative"} # (the TUI's severities: ui.notify's types)
 STYLES = {**STYLE_CLASS, "dim italic": "text-grey-6 text-italic"}
@@ -155,6 +156,7 @@ async def restart_dialog(jid, default_args, retry_args, retry_label, original):
       return
     dialog.submit(answer)
   with asking() as dialog, ui.card().classes("w-full max-w-4xl"):
+    help_corner("RestartScreen")
     ui.label(f"Restart job {jid}").classes("text-weight-bold")
     choice = choices({0: jobactions.RESTART_CURRENT, 1: retry_label, 2: jobactions.RESTART_CUSTOM}, 0,
                      () if retry_args else (1,))
@@ -189,6 +191,7 @@ async def run_array_dialog(parent, args, states, ids):
       return
     dialog.submit(argv)
   with asking() as dialog, ui.card().classes("w-full max-w-4xl"):
+    help_corner("RunArrayScreen")
     ui.label(f"Run the array of job {parent} with another range").classes("text-weight-bold")
     with ui.row().classes("items-center gap-4"):
       fields = [ui.input(label, value=str(value), on_change=update).props("dense autofocus" if label == "start" else "dense")
@@ -204,6 +207,7 @@ async def notes_dialog(jid, text, what=None, shown="in the job window"):
   shown: where they are shown) -> the text ("": none), or None"""
   from nicegui import ui
   with asking() as dialog, ui.card().classes("w-full max-w-4xl"):
+    help_corner("NotesScreen")
     ui.label(f"Notes of {what}" if what else f"Notes of job {jid}").classes("text-weight-bold")
     ui.label(notes_note(shown, web=True)).classes("text-grey-7")
     editor = ui.textarea(value=text).props('outlined autofocus input-style="min-height: 18rem"').classes("w-full")
@@ -232,6 +236,7 @@ async def categorize_dialog(store, jids, describe):
       return
     dialog.submit(("assign", chosen))
   with asking() as dialog, ui.card().classes("w-full max-w-3xl"):
+    help_corner("CategorizeScreen")
     ui.label(f"Categorize {describe}").classes("text-weight-bold")
     ui.label(now).classes("text-grey-7")
     tree = ui.tree(tree_nodes(jobactions.category_nodes(store)), on_select=picked).classes("w-full") \

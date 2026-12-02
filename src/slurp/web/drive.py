@@ -10,6 +10,7 @@ It mounts on the machine slurp runs on, at a path typed in a browser: the sectio
 titles (decision 4 of M4)."""
 
 from .. import linkview as LV
+from .help import help_corner
 
 # where the TUI's texts name a key or a window of the terminal, the web names its own controls (drafts, for Roman's OK)
 MOUNT_TIP = "choose the directory and where it is mounted, and mount"
@@ -193,6 +194,7 @@ async def drive_window(view, uid):
     if client.is_deleted:
       return None
     with asking() as dialog, ui.card().style("width: min(96ch, 96vw); max-width: 96vw"):
+      help_corner("DriveScreen")
       ui.label(sym("drive", LV.drive_title(data["name"]))).classes("text-weight-bold").props('data-testid="drive-window-title"')
       ui.label(LV.drive_here_title(data["host"])).classes("text-weight-bold").style("text-decoration: underline")
       ui.label(here_text(reason)).style("white-space: pre-wrap")

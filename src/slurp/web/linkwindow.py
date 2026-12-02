@@ -21,6 +21,7 @@ from ..links import share
 from . import links
 from .joblist import STYLE_CLASS
 from .links import tell
+from .help import help_corner
 
 # where the TUI's texts name its keys or its windows, the web names its own (drafts, for Roman's OK); what a page says
 # of the terminal and of itself in the link's own texts is linkview's (web=True)
@@ -85,6 +86,7 @@ class LinkWindow:
         tell(links.GONE, "warning")
         return
       with ui.dialog() as self.dialog, ui.card().classes("gap-2").style(WIDE):
+        help_corner("LinkScreen")
         self.title = ui.label("").classes("text-weight-bold").props('data-testid="link-title"')
         with ui.scroll_area().style("height: min(66vh, 46rem)"), ui.column().classes("w-full gap-2"):
           self.state = ui.element("div").classes("w-full").props('data-testid="link-state"')
@@ -226,6 +228,7 @@ async def revoke(view, link_id):
     return False
   title, message, label = LV.revoke_question(link, links.this_view(view, link), web=True)
   with asking() as dialog, ui.card().classes("w-full max-w-2xl"):
+    help_corner("ConfirmScreen")
     ui.label(title).classes("text-weight-bold")
     show_parts(ui.element("div").props('data-testid="revoke-text"'), message)
     with ui.row().classes("w-full justify-end gap-2"):
@@ -250,6 +253,7 @@ async def ask_extend(view, link_id):
     tell(links.GONE, "warning")
     return False
   with asking() as dialog, ui.card().classes("w-full max-w-xl"):
+    help_corner("ExtendScreen")
     ui.label(LV.extend_title(link)).classes("text-weight-bold")
     choice = ui.select({seconds: label for label, seconds in LV.EXTEND_CHOICES}, value=3600, label="Longer by").props("outlined dense options-dense").classes("w-full")
     until = ui.element("div").props('data-testid="extend-until"')
@@ -283,6 +287,7 @@ async def warn_ending(view, link_id, what, left):
     return
   texts = LV.ending_texts(link, what, left)
   with asking() as dialog, ui.card().classes("w-full max-w-2xl").style("border-left: 6px solid #ff8f00"):
+    help_corner("WebEndingScreen")
     ui.label(texts["title"]).classes("text-weight-bold")
     ui.label(texts["text"]).style("white-space: pre-wrap")
     with ui.row().classes("w-full justify-end gap-2"):
@@ -316,6 +321,7 @@ async def helper_setup(view):
     save(view, name, data) # (bytes of slurp's, to the browser that asked)
     tell(setup["downloading"], timeout=10)
   with ui.dialog() as dialog, ui.card().classes("gap-2").style(WIDE):
+    help_corner("HelperSetupScreen")
     ui.label(LV.HELPER_SETUP_TITLE).classes("text-weight-bold")
     with ui.tabs(value="Windows").props("dense no-caps align=left") as tabs:
       for system in setups:

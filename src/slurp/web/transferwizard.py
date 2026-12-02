@@ -21,6 +21,7 @@ import threading
 from .. import transferview as TV, transferwizard as TW
 from ..transfer import model as M
 from .joblist import STYLE_CLASS
+from .help import help_corner
 
 STYLES = {**STYLE_CLASS, "dim italic": "text-grey-6 text-italic"}
 WARNING_BOX = "border: 1px solid #f2c037; border-radius: 4px; padding: 4px 8px"
@@ -255,6 +256,7 @@ class Wizard:
     from .job_actions import asking
     editing = self.editing is not None
     with asking() as self.dialog, ui.card().classes("w-full no-wrap").style("max-width: min(1200px, 96vw); height: 92vh"):
+      help_corner("TransferWizard")
       ui.label("Edit the transfer" if editing else "Transfer data").classes("text-weight-bold")
       with ui.row().classes("items-center gap-1"):
         self.goto = [Tipped(f"{i + 1} {name}", lambda i=i: self.go_to(i), "no-caps dense unelevated") for i, name in enumerate(TW.STEPS)]
@@ -580,6 +582,7 @@ class Wizard:
     if e is None or e["uid"] is None:
       return
     with ui.dialog().props("no-backdrop-dismiss no-esc-dismiss") as dialog, ui.card().style("max-width: 96vw"): # (Esc is the login's, as every key)
+      help_corner("TransferLoginScreen")
       ui.label(f"Log in to {e['name']}").classes("text-weight-bold")
       ui.label(LOGIN_NOTE).classes("text-grey-7")
       login = LoginView(self.core, self.view.hub, self.client, e["uid"])

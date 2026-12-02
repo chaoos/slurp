@@ -10,6 +10,7 @@ import time
 
 from .. import joblist, transferlist as TL, transferview as TV
 from .joblist import HEADER_CELL, PARTS_CELL, parts, symbol
+from .help import help_button
 
 # where the TUI's texts name its keys, the web names its controls or says nothing (drafts, for Roman's OK)
 HINTS = {"summary": "", "tabs": TL.HINTS["tabs"]} # (+ is in the header here too)
@@ -58,6 +59,7 @@ class TransferList:
         ui.space()
         self.countdown = ui.button("⟳", on_click=self.toggle_auto_refresh).props("flat dense no-caps") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
+        help_button("TransfersScreen")
       with ui.row().classes("items-center gap-2 w-full") as self.actions: # (what acts on the row chosen)
         self.open_button = ui.button("Open", on_click=lambda: self.open(self.chosen)).props("no-caps dense flat") \
           .tooltip("its details, in a subtab (also: a click on its name)")

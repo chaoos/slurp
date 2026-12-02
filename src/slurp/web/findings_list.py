@@ -6,6 +6,7 @@ and the dialog of a Fixed copy. slurp/findings.py says what they say."""
 from .. import findings
 from ..checks import engine as checks
 from .joblist import STYLE_CLASS
+from .help import help_corner
 
 # the styles of the texts of the checks (Rich's names), as the page's classes: the job list's, and the colours of
 # Placement's tasks
@@ -125,6 +126,7 @@ async def fix_preview(path, target, old, new, done):
   from nicegui import ui
   from ..checks import fixes
   with ui.dialog() as dialog, ui.card().classes("w-full max-w-5xl"):
+    help_corner("FixPreviewScreen")
     ui.label(f"Fixed copy of {path}").classes("font-bold")
     ui.label(fixes.fixes_text(done)).style("white-space: pre-wrap")
     ui.code(fixes.fixes_diff(path, target, old, new), language="diff").classes("w-full") \
