@@ -94,6 +94,6 @@ def add_menu(view):
 
 def update(view):
   """What can be chosen, as the page is now (an entry for a tab: while the page has one)"""
-  for action, item in (getattr(view, "menu_items", None) or {}).items():
+  for action, item in view.menu_items.items():
     if action in CLUSTER:
       item.enabled = bool(view.rows)

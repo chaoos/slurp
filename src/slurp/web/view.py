@@ -237,6 +237,7 @@ class BrowserView:
     self.transfers_panel = None # web/transfers.py's TransfersPanel (made when first shown)
     self.begun = False # the tabs were shown once (what it starts on is decided)
     self.links = None # web/links.py's LinksControl: the header's words of the links and the drive, the countdown
+    self.menu, self.menu_items = None, {} # the ☰ menu's list and its entries {action: ui.menu_item} (web/menu.py)
 
   def build(self):
     from nicegui import ui
