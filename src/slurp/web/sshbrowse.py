@@ -1,16 +1,21 @@
 """Browse… of the SSH form in a browser (the TUI's file picker of the machine slurp runs on, without its preview): an
 identity file (a private key) of the machine slurp runs on to choose, in a dialog over the form. It lists NAMES only
 (core.ssh_browse: sshform.browse_listing; hidden files too: keys live in ~/.ssh): nothing of a file is opened, read or
-shown, on either side. A click on a directory goes into it, ↑ Up to the one above, a click on a file chooses it and
-Choose takes it: the identity files' field with it (core.ssh_browse_chosen)."""
+shown, on either side. A click on a directory goes into it, ↑ Up to the one above, the path typed goes there (a
+directory, or a file: its directory, the file chosen), Reload lists the directory again, the filter shows the files
+whose name matches (directories stay, to go on); a click on a file chooses it and Choose takes it: the identity files'
+field with it (core.ssh_browse_chosen)."""
 
-from .. import sshform as SF
+from .. import files, sshform as SF
 
 CELL = ('<q-td :props="props" :class="[props.row.dir ? \'text-blue-8 text-weight-bold\' : \'\', '
         'props.row.name === props.row.sel ? \'bg-blue-1\' : \'\']">{{ props.value }}</q-td>')
 # where the TUI's texts name its keys, the web names its controls (drafts, for Roman's OK)
 HINT = "a click: into a directory, or on a file; Choose takes it" # (the TUI's: Enter or a click: into a directory, or choose the file)
 UP_TIP = "the directory above"                                    # (the TUI's: … (Backspace))
+RELOAD_TIP = "list the directory shown again"                     # (the TUI's: … (r))
+PATH_TIP = "a directory or a file: Enter goes there (~: your home on the machine slurp runs on)" # (the TUI's: … (~: your home))
+FILTER = "filter the files: a part of the name, or a pattern: id_*, *.pem" # (the TUI's: … run_123*.log, step_??.out, *.[oe]*)
 CUT = "only the first {n} entries are listed"                     # (the web's own: the terminal lists them all)
 LISTING = "listing…"
 
@@ -46,7 +51,10 @@ class Browse:
       ui.label(SF.BROWSE_TITLE).classes("text-weight-bold")
       with ui.row().classes("items-center w-full no-wrap gap-2"):
         self.up_button = ui.button("↑ Up", on_click=self.up).props("no-caps dense flat").tooltip(UP_TIP)
-        self.path = ui.label("").props('data-testid="ssh-browse-path"').style("font-family: monospace; word-break: break-all")
+        self.path = ui.input(value="").props('dense data-testid="ssh-browse-path"').classes("col-grow").tooltip(PATH_TIP)
+        self.path.on("keydown.enter", self.path_submitted)
+        ui.button("↻ Reload", on_click=self.reload).props("no-caps dense flat").tooltip(RELOAD_TIP)
+      self.filter = ui.input(placeholder=FILTER, on_change=lambda: self.populate()).props('dense clearable data-testid="ssh-browse-filter"').classes("w-full")
       self.table = ui.table(columns=[{"name": "shown", "label": "Name", "field": "shown", "align": "left"}], rows=[], row_key="name",
                             pagination={"rowsPerPage": 0}) \
         .classes("w-full").props('flat dense virtual-scroll hide-bottom hide-header table-style="height: 50vh"')
@@ -57,16 +65,33 @@ class Browse:
     self.table.add_slot("body-cell", CELL)
     self.table.on("rowClick", lambda e: self.clicked(e.args[1]["name"]) if len(e.args) > 1 and e.args[1] else None, [[], ["name"], None])
 
-  def show(self, listing):
-    """A directory as listed: its names (directories first), the field's last file chosen if it is in it"""
+  def show(self, listing, keep=""):
+    """A directory as listed: its names (directories first), the file typed in the path, or keep (Reload: the one
+    chosen, if it is still there), else the field's last file chosen if it is in it"""
     import os
     self.listing = listing
     current = listing.get("current") or ""
     names = [name for name, is_dir in listing["entries"] if not is_dir]
-    self.selected = os.path.basename(current) if current and os.path.dirname(current) == listing["path"] and os.path.basename(current) in names else ""
-    self.path.text = listing["shown"]
+    marked = listing.get("select") or keep or (os.path.basename(current) if current and os.path.dirname(current) == listing["path"] else "")
+    self.selected = marked if marked in names else ""
+    self.path.value = listing["shown"]
     self.up_button.set_enabled(listing["parent"] is not None)
-    self.table.rows = [{"name": name, "shown": name + ("/" if is_dir else ""), "dir": is_dir, "sel": self.selected} for name, is_dir in listing["entries"]]
+    self.populate()
+
+  def shown(self):
+    """The entries the filter lets through: the directories, the files whose name matches"""
+    text = (self.filter.value or "").strip()
+    entries = [{"name": name, "dir": is_dir} for name, is_dir in self.listing["entries"]]
+    return [(e["name"], e["dir"]) for e in files.pick_shown(entries, text)] if text else list(self.listing["entries"])
+
+  def populate(self):
+    """The list as filtered (a file chosen that the filter hides is chosen no more)"""
+    if self.listing is None:
+      return
+    shown = self.shown()
+    if self.selected not in [name for name, is_dir in shown if not is_dir]:
+      self.selected = ""
+    self.table.rows = [{"name": name, "shown": name + ("/" if is_dir else ""), "dir": is_dir, "sel": self.selected} for name, is_dir in shown]
     self.say("")
 
   def say(self, why):
@@ -77,13 +102,19 @@ class Browse:
       self.status.text = why
       self.status.classes(replace="text-red-8")
       return
-    files = sum(not is_dir for _name, is_dir in listing["entries"])
-    self.status.text = (f"{listing['shown']}: {files} file{'' if files == 1 else 's'}"
-                        + (" · " + CUT.format(n=len(listing["entries"])) if listing["more"] else "") + " · " + HINT)
+    count = sum(not is_dir for _name, is_dir in listing["entries"])
+    text = (self.filter.value or "").strip()
+    if text: # (the terminal's words: … of … files match …)
+      matched = sum(not is_dir for _name, is_dir in self.shown())
+      counted = f"{matched} of {count} files match {text}"
+    else:
+      counted = f"{count} file{'' if count == 1 else 's'}"
+    self.status.text = (f"{listing['shown']}: {counted}" + (" · " + CUT.format(n=len(listing["entries"])) if listing["more"] else "") + " · " + HINT)
     self.status.classes(replace="text-amber-9" if listing["more"] else "text-grey-7")
 
-  async def go(self, path):
-    """Another directory, listed by the app; one that cannot be listed: said, the list stays"""
+  async def go(self, path, keep=""):
+    """Another directory (or a file typed: its directory, the file chosen), listed by the app; one that cannot be
+    listed: said, the list stays"""
     if self.busy or path is None:
       return
     self.busy = True
@@ -100,10 +131,20 @@ class Browse:
     if "error" in listing:
       self.say(listing["error"])
     else:
-      self.show(listing)
+      self.show(listing, keep)
 
   async def up(self):
     await self.go(self.listing["parent"])
+
+  async def path_submitted(self):
+    """Enter in the path: there (~ and a relative path: in the home of the machine slurp runs on)"""
+    text = (self.path.value or "").strip()
+    if text:
+      await self.go(text)
+
+  async def reload(self):
+    """The directory shown, listed again (new files, ones gone); the file chosen stays chosen if it is still there"""
+    await self.go(self.listing["path"], keep=self.selected)
 
   async def clicked(self, name):
     import os

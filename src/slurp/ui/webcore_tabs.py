@@ -190,12 +190,14 @@ class TabCommands:
   async def ssh_browse(self, path=None, field=""):
     """Browse…: a directory of the machine slurp runs on, listed for the identity files' field (names only: no file
     is opened): sshform.browse_listing with "current": the field's last file (to mark), or {"error"}. path None: where
-    Browse… starts for the field as typed (its last file's directory, else ~/.ssh, else the home)"""
+    Browse… starts for the field as typed (its last file's directory, else ~/.ssh, else the home); else as typed in
+    its field (sshform.browse_target: a file: its directory, with "select": the file)"""
     if not all(isinstance(v, str) and not has_control(v) and len(v) <= LIMIT for v in (path or "", field)):
       return {"error": NO_TEXT}
     def look():
       _paths, current, start = SF.browse_start(field)
-      return {**SF.browse_listing(path or start), "current": current}
+      where, select = SF.browse_target(path) if path else (start, "")
+      return {**SF.browse_listing(where), "current": current, **({"select": select} if select else {})}
     return await asyncio.to_thread(look)
 
   async def ssh_browse_chosen(self, field, path):

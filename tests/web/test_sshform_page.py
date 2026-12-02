@@ -406,31 +406,31 @@ def test_browse(check, core, monkeypatch, tmp_path):
     table, shown = names(browse)
     check("Browse…: a dialog over the form, titled as the terminal's (the machine slurp runs on); it asks", browse is not form and form.value
           and text_of(browse).startswith(SF.BROWSE_TITLE) and browse.props.get("no-backdrop-dismiss") is True and "persistent" not in browse.props
-          and labels(browse) == ["↑ Up", "Cancel", "Choose"], (text_of(browse)[:80], labels(browse)))
-    check("it starts in ~/.ssh: the names, directories first, hidden files too", by_testid(browse, "ssh-browse-path").text == "~/.ssh" and shown == [
+          and labels(browse) == ["↑ Up", "↻ Reload", "Cancel", "Choose"], (text_of(browse)[:80], labels(browse)))
+    check("it starts in ~/.ssh: the names, directories first, hidden files too", by_testid(browse, "ssh-browse-path").value == "~/.ssh" and shown == [
       "old/", "config", "cscs-key", "cscs-key.pub", "id_ed25519", "id_ed25519.pub"] and status(browse) == "~/.ssh: 5 files · " + sshbrowse.HINT, (shown, status(browse)))
     check("…nothing is chosen yet: Choose cannot be clicked", not button(browse, "Choose").enabled)
     row_click(table, "old")
-    await until(core, lambda: by_testid(browse, "ssh-browse-path").text == "~/.ssh/old", 3)
+    await until(core, lambda: by_testid(browse, "ssh-browse-path").value == "~/.ssh/old", 3)
     check("a click on a directory: into it", names(browse)[1] == ["id_rsa"] and status(browse).startswith("~/.ssh/old: 1 file · "), names(browse)[1])
     click(button(browse, "↑ Up"))
-    await until(core, lambda: by_testid(browse, "ssh-browse-path").text == "~/.ssh", 3)
+    await until(core, lambda: by_testid(browse, "ssh-browse-path").value == "~/.ssh", 3)
     click(button(browse, "↑ Up"))
-    await until(core, lambda: by_testid(browse, "ssh-browse-path").text == "~", 3)
+    await until(core, lambda: by_testid(browse, "ssh-browse-path").value == "~", 3)
     check("↑ Up: the directory above, and the one above that (the home: its hidden files too)", names(browse)[1] == [".ssh/", ".hidden"], names(browse)[1])
     (home / "locked").mkdir()
     (home / "locked").chmod(0)
     click(button(browse, "↑ Up"))
-    await until(core, lambda: by_testid(browse, "ssh-browse-path").text != "~", 3)
+    await until(core, lambda: by_testid(browse, "ssh-browse-path").value != "~", 3)
     row_click(table, "home")
-    await until(core, lambda: by_testid(browse, "ssh-browse-path").text == "~", 3)
+    await until(core, lambda: by_testid(browse, "ssh-browse-path").value == "~", 3)
     row_click(table, "locked")
     await until(core, lambda: "locked" in status(browse), 3)
-    check("a directory that cannot be listed: said, the list stays", status(browse).startswith("~/locked: ") and by_testid(browse, "ssh-browse-path").text == "~"
+    check("a directory that cannot be listed: said, the list stays", status(browse).startswith("~/locked: ") and by_testid(browse, "ssh-browse-path").value == "~"
           and "locked/" in names(browse)[1], status(browse))
     (home / "locked").chmod(0o700)
     row_click(table, ".ssh")
-    await until(core, lambda: by_testid(browse, "ssh-browse-path").text == "~/.ssh", 3)
+    await until(core, lambda: by_testid(browse, "ssh-browse-path").value == "~/.ssh", 3)
     row_click(table, "cscs-key")
     await until(core, lambda: button(browse, "Choose").enabled, 2)
     check("a click on a file chooses it (marked); nothing is taken yet", button(browse, "Choose").enabled and {r["sel"] for r in table.rows} == {"cscs-key"}
@@ -441,7 +441,7 @@ def test_browse(check, core, monkeypatch, tmp_path):
     click(button(form, "Browse…"))
     browse = await opened(user, core, 2)
     table, shown = names(browse)
-    check("Browse… again: in the directory of the field's file, that file chosen", by_testid(browse, "ssh-browse-path").text == "~/.ssh"
+    check("Browse… again: in the directory of the field's file, that file chosen", by_testid(browse, "ssh-browse-path").value == "~/.ssh"
           and {r["sel"] for r in table.rows} == {"cscs-key"} and button(browse, "Choose").enabled, {r["sel"] for r in table.rows})
     row_click(table, "id_ed25519")
     await until(core, lambda: {r["sel"] for r in table.rows} == {"id_ed25519"}, 2)
@@ -459,6 +459,45 @@ def test_browse(check, core, monkeypatch, tmp_path):
     click(button(browse, "Choose"))
     await closed(user, core, 1)
     check("…the file chosen replaces it", field(form, "Identity files").value == "~/.ssh/cscs-key, ~/.ssh/id_ed25519", field(form, "Identity files").value)
+    # ---- the path typed, the filter, Reload (the terminal's picker has them)
+    click(button(form, "Browse…"))
+    browse = await opened(user, core, 2)
+    path, find = by_testid(browse, "ssh-browse-path"), by_testid(browse, "ssh-browse-filter")
+    check("the path is a field, the filter below it, with the terminal's tooltip and placeholder", isinstance(path, ui.input) and isinstance(find, ui.input)
+          and tips(path) == [sshbrowse.PATH_TIP] and find.props.get("placeholder") == sshbrowse.FILTER and tips(button(browse, "↻ Reload")) == [sshbrowse.RELOAD_TIP],
+          (tips(path), find.props.get("placeholder")))
+    type_in(path, "~/.ssh/old")
+    emit(path, "keydown.enter", {})
+    await until(core, lambda: names(browse)[1] == ["id_rsa"], 3)
+    check("a directory typed, Enter: there", path.value == "~/.ssh/old" and names(browse)[1] == ["id_rsa"] and not button(browse, "Choose").enabled, (path.value, names(browse)[1]))
+    type_in(path, ".ssh/cscs-key")
+    emit(path, "keydown.enter", {})
+    await until(core, lambda: path.value == "~/.ssh" and button(browse, "Choose").enabled, 3)
+    table = names(browse)[0]
+    check("a file typed (relative: in the home of the machine slurp runs on): its directory, the file chosen", path.value == "~/.ssh"
+          and {r["sel"] for r in table.rows} == {"cscs-key"} and button(browse, "Choose").enabled, (path.value, {r["sel"] for r in table.rows}))
+    type_in(path, "~/nowhere")
+    emit(path, "keydown.enter", {})
+    await until(core, lambda: "nowhere" in status(browse), 3)
+    check("…one that is not there: said, the list stays", status(browse).startswith("~/nowhere: ") and names(browse)[1][0] == "old/", status(browse))
+    type_in(find, "id_*")
+    await until(core, lambda: names(browse)[1] == ["old/", "id_ed25519", "id_ed25519.pub"], 2)
+    check("the filter: the files whose name matches (a pattern), the directories stay; the file chosen that it hides is chosen no more",
+          names(browse)[1] == ["old/", "id_ed25519", "id_ed25519.pub"] and status(browse) == "~/.ssh: 2 of 5 files match id_* · " + sshbrowse.HINT
+          and not button(browse, "Choose").enabled, (names(browse)[1], status(browse)))
+    type_in(find, "ed25")
+    await until(core, lambda: names(browse)[1] == ["old/", "id_ed25519", "id_ed25519.pub"], 2)
+    check("…a part of the name", status(browse).startswith("~/.ssh: 2 of 5 files match ed25 · "), status(browse))
+    row_click(names(browse)[0], "id_ed25519")
+    await until(core, lambda: button(browse, "Choose").enabled, 2)
+    (home / ".ssh" / "id_ed25519_new").write_text("PRIVATE KEY CONTENT (never shown)\n")
+    click(button(browse, "↻ Reload"))
+    await until(core, lambda: "id_ed25519_new" in names(browse)[1], 3)
+    check("Reload: the directory listed again, a new file there; the filter and the file chosen stay", names(browse)[1] == ["old/", "id_ed25519", "id_ed25519.pub", "id_ed25519_new"]
+          and {r["sel"] for r in names(browse)[0].rows} == {"id_ed25519"} and button(browse, "Choose").enabled and find.value == "ed25", names(browse)[1])
+    (home / ".ssh" / "id_ed25519_new").unlink()
+    click(button(browse, "Cancel"))
+    await closed(user, core, 1)
     click(button(form, "Browse…"))
     browse = await opened(user, core, 2)
     row_click(names(browse)[0], "config")
@@ -494,7 +533,7 @@ def test_browse(check, core, monkeypatch, tmp_path):
   async def start_browse(view, user, typed):
     start(view, sshform.browse, typed)
     browse = await opened(user, core)
-    return by_testid(browse, "ssh-browse-path").text
+    return by_testid(browse, "ssh-browse-path").value
   simulate(core, scenario)
 
 

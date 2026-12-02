@@ -346,6 +346,17 @@ def browse_chosen(field, path):
 
 BROWSE_LIMIT = 2000 # entries of a directory listed for a browser
 
+def browse_target(text):
+  """(it stats) A path typed in Browse…'s field (the terminal's picker: ~ and a relative path are in the home of the
+  machine slurp runs on) -> (the directory to list, the file in it to mark: "" if a directory was typed)"""
+  home = os.path.expanduser("~")
+  text = str(text or "").strip() or home
+  path = home + text[1:] if text == "~" or text.startswith("~/") else text if text.startswith("/") else os.path.join(home, text)
+  path = os.path.normpath(path)
+  if not os.path.isdir(path) and os.path.isfile(path):
+    return os.path.dirname(path) or "/", os.path.basename(path)
+  return path, ""
+
 def browse_listing(path):
   """A directory of the machine slurp runs on as Browse… lists it for a browser: {"path", "shown" (with ~), "parent"
   (None: the root), "entries": [(name, whether a directory)] (directories first, by name; at most BROWSE_LIMIT),

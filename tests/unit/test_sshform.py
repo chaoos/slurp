@@ -123,6 +123,9 @@ def test_browse(check, tmp_path, monkeypatch):
     ("keys", True), ("config", False), ("id_ed25519", False), ("id_ed25519.pub", False)]}, listing)
   check("…nothing of a file is in it", "SECRET" not in repr(listing))
   check("…one that cannot be listed: why", SF.browse_listing(ssh + "/nope")["error"].startswith("~/.ssh/nope: ") and SF.browse_listing("/")["parent"] is None)
+  check("a path typed in Browse…: ~ and a relative one are in the home; a file: its directory and the file", SF.browse_target("~/.ssh") == (ssh, "")
+        and SF.browse_target(".ssh/id_ed25519") == (ssh, "id_ed25519") and SF.browse_target("") == (str(h), "") and SF.browse_target("/nope/x") == ("/nope/x", ""),
+        (SF.browse_target(".ssh/id_ed25519"), SF.browse_target("")))
   check("the chosen file: with ~, it replaces a last one that is not there, else it is added",
         SF.browse_chosen("", ssh + "/id_ed25519") == "~/.ssh/id_ed25519" and SF.browse_chosen("~/.ssh/nope", ssh + "/id_ed25519") == "~/.ssh/id_ed25519"
         and SF.browse_chosen("/etc/hostname, ~/.ssh/nope", "/etc/hosts") == "/etc/hostname, /etc/hosts"
