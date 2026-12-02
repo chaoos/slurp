@@ -133,6 +133,8 @@ def test_the_dialog_and_submit(check, core, slurm, caplog):
     slurm["hold"].set()
     ok = await until(core, lambda: "submitted interactive job 9100" in notes(user)[count:] and reloads(core), 3)
     check("…its answer said; the tab this browser acted on loads again (only it)", ok and reloads(core) == [("reload", 11)], (notes(user)[count:], reloads(core)))
+    await until(core, lambda: False, 0.5) # (a second sbatch, started late, would have come by now)
+    check("…and sbatch still once after it answered", len(slurm["sbatch"]) == 1 and reloads(core) == [("reload", 11)], (slurm["sbatch"], reloads(core)))
     check("no error", not errors(caplog), errors(caplog))
   simulate(core, scenario)
 
