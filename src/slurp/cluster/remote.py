@@ -153,13 +153,21 @@ def run_local(cmd, timeout=60, env=None, cwd=None, text=True):
       try:
         check_cancelled()
       except Cancelled:
-        proc.kill()
-        proc.communicate()
+        stop_local(proc)
         raise
       if expired:
-        proc.kill()
-        proc.communicate()
+        stop_local(proc)
         raise subprocess.TimeoutExpired(cmd, timeout)
+
+def stop_local(proc):
+  """End a command run_local started: TERM first (a script ends what it started: cluster/storage.py's STOP_CHILDREN),
+  then KILL"""
+  proc.terminate()
+  try:
+    proc.communicate(timeout=2)
+  except subprocess.TimeoutExpired:
+    proc.kill()
+    proc.communicate()
 
 def run_cmd(cmd, timeout=60, env=None, cwd=None, text=True, retry=True):
   """Run a command on the cluster of the current tab (worker) and return the CompletedProcess. retry=False for

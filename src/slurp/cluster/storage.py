@@ -118,6 +118,7 @@ def quota_info():
 # old files in the scratch directory
 
 OLD_FILES_LIMIT = 2000 # oldest files listed
+STOP_CHILDREN = "trap 'pkill -TERM -P $$ 2>/dev/null; exit 143' TERM; " # (a script's start: its TERM ends its children)
 
 def scratch_dir():
   """The scratch directory of the user on the cluster ($SCRATCH, also from a login shell)"""
@@ -131,9 +132,11 @@ def oldest_files(directory, by="atime", limit=OLD_FILES_LIMIT):
   """The user's files in directory with the oldest access (or modification) time, and the number and size of all of
   them: one find over the whole tree on the cluster (it can take minutes; the worker can be aborted)"""
   key = "%A@" if by == "atime" else "%T@"
-  script = ('find "$1" -xdev -type f -user "$(id -u)" -printf "' + key + ' %A@ %T@ %s %p\\n" 2>/dev/null '
+  # (in the background, waited for: aborted, the shell's TERM stops the find and the rest of the pipe too, which
+  # would run on until the find is through)
+  script = (STOP_CHILDREN + 'find "$1" -xdev -type f -user "$(id -u)" -printf "' + key + ' %A@ %T@ %s %p\\n" 2>/dev/null '
             '| awk \'{n++; s += $4; print} END {printf "TOTAL %d %d\\n", n, s > "/dev/stderr"}\' '
-            f'| sort -n -k1,1 | head -n {int(limit)}')
+            f'| sort -n -k1,1 | head -n {int(limit)} & wait $!')
   res = run_cmd(["sh", "-c", script, "sh", directory], timeout=3600)
   files = []
   for line in res.stdout.splitlines():

@@ -242,8 +242,8 @@ class RuleCatalogueScreen(DocScreen):
     if text == self.query_text:
       return
     self.query_text = text
-    matches = [r for r in checks.RULES.values() if text.strip() and checks.rule_matches(r, text)]
-    self.reload(anchor=matches[0].anchor if len(matches) == 1 else "")
+    matches = checks.rules_search(text)
+    self.reload(anchor=checks.RULES[matches[0]].anchor if len(matches) == 1 else "")
 
   def reload(self, anchor=""):
     viewer = self.query_one("#doc", MarkdownViewer)

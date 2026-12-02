@@ -2,21 +2,26 @@
 middle, what the cluster is, its health and the SSH session, and the ways on: the job list, the quota, the health.
 Not connected: Connect, with the state of the connection."""
 
-import time
-
 from rich.text import Text
 from textual import on
 from textual.binding import Binding
 from textual.containers import Center, Horizontal, Vertical
 from textual.widgets import Button, Static
 
-from ...cluster.remote import in_background
+from ... import overviewview as OV
 from ...resources import icons
 from ..widgets import open_clicked_url, url_text
 from .base import SplitScreen
-from .clusterinfo import cluster_health, cluster_info, HEALTH_STYLES
+from .clusterinfo import cluster_health, cluster_info, HEALTH_STYLES # noqa: F401 (as before)
 
-STALE = 300 # seconds: the cluster is asked again when the overview is shown after this long
+STALE = OV.STALE # seconds: the cluster is asked again when the overview is shown after this long
+
+def parts_text(parts):
+  """Parts as a Text; a "link <url>" part as a link a click opens"""
+  text = Text()
+  for part, style in parts:
+    text.append_text(url_text(style[5:], part) if style.startswith("link ") else Text(part, style=style))
+  return text
 
 class OverviewScreen(SplitScreen):
   """What a tab shows while none of its subtabs is open"""
@@ -44,18 +49,18 @@ class OverviewScreen(SplitScreen):
         yield Static(id="ov-transfers")
         with Center():
           with Horizontal(id="ov-links"):
-            yield Button(icons.label("jobs", "Jobs"), id="ov-jobs", variant="primary", compact=True, tooltip="the job list (j)")
+            yield Button(icons.label("jobs", "Jobs"), id="ov-jobs", variant="primary", compact=True, tooltip=OV.tip("jobs"))
             yield Static(id="ov-no-slurm")
-            yield Button(icons.label("quota", "Quota"), id="ov-quota", compact=True, tooltip="your quotas on the filesystems (Q)")
+            yield Button(icons.label("quota", "Quota"), id="ov-quota", compact=True, tooltip=OV.tip("quota"))
             yield Button(icons.label("health", "Health"), id="ov-info", compact=True,
-                         tooltip="health with the reasons, occupancy, partitions, node topology (C)")
+                         tooltip=OV.tip("health"))
         with Center(id="ov-connect-row"):
-          yield Button(icons.label("connect", "Connect"), id="ov-connect", variant="primary", compact=True, tooltip="log in to the cluster of this tab")
+          yield Button(icons.label("connect", "Connect"), id="ov-connect", variant="primary", compact=True, tooltip=OV.tip("connect"))
         with Center(id="ov-disconnect-row"):
-          yield Button(icons.label("disconnect", "Disconnect"), id="ov-disconnect", compact=True, tooltip="end the SSH session of this tab")
+          yield Button(icons.label("disconnect", "Disconnect"), id="ov-disconnect", compact=True, tooltip=OV.tip("disconnect"))
         with Center(id="ov-config-row"):
           yield Button(icons.label("options", "SSH settings…"), id="ov-config", compact=True,
-                       tooltip="how this tab logs in: its destination or full SSH settings, what ~/.ssh/config says, Check")
+                       tooltip=OV.tip("config"))
         yield Static(id="ov-site")
 
   def on_mount(self):
@@ -75,9 +80,7 @@ class OverviewScreen(SplitScreen):
     return self.app.cluster
 
   def data(self, cluster):
-    if not isinstance(cluster.overview, dict):
-      cluster.overview = {}
-    return cluster.overview
+    return OV.data(cluster)
 
   def refresh_overview(self, force=False):
     """Ask the cluster (in the background) if it can be asked and the last answer is old, then show"""
@@ -85,21 +88,16 @@ class OverviewScreen(SplitScreen):
       return
     cluster = self.cluster
     d = self.data(cluster)
-    reachable = not cluster.destination or (cluster.connection is not None and cluster.connection.ready)
-    if reachable and not cluster.no_slurm and not d.get("loading") and (force or "info" not in d or time.time() - d.get("info_at", 0) > STALE):
+    if OV.reachable(cluster) and not cluster.no_slurm and not d.get("loading") and (force or OV.due(d)):
       self.load(cluster)
     self.show()
 
   def load(self, cluster):
-    d = self.data(cluster)
-    d["loading"] = True
+    """The tab's one load of the overview (the app's: a browser's overview, Health, and this one share it)"""
     def done(info):
-      d["loading"] = False
-      d["info"], d["info_at"] = info, time.time()
-      if self.app.clusters and self.cluster is cluster:
+      if self.is_mounted and self.app.clusters and self.cluster is cluster:
         self.show()
-    in_background(self.app, cluster_info, done, group=f"overview-{id(cluster)}", name="the overview of the cluster",
-                  connection=cluster.connection if cluster.destination else None)
+    self.app.load_overview(cluster, force=True, done=done)
 
   def action_reload_overview(self):
     self.refresh_overview(force=True)
@@ -177,8 +175,7 @@ class OverviewScreen(SplitScreen):
     label = icons.label("disconnect", "Disconnect" if live else "Abort") # (not connected yet: the login is given up)
     if str(button.label) != label:
       button.label = label
-      button.tooltip = ("end the SSH session of this tab" if live else
-                        "give up the login (the tab stays not connected; Connect tries again)")
+      button.tooltip = OV.tip("disconnect" if live else "abort")
       # (its width follows the label: Abort → Disconnect; a hidden row would keep the narrow one)
       button.refresh(layout=True)
       q("#ov-disconnect-row").refresh(layout=True)
@@ -194,90 +191,34 @@ class OverviewScreen(SplitScreen):
 
   def about(self, cluster, info):
     """A line about the cluster: the site, Slurm's version, nodes and partitions"""
-    words = []
-    pack = self.pack(cluster)
-    if pack.get("name"):
-      words.append(str(pack["name"]))
-    words.append(f"SSH {cluster.destination}" if cluster.destination else "the machine slurp runs on")
-    if info and not info.get("failed"):
-      if info.get("slurm"):
-        words.append(f"Slurm {info['slurm']}")
-      parts = [p["name"].rstrip("*") for p in info.get("partitions", [])]
-      if info.get("nodes"):
-        words.append(f"{info['nodes']} nodes" + (f" in {len(parts)} partition{'s' if len(parts) != 1 else ''}"
-                                                 f" ({', '.join(parts[:4])}{', …' if len(parts) > 4 else ''})" if parts else ""))
-    return Text(" · ".join(words))
+    return Text(OV.about(cluster, info, self.pack(cluster)))
 
   def health(self, cluster, d, info):
-    if cluster.no_slurm:
-      return Text("")
-    if info is None:
-      if d.get("loading") or "info" not in d:
-        return Text(f"{self.app.spinner()} asking the cluster …", style="yellow")
-      return Text("the cluster did not answer (r asks again)", style="red")
-    if info.get("failed"):
-      return Text("Slurm did not answer: " + "; ".join(info["errors"])[:120], style="red")
-    level, why = cluster_health(info)
-    return Text(f"● {dict(good='healthy', warn='degraded', bad='unhealthy')[level]}: {why}", style=HEALTH_STYLES[level])
+    return parts_text(OV.health(cluster, d, info, self.app.spinner()))
 
   def ssh(self, cluster, state, live=True):
     """The SSH session: its state (as the footer has it); not connected: what happened, and Connect; while it
     connects: what ssh printed last (a changed host key: said plainly)"""
     if not cluster.destination:
       return Text("")
-    if state == "idle":
-      c = cluster.connection
-      why = ("never connected" if c is None or c.state == "new" else "the session was closed" if c.state == "closed"
-             else f"disconnected{': ' + c.error if c.error else ''}")
-      return Text.assemble((f"Not connected to {cluster.destination}", "bold"), f"\n{why}")
-    if state == "connecting":
-      return Text.assemble((f"Connecting to {cluster.destination} …", "bold yellow"), "\nlog in on the right")
+    if state in ("idle", "connecting"):
+      return parts_text(OV.ssh(cluster.destination, state, live, [], [], OV.idle_why(cluster) if state == "idle" else ""))
     text = self.app.connection_text(cluster)
     if not live:
-      said = self.ssh_said(cluster)
-      if any("REMOTE HOST IDENTIFICATION HAS CHANGED" in line or "Host key verification failed" in line
-             or ("Host key for" in line and "has changed" in line) for line in said):
-        text.append(f"\nThe host key of {cluster.destination} changed: ssh does not trust it. Ask the site whether that is "
-                    "expected before you remove the old key (ssh-keygen -R <host>) and log in again.", style="bold red")
-      elif said:
-        text.append("\nssh: " + " | ".join(said[-2:])[:160], style="dim")
+      text.append_text(parts_text(OV.ssh(cluster.destination, state, live, [], self.ssh_said(cluster))))
     return text
 
   def ssh_said(self, cluster):
     """The last lines of the login's terminal (what ssh printed)"""
-    t = cluster.login_terminal
-    if t is None or t.vt is None:
-      return []
-    return [line.strip() for line in t.vt.display if line.strip()]
+    return OV.ssh_said(cluster)
 
   def jobs_label(self, cluster):
-    if not cluster.loaded:
-      return icons.label("jobs", "Jobs")
-    queued = [j for j in cluster.jobs.values() if j.queued]
-    running = sum(j.running for j in queued)
-    return icons.label("jobs", f"Jobs · {running} running, {len(queued) - running} pending")
+    return icons.label("jobs", OV.jobs_text(cluster))
 
   def pack(self, cluster):
-    import fnmatch
-    from ...sites import load_packs
-    names = [n.lower() for n in (cluster.name, cluster.destination or "") if n]
-    names += [n.split("@")[-1] for n in names if "@" in n]
-    return next((p for p in load_packs() if any(fnmatch.fnmatch(n, pat.lower()) for pat in p.get("match", []) for n in names)), {})
+    return OV.find_pack(cluster)
 
   def site(self, cluster):
     """The site pack of the tab (its name and version) and the site's status page and documentation (a click opens
     them), if a pack knows the site"""
-    from ...sites import pack_name
-    pack = self.pack(cluster)
-    text = Text()
-    if pack:
-      text.append(pack_name(pack) + (f" · pack {pack['version']}" if pack.get("version") else "") + ("" if pack.get("_builtin") else " (yours)"),
-                  style="dim")
-    for key, label in (("status", "status"), ("docs", "docs")):
-      url = str(pack.get(key) or "")
-      if url.startswith(("https://", "http://")):
-        if text:
-          text.append(" · ")
-        text.append(icons.label(key, label) + " ")
-        text.append_text(url_text(url, url.split("://", 1)[1].rstrip("/")))
-    return text
+    return parts_text(OV.site(cluster, self.pack(cluster), icons.label))

@@ -107,6 +107,13 @@ version may need the helper of the same version).
   browser and loads the tab's job list again; on a local tab it says that it runs on the machine slurp runs on. What they ask of the cluster runs with the connection of the tab the
   browser shows. See [The web UI: New job script](remote/web-ui.md#new-job-script) and
   [Interactive job](remote/web-ui.md#interactive-job).
+- **Old files in scratch**: Abort stops the search on the cluster: the `find` over the scratch directory and the rest
+  of its pipe ended there (they ran on until the find was through, and on a local tab Abort waited for that). The
+  search of a tab is one, shared by every view that shows it (the terminal's subtab, a browser's): a second view shows
+  the search that runs or ran instead of starting another; Abort stops it for all of them, said with who did it; it
+  stops when no view shows it any more. A touch is written to the log with who did it and said in every view.
+- **The overview and Health** of a tab ask the cluster once for both (and for a browser's): Health's Reload joins a
+  load the overview started, and its answer is the overview's (each asked on its own before).
 - **Options**: Save writes only what was changed in that dialog. It wrote every setting it showed, as it was when it
   opened: what was saved meanwhile elsewhere (a rule muted with *Mute … everywhere*, a drive remembered, a theme
   chosen, another view's Options) was put back. The muted rules are written as the ones added and taken out in the

@@ -1461,6 +1461,31 @@ def rules_markdown(facts=None, where="", query="", window=True):
         out += ["```bash", r.example.strip("\n"), "```", ""]
   return "\n".join(out)
 
+def rules_search(query):
+  """The rules that match a search (rule_matches; none without words) -> their ids, in the catalogue's order"""
+  return [r.id for r in RULES.values() if query.strip() and rule_matches(r, query)]
+
+def rules_sections(facts=None, where="", query="", window=False):
+  """The catalogue (rules_markdown) in parts, one per heading outside its examples: [{"id": a rule's id (its ###), a
+  category's key (its ##), "" (the top), "markdown", "inactive": a rule that does not apply on the cluster (its facts:
+  greyed out, as the terminal's window does)}]"""
+  sections, lines, example = [], [], False
+  for line in rules_markdown(facts, where, query, window).split("\n"):
+    if line.startswith("```"):
+      example = not example
+    if line.startswith("#") and lines and not example:
+      sections.append(lines)
+      lines = []
+    lines.append(line)
+  sections.append(lines)
+  out = []
+  for lines in sections:
+    words = lines[0].split()
+    key = words[1] if lines[0].startswith(("## ", "### ")) and len(words) > 1 else ""
+    rule = RULES.get(key) if lines[0].startswith("### ") else None
+    out.append({"id": key, "markdown": "\n".join(lines), "inactive": rule is not None and facts is not None and not rule_active(rule, facts)})
+  return out
+
 NEEDS_TEXT = {"script": "the script", "job": "the job record", "probe": "files on the cluster",
               "quota": "the quota", "logs": "the job's output", "replay": "the job's environment (replayed after a fresh login)",
               "live": "the running job (Placement)", "list": "the job list", "login": "your processes on the login node",

@@ -545,12 +545,8 @@ class Slurp(TransfersTab, App):
 
   def needs_login(self, cluster):
     """A remote tab without a live session (none yet, closed, or broken with the login process gone)"""
-    if not cluster.destination:
-      return False
-    c = cluster.connection
-    if c is None or c.state in ("new", "closed"):
-      return True
-    return c.state == "broken" and (cluster.login_terminal is None or cluster.login_terminal.done)
+    from .. import overviewview
+    return overviewview.needs_login(cluster)
 
   def activate_cluster(self, index, connect=True):
     """Show the tab: its job list as loaded before (no reload), its shell, or its login while not logged in. connect:
@@ -607,12 +603,96 @@ class Slurp(TransfersTab, App):
 
   def connect_state(self, cluster):
     """A remote tab without a session the user wants: "idle" (Connect), "connecting" (after Connect), else None"""
-    c = cluster.connection
-    if not cluster.destination or c is None or c.ready:
-      return None
-    if c.state == "connecting":
-      return "connecting" if cluster.view.show_login else None
-    return "idle" if self.needs_login(cluster) and (c.state in ("new", "closed") or not c.wanted) else None
+    from .. import overviewview
+    return overviewview.connect_state(cluster, cluster.view.show_login)
+
+  overview_waiters = None # a tab's uid -> what waits for its load of the overview (load_overview's done)
+
+  def load_overview(self, cluster, force=False, done=None):
+    """What the overview of a tab shows of its cluster (cluster_info, kept in cluster.overview): ONE load per tab,
+    whoever asks (the terminal's overview and Health, a browser's), in a worker bound to the tab's connection; it
+    starts when the cluster can be asked and none runs, and (without force) Slurm is there and the last answer is
+    older than overviewview.STALE; done(info) when it ends (None: it failed, or none started) -> whether one runs"""
+    from .. import overviewview as OV
+    from ..clusterinfo import cluster_info
+    d = OV.data(cluster)
+    if done is not None:
+      self.overview_waiters = self.overview_waiters or {}
+      self.overview_waiters.setdefault(cluster.uid, []).append(done)
+    if d.get("loading"):
+      return True
+    if not OV.reachable(cluster) or not force and (cluster.no_slurm or not OV.due(d)):
+      for waiter in (self.overview_waiters or {}).pop(cluster.uid, []):
+        waiter(None)
+      return False
+    d["loading"] = True
+    def loaded(info):
+      d["loading"] = False
+      d["info"], d["info_at"] = info, time.time()
+      for waiter in (self.overview_waiters or {}).pop(cluster.uid, []):
+        try:
+          waiter(info)
+        except Exception:
+          log.exception("showing the overview's answer")
+      self.overview_changed(cluster)
+    in_background(self, cluster_info, loaded, group=f"overview-{cluster.uid}", name="the overview of the cluster",
+                  connection=cluster.connection if cluster.destination else None)
+    self.overview_changed(cluster)
+    return True
+
+  scratch_searches = None # a tab's uid -> its search of old files in scratch (ui/scratchsearch.py), while a view shows it
+
+  def scratch_join(self, cluster, viewer, changed=None):
+    """A view shows the tab's old files in scratch: the tab's one search (started, with $SCRATCH looked up, when none
+    is there) -> it; changed() after each change of it"""
+    from .scratchsearch import ScratchSearch
+    self.scratch_searches = self.scratch_searches if self.scratch_searches is not None else {}
+    search = self.scratch_searches.get(cluster.uid)
+    if search is None or search.ended:
+      search = self.scratch_searches[cluster.uid] = ScratchSearch(self, cluster)
+      search.viewers[viewer] = changed
+      search.look_up()
+    else:
+      search.viewers[viewer] = changed
+    return search
+
+  def scratch_leave(self, uid, viewer):
+    """A view shows the tab's search no more: the last one gone, it stops (its find too) and is forgotten"""
+    search = (self.scratch_searches or {}).get(uid)
+    if search is None:
+      return
+    search.viewers.pop(viewer, None)
+    if not search.viewers:
+      search.end()
+      del self.scratch_searches[uid]
+
+  def scratch_abort(self, cluster, by=None, page=None):
+    """Abort of the tab's search (by: who, None: slurp's terminal; page: the browser's client id) -> whether one ran"""
+    search = (self.scratch_searches or {}).get(cluster.uid)
+    return search is not None and search.abort(by, page)
+
+  def scratch_changed(self, cluster):
+    """The tab's search changed: to the browsers (the topic "scratch" of the tab)"""
+    if self.webui.running and cluster in self.clusters:
+      from .webcore_storage import scratch_snapshot
+      self.webui.publish(cluster, "scratch", scratch_snapshot(self, cluster))
+
+  def scratch_touched(self, cluster, text, severity, by=None, page=None):
+    """A touch in the tab's scratch is done: told to every view (who did it, when not the terminal's own)"""
+    from ..optionsview import where_text
+    title = f"old files in scratch · {cluster.name}"
+    if by is None: # (the terminal's own: as it said it)
+      self.notify(text, severity=severity)
+    else:
+      self.notify(f"{text} {where_text(by)}", title=title, severity=severity)
+    if self.webui.running:
+      self.webui.publish(None, "tab-notice", (title, f"{text} {where_text(by)}", severity, 8))
+
+  def overview_changed(self, cluster):
+    """The tab's overview loads, or has its answer: to the browsers (the topic "overview" of the tab)"""
+    if self.webui.running and cluster in self.clusters:
+      from .webcore_overview import overview_snapshot
+      self.webui.publish(cluster, "overview", overview_snapshot(self, cluster))
 
   def login_visible(self, cluster):
     """The login is shown while it may need the user: one the user started, or an automatic reconnect that printed
@@ -1813,26 +1893,47 @@ class Slurp(TransfersTab, App):
     if not update.newer(version, __version__) or version == load_config().get("update_skip"):
       return
     self.new_version = version
-    self.notify(f"slurp {version} is available (this is {__version__}): ⬆ in the title bar says how to update", timeout=12)
+    self.update_changed()
+    self.notify(update.found_text(version), timeout=12)
 
   def action_check_updates(self):
     """Check for updates (the menu): PyPI asked now (also with the check at the start off); a newer slurp: how to
     update it (a skipped version too: asked for), else said"""
     from .. import update
-    self.notify("asking PyPI for the newest slurp …", timeout=4)
+    self.notify(update.ASKING, timeout=4)
     in_background(self, lambda: update.latest_version(timeout=10, force=True), self.updates_checked, group="update", connection=None)
 
   def updates_checked(self, version):
     from .. import update, __version__
     from .screens.dialogs import UpdateScreen
     if not version:
-      self.notify("PyPI did not answer (offline? a proxy?): try again later", title="Check for updates", severity="warning", timeout=8)
+      self.notify(update.NO_ANSWER, title=update.CHECK_TITLE, severity="warning", timeout=8)
     elif update.newer(version, __version__):
       self.new_version = version
+      self.update_changed()
       self.push_screen(UpdateScreen(version))
     else:
-      self.notify(f"slurp {__version__} is the newest" + (f" (PyPI has {version})" if version != __version__ else ""),
-                  title="Check for updates", timeout=6)
+      self.notify(update.newest_text(version), title=update.CHECK_TITLE, timeout=6)
+
+  def skip_version(self, version, by=None):
+    """Skip this version: no reminder of it until a newer one (the config's "update_skip", slurp's), told to every view
+    (by: who, None: slurp's terminal; a browser's Skip is logged with who and told to the terminal)"""
+    from .. import update
+    from ..config import update_config
+    from ..optionsview import where_text
+    update_config(update_skip=version)
+    if self.new_version == version:
+      self.new_version = None
+    if by is not None:
+      log.info(f"slurp {version} skipped {where_text(by)}")
+      self.notify(update.skipped_text(version, where_text(by)), title=update.CHECK_TITLE, timeout=8)
+    self.update_changed(by, version)
+
+  def update_changed(self, by=None, skipped=None):
+    """A newer slurp is known, or it was skipped: to the browsers (the topic "update", of no tab)"""
+    if self.webui.running:
+      from .webcore_docs import update_snapshot
+      self.webui.publish(None, "update", dict(update_snapshot(self), by=by, skipped=skipped))
 
   def icon_font_updated(self, path):
     from ..resources.icons import RESTART

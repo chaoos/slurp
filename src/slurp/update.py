@@ -100,3 +100,46 @@ def how_to_update(prefix=None, executable=None, repo=""):
   if "/uv/tools/" in path:
     return "uv tool", f"uv tool upgrade {PACKAGE}"
   return "pip", f"{shlex.quote(executable)} -m pip install -U '{PACKAGE}[all]'"
+
+
+# ---- what is said of a newer slurp (the TUI's UpdateScreen, ui/screens/dialogs.py, and its notices; the web UI's
+# update dialog, web/update.py). web=True: as a page of the web UI says it (it runs on the machine slurp runs on, and
+# a browser cannot quit slurp)
+def title(version, now=None):
+  return f"slurp {version} is available (this is {now or current()})"
+
+def changed_parts():
+  """What changed: the changelog (a link: a part "link <url>") and PyPI"""
+  return [("What changed: ", ""), (CHANGELOG, f"link {CHANGELOG}"), (f" (and on PyPI: https://pypi.org/project/{PACKAGE}/)", "")]
+
+def installed(how, web=False):
+  return f"slurp is installed with {how}. To update it, run " + ("on the machine slurp runs on:" if web else "in a terminal:")
+
+RESTART = ("Then start slurp again: quit it (q; this ends slurp in the background too, with its shells, links and drives) "
+           "and run slurp. Until then the running slurp stays as it is; the update changes nothing in it.")
+RESTART_WEB = ("Then start slurp again: quit it in slurp's terminal (this ends slurp in the background too, with its shells, "
+               "links and drives, and this page) and run slurp on the machine slurp runs on. Until then the running slurp "
+               "stays as it is; the update changes nothing in it.")
+
+def restart(web=False):
+  return RESTART_WEB if web else RESTART
+
+SKIP = "Skip this version"
+SKIP_TIP = "no reminder until a newer one"
+COPY = "Copy the command"
+ASKING = "asking PyPI for the newest slurp …"
+NO_ANSWER = "PyPI did not answer (offline? a proxy?): try again later"
+CHECK_TITLE = "Check for updates"
+
+def found_text(version, web=False):
+  """Said once when a newer slurp is found"""
+  return f"slurp {version} is available (this is {current()}): ⬆ in the " + ("header" if web else "title bar") + " says how to update"
+
+def skipped_text(version, where=""):
+  """Said after Skip this version (where: who did it, when not the view itself)"""
+  return f"no reminder of slurp {version} (a newer one is said again)" + (f": skipped {where}" if where else "")
+
+def newest_text(version):
+  """Said when PyPI has no newer slurp"""
+  now = current()
+  return f"slurp {now} is the newest" + (f" (PyPI has {version})" if version != now else "")

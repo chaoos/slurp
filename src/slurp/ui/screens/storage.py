@@ -1,11 +1,7 @@
 """The quota window, and the scratch window: the oldest files of the user in $SCRATCH, which the cluster may delete
 after some time without asking, and touching them"""
 
-import re
-import time
-from datetime import datetime
 
-import humanize
 from rich.progress_bar import ProgressBar as RichProgressBar
 from rich.table import Table
 from rich.text import Text
@@ -20,26 +16,19 @@ from ...resources import icons
 from ...cluster.remote import in_background
 from ..widgets import ClickTable
 from .base import SplitScreen
-from ...cluster.storage import oldest_files, quota_info, scratch_dir, touch_files
+from ...cluster.storage import oldest_files, quota_info, scratch_dir, touch_files # noqa: F401 (as before)
 from .dialogs import ConfirmScreen
 
-def not_connected(cluster):
-  """Why the cluster of a tab cannot be asked now (None: it can)"""
-  c = cluster.connection
-  if not cluster.destination:
-    return None if cluster.name else "no tab"
-  if c is None or not c.ready:
-    return f"Not connected to {cluster.destination}: Connect in the overview or the job list, then Reload."
-  return None
+from ...storageview import not_connected # noqa: F401 (moved to slurp/storageview.py: its name here as before)
+from ... import storageview as SV
 
 def usage_bar(used, limit):
   """[bar, 'used of limit (x%)'] with a colour by how full it is"""
-  if not limit:
+  share = SV.usage(used, limit)
+  if share is None:
     return "", Text("no limit", style="dim")
-  share = used / limit
-  style = "red" if share >= 0.9 else "yellow" if share >= 0.75 else "green"
-  return RichProgressBar(total=limit, completed=min(used, limit), width=16, complete_style=style, finished_style="red"), \
-         Text(f"{share:.0%}", style=style)
+  return RichProgressBar(total=limit, completed=min(used, limit), width=16, complete_style=share[1], finished_style="red"), \
+         Text(f"{share[0]:.0%}", style=share[1])
 
 class QuotaScreen(ModalScreen):
   """Quotas of the user and the user's groups on the filesystems of the cluster of a tab (a window; loads in the
@@ -75,8 +64,7 @@ class QuotaScreen(ModalScreen):
     self.dismiss()
 
   def set_title(self):
-    state = "loading …" if self.fetching else f"as of {self.info['time']:%H:%M:%S}" if self.info else ""
-    self.query_one("#quota-title", Static).update(Text(icons.label("quota", f"Quota on {self.cluster.name or '-'} · {state}")))
+    self.query_one("#quota-title", Static).update(Text(icons.label("quota", SV.quota_title(self.cluster.name, self.fetching, self.info))))
 
   @on(Button.Pressed, "#quota-reload")
   def action_reload(self):
@@ -89,7 +77,7 @@ class QuotaScreen(ModalScreen):
       return
     self.fetching = True
     self.set_title()
-    self.query_one("#quota-info", Static).update(Text("asking the filesystems (in the background) …", style="dim"))
+    self.query_one("#quota-info", Static).update(Text(SV.QUOTA_ASKING, style="dim"))
     def loaded(info):
       self.fetching = False
       if info is not None:
@@ -103,38 +91,28 @@ class QuotaScreen(ModalScreen):
     if info is None:
       return
     table = Table(box=None, padding=(0, 1), header_style="bold", expand=False)
-    for col, justify in (("filesystem", "left"), ("of", "left"), ("space used", "right"), ("limit", "right"), ("", "left"),
-                         ("", "right"), ("files used", "right"), ("limit", "right"), ("", "left"), ("", "right")):
+    for col, justify in SV.QUOTA_COLUMNS:
       table.add_column(col, justify=justify)
-    for e in info["entries"]:
+    for e, row in zip(info["entries"], SV.quota_rows(info)):
       kb_limit = e["kb_hard"] or e["kb_soft"]
       files_limit = e["files_hard"] or e["files_soft"]
       space_bar, space_pct = usage_bar(e["kb"], kb_limit)
       files_bar, files_pct = usage_bar(e["files"], files_limit)
-      soft = lambda soft, hard, fmt: f" (soft {fmt(soft)})" if soft and hard and soft != hard else ""
-      gb = lambda kb: humanize.naturalsize(kb * 1024, binary=True)
-      table.add_row(Text(e["filesystem"], style="bold red" if e["over"] else ""), f"{e['kind']} {e['name']}",
-                    gb(e["kb"]), (gb(kb_limit) if kb_limit else "-") + soft(e["kb_soft"], e["kb_hard"], gb), space_bar, space_pct,
-                    f"{e['files']:,}", (f"{files_limit:,}" if files_limit else "-") + soft(e["files_soft"], e["files_hard"], lambda n: f"{n:,}"),
-                    files_bar, files_pct)
+      table.add_row(Text.assemble(*row["filesystem"]), row["of"], row["space_used"], row["space_limit"], space_bar, space_pct,
+                    row["files_used"], row["files_limit"], files_bar, files_pct)
     parts = [table] if info["entries"] else []
-    if info["dirs"]:
-      parts.append(Text("\n" + "  ".join(f"${k} = {v}" for k, v in info["dirs"].items()), style="dim"))
-    if info["site"]:
-      parts.append(Text("\nOutput of the site's quota command:\n", style="bold"))
-      parts.append(Text(info["site"]))
-    for err in info["errors"]:
-      parts.append(Text(err, style="red"))
+    parts += [Text.assemble(*note) for note in SV.quota_notes(info)]
     from rich.console import Group
     self.shown = Group(*parts)
     self.query_one("#quota-info", Static).update(self.shown)
 
 
-DAY = 86400
+DAY = SV.DAY
 
 class ScratchScreen(SplitScreen):
   """The oldest files of the user in the scratch directory (searched in the background), to see what an automatic
-  cleanup of the cluster may delete soon, and to touch them"""
+  cleanup of the cluster may delete soon, and to touch them. The search is the tab's one (the app's: every view that
+  shows the tab's old files shows it, ui/scratchsearch.py)"""
   SHOW_BACK = True
   BINDINGS = [Binding("escape", "back", "Back"), Binding("space", "toggle", "Select"),
               Binding("A", "select_all", "Select all"), Binding("r", "search", "Search again")]
@@ -142,105 +120,101 @@ class ScratchScreen(SplitScreen):
   def __init__(self, cluster):
     super().__init__()
     self.cluster = cluster
-    self.result, self.worker, self.selected = None, None, set()
-    self.crumbs = ["old files in scratch"]
+    self.result, self.selected = None, set()
+    self.search = None # the tab's search (the app's), while shown
+    self.shown_dir = None # the search's directory put in its field last
+    self.own_abort = False # this window aborted the search last
+    self.crumbs = [SV.SCRATCH_TITLE]
+
+  @property
+  def worker(self):
+    """The search's worker while it runs"""
+    return self.search.worker if self.search is not None else None
 
   def compose_left(self):
     with Horizontal(id="scratch-bar"):
       yield Label("directory")
-      yield Input(id="scratch-dir", placeholder="$SCRATCH", compact=True)
+      yield Input(id="scratch-dir", placeholder=SV.DIR_PLACEHOLDER, compact=True)
       yield Label("by")
-      yield Select([("last access", "atime"), ("last modification", "mtime")], value="atime", allow_blank=False, id="scratch-by", compact=True)
+      yield Select(SV.BY, value="atime", allow_blank=False, id="scratch-by", compact=True)
       yield Label("older than")
-      yield Input("30", id="scratch-days", type="integer", compact=True)
+      yield Input(SV.DAYS, id="scratch-days", type="integer", compact=True)
       yield Label("days")
       yield Button("Search", id="scratch-search", variant="primary", compact=True)
     with Horizontal(id="scratch-actions"):
-      yield Input(id="scratch-exclude", placeholder="exclude paths matching (regex, e.g. /keep/|\\.git/)",
-                  tooltip="files whose path matches are left out of the list and of every touch (Enter: apply)", compact=True)
-      yield Button("Touch selected", id="touch-selected", compact=True)
-      yield Button("Touch all listed", id="touch-listed", compact=True)
-      yield Button("Touch all my files there", id="touch-all", variant="warning", compact=True)
+      yield Input(id="scratch-exclude", placeholder=SV.EXCLUDE_PLACEHOLDER, tooltip=SV.tip(SV.EXCLUDE_TIP), compact=True)
+      yield Button(SV.TOUCH_BUTTONS["touch-selected"], id="touch-selected", compact=True)
+      yield Button(SV.TOUCH_BUTTONS["touch-listed"], id="touch-listed", compact=True)
+      yield Button(SV.TOUCH_BUTTONS["touch-all"], id="touch-all", variant="warning", compact=True)
     yield Static(id="scratch-status")
     yield ClickTable(id="scratch-files", cursor_type="row", zebra_stripes=True)
 
   def on_mount(self):
-    self.sub_title = f"old files in scratch · {self.cluster.name}"
+    self.sub_title = f"{SV.SCRATCH_TITLE} · {self.cluster.name}"
     table = self.query_one("#scratch-files", ClickTable)
-    for key, label in (("mark", "✓"), ("atime", "Last access"), ("mtime", "Last modified"), ("age", "Age"),
-                       ("size", "Size"), ("path", "Path")):
+    for key, label in SV.COLUMNS:
       table.add_column(label, key=key)
-    self.status("looking for the scratch directory …")
-    in_background(self, scratch_dir, self.got_dir, group="scratch-dir", connection=self.connection())
+    self.search = self.app.scratch_join(self.cluster, self, self.scratch_changed)
+    self.scratch_changed()
+
+  def on_unmount(self):
+    self.app.scratch_leave(self.cluster.uid, self)
+
+  def scratch_changed(self):
+    """The tab's search changed (here, or in another view): its directory, its state, its result"""
+    s = self.search
+    if s is None or not self.is_mounted:
+      return
+    self.query_one("#scratch-search", Button).label = "Abort" if s.worker is not None else "Search"
+    if s.directory and s.directory != self.shown_dir:
+      self.shown_dir = s.directory
+      self.query_one("#scratch-dir", Input).value = s.directory
+    if s.result is not self.result:
+      self.result = s.result
+      self.selected.clear()
+      by = self.query_one("#scratch-by", Select)
+      if self.result is not None and by.value != self.result["by"]:
+        by.value = self.result["by"]
+      self.show()
+    if s.state != "done" or s.touching:
+      self.status(*s.status(self.own_abort))
 
   def connection(self):
     return self.cluster.connection if self.cluster.destination else None
-
-  def got_dir(self, directory):
-    self.query_one("#scratch-dir", Input).value = directory or ""
-    if directory:
-      self.action_search()
-    else:
-      self.status("$SCRATCH is not set on this cluster: type the directory and press Search")
 
   def status(self, text, style=""):
     self.query_one("#scratch-status", Static).update(Text(text, style=style))
 
   def days(self):
-    try:
-      return max(0, int(self.query_one("#scratch-days", Input).value))
-    except ValueError:
-      return 30
+    return SV.days(self.query_one("#scratch-days", Input).value)
 
   @on(Button.Pressed, "#scratch-search")
   def search_pressed(self, event):
     event.stop()
     if self.worker is not None:
-      self.worker.abort.set()
-      self.worker = None
-      self.query_one("#scratch-search", Button).label = "Search"
-      self.status("search aborted", "yellow")
+      self.own_abort = True
+      self.app.scratch_abort(self.cluster)
     else:
       self.action_search()
 
   def action_search(self):
     directory = self.query_one("#scratch-dir", Input).value.strip()
-    if not directory or self.worker is not None:
+    if not directory or self.worker is not None or self.search is None:
       return
-    by = self.query_one("#scratch-by", Select).value
-    started = time.monotonic()
-    self.status(f"searching the files of the user in {directory} (in the background, it can take minutes) …", "yellow")
-    self.query_one("#scratch-search", Button).label = "Abort"
-    def found(result):
-      if self.worker is not worker:
-        return
-      self.worker = None
-      self.query_one("#scratch-search", Button).label = "Search"
-      if result is not None:
-        result["seconds"] = time.monotonic() - started
-        self.result = result
-        self.selected.clear()
-        self.show()
-    worker = self.worker = in_background(self, lambda: oldest_files(directory, by), found, group="scratch-search",
-                                         connection=self.connection())
+    self.own_abort = False
+    self.shown_dir = directory
+    self.search.search(directory, self.query_one("#scratch-by", Select).value)
 
   def exclude(self):
     """The compiled exclude regex (None: none or invalid)"""
-    text = self.query_one("#scratch-exclude", Input).value.strip()
-    if not text:
-      return None
-    try:
-      return re.compile(text)
-    except re.error as e:
-      self.notify(f"invalid exclude regex: {e}", severity="error")
-      return None
+    rx, why = SV.exclude(self.query_one("#scratch-exclude", Input).value)
+    if why:
+      self.notify(why, severity="error")
+    return rx
 
   def visible(self):
     """Indices of the listed files that are not excluded"""
-    if not self.result:
-      return []
-    rx = self.exclude()
-    return [i for i, f in enumerate(self.result["files"]) if rx is None or not rx.search(f["path"])]
+    return SV.visible(self.result, self.exclude()) if self.result else []
 
   @on(Input.Submitted, "#scratch-exclude")
   def exclude_changed(self, event):
@@ -263,30 +237,13 @@ class ScratchScreen(SplitScreen):
     if r is None:
       return
     if r["error"]:
-      self.status(f"search failed: {r['error']}", "red")
+      self.status(*SV.status(r, [], self.days()))
       return
-    now, limit = time.time(), self.days() * DAY
-    old = near = 0
     shown = self.visible()
-    for i in shown:
-      f = r["files"][i]
-      age = now - f[r["by"]]
-      is_old, is_near = age > limit, limit * 0.8 < age <= limit # near: within the last fifth of the limit
-      old += is_old
-      near += is_near
-      style = "red" if is_old else "yellow" if is_near else ""
-      table.add_row("✓" if i in self.selected else "", datetime.fromtimestamp(f["atime"]).strftime("%Y-%m-%d %H:%M"),
-                    datetime.fromtimestamp(f["mtime"]).strftime("%Y-%m-%d %H:%M"), Text(f"{age / DAY:.0f} d", style=style),
-                    humanize.naturalsize(f["size"]), Text(f["path"], style=style), key=str(i))
-    n, size = r["total"]
-    what = "access" if r["by"] == "atime" else "modification"
-    listed = f"the {len(r['files'])} with the oldest {what} are listed" if n > len(r["files"]) else "all listed"
-    excluded = len(r["files"]) - len(shown)
-    self.status(f"{n} files ({humanize.naturalsize(size)}) of the user in {r['directory']}, {listed}"
-                + (f", {excluded} of them excluded" if excluded else "") + "; "
-                f"{old}{'+' if n > len(r['files']) and old == len(r['files']) else ''} not {'used' if r['by'] == 'atime' else 'changed'} "
-                f"for more than {self.days()} days (red), which an automatic cleanup may delete, {near} close to it (yellow) · "
-                f"searched in {r.get('seconds', 0):.0f} s at {r['time']:%H:%M}", "bold red" if old else "yellow" if near else "green")
+    for row in SV.scratch_rows(r, shown, self.selected, self.days()):
+      table.add_row(row["mark"], row["atime"], row["mtime"], Text(row["age"], style=row["level"]), row["size"],
+                    Text(row["path"], style=row["level"]), key=str(row["key"]))
+    self.status(*SV.status(r, shown, self.days()))
 
   @on(DataTable.RowSelected, "#scratch-files")
   def row_selected(self, event):
@@ -314,36 +271,23 @@ class ScratchScreen(SplitScreen):
     event.stop()
     r = self.result
     if r is None or r["error"]:
-      self.notify("search first", severity="warning")
+      self.notify(SV.SEARCH_FIRST, severity="warning")
       return
     which = event.button.id
     if which == "touch-selected" and not self.selected:
-      self.notify("select files first (click a row or Space; A selects all)", severity="warning")
+      self.notify(SV.tip(SV.SELECT_FIRST), severity="warning")
       return
     shown = self.visible()
-    paths = [] if which == "touch-all" else [r["files"][i]["path"] for i in sorted(self.selected & set(shown))] \
-            if which == "touch-selected" else [r["files"][i]["path"] for i in shown]
-    what = "atime" if r["by"] == "atime" else "both"
+    paths = SV.touch_targets(which, r, shown, self.selected)
+    what = SV.touch_what(r)
     exclude = self.query_one("#scratch-exclude", Input).value.strip() if self.exclude() else ""
-    count = f"all {r['total'][0]} files of the user in {r['directory']}" + (f" except those matching {exclude}" if exclude else "") \
-            if which == "touch-all" else f"{len(paths)} files"
-    message = (f"Touch {count}: set their {'access time' if what == 'atime' else 'access and modification times'} to now, so "
-               "that an automatic cleanup that looks at it does not delete them yet.\n\nNote: many sites do not allow keeping "
-               "files in scratch this way (their usage policy may count it as circumventing the cleanup); scratch is not "
-               "meant for keeping data. Move what you need to keep to a project or home filesystem.")
-    self.app.push_screen(ConfirmScreen("Touch files?", message, "Touch", variant="warning"),
+    title, message, button = SV.touch_question(which, r, paths, exclude)
+    self.app.push_screen(ConfirmScreen(title, message, button, variant="warning"),
                          lambda ok: self.touch(paths, what, r["directory"] if which == "touch-all" else None, exclude) if ok else None)
 
   def touch(self, paths, what, directory, exclude=""):
-    self.status("touching …", "yellow")
-    def done(result):
-      if result is None:
-        return
-      count, error = result
-      self.notify(f"touched {'all files' if count is None else f'{count} files'}" + (f" (errors: {error})" if error else ""),
-                  severity="warning" if error else "information")
-      self.action_search()
-    in_background(self, lambda: touch_files(paths, what, directory, exclude), done, group="touch", connection=self.connection())
+    if self.search is not None:
+      self.search.touch(paths, what, directory, exclude)
 
   def action_back(self):
     self.pop_back()

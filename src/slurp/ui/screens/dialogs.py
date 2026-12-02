@@ -975,18 +975,16 @@ class UpdateScreen(ModalScreen):
   def compose(self) -> ComposeResult:
     from ... import __version__, update
     with Vertical(id="up-dialog"):
-      yield Static(f"slurp {self.version} is available (this is {__version__})", id="up-title", markup=False)
-      yield Static(Text.assemble("What changed: ", (update.CHANGELOG, f"underline link {update.CHANGELOG}"),
-                                 f" (and on PyPI: https://pypi.org/project/{update.PACKAGE}/)"), classes="up-text")
-      yield Static(f"slurp is installed with {self.how}. To update it, run in a terminal:", classes="up-text", markup=False)
+      yield Static(update.title(self.version, __version__), id="up-title", markup=False)
+      yield Static(Text.assemble(*[(text, f"underline {style}" if style.startswith("link ") else style) for text, style in update.changed_parts()]),
+                   classes="up-text")
+      yield Static(update.installed(self.how), classes="up-text", markup=False)
       yield Static(self.command, id="up-command", markup=False)
-      yield Static("Then start slurp again: quit it (q; this ends slurp in the background too, with its shells, links "
-                   "and drives) and run slurp. Until then the running slurp stays as it is; the update changes nothing "
-                   "in it.", classes="up-text", markup=False)
+      yield Static(update.RESTART, classes="up-text", markup=False)
       with Horizontal(id="up-buttons"):
-        yield Button("Skip this version", id="up-skip", compact=True, tooltip="no reminder until a newer one")
+        yield Button(update.SKIP, id="up-skip", compact=True, tooltip=update.SKIP_TIP)
         yield Button("Close", id="up-close", compact=True)
-        yield Button(icons_label("copy", "Copy the command"), id="up-copy", variant="primary", compact=True)
+        yield Button(icons_label("copy", update.COPY), id="up-copy", variant="primary", compact=True)
 
   def on_mount(self):
     self.query_one("#up-copy", Button).focus()
@@ -1002,10 +1000,9 @@ class UpdateScreen(ModalScreen):
   @on(Button.Pressed, "#up-skip")
   def skip(self, event):
     event.stop()
-    from ...config import update_config
-    update_config(update_skip=self.version)
-    self.app.new_version = None
-    self.notify(f"no reminder of slurp {self.version} (a newer one is said again)", timeout=5)
+    from ... import update
+    self.app.skip_version(self.version)
+    self.notify(update.skipped_text(self.version), timeout=5)
     self.dismiss()
 
   @on(Button.Pressed, "#up-close")
