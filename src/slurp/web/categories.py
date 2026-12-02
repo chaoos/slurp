@@ -123,7 +123,7 @@ class CategoriesView:
     self.notes_shown = None
     self.shown_tree = self.shown_info = self.shown_rows = self.shown_note = None
     with box:
-      self.box = ui.column().classes("w-full gap-2")
+      self.box = ui.column().classes("w-full gap-2").props('data-testid="categories-window"')
     self.scheduler = PageScheduler(self.client, self.box) # (the paths of the notes looked up)
     flat = "no-caps dense outline"
     with self.box:
