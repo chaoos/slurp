@@ -747,7 +747,8 @@ close it (the subtab shown before comes back); beside them **Shell on the cluste
 directory…**. **☰ Menu** at the left of the header has what slurp does for the tab; at its right the links and the
 drive of the tab (a click: their list), **This slurp in your browser…**, and the state of the tab's connection (a
 click: the connection window). **? slurp** in the header is about slurp in general: how it works, its version, the
-machine it runs on. A reload of this page keeps the tabs (they are slurp's), not the subtabs opened in it.
+machine it runs on. A reload of this page keeps the tabs (they are slurp's), not the subtabs opened in it; its
+shells come back for a while (Options: Browser shells).
 """
 WEB_ABOUT = """
 slurp shows the jobs, files and nodes of Slurm clusters, in a terminal or in a browser. It runs on one machine

@@ -31,7 +31,8 @@ browser starts on the terminal's), the subtabs it opened, the job list's sort, f
 **group arrays** and opened arrays, the category chosen in a categories window with its row chosen and its marks, and
 its own shells. A tab's overview and Health (one load of the cluster's state for every view), and its search of old
 files in scratch (one search, joined by every view that shows it) are slurp's too; Quota, an HDF5 file and the guides
-are each the page's own. A reload of the page keeps the tabs, not the subtabs opened in it. The transfers and their
+are each the page's own. A reload of the page keeps the tabs, not the subtabs opened in it; its shells come back for a
+while (Options: *Browser shells*). The transfers and their
 endpoints are slurp's too; a
 browser's own are whether it shows the Transfers tab, the subtabs it opened there, the sort of the list and the row
 chosen in it. The links and the tabs' drives are slurp's as well ([Links](#links)); a browser's own is only the row
