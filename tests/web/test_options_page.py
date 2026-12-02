@@ -274,6 +274,31 @@ def test_own_save_of_muted_rules_checks_the_pages_views(check, core, monkeypatch
   simulate(core, scenario)
 
 
+def test_closed_while_it_saves(check, core, monkeypatch):
+  """Esc while Save is written: saved all the same, so the page says so and its views check again"""
+  from test_pages import simulate
+  with_categories(core)
+  async def scenario(user, server):
+    view = await opened(user, server, core)
+    ran = stand_in_views(view, monkeypatch)
+    d = await open_dialog(user, core)
+    d.rules["R07"].set_value(True)
+    real, hold = core.options_save, asyncio.Event()
+    async def held(*args, **kw):
+      await hold.wait()
+      return await real(*args, **kw)
+    monkeypatch.setattr(core, "options_save", held)
+    click(button(top(user), "Save"))
+    await until(core, lambda: d.saving, 2)
+    emit(d.dialog, "update:modelValue", False) # (Esc)
+    await until(core, lambda: not dialogs(user), 2)
+    hold.set()
+    ok = await until(core, lambda: OV.SAVED in notes(user) and len(ran) == 2, 3)
+    check("written; the page says 'options saved' and its views check again", ok and load_config().get("checks_muted") == ["R07"]
+          and sorted(ran) == ["job", "script"], (notes(user), ran, load_config()))
+  simulate(core, scenario)
+
+
 def stand_in_views(view, monkeypatch):
   """A job view and a script view in the page's tab daint (the classes' own, not built: their checks stood in for) ->
   what checked again ("job", "script")"""

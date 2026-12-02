@@ -184,7 +184,7 @@ class OptionsDialog:
   # ---- Save
   async def save(self):
     """Save: what was changed here (the app's command: it looks again, writes only that); refused: said here, the
-    dialog stays as it is typed"""
+    dialog stays as it is typed. Closed (Esc) while it was saved: saved all the same, said on the page"""
     from .tabs import by, tell
     if self.saving or self.closed:
       return
@@ -199,16 +199,20 @@ class OptionsDialog:
       self.saving = False
       if not self.client.is_deleted and not self.save_button.is_deleted:
         self.save_button.enable()
-    if self.closed:
+    if self.client.is_deleted:
       return
     if "errors" in answer or "error" in answer:
+      if self.closed: # (nothing written: nothing to say)
+        return
       self.say(answer["errors"][0] if answer.get("errors") else answer.get("error") or ENDING)
       missed, self.missed = self.missed, None
       if missed is not None:
         await self.follow(missed)
       return
-    self.dialog.submit(True)
-    tell(OV.SAVED, timeout=3)
+    if not self.closed:
+      self.dialog.submit(True)
+    with self.client: # (the page's: the dialog may be gone)
+      tell(OV.SAVED, timeout=3)
     if "checks_muted" in answer.get("saved", ()):
       recheck(self.view) # (as the terminal's after its Save: the other pages check theirs when told)
 
