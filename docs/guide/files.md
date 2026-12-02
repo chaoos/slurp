@@ -8,7 +8,8 @@ working directory and related paths. It includes specialized views:
 - **HDF5:** browse groups, datasets, attributes, and paged data; a string
   dataset named `*.md` is rendered as Markdown. HDF5 files
   are recognized by their file signature, including files without an `.h5`
-  extension.
+  extension. The [web UI](../remote/web-ui.md#files-and-directories) opens them in a view of its own, with the same
+  limits (200 rows × 50 columns a page) and buttons for the paging keys.
 - **Core dumps:** inspect ELF core metadata with GDB and edit the suggested GDB
   command before launching it in the terminal pane. Core-to-job association
   uses node and timestamp clues and is marked as likely/possible.

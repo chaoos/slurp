@@ -33,3 +33,7 @@ tab). **Save** changes the tab; the next login uses it (**Reconnect**).
 The cluster is asked in the background when the overview is shown, and again after 5 minutes; `r` asks at once.
 To have the job list open from the start: **Options** (`F3`), *At the start a tab shows*: its job list
 (`"start_page": "jobs"` in the [settings](settings.md)).
+
+The [web UI](../remote/web-ui.md#the-overview-and-jobs) has the overview too, as every tab's first subtab (with
+buttons for the keys, **↻ Reload** for `r`), and Health and Quota as dialogs of the page; a tab of a page starts on
+what *At the start a tab shows* says.

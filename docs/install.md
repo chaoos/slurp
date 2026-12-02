@@ -92,6 +92,7 @@ shows what changed, how slurp is installed (pipx, uv tool, pip, or a git checkou
 that updates it, to copy; then quit slurp and start it again. **Skip this version** stops the reminder until a newer
 one; `"update_check": false` in the config stops the check. **☰ Menu → Check for updates** asks PyPI right away
 (also with the check at the start off): a newer version shows how to update, as above (a skipped one too); otherwise
-it says that this is the newest, or that PyPI did not answer.
+it says that this is the newest, or that PyPI did not answer. The [web UI](remote/web-ui.md#updates) has the same
+**⬆** in its header and **Check for updates** in its ☰ menu; slurp is quit in its terminal, not in a browser.
 
 When using tmux, enable the mouse (`set -g mouse on`) to click and scroll in slurp.

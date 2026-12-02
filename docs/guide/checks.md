@@ -91,7 +91,8 @@ its job list.
 Slurm in five minutes, writing a job script, common mistakes, arrays and
 dependencies, software, filesystems and quotas, NUMA placement (a recipe
 table for the node), GPUs, failed jobs. Their rule links open the catalogue.
-**Health** (`C`) shows the node topology of every partition.
+**Health** (`C`) shows the node topology of every partition. The [web UI](../remote/web-ui.md#the-guides-and-the-rule-catalogue)
+has the guides and the catalogue in subtabs of a tab (☰ Menu → Guides, Rule catalogue), its findings' rules open it.
 
 **Muting**: a finding's *Mute everywhere* stores the rule in
 `"checks_muted"` in the config; *Mute in this script* (script view) adds

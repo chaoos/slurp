@@ -111,6 +111,22 @@ version may need the helper of the same version).
   browser and loads the tab's job list again; on a local tab it says that it runs on the machine slurp runs on. What they ask of the cluster runs with the connection of the tab the
   browser shows. See [The web UI: New job script](remote/web-ui.md#new-job-script) and
   [Interactive job](remote/web-ui.md#interactive-job).
+- **The web UI** has the rest of the terminal's windows: a tab's **overview** as its first subtab (what the cluster
+  is, its health, the SSH session, Jobs with its counts, Quota, Health, Connect, Disconnect or Abort, SSH settings…,
+  the site's links, Reload; asked while shown), and a tab starts on it or on its job list as Options' *At the start a
+  tab shows* says (saved without effect in a browser until now); **Jobs** has a ✕ as in the terminal, the overview and
+  the ☰ menu open it again. **Health** and **Quota** as dialogs (Health's border coloured by its level, Quota's bars by
+  how full; its command stopped on the cluster when the dialog closes); **Old files in scratch** in a subtab, the tab's
+  one search shared with the terminal and every browser (Abort stops it for all, said with who; Touch with the
+  terminal's question, logged and said with who); an **HDF5 file** in its view (the tree, an item, a dataset in pages
+  of 200 rows × 50 columns with Rows ↑ ↓ and Cols ← →, the selection, a `*.md` string rendered, an external link in a
+  subtab of its own, Reload; read in slurp's process, the file closed with its subtab or page; `h5dump -H` without
+  h5py); the **guides** and the **rule catalogue** in subtabs of a tab, with its cluster's numbers, their links between
+  them (a job's findings, Placement's NUMA guide and a kept reason's *dependencies in the guides* open them); a **?**
+  in every view and dialog with its help in the browser's words; **About slurp** (? slurp in the header) with Copy
+  details; **Check for updates**, **⬆ slurp <version>** in the header with the terminal's dialog and Skip this
+  version. The ☰ menu has the terminal's entries but Quit: slurp is quit in its terminal. See
+  [The web UI](remote/web-ui.md#the-overview-and-jobs).
 - **Old files in scratch**: Abort stops the search on the cluster: the `find` over the scratch directory and the rest
   of its pipe ended there (they ran on until the find was through, and on a local tab Abort waited for that). The
   search of a tab is one, shared by every view that shows it (the terminal's subtab, a browser's): a second view shows

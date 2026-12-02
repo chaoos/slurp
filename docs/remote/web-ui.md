@@ -6,19 +6,20 @@ any number of browsers, each with its own view. How a browser gets there (the li
 [One slurp, several views](web-access.md); the terminal page (slurp's terminal in the browser) stays at `/terminal`.
 
 The web UI needs the Python package `nicegui` 4.1 or newer (`pip install "slurp-ui[web]"`). It has no keys of its
-own: what the job list, the job window, the array window, the file windows, the categories window and its rules reach
-by a key is a button, a checkbox or a link there.
-The guides and the rest of the terminal's windows follow; what of the transfers stays in the terminal is said under
-[Transfers](#transfers).
+own: what a window of the terminal reaches by a key is a button, a checkbox or a link in its view there, and the ? of
+each view says so ([Help](#help)). What of the transfers stays in the terminal is said under [Transfers](#transfers).
+**Quitting slurp is only in the terminal**: a browser has no Quit (it would end slurp for every view, the links and
+drives too, and the page itself).
 
 A dialog that asks for something (Notes…, Categorize…, Cancel job's why, Restart, Run array, a progress file, where
 a shell opens, which node, the transfer wizard, its path picker, an endpoint's form, the Globus login, the setup of
 a link, Extend lifetime…, Revoke's and Disconnect's questions, the warning before a web link ends, Map a directory…,
 the SSH form, its site chooser and Browse…, the question of ✕, New and Rename of a category and Delete's question, a
-rule's form, Apply now… and Delete of a rule, Options, New job script, Interactive job) closes only by its buttons or Esc, as the terminal's windows: a
-click beside it leaves it open, with what you typed. One that only shows something (a file's end, a help, ids to copy,
-an endpoint's window, a link's window, the list of links, the helper's setup, a tab's connection window, the rules of
-the categories) closes also by a click beside it. A dialog with a login's terminal in it (the check of an SSH connection too) gives its
+rule's form, Apply now… and Delete of a rule, Options, New job script, Interactive job, the question of a touch in Old
+files in scratch) closes only by its buttons or Esc, as the terminal's windows: a click beside it leaves it open, with
+what you typed. One that only shows something (a file's end, a help, ids to copy, an endpoint's window, a link's
+window, the list of links, the helper's setup, a tab's connection window, the rules of the categories, Health, Quota,
+About slurp, a newer slurp's) closes also by a click beside it. A dialog with a login's terminal in it (the check of an SSH connection too) gives its
 keys to that login, Esc too: only its buttons close it.
 
 ## Shared, and each browser's own
@@ -28,7 +29,10 @@ the reasons kept for cancelling, a job's checks, the memory watch of a job, and 
 one browser shows in the others and in the terminal. Each browser has its own view of them: the tab it shows (a new
 browser starts on the terminal's), the subtabs it opened, the job list's sort, filter, **Only problems**, marks,
 **group arrays** and opened arrays, the category chosen in a categories window with its row chosen and its marks, and
-its own shells. The transfers and their endpoints are slurp's too; a
+its own shells. A tab's overview and Health (one load of the cluster's state for every view), and its search of old
+files in scratch (one search, joined by every view that shows it) are slurp's too; Quota, an HDF5 file and the guides
+are each the page's own. A reload of the page keeps the tabs, not the subtabs opened in it. The transfers and their
+endpoints are slurp's too; a
 browser's own are whether it shows the Transfers tab, the subtabs it opened there, the sort of the list and the row
 chosen in it. The links and the tabs' drives are slurp's as well ([Links](#links)); a browser's own is only the row
 chosen in their list.
@@ -41,10 +45,14 @@ link (made, extended, a new password, revoked) go to the terminal and to every b
 
 ## The ☰ menu
 
-**☰ Menu**, first in the header as the terminal's, has what the web UI has of the terminal's menu, in its order:
-**Interactive job**, **New job script** and **Categories** (of the tab shown; from the Transfers tab it shows that tab
-first; without a tab they cannot be chosen) and **Options**. What the web UI does not have yet is not in it. A click
-beside it closes it.
+**☰ Menu**, first in the header as the terminal's, has the terminal's menu in its order: **Job list**, **Health**,
+**Quota**, **Old files in scratch**, **Interactive job**, **New job script**, **Categories**, **Guides**, **Rule
+catalogue** (each of the tab shown; from the Transfers tab it shows that tab first; without a tab they cannot be
+chosen), **Options**, **Check for updates** and **About slurp**. It has no **Quit**: slurp is quit in its terminal. A
+click beside it closes it.
+
+The header has slurp's version beside its name (as the terminal's title), **⬆ slurp <version>** while a newer slurp is
+known ([Updates](#updates)), and **? slurp** for [About slurp](#about-slurp).
 
 ## Tabs and connecting
 
@@ -111,6 +119,24 @@ a password or a code typed in the check's terminal or in the tab's login goes to
 kept or logged. A page that came through a Cloudflare web link says over these terminals, and at the login's last
 lines in the connection window, that Cloudflare carries what is typed and shown there.
 
+## The overview and Jobs
+
+A tab's first subtab is its **Overview**, always there, as the terminal's ([The overview](../guide/overview.md)): the
+tab's name, what the cluster is (its site's pack, SSH, the Slurm version, its nodes and partitions), its health once
+the cluster answered (● healthy, degraded or unhealthy, and why; while it asks: *asking the cluster …*), the SSH
+session as the header says it (not connected and why, *log in below* where this page shows the login, a host key that
+changed said plainly), the tab's transfers while they run or wait (a click: the Transfers tab), and its buttons:
+**≡ Jobs · N running, M pending** (*No Slurm available* where there is none), **◔ Quota**, **♥ Health**, **⇄ Connect**
+while not connected, **⊘ Disconnect** (**⊘ Abort** before the login answered), **⚙ SSH settings…** of a remote tab, and
+**↻ Reload** (asks the cluster again now). The site's pack, its status page and its documentation open in a new
+browser tab. The cluster is asked when the overview is shown and again every few seconds while it is (it answers from
+the tab's one load, which runs again when the last answer is 5 minutes old), never while it is hidden; the load is
+the tab's, shared with the terminal and every browser.
+
+A tab of a page starts on its overview or on its job list, as Options' *At the start a tab shows* says (the
+terminal's setting). **Jobs** has a **✕**, as the terminal's: closed, the subtab shown before comes back (the
+overview at last); the overview's **Jobs** and the menu's **Job list** open it again.
+
 ## The job list
 
 As in the terminal ([The job list](../guide/job-list.md)): the same columns, rows, states (with their symbols) and
@@ -120,7 +146,8 @@ the next refresh (a click: automatic refreshing off or on, for every view), **Re
 a header sorts by it, the filter field filters as `/` does (`cat:a/b`, `cat:-`), **Only problems**, the checkboxes mark
 rows (the header's: all or none; a mark the filter hides stays), **Categorize…** for the marked ones, **New job
 script…** (the terminal's `n` there: see [New job script](#new-job-script)). A click on a row opens the job (or the
-array) in a subtab of this browser's, next to **Jobs**; ✕ closes it.
+array) in a subtab of this browser's, next to **Jobs**; ✕ closes it. Jobs itself has a ✕ too ([The overview and
+Jobs](#the-overview-and-jobs)).
 
 ## A job
 
@@ -130,12 +157,15 @@ connection; the view counts down to its own next reload (only while it is shown)
 - **The bar**: Reload, **Cancel job** (with why, kept with the job as in the terminal), **Restart job**, **Run array**
   (another range, checked as you type), **Array** (its view), **Shell…** (a shell on a node of the running job, in a
   subtab of its own), **Notes…** (Markdown), **Categorize…**.
-- **Its details**: a click on the array opens it, a kept reason's `job N` opens that job (an array's: the array).
+- **Its details**: a click on the array opens it, a kept reason's `job N` opens that job (an array's: the array),
+  its *dependencies in the guides →* the guides there.
 - **Its notes**, with their web addresses as links (they open in a new browser tab) and the paths in them that exist
   (looked up against the job's directory, your home and the job's variables, as in the terminal: they open in slurp).
 - **Checks**: the findings (each with why it matters, how to fix, **Copy** of a fix, **Go to line**, **Mute … everywhere**),
   the checked script read only with the lines of the findings marked, **Check** again, **Placement**, **Fixed copy…**
-  (the safe fixes as a diff, then **Write**: the copy opens in the script view), **What changed** (against the last run that worked), **Rule catalogue**.
+  (the safe fixes as a diff, then **Write**: the copy opens in the script view), **What changed** (against the last run that worked), **Rule catalogue**
+  (a finding's rule opens the catalogue there: [The guides and the rule catalogue](#the-guides-and-the-rule-catalogue)).
+  Placement's *NUMA guide* opens the guides at NUMA placement.
   A check is shared by the job's views: the latest one shows wherever the job is open.
 - **Diagnostics**: **Query runtime diagnostics…** (one query, or repeated: the memory watch, shared with the terminal,
   its CPU and GPU memory over time as plots).
@@ -157,6 +187,40 @@ progress (a click on a header sorts), **⊘ Cancel pending tasks** and **⊘ Can
 and its countdown, **?** for what it shows. Copying uses the browser's clipboard where the browser lets the page (over
 https and on localhost); elsewhere a dialog shows the ids (or the fix, or the screen) to copy by hand.
 
+## Health
+
+**Health** (the ☰ menu, the overview's **♥ Health**) is the terminal's window as a dialog of the page, one at a time
+([The overview](../guide/overview.md)): the tab's health with the reasons, reservations, occupancy, the partitions and
+the node topology of every partition, in the terminal's grid (labels and headers bold, titles underlined); its title
+says the level and why (*♥ Health of lab · ● degraded: …*) and *as of* when, and its border has the level's colour.
+It shows the last answer at once and asks the cluster again (the tab's one load: a second browser, or **↻ Reload**
+while one runs, joins it); what failed is red, a tab that is not connected says so. **Close** or a click beside it
+closes it; it goes when its tab is closed.
+
+## Quota
+
+**Quota** (the ☰ menu, the overview's **◔ Quota**) is the terminal's window as a dialog of the page
+([Quota and scratch](../guide/storage.md)): *asking the filesystems (in the background) …* while the page's own ask
+runs (on the cluster, with the tab's connection), then your quotas and your groups' with the terminal's columns, a bar
+per usage coloured by how full it is and its share, a quota exceeded in bold red, the storage directories, the site's
+own quota command's output and what failed. **↻ Reload** asks again (not while it asks). Closed, its tab closed or
+its page gone, the command is stopped on the cluster.
+
+## Old files in scratch
+
+**Old files in scratch** (the ☰ menu) opens the terminal's window in a subtab of the page (**✂ old files in scratch**,
+one per tab; a tab that is not logged in says *log in first*): the **directory** (`$SCRATCH` at first), **by** last
+access or last modification, **older than** how many days, **Search**; the exclude regex; the files with the oldest
+time first, red when older than the days, yellow in their last fifth ([Quota and scratch](../guide/storage.md)). The
+search is the tab's one: a second view (another browser, the terminal's window) shows the search that runs or ran
+instead of starting another `find`; **Search** in one view searches for all of them, **Abort** stops it for all (the
+`find` is stopped on the cluster; the other views say who did it, *search aborted from a browser (through web link
+…)*), and it stops when no view shows it any more. A click on a row marks it (again: not), **Select all** marks every
+file listed (again: none). **Touch selected**, **Touch all listed** and **Touch all my files there** ask the
+terminal's question first; a touch is written to slurp's log with who did it and said in the terminal and every
+browser (*touched 3 files from a browser (through web link …)*), then the search runs again. A touch asked while
+another view searched another directory touches nothing and says so.
+
 ## New job script
 
 **New job script** in the ☰ menu, or **New job script…** above the job list, opens the terminal's dialog for the tab
@@ -167,7 +231,8 @@ CPUs per task and GPUs per node (a kind or a partition chosen fills them in, the
 job's name (the file's name follows it, in the file's directory) and the file (first in your home there), and the script
 as it will be written, which follows every field. **Create** writes it with a `logs/` directory next to it and opens it
 in the script view in a subtab of this browser's ([A job script](#files-and-directories): Test, Submit…). A file that
-exists is not written over, and a write that fails is said: both in the dialog, which stays with what you typed. On a
+exists is not written over, and a write that fails is said (a `logs/` that cannot be made too: then no script is left
+behind): both in the dialog, which stays with what you typed. On a
 local tab the dialog says that it writes **on the machine slurp runs on**. A tab that is not logged in says *log in
 first*, as the terminal.
 
@@ -179,8 +244,8 @@ only holds its nodes (`sleep infinity`) in an editor, with its explanation and f
 time (completed from the terminal's limits: 30 minutes to a day), nodes, GPUs per node and the job's name. The command
 stays editable and must start with `sbatch` (else it is said in the dialog, which stays). **Submit** closes it and
 runs the command once, in your login directory on the tab's cluster: a second click does nothing, and it is never sent
-again (not after a reconnect). Its answer (*submitted interactive job N*, or why `sbatch` failed) is said in this
-browser, and the tab's job list loads again; once the job runs, its view has **Shell…** on its node. On a local tab
+again (not after a reconnect). Its answer (*submitted interactive job N*, why `sbatch` failed, or *submit failed: …*
+when the tab's session ended meanwhile, as the terminal says it) is said in this browser, and the tab's job list loads again; once the job runs, its view has **Shell…** on its node. On a local tab
 the dialog says that it runs **on the machine slurp runs on**.
 
 ## Categories
@@ -229,7 +294,7 @@ such a rule says so, and a second Save makes it again, as the terminal's Save do
 ## Options
 
 **Options** in the ☰ menu is the terminal's dialog with its seven sections. A browser changes the settings of slurp's
-work: what a tab shows at the start (in slurp's terminal; the web UI has no overview yet), the scrollback of shells,
+work: what a tab shows at the start (its overview or its job list, in the terminal and in a browser), the scrollback of shells,
 **Browser shells** (how long a browser's shell outlives its page), the progress of jobs (with the terminal's warning as
 you type), the relay of links, the rules the checks do not report (a list of checkboxes, with a filter on a rule's id
 or the words of its title), and what slurp remembers with **Forget** (*forgotten (on Save)*). The terminal's look (its
@@ -242,6 +307,45 @@ slurp's terminal and the other browsers are told who saved what (*options saved 
 Browser shells …*). A dialog open in another browser meanwhile takes the new values in the fields it did not change,
 keeps what was typed in it, and says so. When the muted rules change (here, in another browser, in the terminal or
 with **Mute … everywhere**), the open job views and script views check again.
+
+## The guides and the rule catalogue
+
+**Guides** (the ☰ menu, a help's **Guides**) opens the guides of the tab shown in a subtab of the page (**¶ Guides**),
+with the numbers of its cluster ([Checks and the rule catalogue](../guide/checks.md)): its facts are asked once on the
+cluster (*asking the cluster for its numbers …* until then), the contents beside them. Where the terminal's guides
+name a key, a browser's name the control (*Interactive job in the ☰ Menu*, *New job script… above the job list*).
+**Rule catalogue** (the ☰ menu, a job's or a script's Checks, a finding's rule, a help's **Rule catalogue**) opens the
+catalogue of the tab in its subtab (**☑ Rule catalogue**), at a rule when one was clicked; the rules that do not apply
+on the tab's cluster are greyed out, in the contents too. Its search field shows only the rules that match as you type
+(a single match: shown there; none: *clear the search to show all*; its ✕ clears it). A rule's link opens the
+catalogue at it, a link into the guides the guides at that heading, a web address a new browser tab; none of them
+takes slurp's page away. Both are rendered sanitized by the browser.
+
+## Help
+
+Every view and dialog has a **?** (in its bar, or in a dialog's corner): the terminal's help of that window, in the
+web's words (controls and clicks, the header, the ☰ Menu and the subtabs where the terminal names keys, its footer or
+its panes), then what is true everywhere, with **Guides** and **Rule catalogue**. It is a dialog that only shows.
+
+## About slurp
+
+**? slurp** in the header (and **About slurp** in the ☰ menu) shows what the terminal's About shows: what slurp is,
+its version (where it is installed from and in, Python, the libraries, cloudflared, the site packs), the machine slurp
+runs on (host, system, CPUs, memory, load, up for how long, the user) and this slurp (its process, how it runs, the view:
+*the web UI, in a browser*, the tab the page shows with its site pack, its config and logs). **⧉ Copy details** copies
+the facts as text to the browser's clipboard; **¶ Guides** and **☑ Rule catalogue** open those of the tab shown (none
+shown: they cannot be chosen); **Close** or a click beside it closes it. Anyone with the page sees them, as anyone at
+the terminal.
+
+## Updates
+
+slurp asks PyPI for a newer version as the terminal does (at the start, at most once a day); **Check for updates** in
+the ☰ menu asks now (*… is the newest*, or PyPI did not answer). While a newer slurp is known the header has **⬆ slurp
+<version>** in every page: it opens the terminal's dialog (what changed, how slurp is installed, the command that
+updates it with **Copy the command**, to run on the machine slurp runs on). Then start slurp again: quit it in slurp's
+terminal (that ends it in the background too, with its shells, links and drives, and the browsers' pages) and run
+`slurp` there. **Skip this version** keeps no reminder of it until a newer one: for every view, said in the terminal
+with who did it.
 
 ## Files and directories
 
@@ -310,6 +414,17 @@ when it would start (`sbatch --test-only`); **Submit…** shows the `sbatch` com
 written into it, submits it in the script's directory and loads the tab's job list again; **Fixed copy…** writes a
 copy with the safe fixes next to the script and opens it. A change of the file (saved elsewhere) is checked again by
 itself. All of it runs with the connection of the tab the browser shows.
+
+**An HDF5 file** opens in the HDF5 view, in a subtab of its own, as the terminal's
+([Files and node tools](../guide/files.md)): read in slurp's process over the tab's connection, only what is looked
+at. The line of the file (its size, the reads over SSH), the tree (a click shows an item, the arrow opens a group: its
+members are listed then, 5000 at most, the rest counted), an item's description and attributes, a scalar's value, a
+string named `*.md` rendered (sanitized, its links never take the page away), a dataset in pages of 200 rows × 50
+columns (**Rows ↑**, **Rows ↓**, **Cols ←**, **Cols →**, never past the end; values shortened as the terminal's), the
+selection field with numpy slicing (**Apply**). A click on an external link opens its file in a subtab of its own, at
+the link's target. **↻ Reload** opens the file again (e.g. while a job writes it). The file is closed with its subtab,
+its tab and its page. Without h5py on the machine slurp runs on, `h5dump -H`'s text is shown in the pager instead
+(**Run again**), as in the terminal.
 
 **A core dump** (an ELF core file) opens in the core view: what it is from (the program, its command line and its
 directory, read with `gdb --batch`), its size and date. **Open with GDB** shows the GDB command, editable (with the
