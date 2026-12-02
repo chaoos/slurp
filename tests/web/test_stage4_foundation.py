@@ -194,7 +194,7 @@ def test_the_help_of_a_view(check, core, monkeypatch):
 
 
 # every view and dialog of the web UI, with the key of its help (the terminal's VIEW_HELP, or the web's WEB_VIEWS): its
-# module builds the ? (help_button in its bar, help_corner in its dialog's corner); the parts of stage 4 add theirs
+# module builds the ? (help_button in its bar, help_corner in its dialog's corner); About has none (as the terminal's)
 HELP_OF = {
   "joblist": ["MainScreen"], "jobview": ["JobScreen"], "arrayview": ["ArrayScreen"], "pager": ["FileScreen"], "markdownview": ["MarkdownScreen"],
   "dirview": ["DirScreen", "OpenDirScreen"], "scriptview": ["ScriptScreen", "ConfirmScreen", "SubmitScriptScreen"],
@@ -206,10 +206,12 @@ HELP_OF = {
   "linksetup": ["LinkSetupScreen"], "drive": ["DriveScreen"], "connwindow": ["ConnectionScreen"], "sshform": ["AddClusterScreen"],
   "categories": ["CategoriesScreen", "NameScreen"], "category_rules": ["RulesScreen", "ConfirmScreen", "ApplyRuleScreen", "RuleFormScreen"],
   "options": ["OptionsScreen"], "newscript": ["NewScriptScreen"], "interactive": ["InteractiveJobScreen"], "cancel": ["CancelScreen"],
-  "job_actions": ["RestartScreen", "RunArrayScreen", "NotesScreen", "CategorizeScreen"], "job_checks": ["PlacementScreen", "RuleCatalogueScreen"],
+  "job_actions": ["RestartScreen", "RunArrayScreen", "NotesScreen", "CategorizeScreen"], "job_checks": ["PlacementScreen"],
   "job_diagnostics": ["DiagnosticsScreen", "NodeChoiceScreen"], "filepick": ["FilePickScreen"], "pathpick": ["PickPathsScreen"],
   "sitepick": ["SiteClusterScreen"], "sshcheck": ["SshCheckScreen"], "sshbrowse": ["FilePickScreen"], "tabsbar": ["ConfirmScreen"],
   "transfer_login": ["TransferLoginScreen"], "findings_list": ["FixPreviewScreen"], "update": ["UpdateScreen"],
+  "overview": ["OverviewScreen"], "clusterinfo": ["ClusterInfoScreen"], "quota": ["QuotaScreen"], "scratch": ["ScratchScreen"],
+  "h5view": ["H5Screen"], "catalogue": ["RuleCatalogueScreen"], "guides": ["GuidesScreen"],
 }
 
 def test_every_view_has_its_help(check):
@@ -227,6 +229,6 @@ def test_every_view_has_its_help(check):
   for path in web.glob("*.py"):
     text = path.read_text()
     if ("asking()" in text or "ui.dialog()" in text) and "ui.card()" in text and path.stem not in HELP_OF and path.stem not in (
-        "job_actions", "clipboard", "job_progress", "help", "about", "catalogue", "guides", "clusterinfo", "quota", "scratch", "h5view", "overview"):
+        "job_actions", "clipboard", "job_progress", "help", "about"):
       dialogs_without.append(path.stem)
-  check("every other module with a dialog is listed (the parts' new ones: theirs)", dialogs_without == [], dialogs_without)
+  check("every other module with a dialog is listed", dialogs_without == [], dialogs_without)
