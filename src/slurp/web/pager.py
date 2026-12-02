@@ -80,13 +80,13 @@ class Pager:
             self.follow_button = ui.button("", on_click=self.toggle_follow).props("no-caps dense flat") \
               .tooltip("show what is written to the file as it comes (each second)")
             ui.button(f"{RELOAD} Reload", on_click=self.reload).props("no-caps dense flat").tooltip("read the file again")
-            help_button("FileScreen")
             ui.button("Download", on_click=lambda: web_files.download(self.panel, self.path)).props("no-caps dense flat") \
               .tooltip("the file to this computer")
           elif refresher is not None:
             ui.button(f"{RELOAD} Run again", on_click=self.reload).props("no-caps dense flat").tooltip("run it again")
             self.watch_button = ui.button("Watch", on_click=self.toggle_watch).props("no-caps dense flat") \
               .tooltip(f"run it again every {WATCH_EVERY} s")
+          help_button("FileScreen") # (a text's too: the terminal shows it in the same window)
         self.area = PagerText().classes("w-full").style("height: 70vh; border: 1px solid #ddd; border-radius: 4px")
         self.area.on("ready", self.ready)
         self.area.on("view", self.viewed)

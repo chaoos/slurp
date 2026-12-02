@@ -322,6 +322,8 @@ def test_what_cannot_be_opened(check, core, monkeypatch, tmp_path, caplog):
     check("no h5py on the machine slurp runs on: h5dump -H's text in the pager, in the file's subtab, said",
           isinstance(h5v.pager, Pager) and h5v.pager.lines[:2] == ['HDF5 "data.h5" {', 'GROUP "/" {'] and HV.FALLBACK_NOTE in notes(user)
           and HV.FALLBACK_NOTE in text_of(h5v.box) and h5v.tree is None, (notes(user), getattr(h5v.pager, "lines", None)))
+    check("…its ?: the pager's (the terminal's text pager is its file window)",
+          [e.props.get("data-testid") for e in h5v.box.descendants() if str(e.props.get("data-testid", "")).startswith("help-")] == ["help-FileScreen"])
     emit(button(h5v.box, "↻ Run again"), "click", {})
     await until(core, lambda: ran and h5v.pager.lines[2] == '   DATASET "new"', 3)
     check("…Run again: h5dump -H on the cluster again, with the tab's connection (in a worker)", ran == [(command, daint.connection)]
