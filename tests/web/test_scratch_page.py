@@ -92,7 +92,7 @@ def test_the_subtab(check, core, caplog):
     check("☰ Menu → Old files in scratch: a subtab of the tab, with the terminal's icon and words", window is not None
           and panel.subtabs.value == scratch.NAME and panel.views[scratch.NAME][0].props.get("label") == f"{scratch.ICONS['scratch'][0]} old files in scratch",
           panel.views.keys())
-    check("…it joins the tab's search with the page's viewer", calls(core, "scratch_view") == [("scratch_view", 11, (user.client.id, "scratch"))],
+    check("…it joins the tab's search with the page's viewer", calls(core, "scratch_view") == [("scratch_view", 11, (user.client.id, "scratch 11"))],
           calls(core, "scratch_view"))
     check("…the search that runs: its directory in the field, Abort, its words in yellow", window.directory.value == DIR
           and window.search.text == "Abort" and window.status.text == SV.searching(DIR) and "text-amber-9" in window.status.classes,
@@ -331,7 +331,7 @@ def test_it_leaves(check, core, caplog, how):
     press(window, window.touch_buttons["touch-listed"])
     dialog = await until(core, lambda: dialogs(user), 2) and top(user)
     check("the question open", dialog is not None)
-    viewer = (user.client.id, "scratch")
+    viewer = (user.client.id, "scratch 11")
     if how == "subtab":
       view.panels[11].close_view(scratch.NAME)
     elif how == "tab":
@@ -347,5 +347,43 @@ def test_it_leaves(check, core, caplog, how):
     push(core, 11, res=result(), seq=5)
     await until(core, lambda: False, 0.2)
     check("…what the app publishes then reaches it no more", window.seq == 1)
+    check("no error", not errors(caplog), errors(caplog))
+  simulate(core, scenario)
+
+
+def test_two_tabs_in_one_page(check, core, caplog):
+  """A page with the subtab of two tabs: each its own viewer, so closing one leaves only its tab's search (the core
+  keeps one tab per viewer, as ui/webcore_storage.py: one viewer for both left the wrong tab's search)"""
+  from test_pages import simulate
+  caplog.set_level(logging.WARNING)
+  with_categories(core)
+  core.scratch_snap[10] = snap(10, res=result())
+  core.scratch_snap[11] = snap(res=result())
+  viewers, kept = {}, {10: set(), 11: set()} # (the core's map viewer -> tab, each tab's search's viewers)
+  async def view_(uid, viewer):
+    core.calls.append(("scratch_view", uid, tuple(viewer)))
+    viewers[tuple(viewer)] = uid
+    kept[uid].add(tuple(viewer))
+    return core.scratch_snap.get(uid)
+  async def unview(viewer):
+    core.calls.append(("scratch_unview", tuple(viewer)))
+    uid = viewers.pop(tuple(viewer), None)
+    if uid is not None:
+      kept[uid].discard(tuple(viewer))
+  core.scratch_view, core.scratch_unview = view_, unview
+  async def scenario(user, server):
+    window, view = await open_scratch(user, server, core)
+    with view.area:
+      view.show_cluster(10)
+    choose(user, "scratch")
+    ok = await until(core, lambda: 10 in view.panels and scratch.NAME in view.panels[10].views, 2)
+    check("the subtab of two tabs in one page", ok and len(calls(core, "scratch_view")) == 2, calls(core, "scratch_view"))
+    check("…each tab's search has its viewer", all(len(v) == 1 for v in kept.values()), kept)
+    view.panels[11].close_view(scratch.NAME)
+    await until(core, lambda: calls(core, "scratch_unview"), 2)
+    check("daint's closed: daint's search left, the local tab's still shown", not kept[11] and len(kept[10]) == 1, kept)
+    view.panels[10].close_view(scratch.NAME)
+    await until(core, lambda: len(calls(core, "scratch_unview")) == 2, 2)
+    check("…the local tab's closed too: no search shown", not kept[10] and not viewers, (kept, viewers))
     check("no error", not errors(caplog), errors(caplog))
   simulate(core, scenario)

@@ -123,7 +123,7 @@ def test_two_pages_one_search(check, core):
       check("…and the page that touched too", await until(core, lambda: any("touched 1 files" in n for n in notes(user)), 2), notes(user))
       second.panels[11].close_view(scratch.NAME)
       await until(core, lambda: len(search.viewers) == 1, 2)
-      check("the second page's subtab closed: the search is kept for the first", search.viewers == {(user.client.id, "scratch")}
+      check("the second page's subtab closed: the search is kept for the first", search.viewers == {(user.client.id, "scratch 11")}
             and not search.stopped)
       view_of(user).panels[11].close_view(scratch.NAME)
       ok = await until(core, lambda: search.stopped == 1, 2)

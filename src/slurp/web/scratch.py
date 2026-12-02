@@ -48,7 +48,7 @@ class ScratchView:
     from .job_actions import integer_input
     self.panel, self.view, self.core, self.uid = panel, panel.view, panel.view.core, panel.uid
     self.client, self.outer = panel.view.client, box
-    self.viewer = (self.client.id, NAME)
+    self.viewer = (self.client.id, f"{NAME} {self.uid}") # (per tab: a page may show the subtab of two tabs)
     self.snap = None           # the search as the app said it last
     self.seq = -1              # …its number of changes (an older answer is not shown)
     self.result = None         # the result shown (the search's: read only)
