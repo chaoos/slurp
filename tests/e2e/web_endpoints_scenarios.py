@@ -94,7 +94,7 @@ async def t_web_endpoints(app, pilot):
     dialog = lambda text: page.get_by_role("dialog").filter(has_text=text).filter(visible=True)
     # New endpoint… → WebDAV
     await browser.run(lambda: page.get_by_role("button", name="New endpoint…").click())
-    kinds = lambda: dialog("This machine and the cluster tabs are endpoints already.")
+    kinds = lambda: dialog("The machine slurp runs on and the cluster tabs are endpoints already.")
     check("New endpoint…: which kind", await visible(browser, kinds))
     ssh = await browser.run(lambda: kinds().get_by_role("radio", name=re.compile("SSH: a cluster")).get_attribute("aria-disabled"))
     check("…SSH can be chosen (the form of a new tab, as the header's +)", ssh != "true", ssh)

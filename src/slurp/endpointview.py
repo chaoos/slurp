@@ -120,7 +120,7 @@ def delete_question(name):
 NEW_TITLE = "New endpoint"
 NEW_KINDS = [("ssh", "SSH: a cluster (it opens as a tab)"), ("s3", "S3 or S3-compatible storage"), ("globus", "Globus collection"),
              ("smb", "SMB share (Windows, Samba)"), ("webdav", "WebDAV (Nextcloud, ownCloud, SharePoint, …)")]
-NEW_NOTE = "This machine and the cluster tabs are endpoints already."
+NEW_NOTE = "The machine slurp runs on and the cluster tabs are endpoints already."
 
 def kind_choices(available):
   """The kinds New endpoint… offers: [(kind, its words, with why it cannot be made here, that why or "")];

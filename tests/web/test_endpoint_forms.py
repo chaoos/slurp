@@ -58,7 +58,7 @@ def test_new_endpoint_and_the_s3_form(check, core, monkeypatch, caplog):
     labels = {kinds._values[v]: o for v, o in options.items()}
     check("New endpoint…: a dialog that asks (a click beside it does not close it), the terminal's kinds in its order",
           dialog.props.get("no-backdrop-dismiss") is True and "New endpoint" in text_of(dialog) and list(labels) == ["ssh", "s3", "globus", "smb", "webdav"]
-          and "This machine and the cluster tabs are endpoints already." in text_of(dialog), list(labels))
+          and "The machine slurp runs on and the cluster tabs are endpoints already." in text_of(dialog), list(labels))
     check("…SSH (a tab) is chosen at first, as in the terminal; a kind that cannot be made here says why",
           labels["ssh"]["label"] == "SSH: a cluster (it opens as a tab)" and not labels["ssh"].get("disable")
           and labels["smb"]["label"].endswith("(needs rclone on this machine (rclone.org/install))") and labels["smb"].get("disable") is True
