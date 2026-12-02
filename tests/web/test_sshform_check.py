@@ -46,7 +46,7 @@ def status(dialog):
 
 
 def test_test_and_the_check(check, core, monkeypatch, tmp_path, written, checks, caplog):  # noqa: F811
-  from slurp.web import sshform
+  from slurp.web import sshcheck, sshform
   made, commands = checks
   ssh_home(tmp_path, monkeypatch)
   with_tabs(core)
@@ -101,6 +101,7 @@ def test_test_and_the_check(check, core, monkeypatch, tmp_path, written, checks,
     check("a passphrase typed in the terminal goes to the check (which got it)", f"got {len(SECRET)} characters" in typed(written), typed(written))
     await until(core, lambda: status(dialog)[0].startswith("done"), 5)
     check("the check ended: its state says so, with what to do (a page's words)", status(dialog) == ("done · Again checks once more, Close closes", "text-green-8"), status(dialog))
+    check("…its terminal shows no cursor any more (nothing is typed there now: the terminal's draws none either)", written[-1] == sshcheck.HIDE_CURSOR, written[-3:])
     await until(core, lambda: False, 1.5)
     check("…the dialog stays: its findings are to be read", top(user) is dialog and len(dialogs(user)) == 2)
     all_of_it = everything(user) + "\n".join(notes(user)) + "\n" + typed(written) + "\n" + caplog.text

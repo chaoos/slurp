@@ -16,6 +16,7 @@ from ..shells import Pty
 from .joblist import STYLE_CLASS
 
 SIZE = (100, 30) # (columns, rows of its terminal)
+HIDE_CURSOR = "\x1b[?25l" # (the check ended: nothing more is typed there; the terminal's draws no cursor then either; Again's reset shows it)
 
 
 class CheckTerminal:
@@ -74,6 +75,7 @@ class CheckTerminal:
     if pty is not self.pty or self.over or self.client.is_deleted:
       return
     with self.client:
+      self.term.write(HIDE_CURSOR)
       self.show_status()
 
   def show_status(self):
