@@ -66,14 +66,15 @@ version may need the helper of the same version).
   **Disconnect**. New endpoint… → SSH and a tab's Edit… in the Endpoints open the form too. What a browser does to a
   tab is told as below. See [The web UI: Tabs and connecting](remote/web-ui.md#tabs-and-connecting).
 - **Tabs and the web UI**: what a browser does to a tab is said in the terminal, with who did it (the web link its
-  page came through) and in the log of links: a tab added, a tab closed, a tab's SSH settings saved (a changed *Run
-  before login*, ProxyCommand or ssh option is in the notice), Reconnect and Disconnect of a tab. What the terminal
-  does to a tab is said to the browsers the same way. A tab's **SSH settings…** are no longer saved over what another
-  view saved while the form was open: Save says that they were changed meanwhile, and the form stays. The connection
-  window of a cluster's tab that has no session yet (one opened from the Endpoints before it was ever shown) says
-  *not connected* in its title; it said *local*. A tab closed from a browser closes the terminal's windows of it (its
-  connection window with a check over it, its SSH settings, its drive), and what such a window would still do to the
-  closed tab does nothing (Reconnect, Disconnect, Mount): its Reconnect logged in again for a tab no view had.
+  page came through): a tab added, a tab closed, a tab's SSH settings saved (a changed *Run before login*,
+  ProxyCommand or ssh option is in the notice), Reconnect and Disconnect of a tab. A tab added, closed or its settings
+  saved is also written to slurp's log and the log of links, with who did it. What the terminal does to a tab is said
+  to the browsers the same way. A tab's **SSH settings…** are no longer saved over what another view saved while the
+  form was open: Save says that they were changed meanwhile, and the form stays. The connection window of a cluster's
+  tab that has no session yet (one opened from the Endpoints before it was ever shown) says *not connected* in its
+  title; it said *local*. A tab closed from a browser closes the terminal's windows of it (its connection window with
+  a check over it, its SSH settings, its drive), and what such a window would still do to the closed tab does nothing
+  (Reconnect, Disconnect, Mount): its Reconnect logged in again for a tab no view had.
 - New SSH connection and a tab's SSH settings: a destination, host, user or jump host that starts with `-` is refused
   by Add, Save and Test (*the SSH destination starts with -: '…' (ssh would read it as an option)*). ssh read it as an
   option of its own: with an older OpenSSH, a destination `-oProxyCommand=…` ran its command on the machine slurp runs
