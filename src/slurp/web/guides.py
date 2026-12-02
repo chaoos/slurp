@@ -37,6 +37,8 @@ TO_ELEMENT = ('(function go(n) { const e = document.getElementById("ID"); if (e 
 OWN = re.compile(r"\]\((rule|guides):")
 GUIDES_KEY = " (F1)" # (the terminal's key of the guides in the texts of the checks)
 GUIDES_WEB = " (☰ Menu → Guides)"
+HEALTH_KEY = " (C)" # (the terminal's key of Health, in a rule's fix)
+HEALTH_WEB = " (☰ Menu → Health)"
 
 
 def own_links(markdown):
@@ -44,9 +46,9 @@ def own_links(markdown):
   return OWN.sub(r"](#\1:", markdown)
 
 def keyless(text):
-  """A text of the checks with the web's way to the guides where the terminal names its key (F1), and the job's view
-  where it names its window"""
-  return text.replace(GUIDES_KEY, GUIDES_WEB).replace("job window", "job view")
+  """A text of the checks with the web's way to the guides and to Health where the terminal names its key (F1, C), and
+  the job's view where it names its window"""
+  return text.replace(GUIDES_KEY, GUIDES_WEB).replace(HEALTH_KEY, HEALTH_WEB).replace("job window", "job view")
 
 def target(href):
   """What a link of a document points to -> ("rule", id) | ("guides", heading) | ("anchor", heading)"""

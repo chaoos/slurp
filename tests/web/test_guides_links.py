@@ -39,6 +39,12 @@ def test_keyless(check):
   from slurp.web.findings_list import keyless
   check("the checks' texts: the web's way to the guides where the terminal names F1", keyless(RULES["N01"].fix).endswith("See the NUMA guide (☰ Menu → Guides).")
         and "F1" not in keyless(RULES["N01"].fix), keyless(RULES["N01"].fix))
+  check("…the web's way to Health where the terminal names C", keyless(RULES["R03"].fix).endswith("listed in Health (☰ Menu → Health)."),
+        keyless(RULES["R03"].fix))
+  import re
+  from slurp.checks.engine import rules_sections
+  keys = [(s["id"], k) for s in rules_sections() for k in re.findall(r"\(`?(?:[A-Z]|F\d{1,2}|ctrl\+\w+)`?\)", keyless(s["markdown"]))]
+  check("…no key of the terminal's left in the catalogue", keys == [], keys)
   check("slurp's links kept as the page keeps them (the browser's sanitizer drops a scheme it does not know)",
         guides.own_links("[B01](rule:B01) [x](guides:numa) [y](https://a.b) [z](#top)") == "[B01](#rule:B01) [x](#guides:numa) [y](https://a.b) [z](#top)")
   check("…and read back", [guides.target(h) for h in ("#rule:B01", "rule:", "#guides:numa", "#numa-placement")]
