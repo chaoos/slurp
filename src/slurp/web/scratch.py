@@ -121,7 +121,7 @@ class ScratchView:
     """The tab's search changed (here, or in another view): its directory, its state, its result"""
     if snap is None or self.gone() or snap.get("seq", 0) < self.seq:
       return
-    self.snap, self.seq = snap, snap.get("seq", 0)
+    before, self.snap, self.seq = self.snap, snap, snap.get("seq", 0)
     self.search.text = "Abort" if snap["running"] else "Search"
     if snap["directory"] and snap["directory"] != self.shown_dir:
       self.shown_dir = snap["directory"]
@@ -134,6 +134,8 @@ class ScratchView:
       if self.result is not None:
         self.set_field(self.by, self.result["by"])
       self.show()
+    elif before is not None and before["touching"] and not snap["touching"] and snap["state"] == "done":
+      self.show() # (a touch ended and no search follows, e.g. it failed: the result says it again, not "touching …")
     if snap["state"] != "done" or snap["touching"]:
       self.say(*self.own_status(snap))
 

@@ -308,6 +308,13 @@ def test_touch(check, core, caplog):
     press(window, button(dialog, "Touch"))
     ok = await until(core, lambda: scratch.CHANGED in notes(user), 2)
     check("the search changed while it asked: nothing touched, said so", ok and len(calls(core, "scratch_touch")) == n, notes(user))
+    res = window.result
+    push(core, 11, res=res, seq=4, touching=True, status=(SV.TOUCHING, "yellow"))
+    ok = await until(core, lambda: window.status.text == SV.TOUCHING, 2)
+    check("a touch runs (any view's): \"touching …\"", ok, window.status.text)
+    push(core, 11, res=res, seq=5)
+    ok = await until(core, lambda: window.status.text.startswith("5 files"), 2)
+    check("…it ended without a new search (it failed): the result's words again", ok, window.status.text)
     check("no error", not errors(caplog), errors(caplog))
   simulate(core, scenario)
 
