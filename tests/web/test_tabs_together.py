@@ -89,13 +89,14 @@ def test_two_browsers_and_the_terminal(check, core, monkeypatch, caplog):
     click(button(mine, "Close tab"))
     await until(core, lambda: 11 not in view.rows and 11 not in theirs.rows and top(other) is None, 3)
     told = "tab daint closed from a browser (through web link w1)"
-    check("Close tab in one browser: the tab is gone in both; each shows another tab (the first)", ("close_cluster", 11) in core.calls and view.shown == 10 and theirs.shown == 10
-          and view.panels[10].box.visible and theirs.panels[10].box.visible and tab_labels(user) == tab_labels(other) == ["Local", "jureca ○", "eiger ○"]
+    check("Close tab in one browser: the tab is gone in both; each shows another tab, as the terminal: the one it showed before (the tab it added), or, "
+          "having shown no other, the tab now in its place", ("close_cluster", 11) in core.calls and view.shown == uid and theirs.shown == 12
+          and view.panels[uid].box.visible and theirs.panels[12].box.visible and tab_labels(user) == tab_labels(other) == ["Local", "jureca ○", "eiger ○"]
           and 11 not in view.panels and 11 not in theirs.panels, (view.shown, theirs.shown, tab_labels(other)))
     check("…both hear who closed it, once; the terminal too", notes(user)[count[0]:] == [told] and notes(other)[count[1]:] == [told] and core.xfer.notes[-1][0] == told,
           (notes(user)[count[0]:], notes(other)[count[1]:]))
     check("…the other browser's question of that tab is gone with it", top(other) is None and asked.is_deleted, asked.is_deleted)
-    check("…the app knows what each shows now", server.showing == {user.client.id: 10, other.client.id: 10}, server.showing)
+    check("…the app knows what each shows now", server.showing == {user.client.id: uid, other.client.id: 12}, server.showing)
     # ---- the other one closes the rest: this page has no tabs, + adds
     for name, tab in (("Local", 10), ("jureca", 12), ("eiger", uid)):
       press_close(theirs, tab)

@@ -224,6 +224,7 @@ class BrowserView:
     self.tab_items = {} # uid -> its ui.tab
     self.rows = {}
     self.shown = None # the cluster tab it shows (while it shows Transfers: the one shown before, to go back to)
+    self.history = [] # the tabs this page showed, the last one most recently (the one shown closed: back to the one before, as the terminal)
     self.in_transfers = False # it shows the Transfers tab
     self.transfers_panel = None # web/transfers.py's TransfersPanel (made when first shown)
     self.begun = False # the tabs were shown once (what it starts on is decided)
@@ -356,7 +357,9 @@ class BrowserView:
 
   def update(self, rows):
     from nicegui import ui
+    order = list(self.rows) # (where the tabs were: one closed that this page never left goes to the one in its place)
     self.rows = {r["id"]: r for r in rows}
+    self.history = [uid for uid in self.history if uid in self.rows]
     for uid in [u for u in self.tab_items if u not in self.rows]: # (a tab closed in the TUI)
       self.tabs.remove(self.tab_items.pop(uid))
       panel = self.panels.pop(uid, None)
@@ -376,8 +379,13 @@ class BrowserView:
       elif item.label != label:
         item.label = label
         item.update()
-    if self.shown not in self.rows and rows: # (at first the tab the TUI shows; the one shown closed: the first one)
-      first = next((r for r in rows if r.get("in_tui")), rows[0]) if self.shown is None else rows[0]
+    if self.shown not in self.rows and rows: # (at first the tab the TUI shows; the one shown closed: the one shown before it, as the terminal)
+      if self.shown is None:
+        first = next((r for r in rows if r.get("in_tui")), rows[0])
+      elif self.history:
+        first = self.rows[self.history[-1]]
+      else: # (it showed no other one: the tab in its place, the last one if it was the last, as the terminal)
+        first = rows[min(order.index(self.shown) if self.shown in order else 0, len(rows) - 1)]
       if self.in_transfers or self.shown is None and self.tabs.value is None and self.core.transfers().get("in_tui"):
         self.shown = first["id"] # (it shows Transfers, at first as the terminal does: the tab to go back to)
         if not self.in_transfers:
@@ -408,6 +416,9 @@ class BrowserView:
     if uid not in self.rows:
       return
     self.shown = uid
+    if uid in self.history:
+      self.history.remove(uid)
+    self.history.append(uid)
     self.in_transfers = False
     if self.transfers_panel is not None:
       self.transfers_panel.box.visible = False
