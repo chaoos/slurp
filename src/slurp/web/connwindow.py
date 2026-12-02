@@ -14,7 +14,10 @@ tab's uid; what it did the app says to the views showing the tab: the page says 
 The window only shows and acts: a click beside it closes it too (it asks nothing: Disconnect does not ask in the
 terminal either). It goes when another view closes its tab (every browser is told who did: the window says nothing
 more). What its buttons open (the SSH form, the check, the list of links) is no part of it: the form and the check of
-the tab go with the tab themselves, the list is of the tab the page shows then."""
+the tab go with the tab themselves, the list is of the tab the page shows then.
+
+A page that came through a Cloudflare web link is told so at the login's last lines (they are what the tab's shared
+login shows, where the same is said)."""
 
 from .. import connview as CV
 from . import tabs as T
@@ -27,6 +30,12 @@ MACHINE_NOTE = ("What ssh makes of the destination, the ssh process and its TCP 
 SECTIONS = {"SSH process": "SSH process on the machine slurp runs on"} # (a section's title in the TUI -> here)
 LINKS_TIP = "the links and the drive of this tab: its shells and directories for your own terminal, the web links" # (the TUI's window has them in it)
 LINKS_OTHER_TIP = LINKS_TIP + " (this page shows the tab then)" # (the window of a tab the page does not show: from the Endpoints)
+# (the login's last lines are shown to any page that opens the window: in one that came through a Cloudflare web link
+# said there, as over the login itself: decision L1.10 of M5)
+LOGIN_CLOUDFLARE = ("This page came through a Cloudflare web link: Cloudflare carries the login's output shown here, and can "
+                    "read it (it ends the HTTPS). An SSH web link, or slurp's terminal, passes it only between this browser "
+                    "and slurp.")
+LOGIN_SECTION = "Login output" # (connview's title of that section)
 ENDING = "slurp is ending"
 
 BORDER = {"good": "#2e7d32", "warn": "#ff8f00", "bad": "#c62828"} # (the TUI's $success, $warning, $error border)
@@ -71,6 +80,7 @@ class ConnectionWindow:
     self.drawn = []   # the rows in the grid: (label, parts, its elements, the box of its value)
     self.shown_title = self.shown_level = self.shown_buttons = self.shown_other = None
     self.busy = False # a command of a button runs
+    self.cloudflare = False # the page came through a Cloudflare web link
 
   async def show(self):
     """The dialog, until it is closed"""
@@ -88,6 +98,9 @@ class ConnectionWindow:
         T.tell(T.GONE, "warning")
         return
       self.name = snapshot["name"]
+      self.cloudflare = await T.through_cloudflare(self.view)
+      if self.client.is_deleted:
+        return
       with ui.dialog() as self.dialog, ui.card().classes("gap-2").style(WIDE).props('data-testid="conn-window"') as self.card:
         self.title = ui.element("div").classes("text-weight-bold").props('data-testid="conn-title"')
         self.note = ui.label(MACHINE_NOTE).classes("text-grey-7 text-caption").props('data-testid="conn-note"')
@@ -183,7 +196,10 @@ class ConnectionWindow:
       for label, parts in rows[same:]:
         if parts is None: # (a section's title, with a gap above)
           title = ui.label(SECTIONS.get(label, label)).classes("text-weight-bold q-mt-md").style("grid-column: 1 / -1; text-decoration: underline")
-          self.drawn.append((label, None, [title], None))
+          made = [title]
+          if label == LOGIN_SECTION and self.cloudflare:
+            made.append(ui.label(LOGIN_CLOUDFLARE).classes("text-amber-9").style("grid-column: 1 / -1").props('data-testid="cloudflare-note"'))
+          self.drawn.append((label, None, made, None))
           continue
         name = ui.label(label).classes("text-weight-bold").style("white-space: nowrap")
         box = ui.element("div").style("min-width: 0; overflow-wrap: anywhere")

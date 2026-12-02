@@ -383,3 +383,38 @@ def test_slurp_ends(check, core, monkeypatch):
       await connwindow.open_connection(view, 11)
     check("slurp is ending as the window opens: nothing opens, nothing raises", not dialogs(user) and connwindow.OPEN == set())
   simulate(core, scenario)
+
+
+def test_the_login_output_in_a_page_that_came_through_cloudflare(check, core):
+  """The login's last lines are shown to any page that opens the window: in one that came through a Cloudflare web
+  link, said there, as over the tab's shared login (decision L1.10 of M5)"""
+  from nicegui import ui
+  from test_pages import simulate
+  from slurp.web import connwindow
+  local, daint, jureca = with_tabs(core)
+  jureca.connection = connection("connecting", events=deque())
+  jureca.attempts = 1
+  jureca.login_terminal = types.SimpleNamespace(vt=types.SimpleNamespace(display=["me@jureca's password:   ", "   "]))
+  core.cloudflare = frozenset({"w9"})
+  def note_of(win):
+    return [e.text for e in win.dialog.descendants() if isinstance(e, ui.label) and e.props.get("data-testid") == "cloudflare-note"]
+  async def scenario(user, server):
+    view = await opened(user, server, core)
+    came_through(user, server, "w1")
+    win = await open_window(user, core, view, 12)
+    await until(core, lambda: "Login output" in dict(rows_of(win)), 3)
+    check("a page that came through an SSH web link: the login's output, no note", ("", "me@jureca's password:") in rows_of(win) and note_of(win) == [], note_of(win))
+    win.dialog.close()
+    await until(core, lambda: window_of(user) is None and user.client.id not in connwindow.OPEN, 2)
+    came_through(user, server, "w9")
+    win = await open_window(user, core, view)
+    await until(core, lambda: "Login output" in dict(rows_of(win)), 3)
+    labels = [e.text for e in win.grid.descendants() if isinstance(e, ui.label)]
+    at = labels.index("Login output") if "Login output" in labels else -1
+    check("through a Cloudflare web link: the note right under the section's title, above its lines", note_of(win) == [connwindow.LOGIN_CLOUDFLARE] and at >= 0
+          and labels[at + 1] == connwindow.LOGIN_CLOUDFLARE and "me@jureca's password:" in labels[at + 2:], labels)
+    jureca.connection = connection(events=deque([(datetime(2026, 12, 1, 10, 0, 1), "connected as me@daint01")]))
+    jureca.attempts, jureca.login_terminal = 0, None
+    await until(core, lambda: "Login output" not in dict(rows_of(win)), 3)
+    check("…connected: no login output, no note", note_of(win) == [], note_of(win))
+  simulate(core, scenario)
