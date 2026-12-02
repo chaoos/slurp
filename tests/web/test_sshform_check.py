@@ -174,11 +174,13 @@ def test_the_check_says_cloudflare_and_check_of_a_tab(check, core, monkeypatch, 
     task = start(view, tabs.check_tab, 12)
     await until(core, lambda: len(dialogs(user)) == 1 and "asks" in typed(written), 5)
     dialog = top(user)
+    running = [p for p in server.shells.ptys if p.running] # (the check's: once ended it leaves the set)
     check("Check… of a tab: the check of its settings as they are, the app's command; the note here too", text_of(dialog).startswith("Check of the connection to jureca")
           and made[-1] == ("jureca", None, "sign", True) and by_testid(dialog, "cloudflare-note") is not None and terminal(dialog) is not None, made)
     click(button(dialog, "Close"))
     await task
-    check("…Close: closed, its check ended", dialogs(user) == [] and all(p.done or not p.running for p in server.shells.ptys))
+    check("…Close: closed, its check (it ran) ended", dialogs(user) == [] and len(running) == 1 and await until(core, lambda: all(p.done for p in running), 5),
+          running)
     count = len(notes(user))
     await start(view, tabs.check_tab, 10)
     check("…the local tab: refused, said", dialogs(user) == [] and notes(user)[count:] == ["Local is the machine slurp runs on: it has no SSH connection"], notes(user)[count:])
