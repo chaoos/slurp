@@ -2,7 +2,7 @@
 lab: a local tab added from one browser (it shows it; a second browser and slurp's terminal get the tab and keep
 showing their own), ✕ of a tab (the click does not choose it; its question says who else shows the tab; a click beside
 it does not close it, Esc does), Close tab while slurp's terminal shows that tab (the terminal goes back to the tab it
-showed before, the second browser moves on), every view told who did it. The form of a new tab is the real one
+showed before, and so does the second browser), every view told who did it. The form of a new tab is the real one
 (web/sshform.py): + opens it, the name Extra filled in and nothing else, Add: a local tab. Run in the logged-in app of
 a UI session (ui_scenarios.UISession), as web_link_setup_scenarios.py's."""
 import asyncio
@@ -109,8 +109,8 @@ async def t_web_tabsbar(app, pilot):
     ok = await until(pilot, lambda: extra not in app.clusters, 15)
     check("Close tab: closed by the app; slurp's terminal goes back to the tab it showed before", ok and app.clusters == before and app.cluster is lab,
           ([c.name for c in app.clusters], app.cluster.name))
-    check("…the tab is gone from both browsers; the one that showed it shows another tab", await absent(browser, lambda: tab(page, NAME)) and await absent(browser, lambda: tab(page2, NAME))
-          and await shown_tab(browser, page2, before[0].name) and await shown_tab(browser, page, "lab", 2000))
+    check("…the tab is gone from both browsers; the one that showed it goes back to the tab it showed before, as the terminal", await absent(browser, lambda: tab(page, NAME))
+          and await absent(browser, lambda: tab(page2, NAME)) and await shown_tab(browser, page2, "lab") and await shown_tab(browser, page, "lab", 2000))
     told = f"tab {NAME} closed from a browser (through web link {link.id})"
     check("…every view hears who closed it", await shows(browser, page, told) and await shows(browser, page2, told) and any(told in str(m) for _, m in uis.notes(app)),
           uis.notes(app)[-3:])
