@@ -89,7 +89,7 @@ async def until(cond, t=5):
 def subtab_labels(user):
   from nicegui import ui
   for tabs in user.find(ui.tabs).elements:
-    labels = [t.label for t in tabs.default_slot.children]
+    labels = [t.label for t in tabs.default_slot.children if t.label != "Overview"] # (the overview: always there, M5's stage 4)
     if "Jobs" in labels:
       return labels
   return []
@@ -208,7 +208,7 @@ def test_the_tabs_shell(check, core, daint, written):
     check("…where the browser does not let the page copy: the screen's text to copy by hand, after the help is gone",
           ok and by_hand(), by_hand())
     proc = shells_of(server)[0].pty.proc
-    closes = sorted((b for b in user.find("✕").elements if b.props.get("size") == "xs" and b.props.get("data-testid") != "tab-close"), key=lambda b: b.id) # (the subtabs', not the header's tabs')
+    closes = sorted((b for b in user.find("✕").elements if b.props.get("size") == "xs" and b.props.get("data-testid") not in ("tab-close", "close-jobs")), key=lambda b: b.id) # (the subtabs', not the header's tabs', not Jobs')
     emit(closes[0], "click.stop", {})
     ok = await until(lambda: proc.poll() is not None)
     check("✕ of its subtab: the shell ends (no question), its subtab goes", ok and subtab_labels(user) == ["Jobs", "❯ shell on me@daint (2)"],

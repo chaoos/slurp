@@ -1,0 +1,80 @@
+"""A newer slurp in a browser (the terminal's ⬆ in its title bar and UpdateScreen, ui/screens/dialogs.py; decision L4.7
+of M5): ⬆ slurp <version> in the header while the app knows a newer slurp (the topic "update", of no tab), a click shows
+how to update it: what changed, the command that updates it as it was installed on the machine slurp runs on, with
+Copy, and that slurp must be started again there (a browser cannot quit slurp: decision R3), Skip this version. Check
+for updates (the ☰ menu) asks PyPI now (the app, in a thread). The words are update.py's (web=True)."""
+
+from .. import update
+from ..resources.icons import ICONS
+
+
+def add_update_button(view):
+  """⬆ slurp <version> in the header (hidden while no newer slurp is known), following the topic "update" -> it"""
+  from nicegui import background_tasks, ui
+  view.update_button = ui.button("", on_click=lambda: background_tasks.create(open_update(view), name="update", context=view.client)) \
+    .props('flat dense no-caps text-color=white data-testid="update"').tooltip("a newer slurp: how to update it")
+  view.update_version = None
+  shown(view, None)
+  view.hub.subscribe(view.client, None, "update", lambda data: update_changed(view, data))
+  async def known():
+    try:
+      shown(view, (await view.core.update_info())["version"])
+    except RuntimeError: # (slurp is ending)
+      pass
+  background_tasks.create(known(), name="update known", context=view.client)
+  return view.update_button
+
+def shown(view, version):
+  """The header's ⬆ for that version (None: hidden)"""
+  view.update_version = version
+  view.update_button.visible = bool(version)
+  if version:
+    view.update_button.text = f"⬆ slurp {version}"
+
+def update_changed(view, data):
+  """The app found a newer slurp, or one was skipped (in any view): the header follows"""
+  shown(view, (data or {}).get("version"))
+
+async def check_updates(view):
+  """Check for updates: PyPI asked now (by the app); a newer slurp: its dialog, else said"""
+  from .tabs import tell
+  tell(update.ASKING, timeout=4)
+  answer = await view.core.update_check()
+  if answer["newer"]:
+    await open_update(view, answer["version"])
+  else:
+    tell(answer["said"], answer["severity"], update.CHECK_TITLE, 8 if answer["severity"] == "warning" else 6)
+
+async def open_update(view, version=None):
+  """How to update to the newer slurp (version; None: the one the app knows): its dialog, which only shows"""
+  from nicegui import ui
+  from .clipboard import copy_text
+  from .help import help_corner
+  from .tabs import by, tell
+  info = await view.core.update_info()
+  version = version or info["version"]
+  if not version:
+    return
+  with ui.dialog() as dialog, ui.card().style("width: min(100ch, 96vw); max-width: 96vw").props('data-testid="update-dialog"'):
+    help_corner("UpdateScreen")
+    ui.label(update.title(version, info["current"])).classes("text-weight-bold")
+    with ui.row().classes("gap-0 items-baseline"):
+      for text, style in update.changed_parts():
+        if style.startswith("link "):
+          ui.link(text, style[5:], new_tab=True)
+        else:
+          ui.label(text).style("white-space: pre-wrap")
+    ui.label(update.installed(info["how"], web=True))
+    ui.code(info["command"], language="bash").classes("w-full").props('data-testid="update-command"')
+    ui.label(update.restart(web=True))
+    with ui.row().classes("w-full justify-end gap-2"):
+      async def skip():
+        await view.core.update_skip(version, by=by(view))
+        dialog.close()
+        tell(update.skipped_text(version), timeout=5)
+      ui.button(update.SKIP, on_click=skip).props("no-caps flat").tooltip(update.SKIP_TIP)
+      ui.button("Close", on_click=dialog.close).props("no-caps flat")
+      ui.button(f"{ICONS['copy'][0]} {update.COPY}", on_click=lambda: copy_text(info["command"], "the update command")).props("no-caps")
+  dialog.open()
+  await dialog
+  dialog.delete()

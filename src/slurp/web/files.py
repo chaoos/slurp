@@ -9,6 +9,7 @@ The views (each in its module, made in its subtab's box: View(panel, box, path, 
   markdown  web/markdownview.py  MarkdownView  a Markdown file, rendered
   script    web/scriptview.py    ScriptView    a job script: its findings, Explain, Edit, Test, Submit
   core      web/coreview.py      CoreView      an ELF core dump: what it is from, GDB
+  hdf5      web/h5view.py        H5View        an HDF5 file: its tree, an item, a page of a dataset (start: a path in it)
 A text: Pager(panel, box, None, text=..., refresher=..., title=...).
 how: crumbs (where it was opened from), bases and env (to resolve relative paths in it: a job's directory and
 variables), follow (a log of a running job), at_end (a log: at its end), search (a directory: its search open)."""
@@ -18,9 +19,7 @@ import os
 from .. import files
 
 VIEWS = {"dir": ("dirview", "DirView"), "text": ("pager", "Pager"), "markdown": ("markdownview", "MarkdownView"),
-         "script": ("scriptview", "ScriptView"), "core": ("coreview", "CoreView")}
-# (the web UI's words where a view of the TUI's is not here yet: a draft, for Roman's OK)
-NOT_YET = {"hdf5": "{path}: an HDF5 file; its view comes later (slurp's terminal has it)"}
+         "script": ("scriptview", "ScriptView"), "core": ("coreview", "CoreView"), "hdf5": ("h5view", "H5View")}
 
 
 def view_class(kind):
@@ -100,8 +99,6 @@ def open_path(panel, path, then=None, **how):
         ui.notify(f"{path} does not exist (yet)", type="warning")
       elif kind == "binary":
         ui.notify(f"{path} is a binary file", type="warning")
-      elif kind in NOT_YET:
-        ui.notify(NOT_YET[kind].format(path=path), type="info")
       else:
         show(panel, kind, path, **how)
     finally:
@@ -135,10 +132,7 @@ def open_transfer_path(panel, path, crumbs=()):
       return
     (place, where, search), kind = result
     if place == "path":
-      if kind in NOT_YET:
-        ui.notify(NOT_YET[kind].format(path=path), type="info")
-      else:
-        show(panel, kind, where, crumbs=list(crumbs))
+      show(panel, kind, where, crumbs=list(crumbs))
       return
     notice = TV.path_notice(path, where, search)
     if notice:

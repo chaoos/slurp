@@ -17,10 +17,11 @@ from slurp.ui.webcore_transfers import TransferCommands
 
 from fake_links import LinkApp
 from fake_options import OptionApp
+from fake_stage4 import UpdateApp
 from fake_tabs import TabApp
 
 
-class TransferApp(TabApp, LinkApp, OptionApp):
+class TransferApp(TabApp, LinkApp, OptionApp, UpdateApp):
   """The app, as the manager and the transfers' commands ask it: the tabs (the core's ClusterState objects, in the
   order of its rows), the manager, notify (kept: notes), call_from_thread (queued: pump), what it publishes; and as the
   links' commands ask it (fake_links.LinkApp) and the tabs' (fake_tabs.TabApp: a tab added, changed, closed)"""

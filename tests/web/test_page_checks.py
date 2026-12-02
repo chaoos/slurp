@@ -255,7 +255,7 @@ def test_findings_and_the_script(check, core, monkeypatch, tmp_path):
     panel.subtabs.set_value("job 9005") # (back to the job)
     panel.show_subtab("job 9005")
     # the rule catalogue: its text as it is (M1), at a rule
-    user.find("Rule catalogue").click()
+    user.find(kind=ui.button, content="Rule catalogue").click() # (the checks' button: the ☰ menu has one too)
     await user.should_see("# Rule catalogue")
     text = next((label.text for label in user.find(ui.label).elements if label.text.startswith("# Rule catalogue")), "")
     check("Rule catalogue: its text, without the TUI's keys", "The guides explain the background" in text and "(F1)" not in text, text[:600])

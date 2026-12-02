@@ -28,7 +28,7 @@ def subtab_labels(user):
   """The labels of this browser's subtabs of the tab shown (the tabs that have Jobs)"""
   from nicegui import ui
   for tabs in user.find(ui.tabs).elements:
-    labels = [t.label for t in tabs.default_slot.children]
+    labels = [t.label for t in tabs.default_slot.children if t.label != "Overview"] # (the overview: always there, M5's stage 4)
     if "Jobs" in labels:
       return labels
   return []

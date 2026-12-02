@@ -14,14 +14,24 @@ from ..resources.icons import ICONS
 # Quota, … group; its shell, directory, drive, transfer, … group; Categories, This slurp in your browser; Guides, Rule
 # catalogue, Options, Check for updates, About), with what the web UI has
 ITEMS = [
+  ("job_list", "Job list", "jobs"),
+  ("cluster_info", "Health", "health"),
+  ("quota", "Quota", "quota"),
+  ("scratch", "Old files in scratch", "scratch"),
+  None,
   ("interactive_job", "Interactive job", "interactive"),
   ("new_script", "New job script", "new_script"),
   None,
   ("categories", "Categories", "categories"),
   None,
+  ("guides", "Guides", "docs"),
+  ("rule_catalogue", "Rule catalogue", "rules"),
   ("options", "Options", "options"),
-]
-CLUSTER = ("interactive_job", "new_script", "categories") # (they act on the tab shown)
+  ("check_updates", "Check for updates", "reload"),
+  ("about", "About slurp", "about"),
+] # (no Quit: a browser cannot quit slurp, decision R3 of M5)
+# (they act on the tab shown; the guides and the catalogue too: they are the tab's subtabs, with its cluster's facts)
+CLUSTER = ("job_list", "cluster_info", "quota", "scratch", "interactive_job", "new_script", "categories", "guides", "rule_catalogue")
 
 
 def entries():
@@ -81,7 +91,60 @@ async def options(view):
   from .options import open_options
   await open_options(view)
 
-ACTIONS = {"interactive_job": interactive_job, "new_script": new_script, "categories": categories, "options": options}
+async def job_list(view):
+  """Job list: the tab's job list, its subtab opened again if it was closed (web/view.py)"""
+  panel = shown_panel(view)
+  if panel is not None:
+    panel.show_jobs()
+
+async def cluster_info(view):
+  """Health: its dialog for the tab shown (web/clusterinfo.py)"""
+  from .clusterinfo import open_health
+  panel = shown_panel(view)
+  if panel is not None:
+    await open_health(panel)
+
+async def quota(view):
+  """Quota: its dialog for the tab shown (web/quota.py)"""
+  from .quota import open_quota
+  panel = shown_panel(view)
+  if panel is not None:
+    await open_quota(panel)
+
+async def scratch(view):
+  """Old files in scratch: its subtab of the tab shown (web/scratch.py)"""
+  from .scratch import open_scratch
+  panel = shown_panel(view)
+  if panel is not None:
+    open_scratch(panel)
+
+async def guides(view):
+  """Guides: their subtab of the tab shown (web/guides.py)"""
+  from .guides import open_guides
+  panel = shown_panel(view)
+  if panel is not None:
+    open_guides(panel)
+
+async def rule_catalogue(view):
+  """Rule catalogue: its subtab of the tab shown (web/catalogue.py)"""
+  from .catalogue import open_catalogue
+  panel = shown_panel(view)
+  if panel is not None:
+    open_catalogue(panel, "")
+
+async def check_updates(view):
+  """Check for updates: PyPI asked now; a newer slurp: how to update it (web/update.py)"""
+  from .update import check_updates
+  await check_updates(view)
+
+async def about(view):
+  """About slurp: its dialog (web/about.py)"""
+  from .about import open_about
+  await open_about(view)
+
+ACTIONS = {"job_list": job_list, "cluster_info": cluster_info, "quota": quota, "scratch": scratch, "interactive_job": interactive_job,
+           "new_script": new_script, "categories": categories, "guides": guides, "rule_catalogue": rule_catalogue, "options": options,
+           "check_updates": check_updates, "about": about}
 
 
 async def run(view, action):

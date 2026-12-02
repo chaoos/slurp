@@ -12,6 +12,7 @@ from fake_endpoints import FakeEndpointCommands
 from fake_links import FakeLinkCommands
 from fake_options import FakeOptionCommands
 from fake_shells import FakeShellCommands
+from fake_stage4 import FakeStage4Commands
 from fake_tabs import FakeTabCommands
 from fake_transfers import FakeTransferCommands
 from fake_transferwizard import FakeTransferWizardCommands
@@ -27,7 +28,8 @@ TABS = [tab(10, "Local", "this machine", "● local", "good"),
 
 
 class FakeCore(FakeCheckCommands, FakeDiagnosticCommands, FakeActionCommands, FakeCategoryCommands, FakeCancelCommands, FakeShellCommands,
-               FakeTabCommands, FakeLinkCommands, FakeTransferCommands, FakeTransferWizardCommands, FakeEndpointCommands, FakeOptionCommands):
+               FakeTabCommands, FakeLinkCommands, FakeTransferCommands, FakeTransferWizardCommands, FakeEndpointCommands, FakeOptionCommands,
+               FakeStage4Commands):
   """What the app gives the web UI (ui/webui.py's WebCore): the tabs as plain data, the commands (recorded), a login
   (login_view's answer: login; its sink: sinks)"""
   def __init__(self, rows=()):
@@ -40,6 +42,7 @@ class FakeCore(FakeCheckCommands, FakeDiagnosticCommands, FakeActionCommands, Fa
     self.setup_links() # (fake_links.py: the links' snapshot, the knobs; a real ShareManager with the stand-in app)
     self.setup_tabs() # (fake_tabs.py: the connection windows' snapshots, the knobs)
     self.setup_categories() # (fake_categories.py: what Slurm and the cluster's file have)
+    self.setup_stage4() # (fake_stage4.py: the overview, Quota, scratch, HDF5, the documents, the updates)
 
   def tabs(self):
     return list(self.rows)

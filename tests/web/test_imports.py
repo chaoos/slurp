@@ -37,6 +37,10 @@ def test_web_imports_no_textual(check):
   modules += ["slurp.web.menu", "slurp.categoryview", "slurp.web.categories", "slurp.web.category_rules", "slurp.optionsview",
               "slurp.web.options"] # (the ☰ menu, the categories window and its rules, Options)
   modules += ["slurp.newscript", "slurp.web.newscript", "slurp.web.interactive"] # (the job wizard: New job script, Interactive job)
+  modules += ["slurp.clusterinfo", "slurp.overviewview", "slurp.storageview", "slurp.h5view", "slurp.helptexts", "slurp.helptexts_web",
+              "slurp.about", "slurp.update", "slurp.web.help", "slurp.web.update", "slurp.web.overview", "slurp.web.clusterinfo",
+              "slurp.web.quota", "slurp.web.scratch", "slurp.web.h5view", "slurp.web.guides", "slurp.web.catalogue",
+              "slurp.web.about"] # (M5's stage 4: the overview, Health, Quota, scratch, HDF5, the documents, the help, updates)
   import pathlib
   import slurp.web
   there = {f"slurp.web.{f.stem}" for f in pathlib.Path(slurp.web.__file__).parent.glob("*.py") if f.stem != "__init__"}
@@ -58,6 +62,10 @@ if importlib.util.find_spec("nicegui"): # (the code where the web UI imports thi
     def links(self):
       from slurp import linkview
       return linkview.no_links()
+    def start_page(self):
+      return "overview"
+    async def update_info(self):
+      return {"version": None, "current": "0", "how": "pip", "command": "pip install -U slurp-ui"}
   server = WebServer(Core())
   path = server.start()
   import slurp.web.pagertext # (the pager's text in the page: with nicegui)

@@ -16,8 +16,14 @@ class SubtabPanel:
 
   def init_subtabs(self):
     self.fixed = {} # subtab name -> the box of a subtab that stays
+    self.fixed_views = {} # subtab name -> the view of a subtab that stays, if it has one (told when it is shown: tell_shown)
     self.views = {} # subtab name ("job <id>", "array <id>", "shell <n>", …) -> (its tab, its box, the view)
     self.told_shown = {} # subtab name -> what its view was told last (shown_changed)
+    self.history = [] # the subtabs shown, the last one most recently (one that closes: back to the one before, as the terminal)
+
+  def home(self):
+    """The subtab shown when the one shown closes: HOME"""
+    return self.HOME
 
   def open_view(self, name, make, label=None):
     """Show the subtab of that name (its label: the name, unless given), made the first time: make(box) -> its view"""
@@ -48,8 +54,10 @@ class SubtabPanel:
     if tab is None:
       return
     end_view(view)
+    if name in self.history:
+      self.history.remove(name)
     if self.subtabs.value == name:
-      self.subtabs.set_value(self.HOME)
+      self.subtabs.set_value(self.home())
     self.subtabs.remove(tab)
     box.delete()
     self.show_subtab(self.subtabs.value)
@@ -58,19 +66,26 @@ class SubtabPanel:
     """The panel goes (its tab closed, its page gone): the work of its views stops"""
     for _, _, view in self.views.values():
       end_view(view)
+    for view in self.fixed_views.values():
+      end_view(view)
 
   def show_subtab(self, name):
     for key, box in self.fixed.items():
       box.visible = key == name
     for key, (_, box, _) in self.views.items():
       box.visible = key == name
+    if name in self.fixed or name in self.views:
+      if name in self.history:
+        self.history.remove(name)
+      self.history.append(name)
     self.tell_shown()
 
   def tell_shown(self):
     """The views whose being shown changed are told (a view with shown_changed(shown): e.g. what it asks of the
     cluster only while it is shown): one is shown while its subtab is and its panel is (the page shows its tab)"""
     panel = getattr(self, "box", None)
-    for key, (_, box, view) in list(self.views.items()):
+    shown = [(key, (None, self.fixed[key], view)) for key, view in self.fixed_views.items()] + list(self.views.items())
+    for key, (_, box, view) in shown:
       tell = getattr(view, "shown_changed", None)
       shown = bool(box.visible and (panel is None or panel.visible))
       if tell is not None and self.told_shown.get(key) != shown:
@@ -103,8 +118,11 @@ class TabPanel(SubtabPanel):
       self.login = LoginView(view.core, view.hub, view.client, uid, on_change=self.refresh, cloudflare=lambda: through_cloudflare(view))
       self.login.card.visible = False
       # the subtabs: the job list, and what this browser opened on the tab (a job, an array): one each; its shells
+      # (what it shows first: its overview, or its job list (Options: At the start a tab shows), as the terminal)
+      self.jobs_open = view.core.start_page() == "jobs"
+      first = "jobs" if self.jobs_open else "overview"
       with ui.row().classes("items-center w-full no-wrap gap-2"):
-        self.subtabs = ui.tabs(value="jobs", on_change=lambda e: self.show_subtab(e.value)).props("dense inline-label no-caps align=left") \
+        self.subtabs = ui.tabs(value=first, on_change=lambda e: self.show_subtab(e.value)).props("dense inline-label no-caps align=left") \
           .classes("min-w-0")
         from .shells import SHELL_ICON
         ui.button(f"{SHELL_ICON} Shell on the cluster", on_click=self.open_shell).props("no-caps dense flat") \
@@ -114,19 +132,33 @@ class TabPanel(SubtabPanel):
           .tooltip("your home, $SCRATCH, $PROJECT, … or a path: in a new subtab")
         ui.button(f"{ICONS['drive'][0]} Map a directory…", on_click=self.map_directory).props("no-caps dense flat") \
           .tooltip("a directory of the cluster as a drive: on the machine slurp runs on, or on your own (a link)")
-      with self.subtabs:
-        ui.tab(name="jobs", label="Jobs")
+      with self.subtabs: # (the overview, the first, always there; Jobs with ✕: the menu and the overview open it again)
+        with ui.tab(name="overview", label="Overview").props('data-testid="subtab-overview"'):
+          ui.tooltip(OVERVIEW_TIP)
+        with ui.tab(name="jobs", label="Jobs").props('data-testid="subtab-jobs"') as self.jobs_tab:
+          ui.button("✕").props('flat dense size=xs data-testid="close-jobs"').on("click.stop", self.close_jobs).tooltip(JOBS_CLOSE_TIP)
+        self.jobs_tab.visible = self.jobs_open
       self.area = ui.column().classes("w-full")
       with self.area:
+        from .overview import OverviewView
+        overview_box = ui.column().classes("w-full")
+        with overview_box:
+          self.overview = OverviewView(self, overview_box)
         self.jobs = JobList(self)
       self.jobs.on_open = self.row_opened
+      self.fixed["overview"] = overview_box
+      self.fixed_views["overview"] = self.overview
       self.fixed["jobs"] = self.jobs.box
       from .shells import panel_made
       panel_made(self) # (this browser's shells of the tab come into their subtabs: once its page knows its browser tab)
+      self.show_subtab(first)
 
   def update(self, row):
     self.row = row
     self.refresh()
+    changed = getattr(self.overview, "row_changed", None) # (the overview follows the tab's row: its connection)
+    if changed is not None:
+      changed(row)
 
   def refresh(self):
     row = self.row
@@ -164,12 +196,37 @@ class TabPanel(SubtabPanel):
       self.asked = False
 
   def show_jobs(self, filter=None):
-    """The job list (its subtab, as the terminal's l of the categories window); filter: its filter set to that (a
-    category's: cat:a/b)"""
-    self.subtabs.set_value(self.HOME)
-    self.show_subtab(self.HOME)
+    """The job list (its subtab, opened again if it was closed: the menu's Job list, the overview's Jobs, the terminal's
+    l of the categories window); filter: its filter set to that (a category's: cat:a/b)"""
+    self.jobs_open = self.jobs_tab.visible = True
+    self.subtabs.set_value("jobs")
+    self.show_subtab("jobs")
     if filter is not None:
       self.jobs.filter_input.value = filter # (its on_change: the list filtered)
+
+  def close_jobs(self):
+    """✕ of Jobs: its subtab goes (its list stays loaded, the tab's); the subtab shown before it, or the overview"""
+    self.jobs_open = self.jobs_tab.visible = False
+    if "jobs" in self.history:
+      self.history.remove("jobs")
+    if self.subtabs.value == "jobs":
+      self.subtabs.set_value(self.home())
+      self.show_subtab(self.subtabs.value)
+
+  def show_overview(self):
+    """The overview (its subtab, always there)"""
+    self.subtabs.set_value("overview")
+    self.show_subtab("overview")
+
+  def home(self):
+    """What the tab shows when the subtab shown goes (the terminal's home_mode): the one shown before it that is still
+    open (the overview always is; Jobs while open), else Jobs if open, else the last subtab, else the overview"""
+    for name in reversed(self.history):
+      if name == "overview" or name == "jobs" and self.jobs_open or name in self.views:
+        return name
+    if self.jobs_open:
+      return "jobs"
+    return list(self.views)[-1] if self.views else "overview"
 
   # ---- subtabs (this browser's)
   def row_opened(self, row):
@@ -227,6 +284,11 @@ class TabPanel(SubtabPanel):
       self.file_scheduler.close()
 
 
+ABOUT_TIP = "about slurp: how it works, its version, the machine it runs on" # (the terminal's)
+OVERVIEW_TIP = "the cluster at a glance: the first subtab of every tab, always there" # (the terminal's)
+JOBS_CLOSE_TIP = "close the job list" # (the terminal's, without its key: Ctrl-W)
+
+
 def end_view(view):
   """A view's subtab goes: what it runs on the cluster stops (a search of the subdirectories, a line count, a search in
   a file: they ran on until done, their results dropped): its scheduler's workers are aborted (not view.close(): a
@@ -260,17 +322,24 @@ class BrowserView:
   def build(self):
     from nicegui import ui
     from ..resources import logo
+    self.client.slurp_view = self # (what the page's views reach it by: the ? of each view, web/help.py)
     with ui.header().classes("items-center gap-3 py-1"):
       from . import menu
       menu.add_menu(self) # (☰ Menu, first: as the terminal's)
       ui.html(logo.svg(size=32, boxed=True), sanitize=False) # (slurp's own drawing)
       ui.label("slurp").classes("text-xl font-bold")
+      from .. import VERSION_TEXT
+      ui.label(VERSION_TEXT).classes("text-sm opacity-70").props('data-testid="version"') # (as the terminal's title)
+      from .update import add_update_button
+      add_update_button(self) # (⬆ slurp <version>: while a newer one is known, as the terminal's title bar)
       self.tabs = ui.tabs(on_change=lambda e: self.show(e.value)).props("dense inline-label no-caps")
       with self.tabs: # (always there, first, as the terminal's: New transfer and the endpoints are in it)
         with ui.tab(name=TRANSFERS, label=self.transfers_label()).classes("q-mr-md") as self.transfers_tab:
           ui.tooltip("the transfers of data between the tabs") # (in the tab: beside it, it would be a child of the tabs)
       from . import tabsbar
       tabsbar.add_button(self) # (+: a new tab, as the terminal's)
+      ui.button("? slurp", on_click=self.open_about).props('flat dense no-caps text-color=white data-testid="about"') \
+        .tooltip(ABOUT_TIP) # (as the terminal's, after +)
       ui.space()
       from .links import LinksControl
       self.links = LinksControl(self) # (the footer's words of links and drives, ⏱: of the tab shown)
@@ -298,6 +367,11 @@ class BrowserView:
       panel.ended()
     if self.links is not None:
       self.links.ended()
+
+  async def open_about(self):
+    """? slurp: About slurp (web/about.py)"""
+    from .about import open_about
+    await open_about(self)
 
   async def open_connection(self):
     """A click on the header's words of the connection: the connection window of the tab shown (web/connwindow.py);
