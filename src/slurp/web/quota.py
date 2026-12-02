@@ -114,14 +114,15 @@ class QuotaWindow:
       if answer is not None and answer["rows"]:
         quota_table(answer["columns"], answer["rows"])
       for parts in notes:
-        show_parts(ui.element("div").classes("w-full"), parts)
+        show_parts(ui.element("div").classes("w-full").style("overflow-wrap: anywhere"), parts)
 
 
 def quota_table(columns, rows):
   """The rows of storageview.quota_rows in a grid of its columns: a usage as a bar coloured by how full, then its share"""
   from nicegui import ui
   right = [justify == "right" for _, justify in columns]
-  with ui.element("div").style(f"display: grid; grid-template-columns: repeat({len(columns)}, max-content); column-gap: 1.5ch; "
+  # (a long path of a filesystem wraps, as the terminal's table: the bars stay in sight)
+  with ui.element("div").style(f"display: grid; grid-template-columns: minmax(10ch, 36ch) repeat({len(columns) - 1}, max-content); column-gap: 1.5ch; "
                                "align-items: center; overflow-x: auto").props('data-testid="quota-table"'):
     for (column, _), r in zip(columns, right):
       ui.label(column).classes("text-weight-bold" + (" text-right" if r else ""))
@@ -138,4 +139,5 @@ def quota_table(columns, rows):
         elif isinstance(cell, tuple) and cell[0] == "share":
           show_parts(ui.element("div").classes("text-right"), SV.usage_parts(cell[1]))
         else:
-          show_parts(ui.element("div").classes("text-right" if r else "").style("white-space: nowrap"), cell if isinstance(cell, list) else [(cell, "")])
+          wrap = "overflow-wrap: anywhere" if isinstance(cell, list) else "white-space: nowrap" # (the filesystem: parts)
+          show_parts(ui.element("div").classes("text-right" if r else "").style(wrap), cell if isinstance(cell, list) else [(cell, "")])
