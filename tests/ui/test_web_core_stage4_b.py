@@ -196,3 +196,35 @@ def test_a_browsers_abort_after_the_terminals(check, monkeypatch, tmp_path, scra
       app.action_close_view()
       await pilot.pause(0.3)
   asyncio.run(main())
+
+
+def test_a_touch_is_logged_with_the_directory_touched(check, monkeypatch, tmp_path, scratch, caplog):
+  """Touch selected while another view's search elsewhere runs: logged with the directory of the result it touched
+  (the search's directory is the new one by then)"""
+  stand_in = tmp_path / "bin"
+  stand_in.mkdir()
+  (stand_in / "find").write_text("#!/bin/sh\nexec sleep 60\n")
+  (stand_in / "find").chmod(0o755)
+  path = os.environ["PATH"]
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(160, 45)) as pilot:
+      await until(pilot, lambda: app.main is not None)
+      core, _pushed, _server = web_runs(app)
+      local = app.clusters[0]
+      caplog.set_level(logging.INFO, logger="slurp")
+      await core.scratch_view(local.uid, ("p1", "scratch 1"))
+      s = app.scratch_searches[local.uid]
+      ok = await until(pilot, lambda: s.result is not None and s.worker is None, 20)
+      old = next(f["path"] for f in s.result["files"] if f["path"].endswith("/old.dat"))
+      monkeypatch.setenv("PATH", f"{stand_in}:{path}")
+      check("the result of the scratch directory; another view searches in keep/", ok
+            and await core.scratch_search(local.uid, str(scratch / "keep"), "atime") and s.directory == str(scratch / "keep"))
+      check("…Touch selected on the result's file meanwhile", await core.scratch_touch(local.uid, "touch-selected", paths=[old], by="w1", page="p1") is None)
+      ok = await until(pilot, lambda: any("touched" in r.message for r in caplog.records), 10)
+      line = next((r.message for r in caplog.records if "touched" in r.message), "")
+      check("…logged with the directory touched, not the new search's", ok and f" in {scratch} from a browser (through web link w1)" in line, line)
+      await core.scratch_abort(local.uid, by="w1", page="p1")
+      await core.scratch_unview(("p1", "scratch 1"))
+      await pilot.pause(0.2)
+  asyncio.run(main())

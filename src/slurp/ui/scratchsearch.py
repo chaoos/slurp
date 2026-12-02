@@ -101,7 +101,8 @@ class ScratchSearch:
     it, told to every view, then the search runs again"""
     self.touching = True
     self.changed()
-    name, where = self.cluster.name, self.directory
+    name = self.cluster.name # (where: the directory of the result touched; the search's may be another's new one)
+    where = directory if directory is not None else (self.result or {}).get("directory") or self.directory
     def done(result):
       self.touching = False
       if result is not None:
