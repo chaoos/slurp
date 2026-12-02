@@ -82,3 +82,16 @@ def test_create(check, tmp_path, monkeypatch):
   except OSError as e:
     said = str(e)
   check("…a write that fails: OSError", said is not None)
+  class Lost:
+    destination = "daint"
+    def exists(self, path):
+      return False
+    def run(self, *a, **kw):
+      raise EOFError("the session ended")
+  monkeypatch.setattr(remote, "ssh_connection", Lost())
+  try:
+    NS.create("/users/me/job.sh", "x")
+    said = None
+  except OSError as e:
+    said = str(e)
+  check("…the tab's session ended while it wrote: OSError too, said as the others (not slurp's error)", said == "/users/me/job.sh: the session ended", said)

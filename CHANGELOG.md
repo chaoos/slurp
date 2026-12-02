@@ -118,6 +118,9 @@ version may need the helper of the same version).
   the tab's home, where the script runs. On a local tab it was written in the directory slurp was started in, with
   `logs/` there, while the script's `--chdir` was the home, which had no `logs/`; on a cluster tab `--chdir` was the
   relative directory, and `~` was not the home.
+- New job script, also in a browser: Create in a tab whose session ended meanwhile says so as a write that failed
+  (*…/myjob.sh: the session ended*; a browser in the dialog, which stays). It said *create failed: …* as an error of
+  slurp's, logged with its traceback, and a browser's dialog said nothing.
 - New SSH connection and a tab's SSH settings: a destination, host, user or jump host that starts with `-` is refused
   by Add, Save and Test (*the SSH destination starts with -: '…' (ssh would read it as an option)*). ssh read it as an
   option of its own: with an older OpenSSH, a destination `-oProxyCommand=…` ran its command on the machine slurp runs

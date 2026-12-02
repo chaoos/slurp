@@ -96,8 +96,11 @@ def script(facts, kind, name, account, partition_name, nodes, ntasks_per_node, c
 # ---- Create
 def create(path, text):
   """(in a worker bound to the tab) The script into its file (full_path's), never over one that exists, and a logs/
-  directory next to it. Raises OSError (the file exists, it cannot be written)"""
-  if fs_exists(path):
-    raise OSError(f"{path} exists already: pick another name")
-  fs_write(path, text, exclusive=True)
-  run_cmd(["mkdir", "-p", os.path.join(os.path.dirname(path), "logs")], retry=False)
+  directory next to it. Raises OSError (the file exists, it cannot be written, the tab's session ended meanwhile)"""
+  try:
+    if fs_exists(path):
+      raise OSError(f"{path} exists already: pick another name")
+    fs_write(path, text, exclusive=True)
+    run_cmd(["mkdir", "-p", os.path.join(os.path.dirname(path), "logs")], retry=False)
+  except EOFError as e: # (a write that failed, as the others: said where they are, not as slurp's error)
+    raise OSError(f"{path}: {e}") from e
