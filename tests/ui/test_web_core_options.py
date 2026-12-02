@@ -1,0 +1,80 @@
+"""The app's side of Options in a browser (ui/webcore_options.py), against the real app: what the dialog shows (no
+secret; the terminal's look marked as such), its check, its Save (only what was changed, on the config as it is now;
+the terminal's look refused from a browser), a rule muted from a browser; who did it said to the terminal and to every
+browser (the topic "options"), the terminal's windows checking again when the muted rules changed; and what the
+terminal's own Options and Mute … everywhere tell the browsers."""
+import asyncio
+
+from slurp import optionsview as OV
+from slurp.config import load_config, update_config
+from slurp.ui.app import Slurp
+from slurp.ui.screens.options import OptionsScreen
+
+from test_web_core_tabs import heard, notes, until, web_runs
+
+
+def published(pushed):
+  return [data for _uid, topic, data in pushed if topic == "options"]
+
+
+def test_options_from_a_browser(check):
+  async def main():
+    update_config(drive_mounts={"lab": {"path": "/tmp/x", "read_only": True}}, progress_files={"1": "a"}, checks_muted=["R07"],
+                  tabs=[{"destination": ""}], link_relay_custom="me@relay")
+    app = Slurp()
+    async with app.run_test(size=(140, 45)) as pilot:
+      await until(pilot, lambda: app.main is not None)
+      core, pushed, _server = web_runs(app)
+      shown = await core.options()
+      v = shown["values"]
+      check("the dialog's snapshot: what the terminal's Options shows", v["checks_muted"] == ["R07"] and v["web_shell_minutes"] == "5"
+            and v["theme"] == app.theme and shown["look"] == list(OV.LOOK) and shown["active"] == "terminal"
+            and [e["id"] for e in shown["remembered"]] == ["drive:lab", "progress_files", "array_progress_patterns"]
+            and shown["tabs"] == ("Tabs at the next start", "Local") and shown["path"].startswith("Stored in ")
+            and ("R07", next(t for i, t in shown["rules"] if i == "R07")) in shown["rules"], {k: shown[k] for k in ("values", "look", "remembered")})
+      check("…nothing of the config but Options' fields (no keyring, no relay's own login)", "me@relay" not in repr(shown))
+      check("validate: what Save would write, the look marked", await core.options_validate({**v, "theme": "nord", "web_shell_minutes": "7"}, v)
+            == {"changes": ["theme", "web_shell_minutes"], "errors": [], "warnings": [], "look": ["theme"]})
+      answer = await core.options_save({**v, "theme": "nord", "web_shell_minutes": "7"}, v, by="w1", page="p1")
+      check("the terminal's look changed from a browser: refused, nothing written", answer.get("error", "").endswith("the terminal's, set in slurp's terminal")
+            and "web_shell_minutes" not in load_config() and not published(pushed), answer)
+      check("a value out of range: its errors, nothing written", (await core.options_save({**v, "web_shell_minutes": "99999"}, v, by="w1"))
+            == {"errors": ["Browser shells: 0 to 1440 minutes"]} and not published(pushed))
+      check("…a field that is no text: refused", "error" in await core.options_save({**v, "link_relay": "a\x1bb"}, v))
+      update_config(terminal_scrollback=50) # (meanwhile, elsewhere)
+      class Checking(OptionsScreen.__mro__[1]): # (a window of the terminal that shows findings: it checks again)
+        checked = 0
+        def recheck(self):
+          Checking.checked += 1
+      app.push_screen(Checking())
+      await pilot.pause(0.1)
+      answer = await core.options_save({**v, "web_shell_minutes": "7", "checks_muted": ["R08"]}, v, forget=["drive:lab", "nothing"], by="w1", page="p1")
+      cfg = load_config()
+      check("Save from a browser: only what was changed there, on the config as it is now", answer == {"ok": True, "saved": ["checks_muted", "drive_mounts", "web_shell_minutes"]}
+            and cfg["web_shell_minutes"] == 7 and cfg["checks_muted"] == ["R08"] and cfg["drive_mounts"] == {} and cfg["terminal_scrollback"] == 50
+            and cfg["progress_files"] == {"1": "a"}, (answer, cfg))
+      said = "options saved from a browser (through web link w1): Muted rules, What slurp remembers, Browser shells: kept after their page goes (minutes)"
+      check("…every browser hears it (but the page that did it says its own answer), the terminal too", published(pushed)[-1:] == [
+        {"keys": ["checks_muted", "drive_mounts", "web_shell_minutes"], "by": "w1", "said": said, "page": "p1"}] and await heard(pilot, app, said), published(pushed))
+      check("…the muted rules changed: the terminal's windows check again", Checking.checked == 1, Checking.checked)
+      check("nothing changed: nothing written, nobody told", await core.options_save(dict(v), v, by="w1") == {"ok": True, "saved": []} and len(published(pushed)) == 1)
+      # ---- a rule muted from a browser (Mute … everywhere)
+      check("Mute … everywhere from a browser: the config, every view told who did it", await core.options_mute("S07", True, by="", page="p2") == ""
+            and load_config()["checks_muted"] == ["R08", "S07"] and published(pushed)[-1]["said"] == "rule S07 muted from a browser"
+            and published(pushed)[-1]["page"] == "p2" and await heard(pilot, app, "rule S07 muted from a browser") and Checking.checked == 2)
+      check("…the job window's Mute (mute_rule) is the same", await core.mute_rule("R09", by="w2", page="p3") is None and "R09" in load_config()["checks_muted"]
+            and published(pushed)[-1] == {"keys": ["checks_muted"], "by": "w2", "said": "rule R09 muted from a browser (through web link w2)", "page": "p3"})
+      check("…reported again", await core.options_mute("R09", False) == "" and "R09" not in load_config()["checks_muted"]
+            and await core.options_mute("NOPE") == "there is no rule NOPE")
+      app.pop_screen()
+      # ---- the terminal's own Options and Mute: the browsers hear them
+      before = len(published(pushed))
+      app.action_options()
+      await until(pilot, lambda: isinstance(app.screen, OptionsScreen) and app.screen.query("#op-relay"))
+      app.screen.query_one("#op-relay").value = "serveo.net"
+      await pilot.click("#op-save")
+      await until(pilot, lambda: not isinstance(app.screen, OptionsScreen))
+      check("the terminal's Save: the browsers hear what it saved, the terminal says its own words", published(pushed)[before:] == [
+        {"keys": ["link_relay"], "by": None, "said": "options saved in slurp's terminal: Relay", "page": None}]
+        and await heard(pilot, app, "options saved") and not any("in slurp's terminal" in n for n in notes(app)), (published(pushed)[before:], notes(app)))
+  asyncio.run(main())

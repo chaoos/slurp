@@ -287,8 +287,16 @@ def saved_text(keys, by=None, web=False):
   through, "": not known): the fields saved"""
   names = [LABELS.get(k) or ("What slurp remembers" if k in ("drive_mounts", *dict(REMEMBERED)) else k) for k in keys]
   names = list(dict.fromkeys(names))
-  where = "in slurp's terminal" if by is None else "from a browser" + (f" (through web link {by})" if by else "")
-  return f"options saved {where}: " + (", ".join(names) if names else "nothing changed")
+  return f"options saved {where_text(by)}: " + (", ".join(names) if names else "nothing changed")
+
+def where_text(by=None):
+  """Who did it: in slurp's terminal (by None), or from a browser (by the web link its page came through; "": not
+  known)"""
+  return "in slurp's terminal" if by is None else "from a browser" + (f" (through web link {by})" if by else "")
+
+def muted_text(rule_id, muted=True, by=None):
+  """What every view is told of a rule muted (Mute … everywhere) or reported again"""
+  return f"rule {rule_id} " + ("muted" if muted else "reported again") + f" {where_text(by)}"
 
 def current():
   """(it reads the config) The config as it is now"""

@@ -2357,6 +2357,7 @@ class Slurp(TransfersTab, App):
   def action_options(self):
     """Options: the settings in config.json"""
     from .screens.options import OptionsScreen
+    screen = OptionsScreen()
     def saved(changes):
       if changes is None:
         return
@@ -2364,11 +2365,32 @@ class Slurp(TransfersTab, App):
       same = "icons" not in changes or (changes["icons"] or "nerd") == icons.style() # (only what was changed is in changes)
       self.notify("options saved" + ("" if same else " · the icons change at the next start"), timeout=3 if same else 6)
       if "checks_muted" in changes:
-        for screen in self.screen_stack:
-          recheck = getattr(screen, "recheck", None)
-          if recheck:
-            recheck()
-    self.push_screen(OptionsScreen(), saved)
+        self.recheck_screens()
+      self.options_changed(screen.saved_keys)
+    self.push_screen(screen, saved)
+
+  def recheck_screens(self):
+    """The muted rules changed: the windows of the terminal that show findings check again"""
+    for screen in self.screen_stack:
+      recheck = getattr(screen, "recheck", None)
+      if recheck:
+        recheck()
+
+  def options_changed(self, keys, by=None, page=None, said=None):
+    """What a view saved of the options (keys: the config keys written; by None: the terminal, else a browser, by the
+    web link its page came through, "": not known; page: that page; said: the notice, else optionsview.saved_text):
+    to every browser (the topic "options": their dialogs and windows follow); a browser's: said here, and the
+    terminal's windows check again when the muted rules changed (as after its own Save)"""
+    from .. import optionsview as OV
+    keys = sorted(keys or ())
+    if not keys:
+      return
+    said = said or OV.saved_text(keys, by)
+    if by is not None:
+      self.notify(said, title="Options", timeout=6)
+      if "checks_muted" in keys:
+        self.recheck_screens()
+    self.webui.publish(None, "options", {"keys": keys, "by": by, "said": said, "page": page})
 
   def action_toggle_problems(self):
     self.problems_only = not self.problems_only

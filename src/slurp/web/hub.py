@@ -20,6 +20,9 @@ Of no tab (published with the tab None, to every page that subscribed with uid A
               its relay lost): (title, message, severity, seconds), shown by every page whatever it shows
   tab-notice  what someone did to a tab (added it, saved its SSH settings, closed it), with who did it: (the tab's
               name, message, severity, seconds), shown by every page whatever it shows
+  options     a view saved Options or muted a rule (ui/webcore_options.py): {"keys": the config keys written, "by": who
+              (None: slurp's terminal; else a web link's id, "": not known), "said": the notice (shown by every page
+              but the one that did it: "page", its client id)}; open dialogs and windows follow
 Subscribers must be quick: they run on NiceGUI's loop, which serves every browser."""
 
 import logging

@@ -31,6 +31,8 @@ class CheckCommands:
     window shares its own"""
     await self.call(self.on_tab, uid, lambda cluster: share_checks(self.app, cluster, jid, job, checked))
 
-  async def mute_rule(self, rule_id):
-    """Mute … everywhere: the rule is not reported again ("checks_muted" in the config: one setting, the TUI's too)"""
-    await self.call(findings.mute_rule, rule_id)
+  async def mute_rule(self, rule_id, by="", page=None):
+    """Mute … everywhere: the rule is not reported again ("checks_muted" in the config: one setting, the TUI's too);
+    every view hears of it (webcore_options.py: options_mute; by: the page's web link, page: its client id, which says
+    its own answer)"""
+    await self.options_mute(rule_id, True, by, page)

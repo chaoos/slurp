@@ -38,6 +38,7 @@ class OptionsScreen(ModalScreen):
     super().__init__()
     self.config = load_config()
     self.forget = set() # what the user asked to forget (keys of the config, or ("drive", destination))
+    self.saved_keys = [] # what Save wrote (the config's keys)
 
   def compose(self):
     c = self.config
@@ -153,7 +154,7 @@ class OptionsScreen(ModalScreen):
     if errors:
       self.notify(errors[0], severity="error")
       return
-    OV.save(changes, self.forget, self.shown)
+    self.saved_keys = OV.save(changes, self.forget, self.shown)
     self.dismiss(changes)
 
   @on(Button.Pressed, "#op-cancel")

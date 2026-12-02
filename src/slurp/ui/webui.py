@@ -16,6 +16,7 @@ from .webcore_checks import CheckCommands
 from .webcore_diagnostics import DiagnosticCommands
 from .webcore_endpoints import EndpointCommands
 from .webcore_links import LinkCommands, empty as no_links
+from .webcore_options import OptionCommands
 from .webcore_shells import ShellCommands
 from .webcore_tabs import TabCommands
 from .webcore_transfers import TransferCommands, empty as no_transfers
@@ -25,7 +26,7 @@ log = logging.getLogger("slurp")
 
 
 class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands, ShellCommands, TransferCommands,
-              TransferWizardCommands, EndpointCommands, LinkCommands, TabCommands):
+              TransferWizardCommands, EndpointCommands, LinkCommands, TabCommands, OptionCommands):
   """What the web UI gets of the app (web/ imports nothing of slurp.ui: the app hands it this). On NiceGUI's loop it
   reads plain data the app builds on Textual's loop (update) and the tabs' shared objects (ClusterState: read only), and
   hears what the app publishes (WebServer.push, web/hub.py). What changes the app's state runs on Textual's loop:

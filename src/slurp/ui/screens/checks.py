@@ -125,6 +125,8 @@ class FindingsView(Vertical):
     f = event.button.finding
     mute_rule(f.rule.id)
     self.app.notify(MUTED.format(f.rule.id), timeout=6)
+    from ...optionsview import muted_text
+    self.app.options_changed(["checks_muted"], said=muted_text(f.rule.id)) # (the browsers' windows follow)
     recheck = getattr(self.screen, "recheck", None)
     if recheck:
       recheck()
