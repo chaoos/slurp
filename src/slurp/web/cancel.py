@@ -11,6 +11,7 @@ from .help import help_corner
 # where the TUI's texts name its keys, the web names its controls (drafts, for Roman's OK): no Enter in the search
 # (a click chooses a job); the quota has no control in the web UI yet
 HINTS = {"choose": "a click chooses one", "quota": ""}
+GUIDE_TIP = "the guides at arrays and dependencies, in a subtab of the tab (behind this dialog)"
 
 SEVERITY = {"information": None, "warning": "warning", "error": "negative"} # (the TUI's severities, as NiceGUI's types)
 
@@ -46,7 +47,7 @@ class CancelDialog:
   """The TUI's cancel dialog (CancelScreen) as a NiceGUI dialog: cancel? and why. ask() -> {"reason": {…} or None}
   (cancel it, with the reason or none) or None (do not cancel: also Esc, its view closed; a click beside it keeps it)."""
 
-  def __init__(self, title, message, ok_label, choices=()):
+  def __init__(self, title, message, ok_label, choices=(), panel=None):
     from nicegui import ui
     from .job_actions import asking
     # (the jobs to choose from for a reason that names one: [(job, alike)], cancel.job_choices: taken once, when it opens)
@@ -66,7 +67,9 @@ class CancelDialog:
           self.search = ui.input(placeholder=cancel.SEARCH, on_change=lambda: self.show_jobs()).props("dense").classes("w-full")
           self.jobs = ui.list().props("dense").classes("w-full").style("max-height: 14em; overflow-y: auto")
           self.chosen = ui.row().classes("gap-0 items-baseline")
-        self.guide = ui.label(cancel.GUIDE).classes("text-grey-7") # (the guides come later: their name, as plain text)
+        # (the guides at dependencies, in a subtab of the tab, behind this dialog: as the terminal's, it stays)
+        self.guide = ui.label(cancel.GUIDE).classes("text-primary cursor-pointer underline").props('data-testid="cancel-guide"') \
+          .on("click", lambda: self.open_guide(panel)).tooltip(GUIDE_TIP)
         self.details = ui.input(placeholder=cancel.DETAILS).props("dense").classes("w-full")
       self.error = ui.label("").classes("text-red-8")
       with ui.row().classes("w-full justify-end gap-2"):
@@ -81,6 +84,12 @@ class CancelDialog:
     finally:
       if not self.dialog.is_deleted:
         self.dialog.delete()
+
+  def open_guide(self, panel):
+    """Dependencies in the guides: the guides of the job's tab there"""
+    from .guides import open_guides
+    if panel is not None:
+      open_guides(panel, cancel.DEPENDENCY_GUIDE)
 
   def show_jobs(self):
     """The jobs that match the search (the likely ones first: marked ★), each chosen by a click"""
@@ -139,7 +148,7 @@ async def cancel_job(view):
   plan = cancel.job_cancel_plan(job)
   cluster = view.cluster()
   choices = cancel.job_choices(job, list(cluster.jobs.values())) if cluster is not None else []
-  answer = await CancelDialog(plan["title"], plan["message"], plan["ok"], choices).ask()
+  answer = await CancelDialog(plan["title"], plan["message"], plan["ok"], choices, view.panel).ask()
   if answer is None:
     return
   gone = lambda: view.box.is_deleted
@@ -158,7 +167,7 @@ async def cancel_array(view, pending):
   plan = cancel.array_cancel_plan(view.array_id, (view.overview or {}).get("tasks", {}), pending)
   cluster = view.cluster()
   choices = cancel.job_choices(view.job, list(cluster.jobs.values())) if view.job is not None and cluster is not None else []
-  answer = await CancelDialog(plan["title"], plan["message"], plan["ok"], choices).ask()
+  answer = await CancelDialog(plan["title"], plan["message"], plan["ok"], choices, view.panel).ask()
   if answer is None:
     return
   def kept():

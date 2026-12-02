@@ -105,8 +105,18 @@ def test_cancel_a_job(check, core, lab):
     check("Cancel job: asks why, with the command; the 15 reasons, none chosen", d.dialog.value and len(d.reasons.options) == 15
           and d.reasons.value is None and not d.hint.visible and not d.related.visible, (d.dialog.value, d.reasons.options))
     d.reasons.set_value("dependency")
-    check("a dependency: how Slurm does it; the guides (by name: they come later)", "--dependency=afterok" in d.hint.text
+    check("a dependency: how Slurm does it; the guides, a link", "--dependency=afterok" in d.hint.text
           and d.hint.visible and d.guide.visible and d.guide.text == "Dependencies in the guides", d.hint.text)
+    from slurp.web import guides
+    reached = []
+    real = guides.open_guides
+    guides.open_guides = lambda panel, anchor="": reached.append((panel.uid, anchor))
+    try:
+      emit(d.guide, "click", {})
+    finally:
+      guides.open_guides = real
+    check("…a click: the guides of the job's tab at arrays and dependencies (the dialog stays, as the terminal's)",
+          reached == [(view.panel.uid, "arrays-and-dependencies")] and d.dialog.value, reached)
     d.reasons.set_value("other")
     check("another reason: the details ask for it", d.details.props["placeholder"] == "the reason, in your words")
     emit(d.ok_button, "click", {})

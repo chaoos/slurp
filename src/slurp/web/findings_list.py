@@ -6,6 +6,7 @@ and the dialog of a Fixed copy. slurp/findings.py says what they say."""
 from .. import findings
 from ..checks import engine as checks
 from .joblist import STYLE_CLASS
+from .guides import keyless # noqa: F401 (the texts of the checks: the web's way to the guides; also the job's and the script's)
 from .help import help_corner
 
 # the styles of the texts of the checks (Rich's names), as the page's classes: the job list's, and the colours of
@@ -25,10 +26,6 @@ MUTE_SCRIPT_TIP = "adds # slurp: ignore to the script"
 def style_class(style):
   """The page's classes of a style name ("bold red", "dim", a colour)"""
   return STYLES[style] if style in STYLES else " ".join(STYLES.get(word, "") for word in style.split())
-
-def keyless(text):
-  """A text of the checks without the TUI's key of the guides (F1): the web UI has no keys (and the guides come later)"""
-  return text.replace(" (F1)", "")
 
 def show_parts(parts, on_link=None, mono=False):
   """Parts (text, style; a link (text, "link", target)) as one text that flows, in the current container"""
