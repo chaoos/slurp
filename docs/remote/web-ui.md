@@ -45,11 +45,13 @@ link (made, extended, a new password, revoked) go to the terminal and to every b
 
 ## The ☰ menu
 
-**☰ Menu**, first in the header as the terminal's, has the terminal's menu in its order: **Job list**, **Health**,
-**Quota**, **Old files in scratch**, **Interactive job**, **New job script**, **Categories**, **Guides**, **Rule
-catalogue** (each of the tab shown; from the Transfers tab it shows that tab first; without a tab they cannot be
-chosen), **Options**, **Check for updates** and **About slurp**. It has no **Quit**: slurp is quit in its terminal. A
-click beside it closes it.
+**☰ Menu**, first in the header as the terminal's, has what the web UI has of the terminal's menu, in its order:
+**Job list**, **Health**, **Quota**, **Old files in scratch**, **Interactive job**, **New job script**, **Categories**,
+**Guides**, **Rule catalogue** (each of the tab shown; from the Transfers tab it shows that tab first; without a tab
+they cannot be chosen), **Options**, **Check for updates** and **About slurp**. It has no **Quit**: slurp is quit in
+its terminal. The terminal menu's **Shell on the cluster**, **Open a directory…** and **Map a directory…** are
+buttons beside a tab's subtabs, its **Transfer data…** and **Endpoints…** are on the Transfers tab (**New
+transfer**, **Endpoints**), and **This slurp in your browser…** is in the header. A click beside the menu closes it.
 
 The header has slurp's version beside its name (as the terminal's title), **⬆ slurp <version>** while a newer slurp is
 known ([Updates](#updates)), and **? slurp** for [About slurp](#about-slurp).

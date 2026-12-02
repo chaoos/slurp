@@ -125,7 +125,9 @@ version may need the helper of the same version).
   them (a job's findings, Placement's NUMA guide and a kept reason's *dependencies in the guides* open them); a **?**
   in every view and dialog with its help in the browser's words; **About slurp** (? slurp in the header) with Copy
   details; **Check for updates**, **⬆ slurp <version>** in the header with the terminal's dialog and Skip this
-  version. The ☰ menu has the terminal's entries but Quit: slurp is quit in its terminal. See
+  version. The ☰ menu has these entries in the terminal's order, and no Quit: slurp is quit in its terminal (its Shell
+  on the cluster, Open a directory…, Map a directory… and This slurp in your browser are buttons beside the subtabs
+  and in the header, Transfer data and Endpoints on the Transfers tab, as before). See
   [The web UI](remote/web-ui.md#the-overview-and-jobs).
 - **Old files in scratch**: Abort stops the search on the cluster: the `find` over the scratch directory and the rest
   of its pipe ended there (they ran on until the find was through, and on a local tab Abort waited for that). The
