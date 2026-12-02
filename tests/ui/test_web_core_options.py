@@ -113,3 +113,39 @@ def test_the_terminals_open_options_follow_a_browsers_save(check):
       check("its Save: what it shows is written, the minutes set back too", cfg.get("web_shell_minutes") is None and cfg.get("link_relay") == "serveo.net"
             and cfg.get("checks_muted") == ["R08", "S07"], cfg)
   asyncio.run(main())
+
+
+def test_the_terminals_mute_everywhere_tells_the_browsers(check):
+  """Mute … everywhere of a finding in the terminal's window: the config, the browsers told who did it (the terminal
+  says its own words, once), the window checks again"""
+  from textual.screen import ModalScreen
+  from slurp.checks import engine as checks
+  from slurp.ui.screens.checks import MUTED, FindingsView
+
+  class Window(ModalScreen):
+    rechecked = 0
+    def compose(self):
+      yield FindingsView()
+    def recheck(self):
+      Window.rechecked += 1
+
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 45)) as pilot:
+      await until(pilot, lambda: app.main is not None)
+      core, pushed, _server = web_runs(app)
+      window = Window()
+      app.push_screen(window)
+      await pilot.pause(0.1)
+      window.query_one(FindingsView).show([checks.Finding(checks.RULES["R07"], "found")])
+      await pilot.pause(0.1)
+      before = len(published(pushed))
+      window.query_one(".fv-mute").press()
+      await pilot.pause(0.2)
+      check("in the config", load_config().get("checks_muted") == ["R07"], load_config())
+      check("the browsers told who did it", published(pushed)[before:] == [
+        {"keys": ["checks_muted"], "by": None, "said": "rule R07 muted in slurp's terminal", "page": None}], published(pushed)[before:])
+      check("the terminal says its own words, once", notes(app).count(MUTED.format("R07")) == 1
+            and not any("in slurp's terminal" in n for n in notes(app)), notes(app))
+      check("the window checks again", Window.rechecked == 1, Window.rechecked)
+  asyncio.run(main())
