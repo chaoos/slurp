@@ -37,7 +37,8 @@ or was killed), it starts without them, and says so; the same when what was kept
 shell, except `Ctrl-]`, which goes back to the job list; `Ctrl-W` closes the
 subtab shown (outside a shell). Every tab can be closed, also the last one;
 then only the `+` button remains. Closing the tab shown goes back to the tab
-shown before it.
+shown before it. The [web UI](../remote/web-ui.md#tabs-and-connecting) has the same `+` and `✕` in its header: a tab
+added or closed in a browser is added or closed in every view, and every view is told who did it.
 
 Every window has a **?** at the right end of its top bar (dialogs in their
 top right corner), and the `?` key does the same: a window explains what the

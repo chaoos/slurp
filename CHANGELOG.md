@@ -37,8 +37,7 @@ version may need the helper of the same version).
   endpoint's window, New endpoint… and Edit… for S3, SMB, WebDAV and Globus, a tab's Globus link, the Globus login
   with its page opened in a new browser tab). What a transfer says on its own (done, failed, paused) shows in every
   browser. A secret typed in a form goes to slurp and the keyring of the machine slurp runs on, and is never sent
-  back to a browser; a page that came through a Cloudflare link says that Cloudflare carries what is typed. In the
-  terminal only: New endpoint… → SSH, a tab's connection window and its SSH settings.
+  back to a browser; a page that came through a Cloudflare link says that Cloudflare carries what is typed.
 - **The web UI**'s links: the header says what the terminal's footer says of the shown tab's links and its drive (a
   click: the list of links and sessions, as the connection window's, with the tab's drive) and counts down to the web
   link that ends first (⏱), with the terminal's warning five minutes before in the pages that came through it.
@@ -54,6 +53,18 @@ version may need the helper of the same version).
   of it warns that this may end this page), and a tab's drive is mounted, unmounted and remounted **on the machine
   slurp runs on**, said so in its titles. A browser may make, extend and revoke links as the terminal, web links
   included. See [The web UI: Links](remote/web-ui.md#links).
+- **The web UI**'s tabs and connections: **+** after the header's tabs and a **✕** in each, as the terminal's. + opens
+  the form of an SSH connection (Name, SSH destination with the Hosts of `~/.ssh/config`, **From a site** with its
+  chooser, the full settings, **Run before login**, the marks and *Add anyway*, **Browse…** for a key on the machine
+  slurp runs on with names only, **Test** with the check in a terminal of the page); the tab added is shown in that
+  browser with its login, while the terminal and the other browsers keep their tab. ✕ asks the terminal's question
+  with who else shows the tab, and is refused while a script of the tab has unsaved changes in the terminal; a page
+  whose tab is closed goes back to the tab it showed before, and the dialogs it had open of that tab go with it. A
+  click on the header's words of the connection (or on a tab's name in the Endpoints) opens the tab's **connection
+  window**: its rows as the terminal's, kept current, **SSH settings…** (the same form, with what applies on the
+  machine slurp runs on, **Save**), **Links…**, **Check…**, **Reconnect** (the login in that browser) and
+  **Disconnect**. New endpoint… → SSH and a tab's Edit… in the Endpoints open the form too. What a browser does to a
+  tab is told as below. See [The web UI: Tabs and connecting](remote/web-ui.md#tabs-and-connecting).
 - **Tabs and the web UI**: what a browser does to a tab is said in the terminal, with who did it (the web link its
   page came through) and in the log of links: a tab added, a tab closed, a tab's SSH settings saved (a changed *Run
   before login*, ProxyCommand or ssh option is in the notice), Reconnect and Disconnect of a tab. What the terminal

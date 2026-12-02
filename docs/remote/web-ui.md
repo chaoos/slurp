@@ -13,11 +13,12 @@ terminal is said under [Transfers](#transfers).
 
 A dialog that asks for something (Notes…, Categorize…, Cancel job's why, Restart, Run array, a progress file, where
 a shell opens, which node, the transfer wizard, its path picker, an endpoint's form, the Globus login, the setup of
-a link, Extend lifetime…, Revoke's and Disconnect's questions, the warning before a web link ends, Map a directory…)
-closes only by its buttons or Esc, as the terminal's windows: a click beside it leaves it open, with what you typed.
-One that only shows something (a file's end, a help, ids to copy, an endpoint's window, a link's window, the list of
-links, the helper's setup) closes also by a click beside it. A dialog
-with a login's terminal in it gives its keys to that login, Esc too: only its buttons close it.
+a link, Extend lifetime…, Revoke's and Disconnect's questions, the warning before a web link ends, Map a directory…,
+the SSH form, its site chooser and Browse…, the question of ✕) closes only by its buttons or Esc, as the terminal's
+windows: a click beside it leaves it open, with what you typed. One that only shows something (a file's end, a help,
+ids to copy, an endpoint's window, a link's window, the list of links, the helper's setup, a tab's connection window)
+closes also by a click beside it. A dialog with a login's terminal in it (the check of an SSH connection too) gives its
+keys to that login, Esc too: only its buttons close it.
 
 ## Shared, and each browser's own
 
@@ -46,7 +47,60 @@ scope can be set before). The login is the tab's one login, the terminal's too: 
 for it (or when it waits for input, as after an automatic reconnect asking for a passphrase or a code), in a terminal
 at the login's size; type in it as in the terminal's pane. **✕** gives up the connection, **Log in again** starts a new
 login after a failed one. A browser's Connect does not take the terminal's pane: the terminal shows the login only
-once it waits for input. Tabs are added and closed in the terminal (without tabs the page says so).
+once it waits for input.
+
+**Adding and closing tabs.** **+** after the header's tabs opens the form of a new tab (below); **Add** adds the tab
+for every view, and the browser that added it shows it with its login at once, while the terminal and the other
+browsers keep showing their own tab. **✕** in a tab asks the terminal's question (what closes: its SSH session, its
+job list, the shells and subtabs; transfers under way wait for it), and says who else shows the tab: *slurp's
+terminal shows it now and 1 other page of the web UI shows it*. It closes in every view, with the shells and subtabs
+each has open in it. While a script of that tab has unsaved changes in slurp's terminal a browser cannot close it: it
+says so and asks nothing (save or close it there first). A page whose tab was closed, by itself or by another view,
+goes back to the tab it showed before, as the terminal does; the last tab can be closed, and the page then says that
+**+** adds one. The dialogs a page has open of a tab (its question, its SSH settings, its check, its connection
+window, where a shell opens, a directory to open, Map a directory…, the setup of a link) go with it, as if closed
+without an answer.
+
+**The SSH form** is the terminal's, with its fields, placeholders and tooltips: **Name**, **SSH destination** (the
+Hosts of your `~/.ssh/config` are suggested), **From a site** (**Choose…**: the clusters slurp knows, a search, how the
+one chosen logs in and what it needs on the machine slurp runs on; it fills in the form, the jump host and the command
+before the login follow the user typed; **Clear**), **Full SSH settings** (host, user, port, jump hosts, identity files,
+more ssh options), **Run before login** (a command on the machine slurp runs on before every login, or only when the
+login fails without it). A field to fill in is marked yellow, red after **Add** or **Test** when it is wrong, with why
+below it; **Add anyway** goes on. **Browse…** chooses an identity file on the machine slurp runs on: a dialog with the
+names of a directory (from `~/.ssh`, hidden files too), **↑ Up**, the path to type, **↻ Reload** and a filter; nothing
+of a file is read or shown. **Test** runs the terminal's check in a terminal of the page: what it asks (a passphrase,
+a password, a code) is typed there, Esc goes to it, and only **Again** and **Close** close it; it stays when the check
+ended, with its findings. The same form edits a tab's settings (**SSH settings…** of its connection window, **Edit…**
+of its row in the Endpoints), with what applies on the machine slurp runs on below it (the blocks of `~/.ssh/config`
+for it, what `ssh -G` makes of it all) and **Save**: the tab's next login uses them. Save is refused when another view
+saved that tab's settings since the form opened (*… were changed meanwhile*); the form stays with what was typed. What
+slurp refuses is said in the form, which stays open. A reload of the page loses a form that is not added or saved.
+
+**The connection window** of a tab opens with a click on the header's words of its connection, or on the name of the
+tab's row in the Endpoints (also from the Transfers tab). It is the terminal's, without its links and drive: the
+title with the connection's health, a border by it, the state and the course of a connect, what ssh makes of the
+destination, the session (who is logged in where, since when, its number), the traffic, the command channel, the
+ssh process on the machine slurp runs on with its TCP connection, the login's last lines while it logs in, and the
+events, kept current while it is open (where it is scrolled to stays). A site's status page is a link that opens a new
+browser tab. **SSH settings…** opens the form over it, **Links…** the list of links (it stays its own dialog), **Check…**
+the check, **Reconnect** closes the window and shows the tab's new login in this browser, **Disconnect** ends the
+session (the window stays and follows), **Close**; it only shows, so a click beside it closes it too. The local tab's
+window has one row, **Links…** and **Close**.
+
+**Who is told.** A tab added, closed or its SSH settings saved is said in the terminal and in every browser, whatever
+it shows, with who did it (*from a browser (through web link …)*, *in slurp's terminal*), a command typed (Run before
+login, a ProxyCommand, an ssh option) in full, and written to slurp's log. Reconnect and Disconnect from a browser are
+said to the browsers that show that tab and to the terminal (which says what happens to any tab, titled with it).
+
+**On the machine slurp runs on.** A tab added or changed in a browser connects from the machine slurp runs on, with its
+keys, its agent and its `~/.ssh/config`, and is kept for slurp's next start; Run before login and a ProxyCommand run
+there, before every login, the automatic ones too. So the form and the window show of that machine what the
+terminal's show: the Hosts and blocks of its `~/.ssh/config`, the names in its directories (Browse…), `ssh -G`, the ssh
+process with its command line, pid, control socket and addresses. A key file's content never leaves it. A passphrase,
+a password or a code typed in the check's terminal or in the tab's login goes to that terminal only: it is not shown,
+kept or logged. A page that came through a Cloudflare web link says over these terminals, and at the login's last
+lines in the connection window, that Cloudflare carries what is typed and shown there.
 
 ## The job list
 
@@ -269,9 +323,9 @@ logged. A secret that is stored never comes to a browser: a form says only that 
 A page that came through a Cloudflare web link says in these dialogs, and over the terminal of your login of a
 direct route (a password or a one-time code is typed there), that Cloudflare carries what is typed there.
 
-In slurp's terminal only, each said so where the browser would open it: **New endpoint… → SSH** (a cluster is a tab:
-the terminal's `+` adds it), a tab's connection window (the name of a tab's row in Endpoints) and a tab's SSH
-settings (**Edit…** of a tab's row). A transfer's **Open its tab** does work from a browser.
+A cluster is a tab: **New endpoint… → SSH** opens the form of a new tab (as **+**), the name of a tab's row its
+connection window and **Edit…** of a tab's row its SSH settings ([Tabs and connecting](#tabs-and-connecting)). A
+transfer's **Open its tab** shows the tab in this browser.
 
 ## Links
 

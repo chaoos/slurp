@@ -49,7 +49,8 @@ logged-in user and login node, the resolved destination (`ssh -G`), traffic
 and round-trip times of the command channel, the ssh process and its TCP
 connection (bytes, rtt, retransmissions, from `ss`), and a log of the session
 events. **Reconnect** ends the session and logs in again, **Disconnect** (also
-in the overview) ends it until you press **Connect**.
+in the overview) ends it until you press **Connect**. In the [web UI](../remote/web-ui.md#tabs-and-connecting) a
+click on the header's words of the connection opens the same window, with **SSH settings…** in it.
 
 The footer shows the state of the session of the active tab, tinted by its
 health: green (answers, with the round-trip time), yellow (slow, connecting),
@@ -111,7 +112,8 @@ keys, the name, the port, the server), the command before the login if there is 
 you answer what it asks (a host key, a passphrase, a password, a one-time code). Then it says whether it works,
 or precisely what does not (the host key, the keys and what the server accepts, …), with the end of `ssh -v`'s
 log; the connection window has the same check (**Check…**). A tab can be added
-tested or not.
+tested or not. The web UI's `+` opens the same form, From a site, Browse… and Test included; a tab added or changed
+there connects from the machine slurp runs on all the same, and every view is told.
 
 **Run before login** (in the same dialog, for a `~/.ssh/config` destination too) is a command run on the machine slurp runs on
 before every login of the tab, e.g. one that signs a key first (`cscs-keygen`, `step ssh login`, `tsh login`). It
