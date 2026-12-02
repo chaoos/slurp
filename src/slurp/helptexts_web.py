@@ -636,15 +636,15 @@ changed pattern, category or scope looks at the jobs again. **Save** saves.
 The settings slurp keeps in `config.json` (the path is shown at the bottom), to see and change; **Save** writes what
 you changed here.
 
-- **Appearance:** the theme in a terminal and the one in a browser (or the same): shown here, changed in slurp's
-  terminal; this page keeps the browser's own look. **At the start a tab shows** its overview (the cluster at a
+- **Appearance:** the theme of a terminal and the one of the terminal page in a browser (or the same): shown here,
+  changed in slurp's terminal; this page keeps the browser's own look. **At the start a tab shows** its overview (the cluster at a
   glance; no subtab open) or its job list.
 - **Shells:** how many lines a shell keeps above its screen (scrolled back with the mouse wheel), and how many
   minutes a shell of the web UI keeps running after its page went (a reload, a closed browser tab), so that the same
   browser tab gets it back (0: it ends with its page).
-- **Copying:** for a terminal and for a browser: when copying cannot be confirmed (no clipboard tool on the machine
-  slurp runs on; in a browser always), ask how to get the text, or only send it (OSC 52) without asking: shown here,
-  changed in slurp's terminal.
+- **Copying:** for a terminal and for the terminal page in a browser: when copying cannot be confirmed (no clipboard
+  tool on the machine slurp runs on; on the terminal page always), ask how to get the text, or only send it (OSC 52)
+  without asking: shown here, changed in slurp's terminal; this page copies with the browser's clipboard.
 - **Links:** the relay of links for your own terminal and browser.
 - **Progress of jobs:** how much of the end of a job's file is read for its progress (KiB, of it the last lines), and
   over how many progress values the current pace goes. More finds progress further back in a file that writes much
