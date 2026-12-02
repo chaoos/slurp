@@ -4,7 +4,8 @@ job, account, partition (the cluster's, asked in the page's worker with the tab'
 CPUs and GPUs (a kind or a partition chosen fills them in, the partition's numbers under them), the job's name (the
 file follows it), the file, the script as it will be written (its preview follows every field). Create writes it in
 a worker bound to the tab (never over a file: said in the dialog, which stays with what was typed; a write that fails
-likewise) with logs/ next to it, then the script opens in its view in a subtab of this browser's.
+likewise) with logs/ next to it, then the script opens in its view in a subtab of this browser's (also when the
+dialog was closed while it wrote: the writing is not stopped halfway).
 
 It asks: only its buttons and Esc close it. A local tab's is titled "on the machine slurp runs on": it writes there
 (decision L3.2). It goes when its tab is closed (web/tabs.py's closes_with_tab)."""
@@ -150,8 +151,16 @@ class NewScriptForm:
       except OSError as e:
         return str(e)
       return ""
-    why = await in_worker(self.scheduler, connection(self.panel), work, "create", "create", exclusive=False)
-    if self.dialog.is_deleted:
+    from .workers import PageScheduler
+    # (the page's, not the dialog's: Esc or Cancel meanwhile does not stop it halfway, the file written, logs/ not)
+    why = await in_worker(PageScheduler(self.view.client), connection(self.panel), work, "create", "create", exclusive=False)
+    if self.dialog.is_deleted: # (closed meanwhile: said or opened all the same, as the terminal)
+      if why and not self.view.client.is_deleted:
+        with self.view.client: # (the button's slot went with the dialog)
+          tell(why, "error")
+      elif why == "" and not self.panel.box.is_deleted and self.view.core.cluster(self.panel.uid) is not None:
+        with self.panel.box:
+          self.panel.open_path(path)
       return
     self.creating = False
     self.create_button.enable()

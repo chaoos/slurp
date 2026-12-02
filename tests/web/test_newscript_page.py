@@ -8,6 +8,7 @@ closed under the dialog ends it cleanly. (The facts, Create and the opening are 
 tests/e2e/test_web_newjob.py.)"""
 import logging
 import os
+import threading
 
 import pytest
 
@@ -32,16 +33,21 @@ def facts():
 @pytest.fixture
 def cluster_side(monkeypatch):
   """The facts, Create and the opening of a path, stood in for: each records the connection it ran with (the tab's:
-  remote.conn() in its worker) and whether on a worker; Create refuses what knobs["refuse"] says"""
-  import threading
-  seen = {"facts": [], "create": [], "opened": [], "refuse": None, "main": threading.get_ident()}
+  remote.conn() in its worker) and whether on a worker; Create refuses what knobs["refuse"] says, waits for
+  knobs["hold"] when it is set (an Event) and then, as a command over SSH, stops if its worker was aborted (else it
+  records its path in "done")"""
+  seen = {"facts": [], "create": [], "opened": [], "done": [], "refuse": None, "hold": None, "main": threading.get_ident()}
   def load_facts():
     seen["facts"].append((remote.conn(), threading.get_ident() != seen["main"]))
     return facts()
   def create(path, text):
     seen["create"].append((path, text, remote.conn(), threading.get_ident() != seen["main"]))
+    if seen["hold"] is not None:
+      seen["hold"].wait(5)
+      remote.check_cancelled() # (RemoteSSH.request's, while it waits)
     if seen["refuse"]:
       raise OSError(seen["refuse"])
+    seen["done"].append(path)
   monkeypatch.setattr(NS, "load_facts", load_facts)
   monkeypatch.setattr(NS, "create", create)
   from slurp.web import files
@@ -197,6 +203,41 @@ def test_the_tab_closed_under_it(check, core, cluster_side, caplog):
     await until(core, lambda: False, 0.3)
     check("…a click of Create that comes after does nothing", cluster_side["create"] == [] and cluster_side["opened"] == [])
     check("nothing logged as an error", not errors(caplog), errors(caplog))
+  simulate(core, scenario)
+
+
+def test_closed_while_create_runs(check, core, cluster_side, caplog):
+  from test_pages import simulate
+  caplog.set_level(logging.WARNING)
+  tabs(core)
+  async def scenario(user, server):
+    view = await opened(user, server, core)
+    panel, form = await open_form(user, core, view, 11)
+    await until(core, lambda: form.facts is not None, 3)
+    cluster_side["hold"] = threading.Event()
+    click(by_testid(top(user), "newscript-create"))
+    await until(core, lambda: cluster_side["create"], 3)
+    top(user).value = False # (Esc while it writes)
+    await until(core, lambda: not dialogs(user), 2)
+    cluster_side["hold"].set()
+    ok = await until(core, lambda: cluster_side["opened"], 3)
+    check("Esc while Create writes: the writing is not stopped halfway (the file and logs/), the script opens in this browser's view",
+          ok and cluster_side["done"] == ["/users/me/myjob.sh"] and cluster_side["opened"] == [(user.client.id, 11, "/users/me/myjob.sh")],
+          (cluster_side["done"], cluster_side["opened"]))
+    # Cancel while Create fails: its error said on the page
+    panel, form = await open_form(user, core, view, 11)
+    await until(core, lambda: form.facts is not None, 3)
+    cluster_side["hold"], cluster_side["refuse"] = threading.Event(), "Permission denied"
+    count = len(notes(user))
+    click(by_testid(top(user), "newscript-create"))
+    await until(core, lambda: len(cluster_side["create"]) == 2, 3)
+    click(button(top(user), "Cancel"))
+    await until(core, lambda: not dialogs(user), 2)
+    cluster_side["hold"].set()
+    ok = await until(core, lambda: "Permission denied" in notes(user)[count:], 3)
+    check("Cancel while Create fails: its error said on the page (as the terminal), nothing opened", ok and len(cluster_side["opened"]) == 1,
+          (notes(user)[count:], cluster_side["opened"]))
+    check("no error", not errors(caplog), errors(caplog))
   simulate(core, scenario)
 
 
