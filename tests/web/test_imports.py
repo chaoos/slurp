@@ -44,7 +44,8 @@ def test_web_imports_no_textual(check):
   import pathlib
   import slurp.web
   there = {f"slurp.web.{f.stem}" for f in pathlib.Path(slurp.web.__file__).parent.glob("*.py") if f.stem != "__init__"}
-  check("every module of slurp.web is among them (pagertext: imported below, it needs nicegui)", there - set(modules) == {"slurp.web.pagertext"},
+  later = {"slurp.web.pagertext", "slurp.web.h5tree"} # (imported below: they need nicegui)
+  check("every module of slurp.web is among them (pagertext, h5tree: imported below, they need nicegui)", there - set(modules) == later,
         sorted(there - set(modules)))
   code = BLOCKER + "".join(f"import {m}\n" for m in modules) + """
 import asyncio, importlib.util
@@ -69,6 +70,7 @@ if importlib.util.find_spec("nicegui"): # (the code where the web UI imports thi
   server = WebServer(Core())
   path = server.start()
   import slurp.web.pagertext # (the pager's text in the page: with nicegui)
+  import slurp.web.h5tree # (an HDF5 file's tree in the page: with nicegui)
   async def page():
     reader, writer = await asyncio.open_unix_connection(path)
     writer.write(b"GET / HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n")
