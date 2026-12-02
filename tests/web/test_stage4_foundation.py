@@ -108,6 +108,15 @@ def test_updates(check, core, monkeypatch):
     from slurp.config import load_config
     check("…the config's update_skip, the terminal told who did it", load_config().get("update_skip") == "99.0.0"
           and any("skipped from a browser" in n[0] for n in core.xfer.notes), core.xfer.notes)
+    await until(core, lambda: False, 0.3)
+    check("…the page that skipped says its own words, once", [m for m in said(user) if "no reminder" in m] == [update.skipped_text("99.0.0")],
+          said(user))
+    core.xfer.new_version = "99.0.1"
+    core.xfer.update_changed()
+    await until(core, lambda: up.visible, 2)
+    core.xfer.skip_version("99.0.1") # (the terminal's Skip)
+    ok = await until(core, lambda: update.skipped_text("99.0.1", "in slurp's terminal") in said(user), 2)
+    check("another view's Skip: every other page is told, with who did it", ok and not up.visible, said(user))
     fake_pypi(monkeypatch, update.current())
     choose(user, "check_updates")
     ok = await until(core, lambda: any("is the newest" in m for m in said(user)), 3)

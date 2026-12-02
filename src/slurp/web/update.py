@@ -32,8 +32,14 @@ def shown(view, version):
     view.update_button.text = f"⬆ slurp {version}"
 
 def update_changed(view, data):
-  """The app found a newer slurp, or one was skipped (in any view): the header follows"""
-  shown(view, (data or {}).get("version"))
+  """The app found a newer slurp, or one was skipped (in any view: said with who did it, but in the page that did,
+  which says its own words): the header follows"""
+  from ..optionsview import where_text
+  from .links import said
+  data = data or {}
+  if data.get("skipped") and data.get("page") != view.client.id:
+    said(update.skipped_text(data["skipped"], where_text(data.get("by"))), "information", update.CHECK_TITLE, 6)
+  shown(view, data.get("version"))
 
 async def check_updates(view):
   """Check for updates: PyPI asked now (by the app); a newer slurp: its dialog, else said"""
@@ -69,7 +75,7 @@ async def open_update(view, version=None):
     ui.label(update.restart(web=True))
     with ui.row().classes("w-full justify-end gap-2"):
       async def skip():
-        await view.core.update_skip(version, by=by(view))
+        await view.core.update_skip(version, by=by(view), page=view.client.id)
         dialog.close()
         tell(update.skipped_text(version), timeout=5)
       ui.button(update.SKIP, on_click=skip).props("no-caps flat").tooltip(update.SKIP_TIP)

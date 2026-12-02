@@ -1915,9 +1915,10 @@ class Slurp(TransfersTab, App):
     else:
       self.notify(update.newest_text(version), title=update.CHECK_TITLE, timeout=6)
 
-  def skip_version(self, version, by=None):
+  def skip_version(self, version, by=None, page=None):
     """Skip this version: no reminder of it until a newer one (the config's "update_skip", slurp's), told to every view
-    (by: who, None: slurp's terminal; a browser's Skip is logged with who and told to the terminal)"""
+    (by: who, None: slurp's terminal; a browser's Skip is logged with who and told to the terminal; page: the client id
+    of the browser's page, which says its own words)"""
     from .. import update
     from ..config import update_config
     from ..optionsview import where_text
@@ -1927,13 +1928,13 @@ class Slurp(TransfersTab, App):
     if by is not None:
       log.info(f"slurp {version} skipped {where_text(by)}")
       self.notify(update.skipped_text(version, where_text(by)), title=update.CHECK_TITLE, timeout=8)
-    self.update_changed(by, version)
+    self.update_changed(by, version, page)
 
-  def update_changed(self, by=None, skipped=None):
+  def update_changed(self, by=None, skipped=None, page=None):
     """A newer slurp is known, or it was skipped: to the browsers (the topic "update", of no tab)"""
     if self.webui.running:
       from .webcore_docs import update_snapshot
-      self.webui.publish(None, "update", dict(update_snapshot(self), by=by, skipped=skipped))
+      self.webui.publish(None, "update", dict(update_snapshot(self), by=by, skipped=skipped, page=page))
 
   def icon_font_updated(self, path):
     from ..resources.icons import RESTART

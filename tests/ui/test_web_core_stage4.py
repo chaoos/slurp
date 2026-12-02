@@ -273,7 +273,7 @@ def test_facts_about_and_updates(check, monkeypatch):
       await core.update_skip("99.0.0", by="w1")
       check("Skip this version from a browser: kept, the app forgets it", load_config().get("update_skip") == "99.0.0" and app.new_version is None)
       check("…the terminal told who did it", await heard(pilot, app, "no reminder of slurp 99.0.0 (a newer one is said again): skipped from a browser (through web link w1)"))
-      check("…every page", topic(pushed, "update")[-1] == {**snap, "version": None, "by": "w1", "skipped": "99.0.0"}, topic(pushed, "update")[-1])
+      check("…every page", topic(pushed, "update")[-1] == {**snap, "version": None, "by": "w1", "skipped": "99.0.0", "page": None}, topic(pushed, "update")[-1])
       monkeypatch.setattr(update.urllib.request, "urlopen", lambda request, timeout=None: io.BytesIO(json.dumps({"releases": {update.current(): [{}]}}).encode()))
       answer = await core.update_check()
       check("…the newest: said", not answer["newer"] and answer["said"].endswith("is the newest"), answer)

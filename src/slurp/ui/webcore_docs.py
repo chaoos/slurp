@@ -73,7 +73,7 @@ class DocCommands:
     said = "" if newer else update.NO_ANSWER if not version else update.newest_text(version)
     return {"version": version, "newer": newer, "said": said, "severity": "warning" if not version else "information"}
 
-  async def update_skip(self, version, by=""):
-    """Skip this version from a page (by: its web link): no reminder of it until a newer one (the config's
-    update_skip), logged with who did it, told to the terminal and to every page ("update")"""
-    await self.call(self.app.skip_version, str(version), by or "")
+  async def update_skip(self, version, by="", page=None):
+    """Skip this version from a page (by: its web link; page: its client id): no reminder of it until a newer one (the
+    config's update_skip), logged with who did it, told to the terminal and to every other page ("update")"""
+    await self.call(self.app.skip_version, str(version), by or "", page)
