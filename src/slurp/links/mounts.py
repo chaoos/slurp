@@ -19,7 +19,7 @@ import threading
 import time
 
 from ..state import log
-from ..config import load_config, update_config
+from ..config import load_config, modify_config
 
 def available():
   """None if drives can be mounted here, else why not"""
@@ -46,9 +46,11 @@ def saved_remote(cluster):
   return str(entry.get("remote") or "") if isinstance(entry, dict) else ""
 
 def save(cluster, path, read_only, remote=""):
-  mounts = dict(load_config().get("drive_mounts") or {})
-  mounts[cluster.destination or ""] = {"path": path, "read_only": read_only, **({"remote": remote} if remote else {})}
-  update_config(drive_mounts=mounts)
+  """Into the drives of the config as they are then (a browser's Forget in a thread meanwhile stays)"""
+  def change(data):
+    data["drive_mounts"] = {**(data.get("drive_mounts") or {}),
+                            cluster.destination or "": {"path": path, "read_only": read_only, **({"remote": remote} if remote else {})}}
+  modify_config(change)
 
 def mount_table():
   """{mount point: (source, fs type)} of this machine"""

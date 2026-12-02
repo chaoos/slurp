@@ -85,23 +85,24 @@ def progress_state(jid, tab=None):
 
 def set_progress_file(jid, path, tab=None):
   """Choose the progress file of a job (None: its output) of the current tab (or of the tab of that name); kept in
-  the config"""
-  global _saved_progress_files
-  from ..config import load_config, update_config
+  the config (as it is then: a browser's Forget in a thread meanwhile stays)"""
+  from ..config import modify_config
   tab = tab or tab_name()
   state = progress_state(jid, tab)
   state["file"] = path
   state["points"].clear() # another file, other points …
   state.pop("shape", None) # … and other lines
   state.pop("total", None)
-  files = dict(load_config().get("progress_files") or {})
   key = f"{tab}|{jid}"
-  if path:
-    files[key] = path
-  else:
-    files.pop(key, None)
-  _saved_progress_files = files
-  update_config(progress_files=files)
+  def change(data):
+    global _saved_progress_files
+    files = dict(data.get("progress_files") or {})
+    if path:
+      files[key] = path
+    else:
+      files.pop(key, None)
+    data["progress_files"] = _saved_progress_files = files
+  modify_config(change)
 
 def progress_path(job):
   """The file checked for n/N lines: the one chosen for the job, else its output file"""
@@ -171,15 +172,14 @@ def array_pattern(array_id):
 
 def set_array_pattern(array_id, pattern, tab=None):
   """The pattern of the progress files of an array of the current tab (or of the tab of that name); kept in the
-  config"""
-  global _saved_array_patterns
-  from ..config import load_config, update_config
+  config (as it is then: a browser's Forget in a thread meanwhile stays)"""
+  from ..config import modify_config
   tab = tab or tab_name()
   ARRAY_PATTERNS[(tab, array_id)] = pattern
-  saved = dict(load_config().get("array_progress_patterns") or {})
-  saved[f"{tab}|{array_id}"] = pattern
-  _saved_array_patterns = saved
-  update_config(array_progress_patterns=saved)
+  def change(data):
+    global _saved_array_patterns
+    data["array_progress_patterns"] = _saved_array_patterns = {**(data.get("array_progress_patterns") or {}), f"{tab}|{array_id}": pattern}
+  modify_config(change)
 
 def guess_array_progress(jobs, only_missing=True):
   """Progress files for the running tasks of arrays that have a pattern, without a file of their own: the newest file

@@ -64,9 +64,10 @@ def checks_note(ctx, environment_follows=False):
   return note.strip()
 
 def mute_rule(rule_id):
-  """Never report the rule again: into "checks_muted" in the config (on the app's loop)"""
-  from .config import load_config, update_config
-  update_config(checks_muted=sorted(set(load_config().get("checks_muted") or []) | {rule_id}))
+  """Never report the rule again: into "checks_muted" in the config as it is then (a browser's mute or Save in a
+  thread meanwhile stays)"""
+  from .optionsview import mute
+  mute(rule_id)
 
 
 # ---- each job's latest check, shared by its views
