@@ -162,3 +162,37 @@ def test_the_terminals_window_after_a_touch_that_failed(check, monkeypatch, scra
       await pilot.pause(0.1)
       check("…it failed: the result is said again, no new search", ok and status_of(screen) == before and search.worker is None, status_of(screen))
   asyncio.run(main())
+
+
+def test_a_browsers_abort_after_the_terminals(check, monkeypatch, tmp_path, scratch):
+  """The terminal aborted a search before: a later one a browser starts and aborts is said with who did it (the
+  terminal's window took every later Abort for its own)"""
+  stand_in = tmp_path / "bin"
+  stand_in.mkdir()
+  pids = tmp_path / "find.pids"
+  (stand_in / "find").write_text(f"#!/bin/sh\necho $$ >> {pids}\nexec sleep 60\n")
+  (stand_in / "find").chmod(0o755)
+  monkeypatch.setenv("PATH", f"{stand_in}:{os.environ['PATH']}")
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(160, 45)) as pilot:
+      await until(pilot, lambda: app.main is not None)
+      core, _pushed, _server = web_runs(app)
+      local = app.clusters[0]
+      app.action_scratch()
+      ok = await until(pilot, lambda: isinstance(app.screen, ScratchScreen) and app.screen.search is not None and pids.exists())
+      screen = app.screen
+      await core.scratch_view(local.uid, ("p1", "scratch 1"))
+      await until(pilot, lambda: str(screen.query_one("#scratch-search").label) == "Abort")
+      await pilot.click("#scratch-search")
+      ok = ok and await until(pilot, lambda: status_of(screen) == "search aborted")
+      check("the terminal's Abort: its own words", ok, status_of(screen))
+      check("a browser's Search", await core.scratch_search(local.uid, str(scratch), "atime")
+            and await until(pilot, lambda: str(screen.query_one("#scratch-search").label) == "Abort"))
+      check("…and its Abort", await core.scratch_abort(local.uid, by="w1", page="p1"))
+      ok = await until(pilot, lambda: "search aborted from a browser (through web link w1)" in status_of(screen))
+      check("…the terminal's window says who did it", ok, status_of(screen))
+      await core.scratch_unview(("p1", "scratch 1"))
+      app.action_close_view()
+      await pilot.pause(0.3)
+  asyncio.run(main())

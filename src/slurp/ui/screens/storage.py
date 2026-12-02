@@ -123,7 +123,6 @@ class ScratchScreen(SplitScreen):
     self.result, self.selected = None, set()
     self.search = None # the tab's search (the app's), while shown
     self.shown_dir = None # the search's directory put in its field last
-    self.own_abort = False # this window aborted the search last
     self.touching = False # a touch ran when the search was shown last
     self.crumbs = [SV.SCRATCH_TITLE]
 
@@ -183,7 +182,7 @@ class ScratchScreen(SplitScreen):
       self.show() # (a touch ended and no search follows, e.g. it failed: the result says it again, not "touching …")
     self.touching = s.touching
     if s.state != "done" or s.touching:
-      self.status(*s.status(self.own_abort))
+      self.status(*s.status(own_abort=s.aborted is not None and s.aborted[0] is None)) # (the terminal's Abort: no web link)
 
   def connection(self):
     return self.cluster.connection if self.cluster.destination else None
@@ -198,7 +197,6 @@ class ScratchScreen(SplitScreen):
   def search_pressed(self, event):
     event.stop()
     if self.worker is not None:
-      self.own_abort = True
       self.app.scratch_abort(self.cluster)
     else:
       self.action_search()
@@ -207,7 +205,6 @@ class ScratchScreen(SplitScreen):
     directory = self.query_one("#scratch-dir", Input).value.strip()
     if not directory or self.worker is not None or self.search is None:
       return
-    self.own_abort = False
     self.shown_dir = directory
     self.search.search(directory, self.query_one("#scratch-by", Select).value)
 
