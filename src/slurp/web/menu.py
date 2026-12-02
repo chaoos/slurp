@@ -1,7 +1,8 @@
 """The ☰ menu of a page (the terminal's ☰ Menu, ui/screens/menu.py; decision L2.5 of M5): first in the header, a list
 under its button whose entries open the web UI's windows for the tab shown, in the terminal's order and groups. It has
-what the web UI has of the terminal's menu and has no button of its own elsewhere: an entry the web UI does not have
-yet is not there (no entry that says "not there"); the stages of M5 add theirs to ITEMS and ACTIONS.
+what the web UI has of the terminal's menu (New job script also has a button above the job list, where the terminal
+has its key n: decision L3.1 of M5): an entry the web UI does not have yet is not there (no entry that says "not
+there"); the stages of M5 add theirs to ITEMS and ACTIONS.
 
 An entry that acts on a tab (CLUSTER: the terminal's CLUSTER_ACTIONS) shows the tab first when the page shows
 Transfers (the tab it showed before), as the terminal; with no tab it cannot be chosen. A click beside the list closes
@@ -13,11 +14,14 @@ from ..resources.icons import ICONS
 # Quota, … group; its shell, directory, drive, transfer, … group; Categories, This slurp in your browser; Guides, Rule
 # catalogue, Options, Check for updates, About), with what the web UI has
 ITEMS = [
+  ("interactive_job", "Interactive job", "interactive"),
+  ("new_script", "New job script", "new_script"),
+  None,
   ("categories", "Categories", "categories"),
   None,
   ("options", "Options", "options"),
 ]
-CLUSTER = ("categories",) # (they act on the tab shown)
+CLUSTER = ("interactive_job", "new_script", "categories") # (they act on the tab shown)
 
 
 def entries():
@@ -58,12 +62,26 @@ async def categories(view):
   if panel is not None:
     open_categories(panel)
 
+async def interactive_job(view):
+  """Interactive job: its dialog for the tab shown, then sbatch (web/interactive.py)"""
+  from .interactive import open_interactive_job
+  panel = shown_panel(view)
+  if panel is not None:
+    await open_interactive_job(panel)
+
+async def new_script(view):
+  """New job script: its dialog for the tab shown, then the script in its view (web/newscript.py)"""
+  from .newscript import open_new_script
+  panel = shown_panel(view)
+  if panel is not None:
+    await open_new_script(panel)
+
 async def options(view):
   """Options: the dialog (web/options.py)"""
   from .options import open_options
   await open_options(view)
 
-ACTIONS = {"categories": categories, "options": options}
+ACTIONS = {"interactive_job": interactive_job, "new_script": new_script, "categories": categories, "options": options}
 
 
 async def run(view, action):

@@ -36,6 +36,7 @@ def test_web_imports_no_textual(check):
   modules += ["slurp.web.sitepick", "slurp.web.sshbrowse", "slurp.web.sshcheck"] # (the SSH form's chooser of a site's cluster, Browse…, the check)
   modules += ["slurp.web.menu", "slurp.categoryview", "slurp.web.categories", "slurp.web.category_rules", "slurp.optionsview",
               "slurp.web.options"] # (the ☰ menu, the categories window and its rules, Options)
+  modules += ["slurp.newscript", "slurp.web.newscript", "slurp.web.interactive"] # (the job wizard: New job script, Interactive job)
   import pathlib
   import slurp.web
   there = {f"slurp.web.{f.stem}" for f in pathlib.Path(slurp.web.__file__).parent.glob("*.py") if f.stem != "__init__"}

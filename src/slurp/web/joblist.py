@@ -130,6 +130,8 @@ class JobList:
           .tooltip("only the jobs whose checks found errors or warnings")
         self.categorize_button = ui.button("Categorize…", on_click=self.categorize).props("no-caps dense flat")
         ui.space()
+        ui.button(f"{symbol('new_script')} New job script…", on_click=self.new_script).props('no-caps dense flat data-testid="new-script"') \
+          .tooltip("a commented job script with the cluster's numbers, written to a file and opened in the script view")
         self.countdown = ui.button("⟳", on_click=self.toggle_auto_refresh).props("flat dense no-caps") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
       with ui.row().classes("items-center gap-2 w-full"):
@@ -364,3 +366,8 @@ class JobList:
       tell("no job here to categorize", "warning", cluster.name)
       return
     await categorize_jobs(self.core, self.uid, cluster, jids, jobactions.marked_arrays(self.marked), after=lambda: clear_marks(self))
+
+  async def new_script(self):
+    """New job script… (the TUI's n of the job list): its dialog for this tab (web/newscript.py)"""
+    from .newscript import open_new_script
+    await open_new_script(self.panel)

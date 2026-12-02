@@ -36,10 +36,10 @@ def test_the_menu(check, core, monkeypatch, caplog):
     check("☰ Menu: first in the header (before slurp's logo and the tabs), as the terminal's", isinstance(first, ui.button) and first.text == "☰ Menu"
           and first.props.get("data-testid") == "menu", [type(e).__name__ for e in header.default_slot.children][:4])
     tips = [e.text for e in first.default_slot.children if isinstance(e, ui.tooltip)]
-    check("…its tooltip says what is in it", tips == ["categories, options"], tips)
+    check("…its tooltip says what is in it", tips == ["interactive job, new job script, categories, options"], tips)
     check("its entries: the terminal's order and groups, only what the web UI has (no entry that says 'not there')",
-          menu_entries(user) == ["◆ Categories", None, "⚙ Options"], menu_entries(user))
-    check("…each with its testid", sorted(view.menu_items) == ["categories", "options"]
+          menu_entries(user) == ["⌨ Interactive job", "✚ New job script", None, "◆ Categories", None, "⚙ Options"], menu_entries(user))
+    check("…each with its testid", sorted(view.menu_items) == ["categories", "interactive_job", "new_script", "options"]
           and view.menu_items["categories"].props.get("data-testid") == "menu-categories")
     with view.area: # (a test's call has not the page's context)
       view.show_cluster(11)
@@ -67,6 +67,8 @@ def test_no_tab(check, core, monkeypatch):
   async def scenario(user, server):
     view = await opened(user, server, core)
     check("no tab: Categories cannot be chosen, Options can", not view.menu_items["categories"].enabled and view.menu_items["options"].enabled)
+    check("…nor Interactive job and New job script (they act on a tab)", not view.menu_items["interactive_job"].enabled
+          and not view.menu_items["new_script"].enabled)
     await menu.categories(view)
     check("…and does nothing when it is all the same", opened_at == [])
   simulate(core, scenario)
