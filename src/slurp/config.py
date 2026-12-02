@@ -27,9 +27,14 @@ def load_config():
 
 def update_config(**changes):
   """Store settings (the others stay); written atomically, errors only logged"""
+  modify_config(lambda data: data.update(changes))
+
+def modify_config(change):
+  """change(data) on the stored settings as they are now, written at once (another writer of this process waits
+  meanwhile: what it wrote stays); written atomically, errors only logged"""
   with _lock:
     data = load_config()
-    data.update(changes)
+    change(data)
     path = config_path()
     try:
       os.makedirs(os.path.dirname(path), exist_ok=True)
