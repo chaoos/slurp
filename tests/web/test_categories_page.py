@@ -268,6 +268,15 @@ def test_offline(check, core):
     await press(core, win, win.reload)
     ok = await until(core, lambda: CV.RELOAD_OFFLINE in said(user), 2)
     check("Reload: the terminal's words, nothing read", ok and ("categories_reload", 11) in core.calls, said(user))
+    kept = "the cluster cannot be reached: the change is kept on the machine slurp runs on and written to the cluster with the next load"
+    core.category_answer = {"done": True, "result": "offline/new", "notices": [(kept, "warning", "", 8)]}
+    await press(core, win, win.new)
+    dialog = await until(core, lambda: dialogs(user), 2) and top(user)
+    field(dialog, CV.NAME_PLACEHOLDER).value = "offline/new"
+    emit(button(dialog, "Make it"), "click", {})
+    ok = await until(core, lambda: kept in said(user), 2)
+    check("a change while it cannot be reached: what the app says (kept on the machine slurp runs on), titled with the tab", ok
+          and changes(core)[-1] == ["add", "offline/new"], said(user))
   simulate(core, scenario)
 
 
