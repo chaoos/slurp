@@ -103,17 +103,20 @@ class StorageCommands:
     by, the page's web link; page: its client id, which says its own words) -> whether one ran"""
     return bool(await self.call(self.on_tab, uid, lambda cluster: self.app.scratch_abort(cluster, by or "", page)))
 
-  async def scratch_touch(self, uid, which, paths=(), exclude="", by="", page=None):
+  async def scratch_touch(self, uid, which, paths=(), exclude="", by="", page=None, directory=None):
     """Touch (after the terminal's question, SV.touch_question, asked in the page): which "touch-selected" /
     "touch-listed" (paths: those of the search's result) or "touch-all" (every file of the user in the search's
-    directory, without those the exclude regex matches); logged with who did it, told to every view, then the search
-    runs again -> None, or why not (no result, a path the result does not have, an exclude that is no regex)"""
+    directory, without those the exclude regex matches; directory: the one the page asked about); logged with who did
+    it, told to every view, then the search runs again -> None, or why not (no result, a path the result does not
+    have, a result of another directory, an exclude that is no regex)"""
     paths = [p for p in paths or [] if isinstance(p, str)]
     def touch(cluster):
       s = (self.app.scratch_searches or {}).get(cluster.uid)
       if s is None or s.result is None or s.result["error"]:
         return SV.SEARCH_FIRST
       if which == "touch-all":
+        if directory is not None and directory != s.result["directory"]: # (another view searched elsewhere meanwhile)
+          return SV.CHANGED
         if exclude and SV.exclude(exclude)[1]:
           return SV.exclude(exclude)[1]
         s.touch([], SV.touch_what(s.result), s.result["directory"], exclude or "", by or "", page)

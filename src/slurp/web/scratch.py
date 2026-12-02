@@ -20,7 +20,6 @@ LOG_IN_FIRST = "log in first" # (the terminal's)
 # where the terminal has a key, the web a control; what the web says that the terminal need not (drafts, for Roman's OK)
 SELECT_ALL = "Select all" # (the terminal's A)
 SELECT_ALL_TIP = "selects all files listed; again: none"
-CHANGED = "the search changed meanwhile (in another view): nothing touched; look at its result and touch again"
 
 # a cell: the age and the path coloured by how old the file is, as the terminal's
 CELL = ('<q-td :props="props" :class="[\'age\', \'path\'].includes(props.col.name) ? props.row.c : \'\'" '
@@ -267,10 +266,11 @@ class ScratchView:
     if not await confirm(title, message, button, "warning") or self.gone():
       return
     if self.result is not r: # (another view searched again meanwhile: what was asked is not what is there)
-      tell(CHANGED, "warning")
+      tell(SV.CHANGED, "warning")
       return
     try:
-      why = await self.core.scratch_touch(self.uid, which, paths, exclude if which == "touch-all" else "", by(self.view), self.client.id)
+      why = await self.core.scratch_touch(self.uid, which, paths, exclude if which == "touch-all" else "", by(self.view), self.client.id,
+                                          directory=r["directory"])
     except RuntimeError:
       return
     if why and not self.gone():

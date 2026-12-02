@@ -77,7 +77,7 @@ class Search:
     self.changed()
     return True
 
-  async def touch(self, uid, which, paths=(), exclude="", by="", page=None):
+  async def touch(self, uid, which, paths=(), exclude="", by="", page=None, directory=None):
     self.core.calls.append(("scratch_touch", uid, which, list(paths), exclude, by, page))
     text = SV.touched_text(len(paths), "")[0]
     self.core.server.push(None, "tab-notice", ("old files in scratch · daint", f"{text} {where_text(by)}", "information", 8))

@@ -83,7 +83,12 @@ def test_the_terminal_and_a_browser_share_the_search(check, monkeypatch, tmp_pat
       result = app.scratch_searches[local.uid].result
       check("…its result in the terminal's table too", ok and screen.query_one("#scratch-files").row_count == 4, result)
       now = time.time()
-      check("Touch all my files there except /keep/", await core.scratch_touch(local.uid, "touch-all", exclude="/keep/", by="w1", page="p1") is None)
+      from slurp import storageview as SV
+      check("Touch all my files there asked about another directory (another view searched elsewhere meanwhile): refused, nothing touched",
+            await core.scratch_touch(local.uid, "touch-all", by="w1", page="p1", directory=str(scratch / "keep")) == SV.CHANGED
+            and not app.scratch_searches[local.uid].touching and os.stat(scratch / "old.dat").st_atime < now - 80 * DAY)
+      check("Touch all my files there except /keep/", await core.scratch_touch(local.uid, "touch-all", exclude="/keep/", by="w1", page="p1",
+                                                                             directory=str(scratch)) is None)
       ok = await until(pilot, lambda: os.stat(scratch / "old.dat").st_atime > now - 60, 15)
       check("…every file of the user there touched (its access time), but the one the regex matches", ok
             and os.stat(scratch / "near.dat").st_atime > now - 60 and os.stat(scratch / "keep" / "kept.dat").st_atime < now - 70 * DAY

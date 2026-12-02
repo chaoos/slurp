@@ -291,7 +291,7 @@ def test_touch(check, core, caplog):
     press(window, button(dialog, "Touch"))
     ok = await until(core, lambda: len(calls(core, "scratch_touch")) == 3, 2)
     check("…the directory's files, the regex passed", ok and calls(core, "scratch_touch")[-1][2:5] == ("touch-all", [], "/keep/"), calls(core, "scratch_touch")[-1])
-    async def refuses(uid, which, paths=(), exclude="", by="", page=None):
+    async def refuses(uid, which, paths=(), exclude="", by="", page=None, directory=None):
       core.calls.append(("scratch_touch", uid, which, list(paths), exclude, by, page))
       return "the files to touch are not among those the search found: search again"
     core.scratch_touch = refuses
@@ -306,7 +306,7 @@ def test_touch(check, core, caplog):
     push(core, 11, res=result(), seq=3)
     await until(core, lambda: window.result is core.scratch_snap[11]["result"], 2)
     press(window, button(dialog, "Touch"))
-    ok = await until(core, lambda: scratch.CHANGED in notes(user), 2)
+    ok = await until(core, lambda: SV.CHANGED in notes(user), 2)
     check("the search changed while it asked: nothing touched, said so", ok and len(calls(core, "scratch_touch")) == n, notes(user))
     res = window.result
     push(core, 11, res=res, seq=4, touching=True, status=(SV.TOUCHING, "yellow"))

@@ -96,6 +96,7 @@ NO_SCRATCH = "$SCRATCH is not set on this cluster: type the directory and press 
 ABORTED = "search aborted"
 TOUCHING = "touching …"
 SEARCH_FIRST = "search first"
+CHANGED = "the search changed meanwhile (in another view): nothing touched; look at its result and touch again"
 SELECT_FIRST = ("select files first (click a row or Space; A selects all)", "select files first (click a row; Select all selects all)")
 TOUCH_BUTTONS = {"touch-selected": "Touch selected", "touch-listed": "Touch all listed", "touch-all": "Touch all my files there"}
 

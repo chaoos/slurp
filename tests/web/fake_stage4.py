@@ -134,7 +134,7 @@ class FakeStage4Commands:
     self.calls.append(("scratch_abort", uid, by, page))
     return True
 
-  async def scratch_touch(self, uid, which, paths=(), exclude="", by="", page=None):
+  async def scratch_touch(self, uid, which, paths=(), exclude="", by="", page=None, directory=None):
     self.calls.append(("scratch_touch", uid, which, list(paths), exclude, by, page))
     return None
 
