@@ -29,7 +29,21 @@ def home(monkeypatch, tmp_path):
   monkeypatch.setenv("PATH", "/usr/bin:/bin")
   if shutil.which("squeue"):
     pytest.skip("squeue is on PATH")
+  ssh_reads_home(home, monkeypatch)
   return home
+
+
+def ssh_reads_home(home, monkeypatch):
+  """ssh (ssh -G, the logins, the check) reads the test's ~/.ssh/config only: OpenSSH takes the user's config from
+  the home of the passwd entry, not from $HOME (a wrapper first on PATH gives it -F)"""
+  real = shutil.which("ssh")
+  if real is None:
+    return
+  wrapper = home.parent / "ssh-of-the-test" / "ssh" # (beside the home: its listing stays the test's)
+  wrapper.parent.mkdir(exist_ok=True)
+  wrapper.write_text(f'#!/bin/sh\nexec {real} -F "{home}/.ssh/config" "$@"\n')
+  wrapper.chmod(0o755)
+  monkeypatch.setenv("PATH", f"{wrapper.parent}:{os.environ['PATH']}")
 
 
 def web_runs(app, pages=None):

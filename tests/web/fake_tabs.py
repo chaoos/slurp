@@ -3,7 +3,9 @@
 too): its tabs are the core's rows with their ClusterState objects, added, changed and closed as the app does it in
 short (the real app's own handling: tests/ui/test_web_core_tabs.py). What a command asks of the machine (ssh -G, the
 ssh process's TCP connection) is answered from the test's knobs; the form's own looks (~/.ssh/config, the site packs,
-a directory's listing, whether an identity file is there) are the real ones, in the test's HOME and XDG directories.
+a directory's listing, whether an identity file is there, ssh -G) are the real ones, in the test's HOME and XDG
+directories (tabskit.ssh_home: ssh itself reads the user's config from the passwd entry's home, so a wrapper gives it
+the test's).
 
 A test's knobs (core.xfer is the stand-in app):
   core.xfer.unsaved: {a tab's uid: [the scripts with unsaved edits in slurp's terminal]} (a browser cannot close it)

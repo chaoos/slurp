@@ -143,8 +143,17 @@ def test_the_identity_files_are_looked_at_in_a_thread(check, core, monkeypatch, 
   simulate(core, scenario)
 
 
-def test_add_save_close(check, core):
+def test_ssh_reads_the_tests_config_only(check, monkeypatch, tmp_path):
+  """What the form's looks run of ssh (ssh -G: what applies) reads the test's ~/.ssh/config, not the user's"""
+  ssh_home(tmp_path, monkeypatch, config="Host only-in-the-test\n  HostName 192.0.2.7\n  Port 2207\n")
+  conf = SF.config_look("only-in-the-test", {})["conf"]
+  check("ssh -G of a Host of the test's config: its settings", conf is not None and conf.get("hostname") == ["192.0.2.7"]
+        and conf.get("port") == ["2207"], conf and (conf.get("hostname"), conf.get("port")))
+
+
+def test_add_save_close(check, core, monkeypatch, tmp_path):
   from test_pages import simulate
+  ssh_home(tmp_path, monkeypatch) # (its forms look at ~/.ssh/config and run ssh -G: the test's, not the user's)
   local, daint, jureca = with_tabs(core)
   core.rows[1] = dict(core.rows[1], in_tui=True)
   async def scenario(user, server):

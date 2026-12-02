@@ -2,11 +2,18 @@
 would read it as an option of its own: -oProxyCommand=… runs a command on the machine slurp runs on)"""
 import asyncio
 
+from test_web_core_tabs import ssh_reads_home
+
 from slurp.ui.app import Slurp
 from slurp.ui.screens.dialogs import AddClusterScreen
 
 
-def test_a_dash_first_is_refused(check, monkeypatch):
+def test_a_dash_first_is_refused(check, monkeypatch, tmp_path):
+  home = tmp_path / "home"
+  (home / ".ssh").mkdir(parents=True)
+  (home / ".ssh" / "config").write_text("")
+  monkeypatch.setenv("HOME", str(home))
+  ssh_reads_home(home, monkeypatch) # (the form's ssh -G: the test's config, not the user's)
   monkeypatch.setattr(Slurp, "activate_cluster", lambda app, index, **kw: setattr(app, "cluster_index", index)) # (no login in the test)
   async def main():
     app = Slurp()
