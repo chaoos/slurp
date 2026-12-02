@@ -470,7 +470,10 @@ class Slurp(TransfersTab, App):
 
   def login(self, cluster, show=True):
     """Start the SSH session of a tab. Its prompts appear in the terminal pane: right away if show (the user selected
-    the tab), else only if the login takes more than a moment (an automatic reconnect that needs a password)."""
+    the tab), else only if the login takes more than a moment (an automatic reconnect that needs a password). A tab
+    that is closed (another view closed it under a window of it) logs in no more"""
+    if cluster not in self.clusters:
+      return
     if cluster.connection is None:
       cluster.connection = new_session(cluster)
     c = cluster.connection
@@ -920,6 +923,7 @@ class Slurp(TransfersTab, App):
     """Close a tab: its loads, shells and SSH session end"""
     if cluster not in self.clusters:
       return
+    self.close_windows_of(cluster)
     index = self.clusters.index(cluster)
     current = cluster is self.cluster and not self.in_transfers
     if cluster.loader is not None:
@@ -958,6 +962,21 @@ class Slurp(TransfersTab, App):
     self.refresh_status()
     self.save_tabs()
     self.tab_said(cluster.name, SF.closed_notice(cluster.name, by), by)
+
+  def close_windows_of(self, cluster):
+    """The terminal's windows of a tab that closes (its connection window, its SSH settings, its drive, …: a dialog
+    that holds the tab) close with it, with the dialogs over them (a check's command ends): a browser closes a tab
+    while the terminal has one open (before the web UI only the terminal's ✕ closed a tab, which no dialog leaves
+    reachable), and the window's buttons would act on a tab that no view has any more"""
+    stack = self.screen_stack
+    at = next((i for i, s in enumerate(stack) if i and isinstance(s, ModalScreen) and getattr(s, "cluster", None) is cluster), None)
+    if at is None:
+      return
+    for screen in reversed(stack[at:]):
+      session = getattr(screen, "session", None)
+      if isinstance(session, TerminalSession) and not session.done:
+        session.terminate()
+      screen.dismiss()
 
   def save_tabs(self):
     """The open tabs (and which one is shown, their choices, their subtabs) in the config, for the next start"""
@@ -1063,7 +1082,9 @@ class Slurp(TransfersTab, App):
   def reconnect(self, cluster, show=True, by=None):
     """End the session of a tab (if any) and log in again. show False (another view asked: a browser's Reconnect): the
     login does not take the terminal's pane; it shows here once it waits for input, as an automatic reconnect's. The
-    views showing the tab are told (by: who asked, tab_told)"""
+    views showing the tab are told (by: who asked, tab_told). A tab that is closed: nothing"""
+    if cluster not in self.clusters:
+      return
     if cluster.connection is not None:
       cluster.connection.event("reconnect requested")
     if cluster.login_terminal is not None:
@@ -1086,9 +1107,10 @@ class Slurp(TransfersTab, App):
 
   def disconnect(self, cluster, by=None, tell=False):
     """End the session of a tab; it stays disconnected until Connect or Reconnect is pressed. tell: someone asked for
-    it (Disconnect): the views showing the tab are told (by: who, tab_told)"""
+    it (Disconnect): the views showing the tab are told (by: who, tab_told). A tab that is closed: nothing (its
+    session ended with it)"""
     c = cluster.connection
-    if c is None:
+    if c is None or cluster not in self.clusters:
       return
     if tell:
       self.tab_told(cluster, CV.disconnect_notice(cluster.name, by), by)
@@ -1444,6 +1466,8 @@ class Slurp(TransfersTab, App):
   def action_cluster_drive(self, cluster=None):
     """The login directory of the tab (None: the current one) as a drive for the user's own machine (SFTP)"""
     cluster = cluster or self.cluster
+    if cluster not in self.clusters:
+      return
     if cluster.destination and (cluster.connection is None or not cluster.connection.ready):
       self.notify(f"{cluster.name}: log in first", severity="warning")
       return
@@ -1559,7 +1583,9 @@ class Slurp(TransfersTab, App):
 
   def mount_drive(self, cluster, path, read_only, remote=None, tell=None):
     """remote: the directory of the cluster (None: as before; "": the login directory); tell: of the browser that
-    asked (how it went is said there too)"""
+    asked (how it went is said there too). A tab that is closed mounts nothing (its drive ended with it)"""
+    if cluster not in self.clusters:
+      return
     drive = self.drive_of(cluster)
     self.drive_asked(drive, tell, "mounted")
     self.drive_task(cluster, drive.mount(path, read_only, getattr(cluster, "sftp_server", ""), remote), tell=tell)
@@ -1570,6 +1596,8 @@ class Slurp(TransfersTab, App):
     self.drive_task(cluster, drive.unmount(lazy), tell=tell)
 
   def remount_drive(self, cluster, tell=None):
+    if cluster not in self.clusters:
+      return
     drive = self.drive_of(cluster)
     self.drive_asked(drive, tell, "mounted") # (its unmount is said there too, then its mount)
     self.drive_task(cluster, drive.remount(), tell=tell)

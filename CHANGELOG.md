@@ -71,7 +71,9 @@ version may need the helper of the same version).
   does to a tab is said to the browsers the same way. A tab's **SSH settings…** are no longer saved over what another
   view saved while the form was open: Save says that they were changed meanwhile, and the form stays. The connection
   window of a cluster's tab that has no session yet (one opened from the Endpoints before it was ever shown) says
-  *not connected* in its title; it said *local*.
+  *not connected* in its title; it said *local*. A tab closed from a browser closes the terminal's windows of it (its
+  connection window with a check over it, its SSH settings, its drive), and what such a window would still do to the
+  closed tab does nothing (Reconnect, Disconnect, Mount): its Reconnect logged in again for a tab no view had.
 - New SSH connection, **From a site**: a user filled in before the site is chosen is followed by the site's jump
   host and its command before the login when it is changed afterwards (they kept the first user: *bob@ela.cscs.ch*
   stayed when the user became *alice*).
