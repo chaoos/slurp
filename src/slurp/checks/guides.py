@@ -1,5 +1,6 @@
 """The guides (F1): how to use a Slurm cluster well, with this cluster's numbers. Links: rule:R01 opens the rule in
-the catalogue, #anchor goes to a heading of the guides."""
+the catalogue, #anchor goes to a heading of the guides. web=True: for a page of the web UI, where the terminal's words
+name its keys or its job window (WEB_WORDS)."""
 
 
 from . import engine as checks
@@ -18,7 +19,20 @@ def topology_table(facts):
 def rule_list(prefix):
   return "\n".join(f"- [{r.id}](rule:{r.id}) **{r.title}.** {r.implies}" for r in checks.RULES.values() if r.id.startswith(prefix))
 
-def guides_markdown(facts=None, cluster=""):
+# the guides' words that name the terminal's keys or windows, and the web's
+WEB_WORDS = [("(or *Interactive job*, `i` in the job list)", "(or *Interactive job* in the ☰ Menu)"),
+             ("(`n` in the job list)", "(**New job script…** above the job list, or the ☰ Menu)"),
+             ("**Quota** (`Q`) shows yours, **Old scratch files** (`X`) what the purge would take.",
+              "**Quota** (☰ Menu) shows yours, **Old files in scratch** (☰ Menu) what the purge would take."),
+             ("job window", "job view")]
+
+def guides_markdown(facts=None, cluster="", web=False):
+  text = guides_text(facts, cluster)
+  for terminal, words in WEB_WORDS if web else ():
+    text = text.replace(terminal, words)
+  return text
+
+def guides_text(facts, cluster):
   site = (facts.site if facts else {}) or {}
   p = facts.partition() if facts else None
   domains = site.get("numa_domains") or (p.sockets if p else 0) or 2

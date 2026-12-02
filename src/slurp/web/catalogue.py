@@ -21,13 +21,12 @@ NAME = "rules" # (its subtab's, one per tab)
 LABEL = f"{ICONS['rules'][0]} Rule catalogue" # (the terminal's subtab: its icon and title)
 TITLE = "Rule catalogue"
 SEARCH = "search the rules: words, an id (E01), a severity …" # (the terminal's, without its keys: / and Esc clears)
-NO_MATCH = ("(Esc shows all)", "(clear the search to show all)") # (the terminal's words, the web's)
 INACTIVE = "opacity: 0.45" # (the terminal's text-opacity 45%)
 
 
 def web_markdown(text):
   """A part of the catalogue as a page shows it: slurp's links kept, the web's words where the terminal names a key"""
-  return own_links(keyless(text).replace(*NO_MATCH))
+  return own_links(keyless(text))
 
 @lru_cache(maxsize=512)
 def section_html(markdown):

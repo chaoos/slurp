@@ -1437,7 +1437,7 @@ def rules_markdown(facts=None, where="", query="", window=True):
     out += [f"**Site pack:** {site}." if site else f"**Site pack:** none for {where or 'this cluster'} (only what slurp finds itself).", ""]
   if query.strip():
     count = sum(rule_matches(r, query) for r in RULES.values())
-    out += [f"**Search:** {count} of {len(RULES)} rules match “{query.strip()}”" + ("" if count else " (Esc shows all)") + ".", ""]
+    out += [f"**Search:** {count} of {len(RULES)} rules match “{query.strip()}”" + ("" if count else " (Esc shows all)" if window else " (clear the search to show all)") + ".", ""]
   for cat, name in CATEGORIES.items():
     in_category = [r for r in RULES.values() if r.category == cat and (not query.strip() or rule_matches(r, query))]
     if not in_category:
