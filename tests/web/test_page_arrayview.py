@@ -137,14 +137,14 @@ def test_the_array(check, core, lab):
     from nicegui import ui
     heads = [texts(head) for head in view.groups_box.descendants() if isinstance(head, ui.row)]
     ids = [e for e in view.groups_box.descendants() if isinstance(e, ui.html)]
-    check("by state: running first, each state with its symbol and how many", heads[0].startswith("▶ RUNNING  30 tasks")
-          and heads[1].startswith("◷ PENDING (Priority)  10 tasks") and heads[-1].startswith("✗ FAILED (exit 2:0)  5 tasks"), heads)
+    check("by state: running first, each state with its badge and how many", heads[0].startswith("RUNNING  30 tasks")
+          and heads[1].startswith("PENDING (Priority)  10 tasks") and heads[-1].startswith("FAILED (exit 2:0)  5 tasks"), heads)
     check("…their ids, each one to click (one element for all of them), and as ranges", ids[0].content.startswith("<u>1</u>, <u>2</u>, <u>3</u>")
           and "= 1-30" in texts(view.groups_box), ids[0].content[:60])
     rows = {r["key"]: r for r in view.table.rows}
     cells = lambda key: [rows[key][k] for k in ("task", "state", "exit", "wait")]
-    check("the tasks: every one in a table, its state, exit code, queue wait", len(rows) == 150 and cells("17") == ["9600_17", "▶ RUNNING", "0:0", "5 min"]
-          and cells("132")[1:3] == ["✗ FAILED", "2:0"] and rows["145"]["state"] == "◷ PENDING (Priority)" and rows["145"]["start"].startswith("~"),
+    check("the tasks: every one in a table, its state, exit code, queue wait", len(rows) == 150 and cells("17") == ["9600_17", "RUNNING", "0:0", "5 min"]
+          and cells("132")[1:3] == ["FAILED", "2:0"] and rows["145"]["state"] == "PENDING (Priority)" and rows["145"]["state_c"] == "slurp-badge b-info" and rows["145"]["start"].startswith("~"),
           (cells("17"), cells("132"), rows["145"]))
     check("…their progress as in the job list (completed full, failed empty, pending none, a running one's n/N)",
           rows["100"]["progress"] == 1 and rows["132"]["progress"] == 0 and rows["145"]["progress"] is None and rows["17"]["progress"] == 0.37,
@@ -179,7 +179,7 @@ def test_the_array(check, core, lab):
     check("by state: a click on an id opens that task's job view", ok, subtab_labels(user))
 
     user.javascript_rules[re.compile(r"if \(window\.isSecureContext.*writeText\(\"(.*)\"\)", re.S)] = lambda m: m.group(1) == "132,134,136,138,140"
-    copy = next(b for b in view.groups_box.descendants() if isinstance(b, ui.button) and texts(b.parent_slot.parent).startswith("✗ FAILED (exit 2:0)"))
+    copy = next(b for b in view.groups_box.descendants() if isinstance(b, ui.button) and texts(b.parent_slot.parent).startswith("FAILED (exit 2:0)"))
     emit(copy, "click", {})
     await user.should_see("copied 5 ids of array 9600 (FAILED (exit 2:0)) (the browser's clipboard)")
     check("Copy ids: the ids of the state, to the browser's clipboard", True)
@@ -192,7 +192,7 @@ def test_the_array(check, core, lab):
     by_hand()[0].parent_slot.parent.parent_slot.parent.close() # (its dialog)
     await until(lambda: not by_hand())
     other = [b for b in view.groups_box.descendants() if isinstance(b, ui.button)
-             and not texts(b.parent_slot.parent).startswith("✗ FAILED (exit 2:0)")][0] # (a state's ids, not to the clipboard)
+             and not texts(b.parent_slot.parent).startswith("FAILED (exit 2:0)")][0] # (a state's ids, not to the clipboard)
     emit(other, "click", {})
     dialogs = lambda: [d for d in user.client.elements.values() if isinstance(d, ui.dialog) and d.value]
     ok = await until(dialogs)
@@ -262,7 +262,7 @@ def test_cancel_and_reload(check, core, lab):
     view.last_refresh -= 1_000_000 # (its automatic reload is due)
     view.tick()
     check("the automatic reload when it is due (counted from this view's last one)", await until(lambda: len(made["loads"]) == loads + 1)
-          and view.countdown.text.startswith("⟳ "), view.countdown.text)
+          and ":" in view.countdown.text and view.countdown.props.get("icon") == "sym_o_refresh", view.countdown.text)
     cluster.categories.cancel_reason("9600", {"reason": "other", "text": "kept by another view"})
     server.push(10, "jobs") # (as the app publishes a change of the tab's categories)
     ok = await until(lambda: "kept by another view" in texts(view.info))

@@ -7,12 +7,12 @@ the rows in sight (virtual scroll), the ids of a state as one element."""
 
 import time
 
+from . import joblist as joblist_web
 from . import theme
 from .help import help_button
 from .. import arrayview, joblist
 from ..cluster import remote
 from ..cluster.jobs import annotate, array_overview, compress_array_ids, load_jobs
-from ..resources import icons
 from .cancel import cancel_array
 from .joblist import HEADER_CELL, PROGRESS_CELL, STYLE_CLASS
 from .toast import toast
@@ -26,10 +26,9 @@ IDS_CLICK = "(e) => { if (e.target.tagName === 'U') emit(e.target.textContent) }
 # the TUI's help of the array window, its keys named by their controls (a draft, for Roman's OK; plain text in M1)
 
 
-def state_label(state):
-  """A Slurm state with its symbol in front (the TUI's plain set)"""
-  symbol = icons.ICONS.get(icons.state_icon(state), ("",))[0]
-  return f"{symbol} {state}" if symbol else state
+# a task's state in the table: a badge with its icon (the job list's), the row carrying its class and icon
+STATE_CELL = ('<q-td :props="props"><span v-if="props.value" :class="props.row.state_c">'
+              '<q-icon v-if="props.row.state_i" :name="props.row.state_i" class="slurp-pi"/>{{ props.value }}</span></q-td>')
 
 
 def bar(progress):
@@ -79,7 +78,7 @@ class ArrayView:
         with ui.column().classes("gap-1 items-stretch"):
           with ui.row().classes("gap-1 no-wrap"):
             ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense").classes("col-grow")
-            self.countdown = ui.button("⟳", on_click=self.panel.jobs.toggle_auto_refresh).props("flat dense no-caps") \
+            self.countdown = ui.button("", icon=theme.icon("reload"), on_click=self.panel.jobs.toggle_auto_refresh).props("flat dense no-caps").classes("slurp-countdown") \
               .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
             help_button("ArrayScreen") # (its help: helptexts_web, the web's wording of the terminal's)
           ui.button("Copy all ids", icon=theme.icon("copy"), on_click=busy_click(self.copy_all)).props("no-caps dense outline")
@@ -99,6 +98,7 @@ class ArrayView:
       ui.timer(1.0, self.tick) # (in its box: they end with the subtab)
       ui.timer(5.0, self.refresh_progress) # (the job list reads the progress of running tasks)
     self.table.add_slot("body-cell-progress", PROGRESS_CELL)
+    self.table.add_slot("body-cell-state", STATE_CELL)
     self.table.add_slot("header-cell", HEADER_CELL)
     self.table.on("sort", lambda e: self.sort_by(e.args))
     self.table.on("rowClick", lambda e: self.open_task(e.args[1]["key"]) if len(e.args) > 1 and e.args[1] else None, [[], ["key"], None])
@@ -165,7 +165,7 @@ class ArrayView:
     now = time.time()
     if on and self.last_refresh + every - now <= 0 and self.unreachable() is None:
       self.reload()
-    self.countdown.text = joblist.countdown(on, every, self.last_refresh, now, None)
+    self.countdown.text = theme.countdown(joblist.countdown(on, every, self.last_refresh, now, None))
     if self.fetching:
       self.show_info()
 
@@ -232,7 +232,7 @@ class ArrayView:
       for group, ids in groups:
         with ui.column().classes("w-full gap-0"):
           with ui.row().classes("items-center w-full gap-0"):
-            ui.label(state_label(group)).classes(STYLE_CLASS[joblist.state_style(group)])
+            joblist_web.badge(group)
             ui.label(f"  {len(ids)} task{'s' if len(ids) != 1 else ''}").style("white-space: pre")
             ui.space()
             ui.button("Copy ids", icon=theme.icon("copy"), on_click=lambda _, g=group: self.copy(self.groups.get(g, []), g)).props("flat dense no-caps") \
@@ -247,7 +247,7 @@ class ArrayView:
   # ---- the tasks as a table (sorted here: the TUI's order of times and durations)
   def columns(self):
     return [{"name": key, "label": arrayview.header_label(key, label, *self.sort), "field": key, "align": "left",
-             **({":classes": "row => row.state_class"} if key == "state" else {})} for key, label in arrayview.TASK_COLUMNS]
+             } for key, label in arrayview.TASK_COLUMNS]
 
   def progress(self):
     """(index, task) -> the task's progress, as the tab's job list has it now"""
@@ -261,8 +261,8 @@ class ArrayView:
     rows = []
     for i, t in sorted(tasks.items(), key=arrayview.task_sort_key(self.sort[0], progress_of), reverse=self.sort[1]):
       cells = arrayview.task_cells(self.array_id, i, t)
-      rows.append({"key": str(i), **cells, "state": state_label(cells["state"]), "state_class": STYLE_CLASS[joblist.state_style(t["state"])],
-                   "progress": bar(progress_of(i, t))})
+      part = joblist_web.state_part(cells["state"])
+      rows.append({"key": str(i), **cells, "state_c": part["c"], "state_i": part["i"], "progress": bar(progress_of(i, t))})
     columns = self.columns()
     if columns != self.table.columns:
       self.table.columns = columns
