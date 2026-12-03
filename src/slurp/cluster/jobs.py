@@ -349,12 +349,12 @@ class Job:
     return is_time(self.rec["Start"]) and self.rec["Start"] <= datetime.now().isoformat()
 
   def stdout_path(self):
-    pat = self.rec["StdOut"]
+    pat = self.rec.get("StdOut") # (a record without it: none)
     return sl.expand_filename(pat, self.rec) if pat and pat != "(null)" else None
 
   def stderr_path(self):
     """Path of the error file, None if there is none or it is the output file"""
-    pat = self.rec["StdErr"]
+    pat = self.rec.get("StdErr")
     if not pat or pat == "(null)":
       return None
     path = sl.expand_filename(pat, self.rec)
@@ -742,7 +742,7 @@ def array_task_states(parent_id):
 
 def err_status(job, sizes=None):
   """("file", size) of the error file, or why there is none; sizes: known sizes by path (None: missing)"""
-  if not (job.rec["StdOut"] or job.rec["StdErr"]) or not job.started:
+  if not (job.rec.get("StdOut") or job.rec.get("StdErr")) or not job.started:
     return (None, 0)
   if job.merged():
     return ("merged", 0)
