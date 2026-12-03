@@ -24,6 +24,9 @@ SELECT_ALL_TIP = "selects all files listed; again: none"
 CELL = ('<q-td :props="props" :class="[\'age\', \'path\'].includes(props.col.name) ? props.row.c : \'\'" '
         'style="white-space: pre">{{ props.value }}</q-td>')
 
+# the mark of a file: a check, where the column's marks have its key (a click sends the column, not every row again)
+MARK_CELL = '<q-td :props="props"><q-icon v-if="(props.col.marks || []).includes(props.row.key)" name="sym_o_check" size="18px" class="text-primary"/></q-td>'
+
 
 def open_scratch(panel):
   """Old files in scratch of the panel's tab: its subtab (one per tab; open already: shown). A tab that is not
@@ -90,6 +93,7 @@ class ScratchView:
         .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 300px)" '
                                  'data-testid="scratch-files"')
       self.table.add_slot("body-cell", CELL)
+      self.table.add_slot("body-cell-mark", MARK_CELL)
       self.table.on("rowClick", lambda e: self.toggle((e.args[1] or {}).get("key") if len(e.args) > 1 else None))
     self.unsubscribe = self.view.hub.subscribe(self.client, self.uid, "scratch", self.changed)
     self.forget = when_gone(self.client, self.leave) # (the page gone: the core is told, also without its panel's end)
@@ -191,7 +195,9 @@ class ScratchView:
       return
     from .job_actions import STYLES
     shown, days = self.visible(), self.days()
-    self.table.rows = [{**row, "c": STYLES.get(row["level"], "")} for row in SV.scratch_rows(r, shown, self.selected, days)]
+    self.table.rows = [{**{k: v for k, v in row.items() if k != "mark"}, "c": STYLES.get(row["level"], "")}
+                       for row in SV.scratch_rows(r, shown, self.selected, days)]
+    self.show_marks()
     self.table.update()
     self.say(*SV.status(r, shown, days))
 
@@ -234,10 +240,13 @@ class ScratchView:
     if not isinstance(key, int) or self.result is None or not 0 <= key < len(self.result["files"]):
       return
     self.selected.symmetric_difference_update({key})
-    for row in self.table.rows:
-      if row["key"] == key:
-        row["mark"] = "✓" if key in self.selected else ""
-    self.table.update()
+    self.show_marks()
+
+  def show_marks(self):
+    """The files marked: the mark column carries their keys"""
+    marks = sorted(self.selected)
+    if any(c["name"] == "mark" and c.get("marks") != marks for c in self.table.columns):
+      self.table.columns = [dict(c, marks=marks) if c["name"] == "mark" else c for c in self.table.columns]
 
   def select_all_pressed(self):
     """All files listed marked; all of them marked already: none (the terminal's A)"""

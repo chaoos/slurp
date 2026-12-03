@@ -68,7 +68,8 @@ def click_row(window, name):
   emit(window.table, "rowClick", [{}, row, 0])
 
 def marked(window):
-  return [p for p, r in zip(paths(window), window.table.rows) if r["mark"] == "✓"]
+  marks = next(c for c in window.table.columns if c["name"] == "mark").get("marks") or [] # (the column carries the keys marked)
+  return [p for p, r in zip(paths(window), window.table.rows) if r["key"] in marks]
 
 def press(window, b):
   emit(b, "click", {})
@@ -142,7 +143,7 @@ def test_the_result(check, core, caplog):
           "keep/kept.dat": "red", "old2.dat": "red", "near.dat": "yellow", "new.dat": ""}, levels(window))
     check("…the age and the path coloured so (the row's class)", [r["c"] for r in window.table.rows] == ["text-red-8"] * 3 + ["text-amber-9", ""])
     first = window.table.rows[0]
-    check("…the terminal's cells", first["age"] == "90 d" and first["size"] == "1.0 kB" and first["mark"] == "" and len(first["atime"]) == 16, first)
+    check("…the terminal's cells", first["age"] == "90 d" and first["size"] == "1.0 kB" and "mark" not in first and len(first["atime"]) == 16, first)
     status = window.status.text
     check("…the status: the count, red and yellow, bold red while some are old", status.startswith(f"5 files (5.0 kB) of the user in {DIR}, all listed")
           and "3 not used for more than 30 days (red)" in status and "1 close to it (yellow)" in status and "text-red-8" in window.status.classes
