@@ -163,7 +163,7 @@ class TransferList:
         finally:
           self.reloading = False
       background_tasks.create(due(), name="transfers reload")
-    self.countdown.text = theme.countdown(joblist.countdown(on, every, last, now, None))
+    theme.show_countdown(self.countdown, on, every, last, now, None)
 
   # ---- this browser's view of it
   def sort_by(self, key):

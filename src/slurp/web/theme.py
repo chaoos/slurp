@@ -189,9 +189,24 @@ def dark(config):
   """The page's dark mode from the config's "web_theme": None follows the browser's system (Quasar's auto)"""
   return {"light": False, "dark": True}.get((config or {}).get("web_theme"))
 
+# the countdowns to the next refresh count down in the browser (show_countdown): data-countdown="<deadline>:<seconds
+# left when it was sent>"; the seconds are counted from when the page got them (no clock of the server's needed)
+COUNTDOWN_JS = """<script>
+setInterval(() => {
+  for (const el of document.querySelectorAll("[data-countdown]")) {
+    const key = el.getAttribute("data-countdown");
+    if (el._slurpKey !== key) { el._slurpKey = key; el._slurpLeft = +key.split(":")[1]; el._slurpAt = performance.now(); }
+    const left = Math.max(0, Math.ceil(el._slurpLeft - (performance.now() - el._slurpAt) / 1000));
+    const text = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
+    const label = el.querySelector(".q-btn__content .block");
+    if (label && label.textContent !== text) label.textContent = text;
+  }
+}, 250);
+</script>"""
+
 def head():
-  """What the page's head gets: the tokens and the shared classes"""
-  return f"<style>{CSS}</style>"
+  """What the page's head gets: the tokens and the shared classes, the countdowns' script"""
+  return f"<style>{CSS}</style>{COUNTDOWN_JS}"
 
 def colors():
   """Quasar's brand colours as the page's: the accent as primary, the grounds of dark mode as the tokens'"""
@@ -225,6 +240,23 @@ def badge_class(style):
 def countdown(text):
   """The words of the terminal's countdown (⟳ 0:42, ⟳ off, ⟳ <why it waits>) without its ⟳: the pill's icon says it"""
   return text.removeprefix("⟳").strip()
+
+def show_countdown(button, on, every, last, now, waits=None):
+  """A countdown pill (each second, from the view's tick): while it counts to a known moment, the browser counts
+  (COUNTDOWN_JS) and the server sends only a new moment; off or waiting: its words, when they change"""
+  import math
+  from .. import joblist
+  text = countdown(joblist.countdown(on, every, last, now, waits))
+  counting = bool(on and last and not waits)
+  state = ("count", round(last + every, 3)) if counting else ("words", text)
+  if getattr(button, "slurp_count", None) == state:
+    return
+  button.slurp_count = state
+  button.text = text
+  if counting:
+    button.props(f'data-countdown="{state[1]}:{max(0, math.ceil(last + every - now))}"')
+  else:
+    button.props(remove="data-countdown")
 
 def icon(name):
   """A concept's icon, as Quasar names it ("" when it has none)"""

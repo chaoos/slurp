@@ -165,7 +165,7 @@ class ArrayView:
     now = time.time()
     if on and self.last_refresh + every - now <= 0 and self.unreachable() is None:
       self.reload()
-    self.countdown.text = theme.countdown(joblist.countdown(on, every, self.last_refresh, now, None))
+    theme.show_countdown(self.countdown, on, every, self.last_refresh, now, None)
     if self.fetching:
       self.show_info()
 

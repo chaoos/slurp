@@ -328,7 +328,7 @@ class JobList:
     if on and due and waits is None:
       from nicegui import background_tasks
       background_tasks.create(self.core.refresh_due(self.uid), name="job list refresh")
-    self.countdown.text = theme.countdown(joblist.countdown(on, every, last, now, waits if due else None))
+    theme.show_countdown(self.countdown, on, every, last, now, waits if due else None)
 
   # ---- this browser's view of it
   def sort_by(self, key):

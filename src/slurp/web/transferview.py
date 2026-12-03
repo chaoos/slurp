@@ -289,7 +289,7 @@ class TransferView:
         finally:
           self.reloading = False
       background_tasks.create(due(), name="transfer reload")
-    self.countdown.text = theme.countdown(joblist.countdown(on, every, last, now, None))
+    theme.show_countdown(self.countdown, on, every, last, now, None)
 
   # ---- what acts on it (the terminal's questions and messages; the app's commands, by its id)
   def tell(self, message, severity="warning", t=None):

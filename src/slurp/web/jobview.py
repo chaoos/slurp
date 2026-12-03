@@ -181,7 +181,7 @@ class JobView:
     if on and not self.loading and self.last_refresh + every - now <= 0:
       self.last_refresh = now
       self.load(refresh_job=True)
-    self.countdown.text = theme.countdown(joblist.countdown(on, every, self.last_refresh, now, None))
+    theme.show_countdown(self.countdown, on, every, self.last_refresh, now, None)
 
   # ---- what it shows
   def show_job(self):
