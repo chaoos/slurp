@@ -9,6 +9,7 @@ from .. import joblist
 from ..resources import icons
 from ..cluster.jobs import COLLAPSE_MIN, array_task_id, collapse_arrays, fmt_time, progress_for_job
 from . import theme
+from .busy import busy_click
 from .help import help_button
 from .toast import toast
 
@@ -184,7 +185,11 @@ class JobList:
           self.load_spin = ui.spinner(size="1em").props('data-testid="load-spin"') # (while the list loads)
           self.load_spin.visible = False
           self.load = ui.label("").classes("text-amber-9")
-      self.no_slurm = ui.markdown("").classes("q-pa-lg text-center text-grey-7 w-full")
+      # (an empty state, as the page's without tabs: an icon, what it is, Reload)
+      with ui.column().classes("w-full items-center q-pa-xl gap-2 text-center").props('data-testid="no-slurm"') as self.no_slurm_box:
+        ui.icon(theme.icon("cluster"), size="48px").classes("text-grey-6")
+        self.no_slurm = ui.markdown("").classes("text-grey-7").style("max-width: 60ch")
+        ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload_or_abort)).props("no-caps unelevated color=primary")
       with ui.column().classes("w-full gap-2 q-pa-sm").props('data-testid="jobs-skeleton"') as self.skeleton: # (the first load: rows to come)
         for width in (100, 92, 97, 85, 95, 88):
           ui.skeleton("text", height="18px").style(f"width: {width}%")
@@ -293,7 +298,7 @@ class JobList:
     no_slurm = cluster.no_slurm
     self.no_slurm.content = (f"**No Slurm on {where}**\n\nsqueue is not found there, so there are "
                              "no jobs to list.\n\n**Reload** looks again (e.g. after module load slurm)." if no_slurm else "")
-    self.no_slurm.visible = no_slurm and not self.centred
+    self.no_slurm_box.visible = no_slurm and not self.centred
     self.table.visible = not no_slurm and not self.centred
     self.tick()
 
