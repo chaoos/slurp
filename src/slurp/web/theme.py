@@ -120,6 +120,8 @@ body .bg-cyan-1 { background: var(--s-cyan-bg) !important; }
 .slurp-badge.b-warn { background: var(--s-warn-bg); color: var(--s-warn); }
 .slurp-badge.b-run { background: var(--s-run-bg); color: var(--s-run); }
 .slurp-badge.b-info { background: var(--s-info-bg); color: var(--s-info); }
+/* an icon's ligature name ("list", "refresh") is no text to copy: a selection leaves it out */
+.q-icon { user-select: none; -webkit-user-select: none; }
 .slurp-pi { font-size: 1.15em; margin-right: .3em; vertical-align: -.2em; }
 .slurp-badge .slurp-pi { margin-right: 0; font-size: 14px; vertical-align: 0; }
 
