@@ -1,7 +1,7 @@
 """The Checks of a job (the TUI's #checks-bar and FindingsView, ui/screens/job.py and ui/screens/checks.py): Check,
 Placement, Fixed copy…, What changed, Rule catalogue, the summary line and one entry per finding (slurp/findings.py
-says what they say); and, the owner's addition, the checked script read only with line numbers, the lines of the
-findings marked, each reachable from its finding.
+says what they say). The script itself is not shown, as in the terminal's job window (its script view shows it, with
+Go to line).
 
 A job's check is shared by its views (ui/webcore_checks.py): this view shows the latest one, its own (on open and on
 Check, with the tab's connection) or another view's (the TUI's job window, another browser: the tab's topic "checks")."""
@@ -13,7 +13,7 @@ from ..checks import placement
 from ..cluster import remote
 from ..cluster.jobs import FAILED_JOB_STATES
 from ..state import log
-from .findings_list import FindingsList, fix_preview, mark_lines, show_parts # (also the script view's)
+from .findings_list import FindingsList, fix_preview, show_parts
 from .jobview import SECTION
 from .help import help_corner
 from .toast import toast
@@ -33,8 +33,6 @@ class ChecksSection:
     self.running = None  # this view's own check while it runs (its results follow: other views' are not shown)
     self.got = False     # …something of it came
     self.opened = False  # the checks ran when the job opened
-    self.at_line = None  # the line of the script a finding went to (marked)
-    self.script = None   # the checked script, read only (made with the first one)
     with ui.row().classes("items-center gap-2 w-full") as self.bar: # (also the place of the dialogs: they stay while it does)
       ui.label("Checks").classes(SECTION)
       ui.button("Check", icon=theme.icon("check"), on_click=lambda: self.run(asked=True)).props("no-caps dense") \
@@ -47,10 +45,8 @@ class ChecksSection:
       self.changed_button = ui.button("What changed", on_click=self.what_changed).props("no-caps dense") \
         .tooltip("the script and the command line, compared with the last run of this job that worked")
       ui.button("Rule catalogue", on_click=lambda: self.catalogue()).props("no-caps dense")
-    self.found = FindingsList(self.catalogue, self.copy, self.mute, self.go_to_line)
+    self.found = FindingsList(self.catalogue, self.copy, self.mute, None) # (no Go to line: no script shown)
     self.summary, self.list = self.found.summary, self.found.list
-    self.script_box = ui.column().classes("w-full gap-1")
-    self.script_box.visible = False
     self.unsubscribe = view.panel.view.hub.subscribe(view.client, view.uid, "checks", self.shared)
 
   def update(self):
@@ -169,11 +165,10 @@ class ChecksSection:
 
   def show(self, checked):
     """A check: its summary; its entries (the same findings again, e.g. its second part: they stay as they are, else
-    they are made anew, those that were open open again); the script with the lines of the findings"""
+    they are made anew, those that were open open again)"""
     self.shown = checked
     self.show_summary(self.summary_parts())
-    self.show_script()
-    self.found.show(checked.findings, lines=checked.script is not None)
+    self.found.show(checked.findings, lines=False)
 
   async def copy(self, f):
     """The fix to this browser's clipboard (where the browser lets the page: else to copy by hand)"""
@@ -186,40 +181,6 @@ class ChecksSection:
     await self.view.core.mute_rule(f.rule.id, by=by(self.view.panel.view), page=self.view.client.id) # (every other view is told)
     toast(findings.MUTED.format(f.rule.id), timeout=6000, caption=self.caption())
     self.run()
-
-  # ---- the script (the owner's addition: the job window of the TUI does not show it)
-  def show_script(self):
-    """The script the findings refer to (the submitted one, the accounting's, or the file as it is now; not the Files
-    list's), read only, with line numbers; none known: no section (the summary's note says so)"""
-    from nicegui import ui
-    text = self.shown.script
-    self.script_box.visible = text is not None
-    if text is None:
-      return
-    text = text.replace("\r", "")
-    if self.script is None:
-      with self.script_box:
-        ui.label("Script").classes(SECTION)
-        self.script = ui.codemirror(text, language="Shell").classes("w-full").disable()
-    elif self.script.value != text:
-      self.script.value = text
-      self.at_line = None
-    lines = text.count("\n") + 1
-    self.script.style(f"height: min(60vh, {lines * 1.5 + 1:.1f}em)")
-    self.mark_lines()
-
-  def mark_lines(self):
-    """The lines with findings marked (by the most severe; their findings as the line's tooltip), the line gone to
-    outlined"""
-    mark_lines(self.script, self.shown.findings, self.at_line)
-
-  def go_to_line(self, line):
-    """A finding's line: the script scrolled there, the line marked"""
-    if self.script is None:
-      return
-    self.at_line = line
-    self.mark_lines()
-    self.script.reveal_line(line)
 
   # ---- the bar's other actions
   async def placement(self):

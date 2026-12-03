@@ -185,14 +185,8 @@ def test_findings_and_the_script(check, core, monkeypatch, tmp_path):
     check("…shared with the job's other views (the app keeps it): the first part, the job's findings",
           ok and kept[0][1:3] == (10, "9005") and kept[0][3].environment_follows
           and [f.rule.id for f in cluster.jobs["9005"].checks][:2] == ["R01", "S03"], kept)
-    # the script: the text checked, the lines with findings marked
-    check("the checked script below the findings: the text as submitted, read only",
-          s.script is not None and s.script.value == SCRIPT and s.script_box.visible and not s.script.enabled)
-    marks = {d["line"]: d.get("class") for d in s.script.decorations} if s.script else {}
-    check("…the lines of the findings marked by the most severe (3, 8 errors; 4, 5 warnings; 6, 7 hints)",
-          marks == {3: "bg-red-1", 4: "bg-amber-1", 5: "bg-amber-1", 6: "bg-cyan-1", 7: "bg-cyan-1", 8: "bg-red-1"}, marks)
-    check("…a marked line's findings as its tooltip", s.script.line_tooltips.get(3) == "✖ R01 · --mem=64 means 64 MB (no unit: megabytes)",
-          s.script.line_tooltips)
+    check("no script below the findings (as the terminal's job window: the script view shows it)",
+          not any(isinstance(e, ui.codemirror) for e in s.bar.parent_slot.parent.descendants()))
     # an entry opened meanwhile stays open when the environment comes
     first = s.entries[0][1]
     first.value = True
@@ -202,13 +196,10 @@ def test_findings_and_the_script(check, core, monkeypatch, tmp_path):
           ok and s.entries[0][1] is first and first.value, summary(s))
     ok = await until(lambda: len(kept_calls(core)) == 2)
     check("…shared too", ok and not kept_calls(core)[1][3].environment_follows)
-    for text in ("Why it matters:", "How to fix:", "R01 in the rule catalogue →", "Go to line 3", "Mute R01 everywhere"):
+    for text in ("Why it matters:", "How to fix:", "R01 in the rule catalogue →", "Mute R01 everywhere"):
       await user.should_see(text)
-    check("an entry: why it matters, how to fix, the rule in the catalogue, Go to line, Mute", True)
-    user.find("Go to line 3").click()
-    outlined = [d for d in s.script.decorations if d.get("attributes")]
-    check("Go to line: the script scrolled to the line, the line outlined", revealed == [3] and len(outlined) == 1
-          and outlined[0]["line"] == 3 and 3 in [d["line"] for d in s.script.decorations if d.get("class")], (revealed, s.script.decorations))
+    await user.should_not_see("Go to line 3")
+    check("an entry: why it matters, how to fix, the rule in the catalogue, Mute (no Go to line: no script shown)", True)
     snippet = next(f for f in s.shown.findings if f.snippet)
     entry = next(e for k, e in s.entries if k == findings.finding_key(snippet))
     copy = button_in(entry, "") # (the copy icon beside the snippet)
@@ -322,7 +313,7 @@ def test_placement_what_changed_and_no_script(check, core, monkeypatch, tmp_path
     ok = await until(lambda: len(made) == 3 and "only the job record" in summary(made[2]))
     s8 = made[2] if len(made) == 3 else None
     check("no script known: the note says so, no script section", ok
-          and summary(s8).endswith("(no batch script known: only the job record is checked)") and not s8.script_box.visible,
+          and summary(s8).endswith("(no batch script known: only the job record is checked)"),
           summary(s8) if s8 else made)
     emit(button_in(s8.list.parent_slot.parent, "Fixed copy…"), "click", {})
     await until(lambda: "no batch script known for this job" in user.notify.messages)

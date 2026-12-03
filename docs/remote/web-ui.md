@@ -164,8 +164,8 @@ connection; the view counts down to its own next reload (only while it is shown)
   its *dependencies in the guides →* the guides there.
 - **Its notes**, with their web addresses as links (they open in a new browser tab) and the paths in them that exist
   (looked up against the job's directory, your home and the job's variables, as in the terminal: they open in slurp).
-- **Checks**: the findings (each with why it matters, how to fix, **Copy** of a fix, **Go to line**, **Mute … everywhere**),
-  the checked script read only with the lines of the findings marked, **Check** again, **Placement**, **Fixed copy…**
+- **Checks**: the findings (each with why it matters, how to fix, ⧉ to copy a fix, **Mute … everywhere**; the script
+  itself is not shown, as in the terminal: the script view shows it, with **Go to line**), **Check** again, **Placement**, **Fixed copy…**
   (the safe fixes as a diff, then **Write**: the copy opens in the script view), **What changed** (against the last run that worked), **Rule catalogue**
   (a finding's rule opens the catalogue there: [The guides and the rule catalogue](#the-guides-and-the-rule-catalogue)).
   Placement's *NUMA guide* opens the guides at NUMA placement.
