@@ -69,7 +69,7 @@ async def t_web_links_flow(app, pilot):
     dialog = lambda text, of=None: (of or page).get_by_role("dialog").filter(has_text=text).filter(visible=True)
     made = lambda kind: [l for l in app.link_manager.links if l.kind == kind and l is not first]
     control = lambda of=None: (of or page).get_by_test_id("links")
-    check("the header's control says the terminal's footer's words: the web link", await visible(browser, lambda: control().filter(has_text="⇄ 1 link")))
+    check("the header's control says the terminal's footer's words: the web link", await visible(browser, lambda: control().filter(has_text="1 link")))
 
     # ---- Shell on the cluster → From your own terminal… → the setup → Create link → the link's window
     await browser.run(lambda: page.get_by_role("button", name="Shell on the cluster").filter(visible=True).click())
@@ -114,7 +114,7 @@ async def t_web_links_flow(app, pilot):
     check("Copy of the command: all of it on the clipboard", ok and await browser.run(clipboard) == command, command)
     check("…and still no password in the page (not in what it said either)", await browser.run(traces) == [], await browser.run(traces))
     await browser.run(lambda: window().get_by_role("button", name="Close").click())
-    check("Close: the window closes; the header counts the link", await absent(browser, window) and await visible(browser, lambda: control().filter(has_text="⇄ 2 links")))
+    check("Close: the window closes; the header counts the link", await absent(browser, window) and await visible(browser, lambda: control().filter(has_text="2 links")))
 
     # ---- the list: the link, its session after a real ssh login with what was copied, Disconnect
     await browser.run(lambda: control().click())

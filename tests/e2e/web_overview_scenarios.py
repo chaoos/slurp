@@ -64,7 +64,7 @@ async def t_web_overview(app, pilot):
           await text(lambda: card().get_by_test_id("overview-health")))
     check("…what it is: Slurm, nodes in partitions", await has(lambda: card().get_by_test_id("overview-about"), "Slurm 23.11.4 · 20 nodes in 2 partitions (normal, debug)"),
           await text(lambda: card().get_by_test_id("overview-about")))
-    jobs = f"{ICONS['jobs'][0]} {OV.jobs_text(lab)}"
+    jobs = f"{OV.jobs_text(lab)}"
     check("…Jobs with the counts of the lab's job list (the app's), Quota, Health, Disconnect, SSH settings…", "running" in jobs
           and await has(lambda: card().get_by_test_id("overview-jobs"), jobs) and await visible(browser, lambda: card().get_by_test_id("overview-quota"))
           and await visible(browser, lambda: card().get_by_test_id("overview-info")) and await visible(browser, lambda: card().get_by_test_id("overview-disconnect"))

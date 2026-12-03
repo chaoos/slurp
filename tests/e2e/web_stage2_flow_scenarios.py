@@ -113,7 +113,7 @@ async def t_web_stage2_flow(app, pilot):
     check("…put in on the cluster", ok, kept().get("jobs"))
 
     # ---- its numbers and jobs in the window
-    await browser.run(lambda: page.get_by_role("tab").filter(has_text="◆ Categories").click())
+    await browser.run(lambda: page.get_by_role("tab").filter(has_text="Categories").click())
     await browser.run(lambda: tree().get_by_text(NAME).first.click())
     check("the category chosen: its numbers, its jobs as Slurm reports them", await has(info, NAME) and await has(info, "2 jobs put in it")
           and await has(info, "Node hours") and await has(jobs, "run10") and await has(jobs, "run11"),

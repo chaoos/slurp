@@ -68,7 +68,7 @@ async def t_web_categories(app, pilot):
     await browser.run(lambda: page.get_by_test_id("menu").click())
     await browser.run(lambda: page.get_by_test_id("menu-categories").click())
     check("☰ Menu → Categories: the window in a subtab of the page's, with its tree", await visible(browser, window)
-          and await visible(browser, lambda: page.get_by_role("tab").filter(has_text="◆ Categories"))
+          and await visible(browser, lambda: page.get_by_role("tab").filter(has_text="Categories"))
           and await has(lambda: window().get_by_test_id("categories-tree"), "all categories")
           and await has(lambda: window().get_by_test_id("categories-tree"), "not categorized"))
 
@@ -94,7 +94,7 @@ async def t_web_categories(app, pilot):
     check("…put in the category on the cluster", ok, kept().get("jobs"))
 
     # ---- its numbers and jobs
-    await browser.run(lambda: page.get_by_role("tab").filter(has_text="◆ Categories").click())
+    await browser.run(lambda: page.get_by_role("tab").filter(has_text="Categories").click())
     await browser.run(lambda: window().get_by_test_id("categories-tree").get_by_text("runs").first.click())
     info = lambda: window().get_by_test_id("categories-info")
     jobs = lambda: window().get_by_test_id("categories-jobs")

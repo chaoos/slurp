@@ -95,11 +95,11 @@ async def t_web_stage4_flow(app, pilot):
 
     # ---- the guides, a rule's link, the catalogue's search
     await choose(page, "guides")
-    check("☰ Menu → Guides: the lab's guides", await visible(browser, lambda: page.get_by_role("tab", name="¶ Guides"))
+    check("☰ Menu → Guides: the lab's guides", await visible(browser, lambda: page.get_by_role("tab", name="Guides"))
           and await shows(browser, page, "How to use lab well"))
     await shot(page, "guides")
     await browser.run(lambda: page.locator('a[href="#rule:B01"]').filter(visible=True).first.click())
-    check("a rule's link: the catalogue at that rule", await visible(browser, lambda: page.get_by_role("tab", name="☑ Rule catalogue"))
+    check("a rule's link: the catalogue at that rule", await visible(browser, lambda: page.get_by_role("tab", name="Rule catalogue"))
           and await shows(browser, page, "Rule catalogue › B01"))
     search = lambda: page.locator('[data-testid="rules-search"] input, input[data-testid="rules-search"]').filter(visible=True).first
     await browser.run(lambda: search().fill("R07"))

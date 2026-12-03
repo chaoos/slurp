@@ -47,7 +47,7 @@ async def t_web_documents(app, pilot):
 
     # ---- ☰ Menu → Guides
     await choose("guides")
-    check("☰ Menu → Guides: the lab tab's guides in a subtab of its own", await visible(browser, lambda: page.get_by_role("tab", name="¶ Guides"))
+    check("☰ Menu → Guides: the lab tab's guides in a subtab of its own", await visible(browser, lambda: page.get_by_role("tab", name="Guides"))
           and await shows(browser, page, "How to use lab well"))
     check("…with the lab's partitions (its facts, asked on the lab)", await shows(browser, page, "normal (default)"))
     check("…the contents beside them", await visible(browser, lambda: page.get_by_text("NUMA placement", exact=True).first))
@@ -55,7 +55,7 @@ async def t_web_documents(app, pilot):
     url_before = await browser.run(lambda: asyncio.sleep(0, page.url))
     await browser.run(lambda: page.locator('a[href="#rule:B01"]').filter(visible=True).first.click())
     check("a rule's link (the browser kept it): the rule catalogue of the tab at that rule, the page stays",
-          await visible(browser, lambda: page.get_by_role("tab", name="☑ Rule catalogue")) and await shows(browser, page, "Rule catalogue › B01")
+          await visible(browser, lambda: page.get_by_role("tab", name="Rule catalogue")) and await shows(browser, page, "Rule catalogue › B01")
           and await browser.run(lambda: asyncio.sleep(0, page.url)) == url_before)
     async def in_sight():
       from playwright.async_api import expect
@@ -79,7 +79,7 @@ async def t_web_documents(app, pilot):
     await browser.run(lambda: page.get_by_role("tab", name="Jobs").first.click())
     await choose("rule_catalogue")
     check("☰ Menu → Rule catalogue: its subtab shown again, the same one", await shows(browser, page, "Rule catalogue")
-          and await browser.run(lambda: page.get_by_role("tab", name="☑ Rule catalogue").count()) == 1)
+          and await browser.run(lambda: page.get_by_role("tab", name="Rule catalogue").count()) == 1)
 
     # ---- ? slurp: About
     await browser.run(lambda: page.get_by_test_id("about").click())

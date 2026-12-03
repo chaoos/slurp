@@ -72,7 +72,7 @@ async def t_web_link_list(app, pilot):
     control = lambda: page.get_by_test_id("links")
     dialog = lambda text: page.get_by_role("dialog").filter(has_text=text).filter(visible=True)
     words = await browser.run(lambda: control().inner_text()) if await visible(browser, lambda: control().filter(has_text="1 session open")) else ""
-    check("the header says what the terminal's footer says of the tab's links", "⇄ 1 link, 1 session open" in words, words)
+    check("the header says what the terminal's footer says of the tab's links", "1 link, 1 session open" in words, words)
     # the list
     await browser.run(lambda: control().click())
     found = lambda: dialog("Links: shells and drives from your own terminal, web views of this slurp")

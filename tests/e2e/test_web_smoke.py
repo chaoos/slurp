@@ -131,8 +131,8 @@ def test_a_job_appears(check, session):
     ok = await until(lambda: len(the_table(user).rows) == 40)
     rows = {r["key"]: r for r in the_table(user).rows}
     check("the web UI lists the lab's 40 jobs (as the TUI: t_close's 40 rows)", ok and {"9000", "9005", "9010"} <= set(rows), len(rows))
-    check("…9001 RUNNING, 9005 PENDING (Priority), 9009 FAILED (1:0)", texts(rows["9001"]["state"]) == "▶ RUNNING"
-          and texts(rows["9005"]["state"]) == "◷ PENDING (Priority)" and texts(rows["9009"]["state"]) == "✗ FAILED (1:0)",
+    check("…9001 RUNNING, 9005 PENDING (Priority), 9009 FAILED (1:0)", texts(rows["9001"]["state"]) == "RUNNING"
+          and texts(rows["9005"]["state"]) == "PENDING (Priority)" and texts(rows["9009"]["state"]) == "FAILED (1:0)",
           [texts(rows[k]["state"]) for k in ("9001", "9005", "9009")])
     check("…its status line, the TUI's: 8 queued (5 running, 3 pending)", status(user).startswith("8 queued (5 running, 3 pending)"), status(user))
   simulate(core, scenario)
@@ -145,14 +145,14 @@ def test_an_array_collapses(check, session):
     await user.open("/")
     await until(lambda: len(the_table(user).rows) == 40)
     open(os.path.join(lab.dir, "arrays"), "w").close() # (the lab: its arrays)
-    user.find("↻ Reload").click()
+    user.find("Reload").click()
     ok = await until(lambda: any(r["key"] == "group|9600" for r in the_table(user).rows))
     rows = {r["key"]: r for r in the_table(user).rows}
     groups = sorted(k for k in rows if k.startswith("group|"))
     check("each array is one row (as the TUI's t_collapse: 9500, 9600, 9700), none of its tasks", ok and groups == ["group|9500", "group|9600", "group|9700"]
           and not any(k.startswith(("9500_", "9600_")) for k in rows), groups)
     check("…which tasks, how many, and the mix of their states (30R 10PD 100CD 10F)",
-          texts(rows["group|9600"]["jobid"]) == "⊞ 9600_[1-150] 150 tasks" and texts(rows["group|9600"]["state"]) == "30R 10PD 100CD 10F",
+          texts(rows["group|9600"]["jobid"]) == "9600_[1-150] 150 tasks" and texts(rows["group|9600"]["state"]) == "30R10PD100CD10F",
           (texts(rows["group|9600"]["jobid"]), texts(rows["group|9600"]["state"])))
     before = len(the_table(user).rows)
     emit(the_table(user), "toggle", "9600")
@@ -169,8 +169,8 @@ def test_a_finished_job_moves(check, session):
     await until(lambda: len(the_table(user).rows) == 40)
     with open(os.path.join(lab.dir, "states"), "w") as f: # (the lab: 9001 ended)
       f.write("9001 COMPLETED 0:0\n")
-    user.find("↻ Reload").click()
-    ok = await until(lambda: any(r["key"] == "9001" and texts(r["state"]) == "✓ COMPLETED (0:0)" for r in the_table(user).rows))
+    user.find("Reload").click()
+    ok = await until(lambda: any(r["key"] == "9001" and texts(r["state"]) == "COMPLETED (0:0)" for r in the_table(user).rows))
     check("a job that ended moves to the finished ones: COMPLETED (0:0), no longer queued",
           ok and status(user).startswith("7 queued (4 running, 3 pending)"), status(user))
   simulate(core, scenario)
@@ -194,7 +194,7 @@ def test_a_reconnect_restores_the_list_from_the_cache(check, session):
     kept.connection = None
     headless.connect(kept) # (the cluster answers again)
     server.push(None, "tabs", core.tabs())
-    user.find("↻ Reload").click()
+    user.find("Reload").click()
     ok = await until(lambda: not kept.from_cache and kept.loaded)
     await asyncio.sleep(1.5) # (the stale line is redrawn each second)
     stale = next((e.text for e in user.find(ui.label).elements if e.text.startswith("⚠ the list")), "")
