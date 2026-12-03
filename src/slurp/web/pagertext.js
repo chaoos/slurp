@@ -154,13 +154,13 @@ export default {
         let text = this.lines[r];
         const m = this.mark && this.mark.row === r ? this.mark : null;
         if (m && m.len > 0) {
-          text = escape(text.slice(0, m.col)) + '<mark style="background: #ffd54f">' + escape(text.slice(m.col, m.col + m.len))
+          text = escape(text.slice(0, m.col)) + '<mark style="background: #ffd54f; color: #1d1d1f">' + escape(text.slice(m.col, m.col + m.len))
             + "</mark>" + escape(text.slice(m.col + m.len));
         } else {
           text = escape(text);
         }
-        const n = this.first === null ? "" : `<span class="n" style="display: inline-block; position: sticky; left: 0; width: ${this.gutter + 1}ch; padding-right: 1ch; text-align: right; color: #9e9e9e; background: #fff; user-select: none">${this.first + r}</span>`;
-        html += `<div data-r="${r}" style="height: ${lh}px; line-height: ${lh}px; white-space: pre; tab-size: 8${m && !m.len ? "; background: #fff3c4" : ""}">${n}<span class="t">${text}</span></div>`;
+        const n = this.first === null ? "" : `<span class="n" style="display: inline-block; position: sticky; left: 0; width: ${this.gutter + 1}ch; padding-right: 1ch; text-align: right; color: var(--s-muted, #9e9e9e); background: var(--slurp-pager-bg, #fff); user-select: none">${this.first + r}</span>`;
+        html += `<div data-r="${r}" style="height: ${lh}px; line-height: ${lh}px; white-space: pre; tab-size: 8${m && !m.len ? "; background: var(--s-warn-bg, #fff3c4)" : ""}">${n}<span class="t">${text}</span></div>`;
       }
       const rows = this.$refs.rows;
       rows.style.transform = `translateY(${box.scrollTop - (at - from) * lh}px)`;

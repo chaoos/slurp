@@ -164,6 +164,9 @@ body .nicegui-markdown :is(h4, h5, h6) { font-size: 1em; line-height: 1.4; }
 body .nicegui-markdown h6 { color: var(--s-muted); }
 body .nicegui-markdown > :first-child { margin-top: 0; }
 
+/* a file's pager (pagertext.js): the panel's colour, its sticky line numbers on the same (light or dark) */
+.slurp-pager { background: var(--s-panel); --slurp-pager-bg: var(--s-panel); }
+
 /* a copy button that just copied: its check mark green */
 .q-btn.slurp-copied .q-icon { color: var(--s-ok); }
 
