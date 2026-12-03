@@ -6,7 +6,7 @@ from slurp.config import load_config, update_config
 
 def test_values_shown():
   v = OV.values_of({}, ["nord", "textual-dark"], "textual-dark")
-  check = {"theme": "textual-dark", "theme_web": "", "icons": "", "start_page": "", "terminal_scrollback": "10000", "web_shell_minutes": "5",
+  check = {"theme": "textual-dark", "theme_web": "", "icons": "", "web_theme": "", "start_page": "", "terminal_scrollback": "10000", "web_shell_minutes": "5",
            "progress_tail_kib": "64", "progress_tail_lines": "600", "progress_pace_points": "6", "copy": "", "copy_web": "",
            "link_relay": "ssh-j.com", "checks_muted": []}
   assert v == check

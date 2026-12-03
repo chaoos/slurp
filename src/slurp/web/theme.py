@@ -55,6 +55,10 @@ body.slurp-down #popup { display: none; } /* (NiceGUI's own "Connection lost": t
 """
 
 
+def dark(config):
+  """The page's dark mode from the config's "web_theme": None follows the browser's system (Quasar's auto)"""
+  return {"light": False, "dark": True}.get((config or {}).get("web_theme"))
+
 def head():
   """What the page's head gets: the tokens and the shared classes"""
   return f"<style>{CSS}</style>"

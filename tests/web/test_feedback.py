@@ -99,3 +99,30 @@ def test_a_busy_button(check, core):
     ok = await busy.settled(lambda: False, 0.3)
     check("until never true: it ends after settle seconds", ok is False)
   simulate(core, scenario)
+
+def test_light_or_dark_in_the_web_ui(check, core, tmp_path, monkeypatch):
+  from slurp import optionsview as OV
+  monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+  shown = OV.values_of({"web_theme": "dark"})
+  check("Options shows it", shown["web_theme"] == "dark")
+  terminal = {k: v for k, v in shown.items() if k != "web_theme"} # (the terminal's dialog has no such field)
+  changes, errors, _ = OV.validate(terminal, shown)
+  check("the terminal's Save leaves it", "web_theme" not in changes and not errors, changes)
+  changes, errors, _ = OV.validate({**shown, "web_theme": ""}, shown)
+  check("a browser's Save: back to automatic", changes == {"web_theme": None}, changes)
+  check("a choice as the page's dark mode", [theme.dark({}), theme.dark({"web_theme": "light"}), theme.dark({"web_theme": "dark"})] == [None, False, True])
+  from test_pages import simulate
+  async def scenario(user, server):
+    from slurp.web import options
+    await user.open("/")
+    view = user.client.slurp_view
+    check("a page: as the system at first", view.dark.value is None)
+    config.update_config(web_theme="dark")
+    with user.client:
+      options.options_changed(view, {"keys": ["web_theme"], "by": "", "page": "other"})
+    for _ in range(40):
+      if view.dark.value is True:
+        break
+      await asyncio.sleep(0.05)
+    check("saved by any view: the page follows at once", view.dark.value is True)
+  simulate(core, scenario)

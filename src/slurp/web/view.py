@@ -329,6 +329,9 @@ class BrowserView:
     from nicegui import ui
     from ..resources import logo
     self.client.slurp_view = self # (what the page's views reach it by: the ? of each view, web/help.py)
+    from ..config import load_config
+    from .theme import dark
+    self.dark = ui.dark_mode(dark(load_config())) # (Options' "Light or dark in the web UI": every page follows it)
     with ui.header().classes("items-center gap-3 py-1"):
       from . import menu
       menu.add_menu(self) # (☰ Menu, first: as the terminal's)
@@ -394,6 +397,16 @@ class BrowserView:
     from .links import said
     title, message, severity, seconds = data
     said(message, severity, title, seconds) # (clear of the buttons of a link's window, which may be open)
+
+  async def look_changed(self):
+    """Options' "Light or dark in the web UI" was saved: this page takes it"""
+    import asyncio
+
+    from ..config import load_config
+    from .theme import dark
+    value = dark(await asyncio.to_thread(load_config))
+    if not self.client.is_deleted:
+      self.dark.value = value
 
   def options_saved(self, data):
     """A view saved Options or muted a rule: every browser but the page that did it (it says its own answer) is told,

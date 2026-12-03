@@ -69,9 +69,9 @@ def test_the_dialog(check, core, caplog):
     sections = [t for t in texts if t in OV.SECTIONS]
     check("the terminal's seven sections, in its order", sections == list(OV.SECTIONS), sections)
     check("slurp's work: each field editable, with the config's values (the defaults)", {k: f.value for k, f in d.fields.items()} == {
-          "start_page": "", "terminal_scrollback": "10000", "web_shell_minutes": "5", "progress_tail_kib": "64", "progress_tail_lines": "600",
+          "web_theme": "", "start_page": "", "terminal_scrollback": "10000", "web_shell_minutes": "5", "progress_tail_kib": "64", "progress_tail_lines": "600",
           "progress_pace_points": "6", "link_relay": "ssh-j.com"} and all(f.enabled for f in d.fields.values()), {k: f.value for k, f in d.fields.items()})
-    check("…their labels, the terminal's", [f.props.get("label") for f in d.fields.values()] == ["At the start a tab shows", "Scrollback (lines)",
+    check("…their labels, the terminal's (the web UI's light or dark: its own)", [f.props.get("label") for f in d.fields.values()] == ["Light or dark in the web UI", "At the start a tab shows", "Scrollback (lines)",
           "Browser shells: kept after their page goes (minutes)", "End of a file read", "Of it, the last", "Current pace over", "Relay"],
           [f.props.get("label") for f in d.fields.values()])
     check("…the start page's choices, the terminal's", d.fields["start_page"].options == {"": "its overview", "jobs": "its job list"}, d.fields["start_page"].options)

@@ -27,24 +27,27 @@ COPY_CHOICES = [("ask how to get it, when slurp's machine has no clipboard tool"
                 ("send it to the terminal only (OSC 52), never ask", "terminal")]
 
 START_CHOICES = [("its overview", ""), ("its job list", "jobs")]
+# the web UI's own look (decision of 2026-12-03: a setting of its own, as the terminal's theme; every browser's pages
+# follow it at once): "" follows the system of each browser
+WEB_THEME_CHOICES = [("automatic (as the browser's system)", ""), ("light", "light"), ("dark", "dark")]
 SCROLLBACK = 10000 # (shells.SCROLLBACK: the default of "terminal_scrollback")
 RELAY = "ssh-j.com" # (the relay shown while none is set)
 
 LOOK = ("theme", "theme_web", "icons", "copy", "copy_web")
-WORK = ("start_page", "terminal_scrollback", "web_shell_minutes", "progress_tail_kib", "progress_tail_lines",
+WORK = ("web_theme", "start_page", "terminal_scrollback", "web_shell_minutes", "progress_tail_kib", "progress_tail_lines",
         "progress_pace_points", "link_relay", "checks_muted")
 LOOK_NOTE = "the terminal's: set in slurp's terminal"
 
 TITLE = "Options"
 SECTIONS = ("Appearance", "Shells", "Progress of jobs", "Copying", "Links", "Checks: rules not to report (muted)",
             "What slurp remembers")
-LABELS = {"theme": "Theme in a terminal", "theme_web": "Theme in a browser", "icons": "Icons", "start_page": "At the start a tab shows",
+LABELS = {"theme": "Theme in a terminal", "theme_web": "Theme in a browser", "icons": "Icons", "web_theme": "Light or dark in the web UI", "start_page": "At the start a tab shows",
           "terminal_scrollback": "Scrollback (lines)", "web_shell_minutes": "Browser shells: kept after their page goes (minutes)",
           **{key: label for key, label, _unit in PROGRESS_FIELDS}, "copy": "Copy in a terminal", "copy_web": "Copy in a browser",
           "link_relay": "Relay", "checks_muted": "Muted rules"}
 # (what a page of the web UI calls them: "a browser" there is the browser it is in, not the terminal page's)
 WEB_LABELS = {"theme_web": "Theme of the terminal page in a browser", "copy_web": "Copy in the terminal page in a browser"}
-SECTION_OF = {"theme": 0, "theme_web": 0, "icons": 0, "start_page": 0, "terminal_scrollback": 1, "web_shell_minutes": 1,
+SECTION_OF = {"theme": 0, "theme_web": 0, "icons": 0, "web_theme": 0, "start_page": 0, "terminal_scrollback": 1, "web_shell_minutes": 1,
               "progress_tail_kib": 2, "progress_tail_lines": 2, "progress_pace_points": 2, "copy": 3, "copy_web": 3,
               "link_relay": 4, "checks_muted": 5}
 
@@ -66,6 +69,7 @@ RELAY_NOTE = ("direct, ssh-j.com, serveo.net, pinggy, sshreach://user@server:por
               "link's setup panel lists them with what each one means (and keeps the host and port of direct for each "
               "machine slurp runs on). Web links keep their own relay, which can also be cloudflare (a public https address, "
               "no ssh).")
+WEB_THEME_NOTE = "Every browser's pages of the web UI, at once; slurp's terminal keeps its theme."
 TABS_NOTE = ("The open tabs are saved by themselves (+ and ✕ change them), with their subtabs: there at once, they open "
              "when a tab is connected (shells are not kept).")
 # (a page of the web UI: what the terminal's notes say of "a browser" is the terminal page's; the icons are the
@@ -99,7 +103,7 @@ def note(key, web=False):
   """The note under a field (the progress' under its three, the copy's under its two; None: none)"""
   if web and key in WEB_NOTES:
     return WEB_NOTES[key]
-  return {"icons": ICONS_NOTE, "terminal_scrollback": SCROLLBACK_NOTE, "web_shell_minutes": WEB_SHELL_NOTE, "copy": COPY_NOTE,
+  return {"icons": ICONS_NOTE, "web_theme": WEB_THEME_NOTE, "terminal_scrollback": SCROLLBACK_NOTE, "web_shell_minutes": WEB_SHELL_NOTE, "copy": COPY_NOTE,
           "link_relay": RELAY_NOTE, "tabs": TABS_NOTE}.get(key)
 
 def theme_note(active):
@@ -126,6 +130,7 @@ def values_of(config, themes=(), theme=""):
   values = {"theme": c.get("theme") if c.get("theme") in themes else theme,
             "theme_web": c.get("theme_web") if c.get("theme_web") in themes else "",
             "icons": c.get("icons") if c.get("icons") in ("symbols", "none") else "",
+            "web_theme": c.get("web_theme") if c.get("web_theme") in ("light", "dark") else "",
             "start_page": "jobs" if c.get("start_page") == "jobs" else "",
             "terminal_scrollback": str(scrollback if isinstance(scrollback, int) else SCROLLBACK),
             "web_shell_minutes": str(kept if isinstance(kept, int) else usual),
@@ -226,6 +231,8 @@ def parse(values):
               "link_relay": (values.get("link_relay") or "").strip() or None,
               "checks_muted": sorted(set(values.get("checks_muted") or [])),
               "start_page": values.get("start_page") or None, "icons": values.get("icons") or None})
+  if "web_theme" in values: # (only a dialog that has the field: the terminal's does not, its Save leaves it)
+    out["web_theme"] = values.get("web_theme") if values.get("web_theme") in ("light", "dark") else None
   return out, errors
 
 def validate(values, shown=None):

@@ -87,6 +87,11 @@ class OptionsDialog:
         note(OV.note("theme", web=True))
         look("icons")
         note(OV.note("icons", web=True))
+        self.fields["web_theme"] = ui.select({value: text for text, value in OV.WEB_THEME_CHOICES}, value=v["web_theme"],
+                                             label=OV.label("web_theme", web=True)).props(FIELD + ' data-testid="options-web_theme"') \
+          .style("width: min(34rem, 100%)")
+        self.fields["web_theme"].on_value_change(lambda _e: self.typed())
+        note(OV.note("web_theme", web=True))
         self.fields["start_page"] = ui.select({value: text for text, value in OV.START_CHOICES}, value=v["start_page"],
                                               label=OV.label("start_page", web=True)).props(FIELD + ' data-testid="options-start_page"') \
           .style("width: min(34rem, 100%)")
@@ -311,3 +316,5 @@ def options_changed(view, data):
       background_tasks.create(dialog.follow(data), name="options changed meanwhile")
   if "checks_muted" in (data.get("keys") or ()) and not own: # (the page that did it checked its own)
     recheck(view)
+  if "web_theme" in (data.get("keys") or ()): # (every page, the one that saved it too)
+    background_tasks.create(view.look_changed(), name="the web UI's look changed")
