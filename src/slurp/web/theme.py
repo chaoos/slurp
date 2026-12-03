@@ -242,9 +242,24 @@ setInterval(() => {
 }, 300);
 </script>""" % (EDITOR_DARK, EDITOR_LIGHT)
 
+# the rows of tabs (the header's and the subtabs: Quasar's, which scroll only by their arrows) scroll sideways with the
+# mouse wheel too (and a touchpad's sideways swipe); at their end the wheel scrolls the page as before
+WHEEL_JS = """<script>
+document.addEventListener("wheel", (e) => {
+  const row = e.target.closest ? e.target.closest(".q-tabs__content") : null;
+  if (!row || row.scrollWidth <= row.clientWidth + 1) return;
+  const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+  if (!d) return;
+  const before = row.scrollLeft;
+  row.scrollLeft += e.deltaMode === 1 ? d * 32 : e.deltaMode === 2 ? d * row.clientWidth : d;
+  if (row.scrollLeft !== before) e.preventDefault();
+}, {passive: false});
+</script>"""
+
 def head():
-  """What the page's head gets: the tokens and the shared classes, the countdowns' and the editors' scripts"""
-  return f"<style>{CSS}</style>{COUNTDOWN_JS}{EDITOR_JS}"
+  """What the page's head gets: the tokens and the shared classes, the countdowns', the editors' and the tab rows'
+  scripts"""
+  return f"<style>{CSS}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}"
 
 def colors():
   """Quasar's brand colours as the page's: the accent as primary, the grounds of dark mode as the tokens'"""
