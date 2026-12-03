@@ -25,7 +25,8 @@ keeps running after its page went, a reload or a closed browser tab, so that the
 default 5, 0: it ends with its page), `"checks_muted"` (rule ids the
 checks do not report), `"link_relay"` (the relay of links), `"copy"`,
 `"progress_tail_kib"` (default 64), `"progress_tail_lines"` (600),
-`"progress_pace_points"` (6).
+`"progress_pace_points"` (6), `"web_theme"` (the web UI light or dark: `"light"`, `"dark"`; absent: as the
+browser's system).
 
 **Options** in the ☰ Menu of the [web UI](../remote/web-ui.md#options) changes
 the same settings of slurp's work from a browser (Save writes only what was

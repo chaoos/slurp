@@ -297,7 +297,9 @@ such a rule says so, and a second Save makes it again, as the terminal's Save do
 ## Options
 
 **Options** in the ☰ menu is the terminal's dialog with its seven sections. A browser changes the settings of slurp's
-work: what a tab shows at the start (its overview or its job list, in the terminal and in a browser), the scrollback of shells,
+work: *Light or dark in the web UI* (automatic, as the browser's system, or always light or always dark: every
+browser's pages follow at once; slurp's terminal keeps its own theme; `"web_theme"` in `config.json`, `"light"` or
+`"dark"`, absent: automatic), what a tab shows at the start (its overview or its job list, in the terminal and in a browser), the scrollback of shells,
 **Browser shells** (how long a browser's shell outlives its page), the progress of jobs (with the terminal's warning as
 you type), the relay of links, the rules the checks do not report (a list of checkboxes, with a filter on a rule's id
 or the words of its title), and what slurp remembers with **Forget** (*forgotten (on Save)*). The terminal's look (its
