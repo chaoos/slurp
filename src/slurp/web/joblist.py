@@ -127,7 +127,7 @@ class JobList:
           .tooltip("big arrays as one row (on) or every task individually (off)")
         self.filter_input = ui.input(placeholder=f"{symbol('filter')} filter jobs by name, command, ID, state, user, account, "
                                      "path, category… (cat:a/b: only that category)", on_change=self.filter_changed) \
-          .props("dense clearable").classes("w-96") # (the TUI's words)
+          .props("dense clearable debounce=300").classes("w-96") # (the TUI's words; the list filtered once the typing paused)
         self.problems_box = ui.checkbox("Only problems", on_change=self.problems_changed) \
           .tooltip("only the jobs whose checks found errors or warnings")
         self.categorize_button = ui.button("Categorize…", on_click=self.categorize).props("no-caps dense flat")
