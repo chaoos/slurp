@@ -39,7 +39,7 @@ LOGIN_CLOUDFLARE = ("This page came through a Cloudflare web link: Cloudflare ca
 LOGIN_SECTION = "Login output" # (connview's title of that section)
 ENDING = "slurp is ending"
 
-BORDER = {"good": "#2e7d32", "warn": "#ff8f00", "bad": "#c62828"} # (the TUI's $success, $warning, $error border)
+BORDER = {"good": "var(--s-ok)", "warn": "var(--s-warn)", "bad": "var(--s-err)"} # (the TUI's $success, $warning, $error border)
 WIDE = "width: min(110ch, 96vw); max-width: 96vw; max-height: 92vh"
 OPEN = set() # the pages (their client ids) whose window is open
 
@@ -160,7 +160,7 @@ class ConnectionWindow:
       show_parts(self.title, snapshot["title"])
     if snapshot["level"] != self.shown_level:
       self.shown_level = snapshot["level"]
-      self.card.style(f"border: 3px solid {BORDER.get(snapshot['level'], BORDER['warn'])}")
+      self.card.style(f"border-left: 4px solid {BORDER.get(snapshot['level'], BORDER['warn'])}")
       self.card.props(f'data-level="{snapshot["level"]}"')
     if self.note.visible != (not snapshot["local"]):
       self.note.visible = not snapshot["local"]

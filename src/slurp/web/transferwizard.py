@@ -24,8 +24,8 @@ from .joblist import STYLE_CLASS
 from .help import help_corner
 
 STYLES = {**STYLE_CLASS, "dim italic": "text-grey-6 text-italic"}
-WARNING_BOX = "border: 1px solid #f2c037; border-radius: 4px; padding: 4px 8px"
-BOX = "border: 1px solid #ccc; border-radius: 4px; padding: 4px 8px"
+WARNING_BOX = "border: 1px solid var(--s-warn); border-radius: 4px; padding: 4px 8px"
+BOX = "border: 1px solid var(--s-line); border-radius: 4px; padding: 4px 8px"
 WIZARDS = itertools.count(1) # (who a wizard is to its panel, while it needs the endpoints)
 RUNNING = "…" # (the mark of what is being checked, in a choice's label and a step's line: the terminal's spinner frame)
 

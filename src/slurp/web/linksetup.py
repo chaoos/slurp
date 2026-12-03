@@ -28,7 +28,7 @@ CREATING = "creating the link…"
 FIELD = "dense outlined stack-label"
 WIDE = "width: min(104ch, 96vw); max-width: 96vw"
 OPEN = set() # the pages (their client ids) with a setup open or being opened
-BORDERS = {True: "1px solid #f2c037", False: "1px solid #9e9e9e"} # (the warning's box: a relay of a third party, any other)
+BORDERS = {True: "1px solid var(--s-warn)", False: "1px solid var(--s-line)"} # (the warning's box: a relay of a third party, any other)
 
 
 def web_intro(intro, cloudflare):

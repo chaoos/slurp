@@ -25,8 +25,8 @@ OPTIONS_NOTE = "ssh runs on the machine slurp runs on: a ProxyCommand is a comma
 ADDING, SAVING = "adding the tab…", "saving…"
 FIELD = "dense outlined stack-label"
 WIDE = "width: min(104ch, 96vw); max-width: 96vw"
-MARKS = {"": "", "required": "outline: 2px solid #f2c037; border-radius: 4px", # (the terminal's yellow and red borders)
-         "missing": "outline: 2px solid #c10015; border-radius: 4px"}
+MARKS = {"": "", "required": "outline: 2px solid var(--s-warn); border-radius: 4px", # (the terminal's yellow and red borders)
+         "missing": "outline: 2px solid var(--s-err); border-radius: 4px"}
 MARKS_AFTER = 0.25  # seconds the typing pauses before the marks are asked (the app looks whether the identity files are there)
 CONFIG_AFTER = 0.6  # …before what applies is asked (as the terminal)
 CONFIG_KEYS = ("destination", "host", "user", "port", "jump", "identities", "options") # (what ssh -G is asked with)
@@ -92,7 +92,7 @@ class SshForm:
             self.clear_button = ui.button("Clear", on_click=self.clear_site).props("no-caps dense flat").tooltip(SF.SITE_CLEAR_TIP)
             self.clear_button.visible = False
           show_parts(self.site_name, SF.site_name_parts(None))
-          self.site_info = ui.element("div").classes("w-full q-pa-sm").style("border-left: 4px solid #1976d2").props('data-testid="ssh-site-info"')
+          self.site_info = ui.element("div").classes("w-full q-pa-sm").style("border-left: 4px solid var(--s-accent)").props('data-testid="ssh-site-info"')
           self.site_info.visible = False
         with ui.row().classes("w-full"):
           field("name", *SF.NAME).props("autofocus" if not data["full"] else "")
@@ -117,7 +117,7 @@ class SshForm:
         self.config = None
         if tab:
           ui.label(APPLIES).classes("text-grey-7 text-weight-bold")
-          self.config = ui.element("div").classes("w-full q-pa-sm rounded-borders").style("border: 1px solid #ccc; font-family: monospace") \
+          self.config = ui.element("div").classes("w-full q-pa-sm rounded-borders").style("border: 1px solid var(--s-line); font-family: monospace") \
             .props('data-testid="ssh-config"')
           show_parts(self.config, data.get("config") or [])
       self.result = ui.label("").classes("text-red-8").style("white-space: pre-wrap").props('data-testid="ssh-form-result"')

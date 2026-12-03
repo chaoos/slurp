@@ -88,7 +88,7 @@ class Pager:
             self.watch_button = ui.button("Watch", on_click=self.toggle_watch).props("no-caps dense flat") \
               .tooltip(f"run it again every {WATCH_EVERY} s")
           help_button("FileScreen") # (a text's too: the terminal shows it in the same window)
-        self.area = PagerText().classes("w-full").style("height: 70vh; border: 1px solid #ddd; border-radius: 4px")
+        self.area = PagerText().classes("w-full").style("height: 70vh; border: 1px solid var(--s-line); border-radius: 4px")
         self.area.on("ready", self.ready)
         self.area.on("view", self.viewed)
         self.area.on("word", self.word_clicked)

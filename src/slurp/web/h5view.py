@@ -82,7 +82,7 @@ class H5View:
           help_button("H5Screen")
         with ui.row().classes("w-full no-wrap gap-4 items-start") as self.body:
           self.tree_box = ui.column().classes("shrink-0 gap-0") \
-            .style("width: 24rem; max-width: 40%; max-height: 75vh; overflow: auto; border: 1px solid #ddd; border-radius: 4px")
+            .style("width: 24rem; max-width: 40%; max-height: 75vh; overflow: auto; border: 1px solid var(--s-line); border-radius: 4px")
           with ui.column().classes("grow min-w-0 gap-1"):
             self.info = ui.element("div").classes("w-full").style("max-height: 30vh; overflow: auto")
             self.doc = ui.markdown("").classes("w-full").style("max-height: 40vh; overflow: auto")

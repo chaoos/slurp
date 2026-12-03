@@ -91,7 +91,7 @@ class LinkWindow:
         with ui.scroll_area().style("height: min(66vh, 46rem)"), ui.column().classes("w-full gap-2"):
           self.state = ui.element("div").classes("w-full").props('data-testid="link-state"')
           if share.is_public(link.relay):
-            box = ui.element("div").classes("w-full q-pa-sm rounded-borders").style("border: 1px solid #ff8f00").props('data-testid="link-warning"')
+            box = ui.element("div").classes("w-full q-pa-sm rounded-borders").style("border: 1px solid var(--s-warn)").props('data-testid="link-warning"')
             show_parts(box, LV.warning_text(link.relay, link.kind))
           if cloudflare: # (what a Copy hands out passes Cloudflare's servers)
             ui.label(LV.CLOUDFLARE_COPY).classes("text-amber-9").props('data-testid="cloudflare-note"')
@@ -155,7 +155,7 @@ class LinkWindow:
         ui.label(LV.COMMANDS_WAIT).classes(STYLE_CLASS["yellow"])
         return
       if LV.helper_possible(link):
-        with ui.column().classes("w-full gap-1 q-pa-sm rounded-borders").style("border: 1px solid #1976d2").props('data-testid="link-helper"'):
+        with ui.column().classes("w-full gap-1 q-pa-sm rounded-borders").style("border: 1px solid var(--s-accent)").props('data-testid="link-helper"'):
           ui.label(LV.HELPER_TITLE).classes("text-weight-bold")
           ui.label(LV.helper_note(link, web=True)).classes("text-grey-7")
           with ui.row().classes("gap-2"):
@@ -286,7 +286,7 @@ async def warn_ending(view, link_id, what, left):
   if link is None or gone(view):
     return
   texts = LV.ending_texts(link, what, left)
-  with asking() as dialog, ui.card().classes("w-full max-w-2xl").style("border-left: 6px solid #ff8f00"):
+  with asking() as dialog, ui.card().classes("w-full max-w-2xl").style("border-left: 4px solid var(--s-warn)"):
     help_corner("WebEndingScreen")
     ui.label(texts["title"]).classes("text-weight-bold")
     ui.label(texts["text"]).style("white-space: pre-wrap")

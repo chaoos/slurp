@@ -30,7 +30,7 @@ def test_toasts_one_look(check):
 
 def test_the_page_has_the_theme_and_the_pill(check):
   check("tokens for light and dark", ".body--light" in theme.CSS and ".body--dark" in theme.CSS and "--s-accent: #2f5fd0" in theme.CSS)
-  check("the accent is Quasar's primary", theme.colors() == {"primary": "#2f5fd0"})
+  check("the accent is Quasar's primary, the grounds of dark mode the tokens'", theme.colors() == {"primary": "#2f5fd0", "dark": "#1f1f22", "dark_page": "#161618"})
   check("the pill: shown while the socket is down, the page dimmed, NiceGUI's own popup hidden",
         "body.slurp-down #slurp-down" in theme.CSS and "body.slurp-down #app" in theme.CSS and "#popup" in theme.CSS)
   script = pages.GONE_SCRIPT

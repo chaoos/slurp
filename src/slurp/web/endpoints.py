@@ -18,7 +18,7 @@ from .toast import toast
 
 # where the TUI's texts name its keys, the web names its controls or says nothing (drafts, for Roman's OK)
 HINTS = {"open": "", "untested": " (Test)"}
-LEVEL_BORDER = {"good": "#2e7d32", "warn": "#ff8f00", "bad": "#c62828"} # (the window's border, by its level)
+LEVEL_BORDER = {"good": "var(--s-ok)", "warn": "var(--s-warn)", "bad": "var(--s-err)"} # (the window's border, by its level)
 
 
 def browser_rows(endpoints):
@@ -368,7 +368,7 @@ class EndpointWindow:
     if title != self.title_shown:
       self.title_shown = title
       show_parts(self.title, title)
-      self.card.style(f"border-left: 6px solid {LEVEL_BORDER[level]}")
+      self.card.style(f"border-left: 4px solid {LEVEL_BORDER[level]}")
     if self.server is not None and e["tested"] != self.server_for: # (tested again: asked again)
       self.ask_server()
     facts = self.facts or {}

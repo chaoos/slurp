@@ -98,7 +98,7 @@ class JobView:
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
         help_button("JobScreen")
       self.info = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline")
-      self.notes = ui.markdown("").classes("w-full q-pa-sm rounded-borders").style("border: 1px solid #ccc")
+      self.notes = ui.markdown("").classes("w-full q-pa-sm rounded-borders").style("border: 1px solid var(--s-line)")
       self.notes.on("click", self.note_link, js_handler=NEW_TAB)
       self.notes_shown = None # (the notes shown, their paths looked up for them)
       self.checks = ChecksSection(self)

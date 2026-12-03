@@ -12,7 +12,7 @@ from . import tabs as T
 from .help import help_corner
 from .overview import show_parts
 
-BORDER = {"good": "#2e7d32", "warn": "#ff8f00", "bad": "#c62828", None: "#1976d2"} # (the terminal's $success, $warning, $error; else $accent)
+BORDER = {"good": "var(--s-ok)", "warn": "var(--s-warn)", "bad": "var(--s-err)", None: "var(--s-accent)"} # (the terminal's $success, $warning, $error; else $accent)
 
 
 async def open_health(panel):
@@ -100,7 +100,7 @@ class HealthWindow:
     level = snap["level"] if snap["level"] in BORDER else None
     if level != self.shown_level:
       self.shown_level = level
-      self.card.style(f"border: 3px solid {BORDER[level]}")
+      self.card.style(f"border-left: 4px solid {BORDER[level]}")
       self.card.props(f'data-level="{level or ""}"')
     body = (("not_connected", snap["not_connected"]) if snap["not_connected"] else ("failed", snap["failed"]) if snap["failed"]
             else ("sections", snap["sections"]))

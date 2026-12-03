@@ -52,7 +52,7 @@ class FilePicker:
                             rows=[], row_key="key", pagination={"rowsPerPage": 0}) \
         .classes("w-full col-grow").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(85vh - 330px)"')
       self.status = ui.label("").classes("text-grey-7")
-      self.preview = ui.column().classes("w-full gap-0 q-pa-xs rounded-borders").style("border: 1px solid #ccc; height: 9.5em; overflow: hidden")
+      self.preview = ui.column().classes("w-full gap-0 q-pa-xs rounded-borders").style("border: 1px solid var(--s-line); height: 9.5em; overflow: hidden")
       with ui.row().classes("w-full justify-end gap-2"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
         self.ok = ui.button("Choose", on_click=self.choose).props("no-caps")

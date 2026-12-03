@@ -176,7 +176,7 @@ def test_what_a_site_needs(check, core, monkeypatch, tmp_path):
     type_in(field(form, "User"), "")
     await until(core, lambda: mark(form, "User")[0] and field(form, "Jump hosts").value == "ela.cscs.ch", 3)
     check("the user emptied: a field the site needs, yellow while empty (no hint yet); the jump host without a user",
-          mark(form, "User") == ("required", "") and "#f2c037" in field(form, "User").style["outline"] and field(form, "Jump hosts").value == "ela.cscs.ch", mark(form, "User"))
+          mark(form, "User") == ("required", "") and "var(--s-warn)" in field(form, "User").style["outline"] and field(form, "Jump hosts").value == "ela.cscs.ch", mark(form, "User"))
     check("…the fields it does not need are not marked", all(mark(form, label) == ("", "") for label in ("Host", "Port", "Jump hosts", "Run before login")))
     (home / ".ssh" / "cscs-key").write_text("PRIVATE KEY CONTENT (never shown)\n")
     type_in(field(form, "Identity files"), "")
@@ -187,7 +187,7 @@ def test_what_a_site_needs(check, core, monkeypatch, tmp_path):
     await until(core, lambda: result(form), 3)
     check("Add without them: they turn red, each with what to fill in below it", mark(form, "User") == ("missing", "↑ fill in your CSCS username: CSCS Alps needs it")
           and mark(form, "Identity files") == ("missing", "↑ fill in the private key whose public half you registered at CSCS Alps (Browse… finds it): it logs in with a key only")
-          and "#c10015" in field(form, "User").style["outline"], (mark(form, "User"), mark(form, "Identity files")))
+          and "var(--s-err)" in field(form, "User").style["outline"], (mark(form, "User"), mark(form, "Identity files")))
     check("…said in the form, nothing added; the buttons say \"… anyway\"", result(form) == "Add: fill in the user; fill in the identity files (marked red). Add anyway: press it again"
           and labels(form)[-3:] == ["Test anyway", "Cancel", "Add anyway"] and len(core.rows) == 3 and top(user) is form, (result(form), labels(form)))
     type_in(field(form, "Identity files"), "~/.ssh/cscs-key")

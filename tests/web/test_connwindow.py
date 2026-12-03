@@ -67,8 +67,8 @@ def title_of(win):
   return text_of(by_testid(win.dialog, "conn-title"))
 
 def level_of(win):
-  """(the level the card says, its border)"""
-  return win.card.props.get("data-level"), dict(win.card._style).get("border")
+  """(the level the card says, its border: a bar on its left)"""
+  return win.card.props.get("data-level"), dict(win.card._style).get("border-left")
 
 def shown_buttons(win):
   from nicegui import ui
@@ -100,7 +100,7 @@ def test_the_window_of_a_connected_tab(check, core):
     check("a click on the header's words of the connection: the window of the tab shown, once", win is not None and win.uid == 11 and len(dialogs(user)) == 1, dialogs(user))
     check("its title: the tab, its destination, its health in its colour", title_of(win) == "Connection of the tab daint · ssh daint · ● healthy"
           and classes(by_testid(win.dialog, "conn-title"))[-1] == "text-green-8 text-weight-bold", (title_of(win), classes(by_testid(win.dialog, "conn-title"))))
-    check("its border by the level: good", level_of(win) == ("good", "3px solid #2e7d32"), level_of(win))
+    check("its border by the level: good", level_of(win) == ("good", "4px solid var(--s-ok)"), level_of(win))
     check("the app hears that this page shows it", core.conn_viewers == {(user.client.id, "connection"): 11}, core.conn_viewers)
     await until(core, lambda: row(win, "Destination") == "daint → me@daint.alps.cscs.ch:22" and (row(win, "TCP") or "").startswith("10.0.0.2"), 3)
     rows = rows_of(win)
@@ -153,7 +153,7 @@ def test_it_follows_the_tab_through_its_states(check, core, monkeypatch):
     win = await open_window(user, core, view, 12)
     await until(core, lambda: row(win, "Destination") == "jureca → me@daint.alps.cscs.ch:22", 3)
     check("a tab without a session: not connected, the border warns", title_of(win) == "Connection of the tab jureca · ssh jureca · ● not connected"
-          and level_of(win) == ("warn", "3px solid #ff8f00") and rows_of(win) == [("Status", "not connected"), ("Destination", "jureca → me@daint.alps.cscs.ch:22")],
+          and level_of(win) == ("warn", "4px solid var(--s-warn)") and rows_of(win) == [("Status", "not connected"), ("Destination", "jureca → me@daint.alps.cscs.ch:22")],
           (title_of(win), level_of(win), rows_of(win)))
     check("…the course of a connect is not bold while there is none, as in the terminal", "text-weight-bold" not in win.drawn[0][3].classes
           and classes(win.drawn[0][3]) == ["text-grey-6"], (win.drawn[0][3].classes, classes(win.drawn[0][3])))
@@ -190,7 +190,7 @@ def test_it_follows_the_tab_through_its_states(check, core, monkeypatch):
     jureca.connection = connection(events=deque([(datetime(2026, 12, 1, 10, 0, 1), "connected as me@daint01")]))
     jureca.attempts, jureca.login_terminal = 0, None
     await until(core, lambda: (row(win, "Status") or "").startswith("connected since"), 3)
-    check("connected: healthy, the border good, no login output any more", title_of(win).endswith("· ● healthy") and level_of(win) == ("good", "3px solid #2e7d32")
+    check("connected: healthy, the border good, no login output any more", title_of(win).endswith("· ● healthy") and level_of(win) == ("good", "4px solid var(--s-ok)")
           and "Login output" not in dict(rows_of(win)) and row(win, "10:00:01") == "connected as me@daint01", (title_of(win), rows_of(win)))
     before = {label: box for label, _parts, _elements, box in win.drawn}
     jureca.connection.events.append((datetime(2026, 12, 1, 11, 0, 0), "heartbeat: no answer for 30 s"))
@@ -203,7 +203,7 @@ def test_it_follows_the_tab_through_its_states(check, core, monkeypatch):
           and row(win, "Traffic").startswith("4.1 kB sent") and before["10:00:01"].is_deleted, (labels, row(win, "Traffic")))
     jureca.connection.responding = lambda: 45.0
     await until(core, lambda: "no answer" in (row(win, "Status") or ""), 3)
-    check("no answer to the heartbeat: bad", row(win, "Status").startswith("connected, but no answer to the heartbeat for 45 s") and level_of(win) == ("bad", "3px solid #c62828")
+    check("no answer to the heartbeat: bad", row(win, "Status").startswith("connected, but no answer to the heartbeat for 45 s") and level_of(win) == ("bad", "4px solid var(--s-err)")
           and title_of(win).endswith("· ● no answer for 45 s") and classes(win.drawn[0][3]) == ["text-red-8 text-weight-bold"], (row(win, "Status"), level_of(win)))
     # ---- lost, reconnecting
     jureca.connection = connection("broken", error="Connection refused", exit_code=255)

@@ -52,7 +52,7 @@ def test_a_transfer_as_the_terminal_shows_it(check, core):
     await user.open("/")
     panel, view = await opened(user, core, t)
     check("its state in big, with what goes on; its border in the state's colour", text_of(view.status) == "▶ RUNNING  30 % · 12.0 MiB/s · 2 min left"
-          and "#2e7d32" in view.status.style.get("border", ""), (text_of(view.status), view.status.style))
+          and "var(--s-ok)" in view.status.style.get("border", ""), (text_of(view.status), view.status.style))
     check("its head: its name, its state, why", text_of(view.head) == "results  ▶ running · on login03", text_of(view.head))
     src, dst = card(view, "src"), card(view, "dst")
     check("the source's card: its state, what it is, its paths as links; connected: no button", src[0].startswith("Source  ● connected")
@@ -95,7 +95,7 @@ def test_a_transfer_as_the_terminal_shows_it(check, core):
     core.manager.changed(t)
     ok = await until(core, lambda: text_of(view.status).startswith("‖ PAUSED"))
     check("paused: said in big, with what Continue does; as far as it got", ok and text_of(view.status) == "‖ PAUSED  Continue goes on where it stopped"
-          and "#ff8f00" in view.status.style["border"] and text_of(view.progress) == "3.0 GiB of 10.0 GiB · 4 files of 9" and view.bar.value == 0.3
+          and "var(--s-warn)" in view.status.style["border"] and text_of(view.progress) == "3.0 GiB of 10.0 GiB · 4 files of 9" and view.bar.value == 0.3
           and text_of(view.current) == "", (text_of(view.status), text_of(view.progress)))
     check("…Continue and Run now, no Pause; the picture no longer moves; Check again can", visible(view) ==
           ["▶ Continue", "↻ Run now", "✎ Edit…", "↻ Reload", "⧉ Copy as a command", "⊘ Delete"] and "animate" not in view.flow.content
