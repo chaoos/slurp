@@ -406,7 +406,7 @@ def test_browse(check, core, monkeypatch, tmp_path):
     table, shown = names(browse)
     check("Browse…: a dialog over the form, titled as the terminal's (the machine slurp runs on); it asks", browse is not form and form.value
           and text_of(browse).startswith(SF.BROWSE_TITLE) and browse.props.get("no-backdrop-dismiss") is True and "persistent" not in browse.props
-          and labels(browse) == ["↑ Up", "↻ Reload", "Cancel", "Choose"], (text_of(browse)[:80], labels(browse)))
+          and labels(browse) == ["↑ Up", "Reload", "Cancel", "Choose"], (text_of(browse)[:80], labels(browse)))
     check("it starts in ~/.ssh: the names, directories first, hidden files too", by_testid(browse, "ssh-browse-path").value == "~/.ssh" and shown == [
       "old/", "config", "cscs-key", "cscs-key.pub", "id_ed25519", "id_ed25519.pub"] and status(browse) == "~/.ssh: 5 files · " + sshbrowse.HINT, (shown, status(browse)))
     check("…nothing is chosen yet: Choose cannot be clicked", not button(browse, "Choose").enabled)
@@ -464,7 +464,7 @@ def test_browse(check, core, monkeypatch, tmp_path):
     browse = await opened(user, core, 2)
     path, find = by_testid(browse, "ssh-browse-path"), by_testid(browse, "ssh-browse-filter")
     check("the path is a field, the filter below it, with the terminal's tooltip and placeholder", isinstance(path, ui.input) and isinstance(find, ui.input)
-          and tips(path) == [sshbrowse.PATH_TIP] and find.props.get("placeholder") == sshbrowse.FILTER and tips(button(browse, "↻ Reload")) == [sshbrowse.RELOAD_TIP],
+          and tips(path) == [sshbrowse.PATH_TIP] and find.props.get("placeholder") == sshbrowse.FILTER and tips(button(browse, "Reload")) == [sshbrowse.RELOAD_TIP],
           (tips(path), find.props.get("placeholder")))
     type_in(path, "~/.ssh/old")
     emit(path, "keydown.enter", {})
@@ -491,7 +491,7 @@ def test_browse(check, core, monkeypatch, tmp_path):
     row_click(names(browse)[0], "id_ed25519")
     await until(core, lambda: button(browse, "Choose").enabled, 2)
     (home / ".ssh" / "id_ed25519_new").write_text("PRIVATE KEY CONTENT (never shown)\n")
-    click(button(browse, "↻ Reload"))
+    click(button(browse, "Reload"))
     await until(core, lambda: "id_ed25519_new" in names(browse)[1], 3)
     check("Reload: the directory listed again, a new file there; the filter and the file chosen stay", names(browse)[1] == ["old/", "id_ed25519", "id_ed25519.pub", "id_ed25519_new"]
           and {r["sel"] for r in names(browse)[0].rows} == {"id_ed25519"} and button(browse, "Choose").enabled and find.value == "ed25", names(browse)[1])

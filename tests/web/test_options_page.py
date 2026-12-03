@@ -65,7 +65,7 @@ def test_the_dialog(check, core, caplog):
       return
     box = top(user)
     texts = labels_of(box)
-    check("its title, the terminal's", texts[0] == "⚙ Options", texts[:2])
+    check("its title, the terminal's", texts[0] == "Options", texts[:2])
     sections = [t for t in texts if t in OV.SECTIONS]
     check("the terminal's seven sections, in its order", sections == list(OV.SECTIONS), sections)
     check("slurp's work: each field editable, with the config's values (the defaults)", {k: f.value for k, f in d.fields.items()} == {
@@ -102,8 +102,8 @@ def test_the_dialog(check, core, caplog):
     type_in(d.filter, "")
     check("…emptied: all of them", all(b.visible for b in d.rules.values()))
     entries = text_of(by_testid(box, "options-remembered"))
-    check("What slurp remembers: the drives, the progress files, the arrays' patterns, the tabs of the next start", "⏏ Drive of daint/scratch/me  (read only)Forget" in entries
-          and "⏏ Drive of lab/tmp/xForget" in entries and "Progress files chosen for jobs1 rememberedForget all" in entries
+    check("What slurp remembers: the drives, the progress files, the arrays' patterns, the tabs of the next start", "Drive of daint/scratch/me  (read only)Forget" in entries
+          and "Drive of lab/tmp/xForget" in entries and "Progress files chosen for jobs1 rememberedForget all" in entries
           and "Progress patterns of arrays0 remembered" in entries and "Tabs at the next startdaint, Local" in entries, entries)
     check("…nothing to forget: no button", by_testid(box, "options-forget-array_progress_patterns") is None)
     check("where it is stored, at the bottom", by_testid(box, "options-path").text == OV.stored_text())

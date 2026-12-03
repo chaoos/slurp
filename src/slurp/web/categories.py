@@ -14,8 +14,9 @@ said of a category's jobs (known, asked), the category chosen, the row chosen an
 import time
 from types import SimpleNamespace
 
-from .. import categoryview as CV, joblist
-from .joblist import parts, with_symbol
+from . import theme
+from .. import categoryview as CV
+from .joblist import parts, state_part
 from .help import help_button, help_corner
 from .busy import busy_click
 
@@ -27,7 +28,7 @@ ARRAY_WORDS = "array {} ({} tasks)"
 TREE_ALL, TREE_NONE = "/", "@none" # (the tree's ids of all categories and of "not categorized"; a category's: / + its path)
 # a cell of the jobs' table; the row chosen is marked (the columns carry its key: a click sends the columns, not every row)
 CELL = ('<q-td :props="props" :class="props.row.key === props.col.sel ? \'bg-blue-1\' : \'\'">'
-        '<span v-for="p in props.value" :class="p.c" style="white-space: pre">{{ p.t }}</span></q-td>')
+        '<span v-for="p in props.value" :class="p.c" style="white-space: pre"><q-icon v-if="p.i" :name="p.i" class="slurp-pi"/>{{ p.t }}</span></q-td>')
 TEXT_CELL = '<q-td :props="props" :class="props.row.key === props.col.sel ? \'bg-blue-1\' : \'\'">{{ props.value }}</q-td>'
 # the Job cell: a link that opens the job (an array: its window)
 JOB_CELL = ('<q-td :props="props" :class="props.row.key === props.col.sel ? \'bg-blue-1\' : \'\'">'
@@ -56,7 +57,7 @@ def table_row(row):
   """A row of CV.job_row as the table takes it"""
   kind, state = row["state"]
   shown = {"key": row["key"], "array": row["array"], "job": row["words"], "name": row["name"], "category": parts(row["category"]),
-           "state": parts([(with_symbol(state), joblist.state_style(state))] if kind == "job" else state)}
+           "state": [state_part(state)] if kind == "job" else parts(state)}
   for key in ("nodes", "elapsed", "node_h", "gpu_h", "submit", "end", "cancelled"):
     shown[key] = row[key]
   return shown
@@ -65,7 +66,7 @@ def table_row(row):
 def open_categories(panel, path=""):
   """The categories window of the panel's tab (a TabPanel) in a subtab of this browser's, at the category path ("":
   all of them): one per path, as the terminal ("categories", "category <path>"), shown again if it is open"""
-  from .job_actions import sym, tell
+  from .job_actions import tell
   cluster = panel.view.core.cluster(panel.uid)
   if cluster is None:
     return
@@ -73,7 +74,7 @@ def open_categories(panel, path=""):
   if name not in panel.views and cluster.categories is None: # (as the terminal: they come with the job list)
     tell(CV.not_read(web=True), "warning", cluster.name)
     return
-  panel.open_view(name, lambda box: CategoriesView(panel, box, path, name), sym("categories", name if path else "Categories"))
+  panel.open_view(name, lambda box: CategoriesView(panel, box, path, name), name if path else "Categories", icon="categories")
 
 
 async def name_dialog(title, value, note, label):
@@ -105,7 +106,7 @@ class CategoriesView:
 
   def __init__(self, panel, box, path, name):
     from nicegui import ui
-    from .job_actions import TREE_NODE, sym
+    from .job_actions import TREE_NODE
     from .jobview import NEW_TAB
     from .workers import PageScheduler
     self.panel, self.view, self.core, self.uid = panel, panel.view, panel.view.core, panel.uid
@@ -148,7 +149,7 @@ class CategoriesView:
             self.notes.on("click", self.note_link, js_handler=NEW_TAB)
           self.notes_box.visible = False
           with ui.row().classes("items-center gap-2"):
-            self.reload = ui.button(sym("reload", CV.BUTTONS["reload"][0]), on_click=busy_click(self.reload_pressed), color="primary") \
+            self.reload = ui.button(CV.BUTTONS["reload"][0], icon=theme.icon("reload"), on_click=busy_click(self.reload_pressed), color="primary") \
               .props("no-caps dense").tooltip(CV.tip("reload", web=True))
             self.in_list = ui.button(CV.BUTTONS["list"][0], on_click=self.in_list_pressed).props(flat).tooltip(CV.tip("list", web=True))
             self.categorize = ui.button(CV.categorize_label(0), on_click=busy_click(self.categorize_pressed)).props(flat) \

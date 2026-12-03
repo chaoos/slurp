@@ -9,6 +9,7 @@ import html
 import time
 from datetime import datetime
 
+from . import theme
 from .. import diagnostics
 from ..cluster import remote
 from ..cluster.details import MEMORY_EVERY
@@ -78,7 +79,7 @@ class DiagnosticsView:
         with ui.row().classes("items-center w-full no-wrap gap-2"):
           ui.label(f"diagnostics {job.jid}" + (f" {node}" if node else "")).classes("font-bold")
           ui.space()
-          self.again_button = ui.button("↻ Again", on_click=self.again).props("no-caps dense flat").tooltip("measure again")
+          self.again_button = ui.button("Again", icon=theme.icon("reload"), on_click=self.again).props("no-caps dense flat").tooltip("measure again")
           help_button("DiagnosticsScreen")
           ui.button("✕", on_click=self.dialog.close).props("flat dense")
         self.status = ui.label("").classes("text-grey-6")

@@ -144,7 +144,7 @@ def test_the_menus_entries_open_their_views(check, core, monkeypatch, caplog):
       choose(user, "about")
       d = await until(core, lambda: dialog_with(user, "about-dialog"), 2) and top(user)
       check(f"{start}: About slurp, of the tab shown", d is not None and calls(core, "about")[-1] == ("about", 11))
-      click(button(d, "⧉ Copy details"))
+      click(button(d, "Copy details"))
       ok = await until(core, lambda: copied, 2)
       check("…Copy details: the facts as text", ok and "slurp-host.example" in copied[-1], copied)
       if dialogs(user):

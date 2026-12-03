@@ -57,7 +57,7 @@ def test_the_picture_in_a_page(check, core):
     text = "".join(getattr(e, "text", "") for e in picture.login.default_slot.children)
     check("the picture: a Mermaid diagram of the flow", isinstance(picture.picture, ui.mermaid) and picture.picture.content == picture.content
           and "<i>pull · your login</i>" in picture.content, picture.content)
-    check("…under it how the direct route logs in, and the estimate", text.startswith("✱ you ── password, code ──▶ lab")
+    check("…under it how the direct route logs in, and the estimate", text.startswith("you ── password, code ──▶ lab")
           and picture.login.visible and picture.estimate.text == "⏱ about 12 min at 40 MiB/s" and picture.estimate.visible, (text, picture.estimate.text))
     check("no flow yet: no picture (Mermaid would draw an error for an empty one)", none.picture is None and not none.box.visible)
     sent = picture.picture

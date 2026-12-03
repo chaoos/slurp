@@ -51,7 +51,7 @@ def test_editing_with_an_end_that_is_not_connected(check, core, tmp_path, monkey
           and "the destination can be changed once it is connected; the other steps can be changed now" in state, state)
     check("its path cannot be changed now (typed paths need its home, Browse… its listing)", not w.dst_path.enabled and not w.dst_browse.enabled
           and w.src_path.enabled and w.src_browse.enabled)
-    check("Connect is offered (no login that needs you yet)", shown(w.dst_row["connect"]) and w.dst_row["connect"].text.endswith(" Connect")
+    check("Connect is offered (no login that needs you yet)", shown(w.dst_row["connect"]) and w.dst_row["connect"].text == "Connect"
           and not shown(w.dst_row["login"]), w.dst_row["connect"].text)
     click(w.goto[2])
     w.checksum.value = True
@@ -59,8 +59,8 @@ def test_editing_with_an_end_that_is_not_connected(check, core, tmp_path, monkey
     check("the route as it was, as a transfer job (its tab is not there to say whether its site has a transfer partition)", w.route.value == "direct-push"
           and w.runs_on.value == "job" and w.partition.value == "xfer" and w.time.value == "2:00:00", (w.route.value, w.runs_on.value))
     steps = text_of(w.check_steps)
-    check("not checked again: said, with what the last check found", "ⓘ Not checked again: jureca is not connected. This is what the last check found; Run now checks first."
-          in steps and "✓ rsync 3.2.7 on Local" in steps and w.checking is None and checks == [], steps)
+    check("not checked again: said, with what the last check found", "Not checked again: jureca is not connected. This is what the last check found; Run now checks first."
+          in steps and "rsync 3.2.7 on Local" in steps and w.checking is None and checks == [], steps)
     click(w.recheck)
     await until(core, lambda: False, 0.2)
     check("Check again does nothing then", checks == [] and w.checking is None)
@@ -234,7 +234,7 @@ def test_globus_and_rclone(check, core, tmp_path, monkeypatch):
     click(w.next)
     ok = await until(core, lambda: w.plan.get("done") and w.route.value == "globus", 3)
     check("only the Globus route, as Globus's check found it; it runs at Globus", ok and list(w.route.options) == ["globus"] and w.route.options["globus"].startswith("✓ Globus transfer")
-          and list(w.runs_on.options.values()) == [TW.runs_label("globus", "globus")] and "✓ Globus: alps → archive: 3 items" in text_of(w.check_steps), w.route.options)
+          and list(w.runs_on.options.values()) == [TW.runs_label("globus", "globus")] and "Globus: alps → archive: 3 items" in text_of(w.check_steps), w.route.options)
     check("…its flow and its sentence", "Globus" in w.flow.content and w.route_note.text.startswith("Globus moves the data from alps to archive itself"), w.route_note.text)
     click(w.next)
     summary = text_of(w.summary) + text_of(w.summary_tail)

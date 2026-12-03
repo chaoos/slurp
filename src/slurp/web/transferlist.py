@@ -8,8 +8,9 @@ subtab."""
 
 import time
 
+from . import theme
 from .. import joblist, transferlist as TL, transferview as TV
-from .joblist import HEADER_CELL, PARTS_CELL, parts, symbol
+from .joblist import HEADER_CELL, PARTS_CELL, icon_parts
 from .help import help_button
 from .toast import toast
 from .busy import busy_click
@@ -26,11 +27,12 @@ PROGRESS_CELL = ('<q-td :props="props"><span v-if="props.row.comparing" class="t
 
 
 def sym(name, text):
-  return f"{symbol(name)} {text}"
+  """(the words; the icon: the control's)"""
+  return text
 
 def drawn(items):
-  """Parts with their icons as the web UI's plain symbols, for a cell"""
-  return parts(TV.with_icons(items, symbol))
+  """Parts with their icons, for a cell"""
+  return icon_parts(items)
 
 def browser_rows(rows):
   """transferlist.list_rows' rows as the table takes them"""
@@ -53,9 +55,9 @@ class TransferList:
     self.reloading = False
     with ui.column().classes("w-full gap-1") as self.box:
       with ui.row().classes("items-center gap-2 w-full"):
-        ui.button(sym("new_script", "New transfer"), on_click=busy_click(self.new_transfer), color="primary").props("no-caps dense").classes("q-px-sm") \
+        ui.button("New transfer", icon=theme.icon("new_script"), on_click=busy_click(self.new_transfer), color="primary").props("no-caps dense").classes("q-px-sm") \
           .tooltip("set up a transfer")
-        ui.button(sym("reload", "Reload"), on_click=busy_click(self.reload)).props("no-caps dense outline").classes("q-px-sm") \
+        ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense outline").classes("q-px-sm") \
           .tooltip("ask again now: the runs on the clusters and at Globus, the endpoints")
         self.summary = ui.label("").classes("text-grey-7").props('data-testid="transfers-summary"')
         ui.space()
@@ -65,13 +67,13 @@ class TransferList:
       with ui.row().classes("items-center gap-2 w-full") as self.actions: # (what acts on the row chosen)
         self.open_button = ui.button("Open", on_click=lambda: self.open(self.chosen)).props("no-caps dense flat") \
           .tooltip("its details, in a subtab (also: a click on its name)")
-        self.pause_button = ui.button(sym("suspended", "Pause"), on_click=busy_click(self.pause), color="warning").props("no-caps dense flat") \
+        self.pause_button = ui.button("Pause", icon=theme.icon("suspended"), on_click=busy_click(self.pause), color="warning").props("no-caps dense flat") \
           .tooltip("stop the run; Continue goes on")
-        self.continue_button = ui.button(sym("running", "Continue"), on_click=busy_click(self.resume)).props("no-caps dense flat") \
+        self.continue_button = ui.button("Continue", icon=theme.icon("running"), on_click=busy_click(self.resume)).props("no-caps dense flat") \
           .tooltip("a new run: it goes on where it stopped")
-        self.run_button = ui.button(sym("reload", "Run now"), on_click=busy_click(self.run_now)).props("no-caps dense flat").tooltip("a run now")
-        self.edit_button = ui.button(sym("edit", "Edit…"), on_click=busy_click(self.edit)).props("no-caps dense flat").tooltip("its settings, in the wizard")
-        self.delete_button = ui.button(sym("cancel_job", "Delete"), on_click=busy_click(self.delete), color="negative").props("no-caps dense flat") \
+        self.run_button = ui.button("Run now", icon=theme.icon("reload"), on_click=busy_click(self.run_now)).props("no-caps dense flat").tooltip("a run now")
+        self.edit_button = ui.button("Edit…", icon=theme.icon("edit"), on_click=busy_click(self.edit)).props("no-caps dense flat").tooltip("its settings, in the wizard")
+        self.delete_button = ui.button("Delete", icon=theme.icon("cancel_job"), on_click=busy_click(self.delete), color="negative").props("no-caps dense flat") \
           .tooltip("its settings and history (not the files)")
       self.table = ui.table(columns=[], rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
         .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 280px)"')
@@ -134,7 +136,7 @@ class TransferList:
     """The note of the transfer chosen, and which of the actions it can take now"""
     from .job_actions import show_parts
     t = self.current()
-    note = TV.with_icons(TL.note_parts(t), symbol)
+    note = TL.note_parts(t)
     if note != getattr(self, "shown_note", None):
       self.shown_note = note
       show_parts(self.note, note)

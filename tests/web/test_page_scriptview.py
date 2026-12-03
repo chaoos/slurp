@@ -114,13 +114,13 @@ def test_the_script_checked_explained_and_edited(check, core, fast, tmp_path):
       await see(user, text)
     check("an entry: Go to line, Mute everywhere, Mute in this script", True)
     # Explain
-    click(user, "ⓘ Explain")
+    click(user, "Explain")
     check("Explain: what Slurm makes of each #SBATCH line, after it", "⟵" in v.editor.value and "IGNORED" in v.editor.value
           and "Explain on" in status(v), v.editor.value)
-    click(user, "ⓘ Explain")
+    click(user, "Explain")
     check("…again: the script as it is", v.editor.value == SCRIPT and "Explain on" not in status(v))
     # Edit, checked as you type
-    click(user, "✎ Edit")
+    click(user, "Edit")
     check("Edit: the script editable, Save and Done shown, Edit and Explain not", v.editing and v.editor.enabled
           and v.save_button.visible and v.done_button.visible and not v.edit_button.visible and not v.explain_button.visible)
     v.editor.value = SCRIPT.replace("--mem=64", "--mem=8G")
@@ -142,7 +142,7 @@ def test_the_script_checked_explained_and_edited(check, core, fast, tmp_path):
     click(user, "No")
     await asyncio.sleep(0.2)
     check("Done with unsaved changes asks; No: still editing, the edits stay", v.editing and v.editor.value.startswith("# x"))
-    click(user, "↻ Reload")
+    click(user, "Reload")
     await see(user, "Your unsaved changes are lost; the script is read from the file again.")
     click(user, "No")
     await asyncio.sleep(0.2)
@@ -190,12 +190,12 @@ def test_test_submit_and_the_fixed_copy(check, core, fast, tmp_path):
     ok = await until(lambda: view_of(panel, path) is not None and "S03" in ids(view_of(panel, path)))
     v = view_of(panel, path)
     check("opened, checked", ok)
-    click(user, "⚗ Test")
+    click(user, "Test")
     await see(user, "Slurm accepts it; it would start at 2026-11-14 18:00:00")
     check("Test: sbatch --test-only in the script's directory, on the tab's machine; the status says it",
           fast[-1] == (["sbatch", "--test-only", str(path)], str(tmp_path), "Local")
           and status(v) == f"{path} · Slurm accepts it; it would start at 2026-11-14 18:00:00", (fast, status(v)))
-    click(user, "➤ Submit…")
+    click(user, "Submit…")
     await see(user, "Submit job.sh")
     from nicegui import ui
     intro = next((label.text for label in user.find(ui.label).elements if label.text.startswith("The checks found")), "")
@@ -260,12 +260,12 @@ def test_on_a_remote_tab_the_tabs_connection(check, core, fast, monkeypatch, tmp
     ok = await until(lambda: view_of(panel, path) is not None and view_of(panel, path).ctx is not None)
     v = view_of(panel, path)
     check("the checks with the tab's connection", ok and checked == [(path, "daint")] and remote.tab_name() == "Local", checked)
-    click(user, "⚗ Test")
+    click(user, "Test")
     await see(user, "Slurm accepts it; it would start at 2026-11-14 18:00:00")
     check("Test with the tab's connection", fast[-1] == (["sbatch", "--test-only", path], "/home/me/run", "daint"), fast)
     cluster.connection = None
     n = len(fast)
-    click(user, "⚗ Test")
+    click(user, "Test")
     await see(user, "not connected to daint")
     check("not connected: said so, nothing runs", len(fast) == n and v.ctx is not None)
   from test_pages import simulate
@@ -288,7 +288,7 @@ def test_a_save_that_fails(check, core, fast, monkeypatch, tmp_path):
     panel.open_path(str(path))
     ok = await until(lambda: view_of(panel, path) is not None and view_of(panel, path).ctx is not None)
     v = view_of(panel, path)
-    click(user, "✎ Edit")
+    click(user, "Edit")
     v.editor.value = SCRIPT.replace("--mem=64", "--mem=8G")
     click(user, "Save")
     await see(user, "Disk quota exceeded")

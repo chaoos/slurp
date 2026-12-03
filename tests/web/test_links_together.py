@@ -84,7 +84,7 @@ def test_a_shell_link_from_the_tab_to_its_window_and_the_list(check, core, caplo
     click(button(window, "Close"))
     await closed(user, core)
     await until(core, lambda: not core.link_viewers)
-    check("Close: the link stays; the header says the terminal's footer's words", link.open() and control.button.text == "⇄ 1 link" and not core.link_viewers,
+    check("Close: the link stays; the header says the terminal's footer's words", link.open() and control.button.text == "1 link" and not core.link_viewers,
           (control.button.text, core.link_viewers))
     # ---- the header's control → the list; a link's window over it
     click(control.button)
@@ -96,14 +96,14 @@ def test_a_shell_link_from_the_tab_to_its_window_and_the_list(check, core, caplo
     session.conn = Conn()
     await until(core, lambda: len(found.table.rows) == 2)
     check("a login with the link's command: its session under it; the header counts it; said in this browser (it shows the link's tab)",
-          list(rows_of(found)) == [f"link|{link.id}", f"session|{link.id}|{session.id}"] and control.button.text == "⇄ 1 link, 1 session open"
+          list(rows_of(found)) == [f"link|{link.id}", f"session|{link.id}|{session.id}"] and control.button.text == "1 link, 1 session open"
           and f"shell opened through link {link.id} (shell on user@daint)" in notes(user), (list(rows_of(found)), control.button.text))
     emit(found.table, "open", link.id) # (a click on the link's id)
     window = await dialog_with(user, core, "link-state", 2)
     check("a click on the link's id: its window, over the list, with its session counted", window is not None and dialogs(user) == [found.dialog, window]
           and state_of(window)["Sessions"] == "1 open, 1 logins so far" and "this page" not in text_of(window), window and state_of(window))
     check("…a link for one login that is used: it takes no more; New password is gone, Revoke stays", state_of(window)["Logins"].startswith("takes no more logins")
-          and button(window, "New password") is None and button(window, "⌧ Revoke").enabled, state_of(window)["Logins"])
+          and button(window, "New password") is None and button(window, "Revoke").enabled, state_of(window)["Logins"])
     click(button(window, "Close"))
     await closed(user, core, 1)
     await until(core, lambda: len(core.link_viewers) == 1)
@@ -118,13 +118,13 @@ def test_a_shell_link_from_the_tab_to_its_window_and_the_list(check, core, caplo
     await until(core, lambda: session.conn.closed)
     core.end(session)
     await until(core, lambda: "ended" in cells(rows_of(found)[f"session|{link.id}|{session.id}"])[2])
-    check("…Disconnect: the app closes it; the list and the header follow", session.conn.closed and len(dialogs(user)) == 1 and control.button.text == "⇄ Links"
+    check("…Disconnect: the app closes it; the list and the header follow", session.conn.closed and len(dialogs(user)) == 1 and control.button.text == "Links"
           and cells(rows_of(found)[f"session|{link.id}|{session.id}"])[2].startswith("shell ended"), (control.button.text, cells(rows_of(found)[f"session|{link.id}|{session.id}"])))
     # ---- a link made in slurp's terminal while the list is open
     other = core.link("shell", "daint", uses=None)
     await until(core, lambda: f"link|{other.id}" in rows_of(found))
     check("a link made in slurp's terminal: it appears in the open list, and this browser hears who made it", f"link|{other.id}" in rows_of(found)
-          and any(m.startswith(f"link {other.id} (shell on daint) made in slurp's terminal: until ") for m in notes(user)) and control.button.text == "⇄ 1 link",
+          and any(m.startswith(f"link {other.id} (shell on daint) made in slurp's terminal: until ") for m in notes(user)) and control.button.text == "1 link",
           (list(rows_of(found)), notes(user)[-1:]))
     # ---- its window from the list: New password, Extend lifetime…, Revoke
     choose(found, f"link|{other.id}")
@@ -148,14 +148,14 @@ def test_a_shell_link_from_the_tab_to_its_window_and_the_list(check, core, caplo
     check("…Extend: an hour more; its dialog closed, the window and the list stay and follow", abs(other.expires - (end + 3600)) < 2 and dialogs(user) == [found.dialog, window]
           and any(m.startswith(f"link {other.id} (shell on daint) extended from a browser: until ") for m in notes(user))
           and "1:59:" in state_of(window)["Valid"] and "1:59:" in cells(rows_of(found)[f"link|{other.id}"])[4], (state_of(window)["Valid"], cells(rows_of(found)[f"link|{other.id}"])[4]))
-    click(button(window, "⌧ Revoke"))
+    click(button(window, "Revoke"))
     await until(core, lambda: len(dialogs(user)) == 3)
     click(button(top(user), "Revoke"))
     await until(core, lambda: other.revoked)
     await until(core, lambda: "revoked" in state_of(window)["Logins"])
     check("Revoke: revoked by the app, said; the window stays and says so, nothing more to revoke or extend", other.revoked and dialogs(user) == [found.dialog, window]
-          and state_of(window)["Logins"] == "takes no more logins: revoked" and not button(window, "⌧ Revoke").enabled and button(window, "Extend lifetime…") is None
-          and any(m == f"link {other.id} (shell on daint) revoked from a browser" for m in notes(user)) and control.button.text == "⇄ Links", (state_of(window)["Logins"], notes(user)[-1:]))
+          and state_of(window)["Logins"] == "takes no more logins: revoked" and not button(window, "Revoke").enabled and button(window, "Extend lifetime…") is None
+          and any(m == f"link {other.id} (shell on daint) revoked from a browser" for m in notes(user)) and control.button.text == "Links", (state_of(window)["Logins"], notes(user)[-1:]))
     click(button(window, "Close"))
     await closed(user, core, 1)
     click(button(found.dialog, "Close"))
@@ -372,7 +372,7 @@ def test_two_browsers(check, core, caplog):
       # the first revokes the link the second came through, from its window over the list
       emit(mine.table, "open", second.id)
       window = await dialog_with(user, core, "link-state", 2)
-      click(button(window, "⌧ Revoke"))
+      click(button(window, "Revoke"))
       await until(core, lambda: len(dialogs(user)) == 3)
       check("Revoke of the other browser's link: its sessions end; no warning about this page (it came through another link)",
             text_of(top(user)).startswith(f"Revoke link {second.id}No more logins with it, and its 1 open session end.") and "this page" not in text_of(top(user)), text_of(top(user)))

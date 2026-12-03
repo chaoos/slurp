@@ -14,7 +14,7 @@ import time
 from .. import linkview as LV
 from .toast import toast
 
-NO_LINKS = "⇄ Links" # (the control when nothing is open: it is always there)
+NO_LINKS = "Links" # (the control when nothing is open: it is always there; its icon: the terminal's ⇄)
 GONE = "that link is gone"
 # Where a page says what happens to links and drives (what the app says of them to every browser, a Copy, a refusal,
 # how a mount went): at the bottom left. Their dialogs are tall, with their buttons at the bottom right; NiceGUI puts
@@ -99,7 +99,7 @@ class LinksControl:
     self.timer = ui.button("", on_click=self.open_deadline).props('flat dense no-caps data-testid="web-timer"') \
       .tooltip("until the web link that ends first ends (a click: its window)")
     self.timer.visible = False
-    self.button = ui.button(NO_LINKS, on_click=self.open_list).props('flat dense no-caps data-testid="links"') \
+    self.button = ui.button(NO_LINKS, icon="sym_o_link", on_click=self.open_list).props('flat dense no-caps data-testid="links"') \
       .tooltip("links (shells and drives from your own terminal, web links) and the tab's drive: the list")
     self.ticker = ui.timer(1.0, self.tick)
     self.end = subscribe(view, self.refresh)
@@ -114,7 +114,7 @@ class LinksControl:
     footer = self.view.core.links()["footer"]
     uid = None if self.view.in_transfers else self.view.shown
     parts = footer.get(uid, footer.get(None, []))
-    return LV.plain(parts).removeprefix(" · ").replace(" · ⛁", "  ⛁") or NO_LINKS
+    return LV.plain(parts).removeprefix(" · ").removeprefix("⇄ ").replace(" · ⛁", "  ⛁") or NO_LINKS # (⇄: the button's icon)
 
   def alarming(self):
     footer = self.view.core.links()["footer"]

@@ -36,7 +36,7 @@ def test_the_link_windows_dialogs_that_ask_stay_open_on_a_click_beside(check, co
       await until(core, lambda: len(dialogs(user)) == 1, 3)
       check(f"{what}: …which leaves the window as it was", top(user) is window and not link.revoked)
     await over("Extend lifetime…", lambda: click(button(window, "Extend lifetime…")), "Cancel")
-    await over("Revoke", lambda: click(button(window, "⌧ Revoke")), "No")
+    await over("Revoke", lambda: click(button(window, "Revoke")), "No")
     await over("the warning before a web link ends", lambda: start(view, linkwindow.warn_ending(view, link.id, "expiry", 200)), "Not now")
     await over("the warning before a relay ends its tunnel", lambda: start(view, linkwindow.warn_ending(view, link.id, "relay", 200)), "Close")
     await over("Set up the helper…", lambda: click(button(window, "Set up the helper…")), "Close", asks=False)

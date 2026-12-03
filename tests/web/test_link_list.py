@@ -90,18 +90,18 @@ def test_the_table_of_links_and_sessions(check, core):
           and found.table.visible and found.bar.visible, found.title.text)
     c = cells(rows[f"link|{shell.id}"])
     check("a link's row: its id, health, what it is, since when, how long, its relay, its logins",
-          c[0] == shell.id and c[1].startswith("●") and c[2] == "❯ shell: shell on daint" and c[7] == "1 open, 1 logins" and all(c[3:7]), c)
+          c[0] == shell.id and c[1].startswith("●") and c[2] == "shell: shell on daint" and c[7] == "1 open, 1 logins" and all(c[3:7]), c)
     c = cells(rows[f"session|{shell.id}|{s1.id}"])
     check("a session's row, under its link: health, open and for how long, its client, its traffic and terminal; no hint at a click",
           c[0] == f"  └ {s1.id}" and c[2].startswith("shell open · 0:0") and c[5] == "OpenSSH_9.6" and c[6] == "2.0 kB in, 1.0 kB out, xterm 120×40" and c[7] == ""
           and "click: disconnect" not in page_text(user), c)
     c = cells(rows[f"link|{drive.id}"])
-    check("a drive link: its tab, read only", c[2] == "⏏ drive: daint (read only)" and c[7] == "3 open, 3 logins", c)
+    check("a drive link: its tab, read only", c[2] == "drive: daint (read only)" and c[7] == "3 open, 3 logins", c)
     c = cells(rows[f"session|{drive.id}|{d2.id}"])
     check("…a row per folder: its newest session, the ones before it counted as reconnects", c[2].startswith("/scratch/me · open · 0:0") and c[2].endswith(" · reconnected 1×")
           and cells(rows[f"session|{drive.id}|{d3.id}"])[2].startswith("/users/me · open"), c)
     c = cells(rows[f"link|{web.id}"])
-    check("a Cloudflare web link: this whole slurp, no logins", c[2] == "◈ web: this slurp (all tabs)" and c[7] == "the address opens it (no logins)" and c[0] == web.id, c)
+    check("a Cloudflare web link: this whole slurp, no logins", c[2] == "web: this slurp (all tabs)" and c[7] == "the address opens it (no logins)" and c[0] == web.id, c)
     c, used = cells(rows[f"link|{plain.id}"]), cells(rows[f"link|{shell.id}"])
     check("a link whose relay is not ready: its health and state say so; one that was used: no more logins", c[1] == "● connecting" and c[5] == "connecting to the relay ssh-j.com"
           and c[6].startswith("takes logins: once, for 59:5") and c[7] == "0 open, 0 logins" and used[1] == "● healthy" and used[5] == "ready, via ssh-j.com"
@@ -287,7 +287,7 @@ def test_the_list_per_tab_and_in_the_transfers_tab(check, core):
     await until(core, lambda: view.shown == 12 and not view.in_transfers, 2)
     found = await open_list(user, core)
     check("a tab that is not logged in: its drive section all the same (not mounted: Mount… only)", found.uid == 12 and found.drive_box.visible
-          and [b.text for b in found.drive_box.descendants() if hasattr(b, "text") and b.visible and b.text in ("⏏ Mount…", "Unmount", "Remount", "Force unmount")] == ["⏏ Mount…"])
+          and [b.text for b in found.drive_box.descendants() if hasattr(b, "text") and b.visible and b.text in ("Mount…", "Unmount", "Remount", "Force unmount")] == ["Mount…"])
     check("an old link that ended long ago is not listed (the terminal's rule)", linklist.shown_links(view, 11) == [l for l in core.links()["links"] if l.id == shell.id]
           and linklist.shown_links(view, 11, time.time() + 4000) == linklist.shown_links(view, 11))
   simulate(core, scenario)

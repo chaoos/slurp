@@ -9,9 +9,10 @@ and searched with the tab's connection (never remote.CURRENT, the TUI's tab), on
 import os
 import time
 
+from . import theme
 from .. import files
 from ..cluster import listing as lister, remote
-from ..resources.icons import ICONS, file_kind
+from ..resources.icons import file_kind
 from .files import connection, label_of, reachable, ready
 from .joblist import HEADER_CELL, PARTS_CELL, STYLE_CLASS
 from .help import help_button, help_corner
@@ -20,7 +21,6 @@ from .busy import busy_click
 
 FOLLOW_EVERY = 2.0 # seconds between listings while following (the TUI's)
 SEARCH_PAUSE = 0.5 # seconds of no typing before a search in the subdirectories starts (the TUI's)
-FOLDER, FILE = ICONS["folder"][0], ICONS["file"][0]
 STYLES = {**STYLE_CLASS, "cyan": "text-cyan-8", "bold blue dim": "text-blue-4 text-weight-bold",
           "bold blue": "text-blue-8 text-weight-bold"}
 DOWNLOAD_CELL = ('<q-td :props="props"><q-btn v-if="props.row.file" flat dense no-caps size="sm" label="Download" '
@@ -33,8 +33,8 @@ RECURSIVE_TIP = "search the subdirectories too, in the background" # (the TUI's:
 
 
 def symbol(entry):
-  """The plain symbol of its kind (the TUI's plain set)"""
-  return ICONS.get(file_kind(os.path.basename(entry["name"]), entry["dir"]), ("",))[0] or FILE
+  """The icon of its kind (a file of no kind of its own: a file's)"""
+  return theme.icon(file_kind(os.path.basename(entry["name"]), entry["dir"])) or theme.icon("file")
 
 
 def parts(*pairs):
@@ -47,13 +47,13 @@ def row_of(entry):
   you = []
   for i, (t, s) in enumerate(marks):
     you += parts((" " if i else "", ""), (t, s))
-  return {"key": entry["name"], "name": parts((f"{symbol(entry)} {files.entry_name(entry)}", files.entry_style(entry))),
+  return {"key": entry["name"], "name": [dict(parts((files.entry_name(entry), files.entry_style(entry)))[0], i=symbol(entry))],
           "size": parts((files.size_text(entry), "")), "mtime": parts((files.mtime_text(entry), "")),
           "mode": parts((lister.mode_text(entry), "bold" if entry["acl"] else "")),
           "owner": parts((f"{entry['owner']}:{entry['group']}", "")), "you": you,
           "acl": parts((lister.short_acl(entry["acl"]), "cyan")), "file": not entry["dir"]}
 
-UP_ROW = {"key": "..", "name": parts((f"{FOLDER} ../", "bold")), "size": [], "mtime": [], "mode": [], "owner": [], "you": [],
+UP_ROW = {"key": "..", "name": [dict(parts(("../", "bold"))[0], i=theme.icon("folder"))], "size": [], "mtime": [], "mode": [], "owner": [], "you": [],
           "acl": [], "file": False}
 
 
@@ -109,10 +109,10 @@ class DirView:
           .tooltip("The directory: edit and Enter to go there (~ is your home)")
         self.path_field.on("keydown.enter", self.path_submitted)
         self.places_box = ui.row().classes("items-center gap-1 no-wrap")
-        ui.button(f"{ICONS['shell'][0]} Shell here", on_click=busy_click(self.shell_here)).props("no-caps dense flat").tooltip(SHELL_TIP)
+        ui.button("Shell here", icon=theme.icon("shell"), on_click=busy_click(self.shell_here)).props("no-caps dense flat").tooltip(SHELL_TIP)
         help_button("DirScreen")
       with ui.row().classes("items-center w-full gap-3"):
-        ui.button(f"{ICONS['reload'][0]} Reload", on_click=busy_click(self.reload)).props("no-caps dense")
+        ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense")
         self.follow_box = ui.checkbox("Follow", on_change=self.follow_changed).props("dense") \
           .tooltip("list it again every 2 s, while it is shown")
         self.hidden_box = ui.checkbox("Hidden files", value=True, on_change=self.hidden_changed).props("dense")

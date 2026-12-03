@@ -15,6 +15,7 @@ The list only shows and acts: a click beside it closes it too. The form, Apply n
 only their buttons and Esc close them. All of them go when another view closes the tab (every browser is told who
 did)."""
 
+from . import theme
 from .. import categoryview as CV
 from ..cluster import categories as cat
 from . import tabs as T
@@ -77,7 +78,7 @@ class RulesList:
   async def show(self):
     from nicegui import ui
     from .chosenrow import ChosenRow
-    from .job_actions import answer_of, sym, tell
+    from .job_actions import answer_of, tell
     facts = await self.read()
     if self.client.is_deleted:
       return
@@ -96,8 +97,8 @@ class RulesList:
         flat = "no-caps dense flat"
         label = lambda key: CV.RULE_BUTTONS[key][0]
         self.buttons = {
-          "new": ui.button(sym("new_script", label("new")), on_click=busy_click(self.new)).props(flat).tooltip(CV.rule_tip("new", web=True)),
-          "edit": ui.button(sym("edit", label("edit")), on_click=lambda: self.edit()).props(flat).tooltip(CV.rule_tip("edit", web=True)),
+          "new": ui.button(label("new"), icon=theme.icon("new_script"), on_click=busy_click(self.new)).props(flat).tooltip(CV.rule_tip("new", web=True)),
+          "edit": ui.button(label("edit"), icon=theme.icon("edit"), on_click=lambda: self.edit()).props(flat).tooltip(CV.rule_tip("edit", web=True)),
           "toggle": ui.button(TOGGLE[0], on_click=busy_click(self.toggle)).props(flat).tooltip(TOGGLE[1]),
           "delete": ui.button(label("delete"), on_click=busy_click(self.delete), color="negative").props(flat).tooltip(CV.rule_tip("delete", web=True)),
           "apply": ui.button(label("apply"), on_click=busy_click(self.apply), color="primary").props("no-caps dense").tooltip(CV.rule_tip("apply", web=True)),

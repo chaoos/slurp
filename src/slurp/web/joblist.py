@@ -8,6 +8,7 @@ import time
 from .. import joblist
 from ..resources import icons
 from ..cluster.jobs import COLLAPSE_MIN, array_task_id, collapse_arrays, fmt_time, progress_for_job
+from . import theme
 from .help import help_button
 from .toast import toast
 
@@ -25,14 +26,16 @@ PRESETS = [v for _, v in joblist.SINCE_CHOICES if v != "custom"] # (the values o
 HINTS = {"problems": "Only problems: all", "marked": "Categorize…; the header's checkbox: none", "hidden": "", "reload": " (Reload)",
          "abort": " · Abort"}
 
+# parts: each its words in its classes, an icon (i) in front of them if it has one
+PARTS = '<span v-for="p in props.value" :class="p.c"><q-icon v-if="p.i" :name="p.i" class="slurp-pi"/>{{ p.t }}</span>'
 PARTS_CELL = ('<q-td :props="props"><q-spinner v-if="props.row[props.col.name + \'_spin\']" size="1em" color="grey-6"/>'
-              '<template v-else><span v-for="p in props.value" :class="p.c">{{ p.t }}</span></template></q-td>')
+              f'<template v-else>{PARTS}</template></q-td>')
 TEXT_CELL = ('<q-td :props="props"><q-spinner v-if="props.row[props.col.name + \'_spin\']" size="1em" color="grey-6"/>'
              '<template v-else>{{ props.value }}</template></q-td>')
 JOBID_CELL = ('<q-td :props="props"><span :style="{paddingLeft: props.row.under ? \'1.5em\' : \'0\'}">'
               '<span v-if="props.row.kind === \'array\'" class="cursor-pointer q-pr-xs" @click.stop="$parent.$parent.$emit(\'toggle\', props.row.array)">'
               '{{ props.row.open ? \'▾\' : \'▸\' }}</span>'
-              '<span v-for="p in props.value" :class="p.c">{{ p.t }}</span></span></q-td>')
+              f'{PARTS}</span></q-td>')
 PROGRESS_CELL = ('<q-td :props="props"><q-spinner v-if="props.row.progress_spin" size="1em" color="grey-6"/>'
                  '<q-linear-progress v-else-if="props.value !== null" :value="props.value" size="10px" style="width: 64px"/></q-td>')
 HEADER_CELL = ('<q-th :props="props" class="cursor-pointer" @click="$parent.$parent.$emit(\'sort\', props.col.name)">'
@@ -40,17 +43,45 @@ HEADER_CELL = ('<q-th :props="props" class="cursor-pointer" @click="$parent.$par
 
 
 def symbol(name):
-  """The plain symbol of a concept (the TUI's plain set: the browser has no Nerd Font)"""
-  return icons.ICONS.get(name, ("",))[0]
+  """The icon of a concept (Material Symbols: theme.icon), for a part's i or a control's icon"""
+  return theme.icon(name)
 
-def with_symbol(state):
-  """A Slurm state ("FAILED (1:0)", "PENDING (Priority)") with its symbol in front, as the TUI's state cells"""
-  mark = symbol(icons.state_icon(state))
-  return f"{mark} {state}" if mark else state
+def state_part(state):
+  """A Slurm state ("FAILED (1:0)", "PENDING (Priority)") as a part: a badge of its colour with its icon, as the TUI's
+  state cells show its symbol"""
+  return {"t": state, "c": theme.badge_class(joblist.state_style(state)), "i": symbol(icons.state_icon(state))}
 
 
 def parts(items):
   return [{"t": text, "c": STYLE_CLASS.get(style, "")} for text, style in items if text]
+
+def badge(state):
+  """A Slurm state as a badge in the page (state_part's), made where the caller is"""
+  from nicegui import ui
+  part = state_part(state)
+  with ui.element("span").classes(part["c"]).props('data-testid="state-badge"') as box:
+    if part["i"]:
+      ui.icon(part["i"]).classes("slurp-pi")
+    ui.label(state).style("display: inline")
+  return box
+
+def icon_parts(items):
+  """Parts with the TUI's icon parts ("icon" or "icon <style>": its text names the concept) as an icon in front of the
+  words after it"""
+  out, pending = [], ""
+  for text, style in items:
+    if style == "icon" or style.startswith("icon "):
+      pending = symbol(text) or pending
+    elif text:
+      out.append({"t": text, "c": STYLE_CLASS.get(style, ""), "i": pending})
+      pending = ""
+  if pending:
+    out.append({"t": "", "c": "", "i": pending})
+  return out
+
+def badges(items):
+  """Parts as badges (counts of states: 30R 10PD), each of its colour; the spaces between them go"""
+  return [{"t": text, "c": theme.badge_class(style)} for text, style in items if text.strip()]
 
 
 def job_row(job, cluster, under=False):
@@ -60,9 +91,9 @@ def job_row(job, cluster, under=False):
   progress = progress_for_job(job)
   checks = job.checks
   return {"key": job.jid, "kind": "task" if under else "job", "under": under,
-          "jobid": parts([((f"{symbol('array')} " if array_task_id(job) is not None and not under else "") + job.jid, "")]),
+          "jobid": [{"t": job.jid, "c": "", "i": symbol("array") if array_task_id(job) is not None and not under else ""}],
           "name": rec["JobName"], "category": parts(joblist.category_parts(job.category)),
-          "user": rec["User"], "state": parts([(with_symbol(joblist.state_label(job)), joblist.state_style(joblist.state_label(job)))]),
+          "user": rec["User"], "state": [state_part(joblist.state_label(job))],
           "progress": (progress.current / progress.total if progress.total else 0.0) if progress else None, "progress_spin": waiting and not progress,
           "eta_now": parts([joblist.eta_parts(job)]) if not waiting else [], "eta_now_spin": waiting,
           "nodes": rec["NNodes"], "time": f"{rec['Elapsed']} / {rec['Timelimit']}", "start": joblist.start_text(job),
@@ -79,9 +110,9 @@ def array_row(key, tasks, opened):
   progress = joblist.array_progress(tasks)
   checks = [f for j in tasks for f in (j.checks or [])]
   return {"key": "group|" + key, "kind": "array", "array": key, "open": opened, "under": False,
-          "jobid": parts([(f"{symbol('array')} {key}_[{joblist.array_ids(key, tasks)}] {len(tasks)} tasks", "bold")]),
+          "jobid": [{"t": f"{key}_[{joblist.array_ids(key, tasks)}] {len(tasks)} tasks", "c": STYLE_CLASS["bold"], "i": symbol("array")}],
           "name": tasks[0].rec["JobName"], "category": parts(cells["category"]), "user": cells["user"],
-          "state": parts(joblist.mixed_state_parts(tasks)),
+          "state": badges(joblist.mixed_state_parts(tasks)),
           "progress": (progress[0] / progress[1] if progress[1] else 0.0) if progress else None, "progress_spin": False,
           "eta_now": [], "eta_now_spin": False, "nodes": cells["nodes"], "time": "", "start": cells["start"], "end": cells["end"],
           "checks": parts(joblist.checks_parts(checks)), "checks_spin": False,
@@ -113,7 +144,7 @@ class JobList:
     self.on_open = None # fn(row) when a row is opened (the job, the array)
     with ui.column().classes("w-full gap-1") as self.box:
       with ui.row().classes("items-center gap-2 w-full"):
-        self.reload_button = ui.button("↻ Reload", on_click=self.reload_or_abort).props("no-caps dense").classes("q-px-sm")
+        self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload_or_abort).props("no-caps dense").classes("q-px-sm")
         ui.label("finished since")
         self.since = ui.select({v: label for label, v in joblist.SINCE_CHOICES}, value="1d", on_change=self.since_chosen) \
           .props("dense options-dense").classes("w-32").tooltip("also list the jobs that finished within this time")
@@ -125,14 +156,16 @@ class JobList:
           .tooltip("whose jobs are listed: yours, or those of one or all of your Slurm accounts")
         self.group = ui.checkbox("group arrays", value=self.collapse, on_change=self.group_changed) \
           .tooltip("big arrays as one row (on) or every task individually (off)")
-        self.filter_input = ui.input(placeholder=f"{symbol('filter')} filter jobs by name, command, ID, state, user, account, "
-                                     "path, category… (cat:a/b: only that category)", on_change=self.filter_changed) \
-          .props("dense clearable debounce=300").classes("w-96") # (the TUI's words; the list filtered once the typing paused)
+        with ui.input(placeholder="filter jobs by name, command, ID, state, user, account, "
+                      "path, category… (cat:a/b: only that category)", on_change=self.filter_changed) \
+            .props("dense outlined clearable debounce=300").classes("w-96") as self.filter_input: # (the TUI's words; the list filtered once the typing paused)
+          with self.filter_input.add_slot("prepend"):
+            ui.icon(symbol("filter"), size="18px")
         self.problems_box = ui.checkbox("Only problems", on_change=self.problems_changed) \
           .tooltip("only the jobs whose checks found errors or warnings")
         self.categorize_button = ui.button("Categorize…", on_click=self.categorize).props("no-caps dense flat")
         ui.space()
-        ui.button(f"{symbol('new_script')} New job script…", on_click=self.new_script).props('no-caps dense flat data-testid="new-script"') \
+        ui.button("New job script…", icon=theme.icon("new_script"), on_click=self.new_script).props('no-caps dense flat data-testid="new-script"') \
           .tooltip("a commented job script with the cluster's numbers, written to a file and opened in the script view")
         self.countdown = ui.button("⟳", on_click=self.toggle_auto_refresh).props("flat dense no-caps") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
@@ -219,7 +252,8 @@ class JobList:
   def show_controls(self, cluster):
     from nicegui import ui # noqa: F401 (NiceGUI is imported by then)
     loading = cluster.loader is not None
-    self.reload_button.text = "⊘ Abort" if loading else "↻ Reload"
+    self.reload_button.text = "Abort" if loading else "Reload"
+    self.reload_button.props(f'icon={theme.icon("cancel_job" if loading else "reload")}')
     self.reload_button.props("color=negative" if loading else "color=primary")
     since = cluster.since_value
     if since != self.since_shown: # (changed, by any view: shown as it is now; "custom …" chosen here goes)

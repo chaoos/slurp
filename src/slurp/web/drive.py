@@ -9,6 +9,7 @@ loop, the cluster is asked in threads there; how a mount went is told to this br
 It mounts on the machine slurp runs on, at a path typed in a browser: the section and the window say so in their
 titles (decision 4 of M4)."""
 
+from . import theme
 from .. import linkview as LV
 from .help import help_corner
 from .busy import busy_click
@@ -47,7 +48,6 @@ def drive_section(view, uid, box):
   from nicegui import ui
   from . import links
   from .endpoints import show_rows
-  from .job_actions import sym
   from .scriptview import confirm
   core = view.core
   shown = {"rows": None, "title": None}
@@ -74,7 +74,7 @@ def drive_section(view, uid, box):
     with ui.row().classes("items-center gap-2"):
       flat = "no-caps dense"
       buttons = {
-        "mount": ui.button(sym("drive", "Mount…"), on_click=busy_click(mount), color="primary").props(flat).classes("q-px-sm").tooltip(MOUNT_TIP),
+        "mount": ui.button("Mount…", icon=theme.icon("drive"), on_click=busy_click(mount), color="primary").props(flat).classes("q-px-sm").tooltip(MOUNT_TIP),
         "unmount": ui.button("Unmount", on_click=busy_click(unmount)).props(flat + " outline").classes("q-px-sm"),
         "remount": ui.button("Remount", on_click=busy_click(remount)).props(flat + " outline").classes("q-px-sm").tooltip(LV.DRIVE_TIPS["remount"]),
         "force": ui.button("Force unmount", on_click=busy_click(force), color="negative").props(flat + " outline").classes("q-px-sm").tooltip(LV.DRIVE_TIPS["force"]),
@@ -122,7 +122,7 @@ async def drive_window(view, uid):
   """The window Map a directory (the TUI's DriveScreen) -> "link": Make a link…, None: closed"""
   from nicegui import ui
   from . import links
-  from .job_actions import answer_of, asking, show_parts, sym
+  from .job_actions import answer_of, asking, show_parts
   from .links import tell
   core, client = view.core, view.client
   from .busy import opening
@@ -197,7 +197,7 @@ async def drive_window(view, uid):
       return None
     with asking() as dialog, ui.card().style("width: min(96ch, 96vw); max-width: 96vw"):
       help_corner("DriveScreen")
-      ui.label(sym("drive", LV.drive_title(data["name"]))).classes("text-weight-bold").props('data-testid="drive-window-title"')
+      ui.label(LV.drive_title(data["name"])).classes("text-weight-bold").props('data-testid="drive-window-title"')
       ui.label(LV.drive_here_title(data["host"])).classes("text-weight-bold").style("text-decoration: underline")
       ui.label(here_text(reason)).style("white-space: pre-wrap")
       options = {**{p: label for label, p in places}, LV.OTHER_PLACE: LV.OTHER_PLACE}

@@ -27,7 +27,13 @@ def tab_labels(user, transfers=False):
   there, first: test_transfers_tab.py)"""
   from nicegui import ui
   tabs = min(user.find(ui.tabs).elements, key=lambda e: e.id, default=None) # (the header's: made first)
-  return [t.label for t in tabs.default_slot.children if transfers or t.props.get("name") != "transfers"] if tabs is not None else []
+  def label(t): # (its dot and its spinner as the terminal's marks: ● connected, ◌ connecting, ○ not; ⟳ its list loads)
+    dot = getattr(t, "slurp_dot", None)
+    kind = next((c for c in dot.classes if c in ("good", "warn", "bad", "busy", "idle")), None) if dot is not None else None
+    mark = {"busy": "◌", "idle": "○"}.get(kind, "●" if kind else "")
+    spin = getattr(t, "slurp_spin", None)
+    return " ".join(w for w in (t.label, mark, "⟳" if spin is not None and spin.visible else "") if w)
+  return [label(t) for t in tabs.default_slot.children if transfers or t.props.get("name") != "transfers"] if tabs is not None else []
 
 
 async def until(cond, t=3):
@@ -95,7 +101,7 @@ def test_connect_and_the_login(check, core, monkeypatch):
     def shown(kind, cond):
       return [e for e in user.client.elements.values() if isinstance(e, kind) and cond(e) and visible(e)]
     check("not connected, no jobs: Connect in place of the table; the list's controls stay (since, scope, Reload)",
-          not shown(ui.table, lambda e: any(c["name"] == "jobid" for c in e.columns)) and shown(ui.button, lambda e: e.text == "↻ Reload")
+          not shown(ui.table, lambda e: any(c["name"] == "jobid" for c in e.columns)) and shown(ui.button, lambda e: e.text == "Reload")
           and shown(ui.select, lambda e: e.value == "1d"))
     user.find("Connect").click()
     ok = await until(lambda: ("connect", 12) in core.calls)

@@ -4,11 +4,12 @@ page (web/workers.py); its own countdown to the next automatic reload, as the TU
 
 import time
 
+from . import theme
 from .. import joblist, jobview
 from ..notes import candidates, linked
 from ..cluster import remote
 from ..cluster.paths import job_vars, resolve_path
-from .joblist import STYLE_CLASS, with_symbol
+from .joblist import STYLE_CLASS, badge, state_part
 from .help import help_button
 from .toast import toast
 
@@ -90,7 +91,7 @@ class JobView:
     from .job_progress import ProgressSection
     with self.box: # (the TUI's job window, in its order)
       with ui.row().classes("items-center gap-2 w-full"):
-        self.reload_button = ui.button("↻ Reload", on_click=lambda: self.load(refresh_job=True)).props("no-caps dense") \
+        self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=lambda: self.load(refresh_job=True)).props("no-caps dense") \
           .tooltip("the job's state, times, files and progress again")
         self.actions = ActionsBar(self) # (Cancel job, Restart job, Run array, Array, Shell…, Notes…, Categorize…)
         ui.space()
@@ -109,7 +110,8 @@ class JobView:
       ui.label("Steps").classes(SECTION)
       self.steps = ui.table(columns=[{"name": k, "label": label, "field": k, "align": "left"} for k, label in jobview.STEP_COLUMNS],
                             rows=[], row_key="key", pagination={"rowsPerPage": 0}).props("flat dense hide-bottom").classes("w-full")
-      self.steps.add_slot("body-cell-state", '<q-td :props="props" :class="props.row.state_c">{{ props.value }}</q-td>')
+      self.steps.add_slot("body-cell-state", '<q-td :props="props"><span v-if="props.value" :class="props.row.state_c">'
+                          '<q-icon v-if="props.row.state_i" :name="props.row.state_i" class="slurp-pi"/>{{ props.value }}</span></q-td>')
       self.steps.on("rowClick", lambda e: self.step_opened(e.args[1] if len(e.args) > 1 else None))
       self.nodes = NodesSection(self)
       ui.timer(1.0, self.tick) # (in its box: it ends with the subtab)
@@ -158,7 +160,7 @@ class JobView:
       if generation != self.generation: # (replaced by a newer load)
         return
       self.loading = False
-      self.reload_button.text, self.reload_button.enabled = "↻ Reload", True
+      self.reload_button.text, self.reload_button.enabled = "Reload", True
       self.last_refresh = time.time()
       if result is None:
         return
@@ -192,11 +194,12 @@ class JobView:
     self.info.clear()
     with self.info:
       for key, value in jobview.details_rows(job, category, cancelled):
-        if key == "State" and isinstance(value, list) and value: # (with its symbol in front, as everywhere in the TUI)
-          value = [(with_symbol(value[0][0]), *value[0][1:]), *value[1:]]
         ui.label(key).classes("text-weight-bold")
         if isinstance(value, list):
           with ui.row().classes("gap-0 items-baseline"):
+            if key == "State" and value: # (a badge with its icon, as the job list's: the TUI's symbol in front)
+              badge(value[0][0]).classes("q-mr-sm")
+              value = value[1:]
             for text, classes, target in parts_html(value):
               label = ui.label(text).classes(classes).style("white-space: pre")
               if target is not None:
@@ -205,8 +208,8 @@ class JobView:
           ui.label(value).style("white-space: pre-wrap")
     self.show_notes(store.job_notes_of(job.jid) if store else "")
     self.show_files()
-    self.steps.rows = [dict(r, state=with_symbol(r["state"]) if r.get("state") else r.get("state"),
-                            state_c=STYLE_CLASS.get(joblist.state_style(r["state"]), "") if r.get("state") else "")
+    self.steps.rows = [dict(r, state_c=state_part(r["state"])["c"] if r.get("state") else "",
+                            state_i=state_part(r["state"])["i"] if r.get("state") else "")
                        for r in jobview.step_rows(job, self.details["sstat"])]
     for section in self.sections: # (each shows what it has of the job, as the TUI's show_job does)
       section.update()

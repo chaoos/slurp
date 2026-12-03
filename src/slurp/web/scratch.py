@@ -11,11 +11,10 @@ The view leaving (its subtab closed, its tab closed, its page gone: core.scratch
 shows; the last one gone, the find stops. What a page typed, marked and chose is its own."""
 
 from .. import storageview as SV
-from ..resources.icons import ICONS
 from .help import help_button
 
 NAME = "scratch" # (its subtab's name: one per tab)
-LABEL = f"{ICONS['scratch'][0]} {SV.SCRATCH_TITLE}"
+LABEL = SV.SCRATCH_TITLE # (its icon: the subtab's)
 LOG_IN_FIRST = "log in first" # (the terminal's)
 # where the terminal has a key, the web a control; what the web says that the terminal need not (drafts, for Roman's OK)
 SELECT_ALL = "Select all" # (the terminal's A)
@@ -36,7 +35,7 @@ def open_scratch(panel):
   if cluster.destination and not (cluster.connection is not None and cluster.connection.ready):
     tell(LOG_IN_FIRST, "warning")
     return
-  panel.open_view(NAME, lambda box: ScratchView(panel, box), LABEL)
+  panel.open_view(NAME, lambda box: ScratchView(panel, box), LABEL, icon="scratch")
 
 
 class ScratchView:

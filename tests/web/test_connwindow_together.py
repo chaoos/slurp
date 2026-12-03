@@ -36,7 +36,7 @@ def test_from_the_endpoints_while_the_page_shows_transfers(check, core, caplog):
     win = await window(user, core)
     check("the name of a tab's row in the Endpoints: the tab's connection window, as in the terminal; the page keeps showing Transfers", win is not None and win.uid == 11
           and view.in_transfers and title_of(win) == "Connection of the tab daint · ssh daint · ● healthy" and level_of(win)[0] == "good", (view.in_transfers, win and title_of(win)))
-    check("…with all its buttons; Links… says that the page will show the tab", shown_buttons(win) == ["SSH settings…", "Links…", "Check…", "⇄ Reconnect", "⊘ Disconnect", "Close"]
+    check("…with all its buttons; Links… says that the page will show the tab", shown_buttons(win) == ["SSH settings…", "Links…", "Check…", "Reconnect", "Disconnect", "Close"]
           and tip(win, "links") == connwindow.LINKS_OTHER_TIP and tip(win, "links").endswith("(this page shows the tab then)"), tip(win, "links"))
     count = len(notes(user))
     click(win.buttons["disconnect"])

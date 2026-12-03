@@ -18,6 +18,7 @@ own dialogs (web/endpoint_forms.py, web/transfer_login.py)."""
 import itertools
 import threading
 
+from . import theme
 from .. import transferview as TV, transferwizard as TW
 from ..transfer import model as M
 from .joblist import STYLE_CLASS
@@ -279,11 +280,10 @@ class Wizard:
   def side_row(self, side, label):
     """An end: its endpoint to choose, Connect (or Log in, Edit…), Log in in its tab; under it its state"""
     from nicegui import ui
-    from .job_actions import sym
     with ui.row().classes("items-center w-full gap-2"):
       ui.label(label)
       select = ui.select({}, on_change=lambda e: self.end_chosen(side, e.value)).props("dense options-dense").style("min-width: 22rem")
-      connect = ui.button(sym("connect", "Connect"), on_click=lambda: self.connect_side(side)).props("no-caps dense flat").tooltip("log in to it")
+      connect = ui.button("Connect", icon=theme.icon("connect"), on_click=lambda: self.connect_side(side)).props("no-caps dense flat").tooltip("log in to it")
       login = ui.button("Log in in its tab", on_click=lambda: self.login_in_tab(side)).props("no-caps dense flat").tooltip(LOGIN_IN_TAB_TIP)
     state = parts_box()
     return {"select": select, "connect": connect, "login": login, "state": state}
@@ -331,7 +331,6 @@ class Wizard:
   def build_route(self):
     from nicegui import ui
     from .flow import flow_picture
-    from .job_actions import sym
     ui.label(TW.ROUTE_NOTE).classes("text-grey-7")
     with ui.row().classes("items-start w-full no-wrap gap-2"):
       self.check_spinner = ui.spinner(size="sm")
@@ -371,7 +370,7 @@ class Wizard:
         self.node_check = ui.label("").style("white-space: pre-wrap")
     self.secrets = ui.checkbox("Send the secrets of the endpoint to the cluster for each run", on_change=lambda: self.update_next())
     self.secrets_warning = ui.label("").classes(STYLES["yellow"])
-    self.recheck = ui.button(sym("reload", "Check again"), on_click=lambda: self.start_check(force=True)).props("no-caps dense flat")
+    self.recheck = ui.button("Check again", icon=theme.icon("reload"), on_click=lambda: self.start_check(force=True)).props("no-caps dense flat")
     self.account_list.visible = False
     for element in (self.login_box, self.job_box, self.secrets, self.secrets_warning, self.job_test_spinner, self.node_check_spinner):
       element.visible = False

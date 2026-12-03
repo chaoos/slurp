@@ -13,14 +13,13 @@ text in the pager (the terminal's file window), as the terminal."""
 import asyncio
 import os
 
+from . import theme
 from .. import h5view as HV
-from ..resources.icons import ICONS
 from . import files
 from .help import help_button
 from .job_actions import STYLES, show_parts, tell
 from .busy import busy_click
 
-RELOAD = ICONS["reload"][0]
 PAGING = [("Rows ↑", -1, 0), ("Rows ↓", 1, 0), ("Cols ←", 0, -1), ("Cols →", 0, 1)] # (the terminal's bindings' words)
 MORE = "\0more" # (the key of a group's line "… n more members not listed")
 FAILED = "\0error" # (the key of the line of a group that cannot be listed)
@@ -78,7 +77,7 @@ class H5View:
         with ui.row().classes("items-center gap-2 w-full no-wrap"):
           self.status = ui.label("").style("word-break: break-all")
           ui.space()
-          self.reload_button = ui.button(f"{RELOAD} Reload", on_click=busy_click(self.reload)).props("no-caps dense flat") \
+          self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense flat") \
             .tooltip("open the file again (e.g. while a job writes it)")
           help_button("H5Screen")
         with ui.row().classes("w-full no-wrap gap-4 items-start") as self.body:

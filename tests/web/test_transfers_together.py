@@ -208,7 +208,7 @@ def test_the_endpoints_dialogs_over_a_view_and_the_wizard(check, core, tmp_path,
     # ---- a card of a transfer's view → the endpoint's form → back in the view
     await until(core, lambda: card(view, "dst")[2] is not None)
     dst = card(view, "dst")
-    check("an S3 endpoint without its keys, on its card: not set up, Edit…; Run now waits for it", dst[0].startswith("Destination  ○ not set up") and dst[2] == "⇄ Edit…"
+    check("an S3 endpoint without its keys, on its card: not set up, Edit…; Run now waits for it", dst[0].startswith("Destination  ○ not set up") and dst[2] == "Edit…"
           and view.buttons["run"].tip.text.startswith("first bucket: "), (dst, view.buttons["run"].tip.text))
     click(view.cards["dst"][2])
     await until(core, lambda: top(user) is not None and "bucket" in all_text(top(user)), 3)
@@ -233,7 +233,7 @@ def test_the_endpoints_dialogs_over_a_view_and_the_wizard(check, core, tmp_path,
     # ---- a card's Connect: the endpoints' own (a test, asked by the app)
     m.endpoint_status["b1"] = ("failed", "the bucket does not answer")
     m.changed(t)
-    ok = await until(core, lambda: card(view, "dst")[2] == "⇄ Connect")
+    ok = await until(core, lambda: card(view, "dst")[2] == "Connect")
     click(view.cards["dst"][2])
     ok = ok and await until(core, lambda: len(seen) == 2 and card(view, "dst")[0].startswith("Destination  ● connected"), 5)
     check("an endpoint that failed: Connect on its card tests it again; connected, no dialog", ok and dialogs(user) == [], (card(view, "dst"), len(seen)))

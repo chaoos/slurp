@@ -151,8 +151,8 @@ def test_a_shell_links_window_in_its_states(check, core, monkeypatch):
           warning and text_of(warning)[:60])
     check("…the page is no Cloudflare one: no note", by_testid(dialog, "cloudflare-note") is None)
     check("…the app follows what it shows while it is open", any(name.startswith("link window") for _, name in core.link_viewers), list(core.link_viewers))
-    check("…its buttons: New password, Extend lifetime…, Revoke, Close", all(shown_button(dialog, b) for b in ("New password", "Extend lifetime…", "⌧ Revoke", "Close"))
-          and button(dialog, "⌧ Revoke").enabled)
+    check("…its buttons: New password, Extend lifetime…, Revoke, Close", all(shown_button(dialog, b) for b in ("New password", "Extend lifetime…", "Revoke", "Close"))
+          and button(dialog, "Revoke").enabled)
     # its relay is ready: the commands
     core.ready(link)
     await until(core, lambda: commands_of(dialog))
@@ -162,13 +162,13 @@ def test_a_shell_links_window_in_its_states(check, core, monkeypatch):
           list(commands) == ["link-password", "link-command-0", "link-command-1", "link-command-2"] and commands["link-password"] == ["Password", LV.MASK]
           and commands["link-command-0"][0] == "Linux, macOS, Windows (OpenSSH)" and commands["link-command-0"][1].startswith("ssh -J ")
           and commands["link-command-0"][2] == "works in a terminal, cmd or PowerShell; asks for the password"
-          and all(copy_of(dialog, name).text == "⧉ Copy" for name in commands), {k: v[0] for k, v in commands.items()})
+          and all(copy_of(dialog, name).text == "Copy" for name in commands), {k: v[0] for k, v in commands.items()})
     helper = by_testid(dialog, "link-helper")
     check("…the helper box: what it does for a shell, the web's own note (no terminal, no web view), its three buttons",
           helper is not None and text_of(helper).startswith(LV.HELPER_TITLE + "It opens a terminal window with the shell at once")
           and "Nothing happens? Then the helper is not set up there: Set up the helper… (once), or Copy helper link" in text_of(helper)
           and "web view" not in text_of(helper) and "from a terminal" not in text_of(helper)
-          and all(button(helper, b) is not None for b in ("Open on my computer", "⧉ Copy helper link", "Set up the helper…"))
+          and all(button(helper, b) is not None for b in ("Open on my computer", "Copy helper link", "Set up the helper…"))
           and not by_testid(helper, "link-helper-said").visible, helper and text_of(helper))
     # a login: its session
     drawn = by_testid(dialog, "link-commands").default_slot.children[:]
@@ -188,9 +188,9 @@ def test_a_shell_links_window_in_its_states(check, core, monkeypatch):
     monkeypatch.setattr(linkwindow, "now", time.time)
     # the session ends: nothing left
     core.end(link.sessions[0])
-    await until(core, lambda: not button(dialog, "⌧ Revoke").enabled)
+    await until(core, lambda: not button(dialog, "Revoke").enabled)
     state = state_of(dialog)
-    check("its session ended: nothing left of it, Revoke has nothing to do", not button(dialog, "⌧ Revoke").enabled and state["Sessions"] == "0 open, 1 logins so far"
+    check("its session ended: nothing left of it, Revoke has nothing to do", not button(dialog, "Revoke").enabled and state["Sessions"] == "0 open, 1 logins so far"
           and "text-grey-6" in style_of(dialog, "Logins") and state["Valid"] == "no more logins: used", state)
     check("nothing secret in the page, in all of this", browser.leaks(link.password) == [], browser.leaks(link.password))
     click(button(dialog, "Close"))
@@ -258,7 +258,7 @@ def test_a_drive_links_window_and_the_kinds_of_login_and_relay(check, core):
     state = state_of(dialog)
     check("expired: no more logins, said dim; Extend lifetime… is still offered (the terminal's), New password not",
           state["Logins"] == "takes no more logins: expired" and state["Valid"] == "no more logins: expired" and "text-grey-6" in style_of(dialog, "Valid")
-          and shown_button(dialog, "Extend lifetime…") and not shown_button(dialog, "New password") and not button(dialog, "⌧ Revoke").enabled, state)
+          and shown_button(dialog, "Extend lifetime…") and not shown_button(dialog, "New password") and not button(dialog, "Revoke").enabled, state)
     check("nothing secret in the page", browser.leaks(drive.password, direct.password) == [], browser.leaks(drive.password, direct.password))
   simulate(core, scenario)
 
@@ -354,7 +354,7 @@ def test_copy_hands_the_real_text_to_the_clipboard_only(check, core, monkeypatch
     await until(core, lambda: len(browser.copied) == 2)
     check("Copy of a command: all of it", len(browser.copied) == 2 and browser.copied[1].startswith("ssh -J ")
           and browser.copied[1] == commands_of(dialog)["link-command-0"][1] and "copied Linux, macOS, Windows (OpenSSH) (the browser's clipboard)" in notes(user), notes(user)[-1:])
-    click(button(dialog, "⧉ Copy helper link"))
+    click(button(dialog, "Copy helper link"))
     await until(core, lambda: len(browser.copied) == 3)
     check("Copy helper link: the slurp:// link, with how to open it by hand", len(browser.copied) == 3 and browser.copied[2].startswith("slurp://shell?v=1&") and f"id={shell.id}" in browser.copied[2]
           and shell.password not in browser.copied[2]
@@ -552,7 +552,7 @@ def test_revoke(check, core):
     link = core.link("shell", "daint", uses=None)
     core.session(link); core.session(link)
     dialog, task = await window_of(user, core, view, link)
-    click(button(dialog, "⌧ Revoke"))
+    click(button(dialog, "Revoke"))
     await until(core, lambda: len(dialogs(user)) == 2)
     ask = top(user)
     check("Revoke asks: a dialog that only its buttons and Esc close", ask.props.get(KEEP) is True and "persistent" not in ask.props, ask.props)
@@ -561,7 +561,7 @@ def test_revoke(check, core):
     click(button(ask, "No"))
     await until(core, lambda: len(dialogs(user)) == 1)
     check("No: not revoked, the window stays", not link.revoked and top(user) is dialog)
-    click(button(dialog, "⌧ Revoke"))
+    click(button(dialog, "Revoke"))
     await until(core, lambda: len(dialogs(user)) == 2)
     click(button(top(user), "Revoke"))
     await until(core, lambda: link.revoked)
@@ -570,12 +570,12 @@ def test_revoke(check, core):
     check("Revoke: revoked by the app; the window stays and says so", link.revoked and len(dialogs(user)) == 1 and state["Logins"] == "takes no more logins: revoked"
           and state["Valid"].startswith("no more logins: revoked"), state)
     check("…nothing more to do with it: no New password, no Extend lifetime…, Revoke off", not shown_button(dialog, "New password") and not shown_button(dialog, "Extend lifetime…")
-          and (not button(dialog, "⌧ Revoke").enabled or bool(link.live_sessions)), state)
+          and (not button(dialog, "Revoke").enabled or bool(link.live_sessions)), state)
     said = [m for m in notes(user) if "revoked" in m]
     check("…said once, by the app", said == [f"link {link.id} (shell on daint) revoked from a browser"], said)
     for s in list(link.live_sessions):
       core.end(s)
-    await until(core, lambda: not button(dialog, "⌧ Revoke").enabled)
+    await until(core, lambda: not button(dialog, "Revoke").enabled)
     answer = start(view, linkwindow.revoke(view, link.id))
     await until(core, lambda: len(dialogs(user)) == 2)
     check("…the question of a link without sessions", text_of(top(user)).startswith(f"Revoke link {link.id}No more logins with it."), text_of(top(user)))
@@ -595,7 +595,7 @@ def test_revoke_of_the_link_the_page_came_through(check, core, monkeypatch):
     core.session(web, kind="web")
     came_through(user, server, web)
     dialog, task = await window_of(user, core, view, other)
-    click(button(dialog, "⌧ Revoke"))
+    click(button(dialog, "Revoke"))
     await until(core, lambda: len(dialogs(user)) == 2)
     check("another web link: no warning about this page", "this page" not in text_of(top(user)), text_of(top(user)))
     click(button(top(user), "No"))
@@ -603,7 +603,7 @@ def test_revoke_of_the_link_the_page_came_through(check, core, monkeypatch):
     click(button(dialog, "Close"))
     await until(core, lambda: not dialogs(user))
     dialog, task = await window_of(user, core, view, web)
-    click(button(dialog, "⌧ Revoke"))
+    click(button(dialog, "Revoke"))
     await until(core, lambda: len(dialogs(user)) == 2)
     ask = top(user)
     warning = by_testid(ask, "revoke-text").default_slot.children[-1]

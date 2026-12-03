@@ -35,7 +35,7 @@ def test_the_helpers_setup(check, core):
     check("…the terminal's texts, with the host key of this slurp's server", texts[0].startswith("One click on **Open on my computer** in a link window")
           and "It is for Windows 10 and 11." in texts[0] and "on your Linux computer (no root needed)" in texts[1]
           and all("{fingerprint}" not in t and "{alias}" not in t and "SHA256:" in t for t in texts), [t[:40] for t in texts])
-    copies = [b for b in dialog.descendants() if isinstance(b, ui.button) and b.text == "⧉ Copy the setup command"]
+    copies = [b for b in dialog.descendants() if isinstance(b, ui.button) and b.text == "Copy the setup command"]
     downloads = [b for b in dialog.descendants() if isinstance(b, ui.button) and b.text == "Download the setup"]
     check("…each with Copy the setup command and Download the setup; what they are for", len(copies) == 2 and len(downloads) == 2
           and [tip_of(dialog, b) for b in copies] == ["to paste into PowerShell", "to paste into a terminal"]

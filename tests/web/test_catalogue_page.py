@@ -64,7 +64,7 @@ def test_from_the_menu_greyed_by_the_tabs_facts(check, core, monkeypatch, caplog
     ok = await until(core, lambda: view_of(panel, "rules") is not None and view_of(panel, "rules").parts, 3)
     rules = view_of(panel, "rules")
     check("the menu's Rule catalogue: the catalogue of the tab shown, in a subtab of its own, shown", ok and panel.subtabs.value == "rules")
-    check("…labelled as the terminal's subtab, titled as its window", panel.views["rules"][0].props.get("label") == "☑ Rule catalogue"
+    check("…labelled as the terminal's subtab, titled as its window", panel.views["rules"][0].props.get("label") == "Rule catalogue"
           and rules.title.text == "Rule catalogue", panel.views["rules"][0].props)
     check("…at once, while the tab's facts are asked: every rule, none greyed (as the terminal's)", len([k for k in shown(rules) if k in checks.RULES]) == len(checks.RULES)
           and greyed(rules) == [] and grey_toc(rules) == [])

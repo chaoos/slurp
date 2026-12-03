@@ -66,7 +66,7 @@ def test_the_guides_from_the_menu(check, core, caplog, monkeypatch):
     ok = await until(core, lambda: view_of(panel, "guides") is not None and view_of(panel, "guides").headings is not None, 3)
     g = view_of(panel, "guides")
     check("the menu's Guides: the guides of the tab shown, in a subtab of its own, shown", ok and panel.subtabs.value == "guides", list(panel.views))
-    check("…labelled as the terminal's subtab", panel.views["guides"][0].props.get("label") == "¶ Guides", panel.views["guides"][0].props)
+    check("…labelled as the terminal's subtab", panel.views["guides"][0].props.get("label") == "Guides", panel.views["guides"][0].props)
     check("…with the tab's numbers: its name, its partition, its accounts", "How to use daint well" in html(g) and "proj7" in html(g)
           and "normal (default)" in html(g), html(g)[:300])
     check("…the facts asked once, of the tab", asks(core) == [("tab_facts", 11)], core.calls)

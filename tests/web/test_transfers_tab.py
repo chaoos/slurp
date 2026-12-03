@@ -21,10 +21,10 @@ def test_the_tab_its_label_and_switching(check, core):
     await user.should_see("user@daint.alps.cscs.ch · healthy · 12 ms")
     view = view_of(user)
     check("the Transfers tab is in the header, first, also while there are no transfers; then the app's tabs",
-          tab_labels(user, transfers=True) == ["⇅ Transfers", "Local", "daint ●", "jureca ○"], tab_labels(user, transfers=True))
+          tab_labels(user, transfers=True) == ["Transfers", "Local", "daint ●", "jureca ○"], tab_labels(user, transfers=True))
     check("a new browser starts on the terminal's cluster tab (daint)", view.shown == 11 and not view.in_transfers and view.tabs.value == "11")
     t = core.transfer("results", daint, local, state="running", progress={"percent": 42.0, "rate": 12 * 2 ** 20})
-    ok = await until(core, lambda: tab_labels(user, transfers=True)[0] == "⇅ Transfers · 1 running · 42 %")
+    ok = await until(core, lambda: tab_labels(user, transfers=True)[0] == "Transfers · 1 running · 42 %")
     check("its label as the terminal's: how many run, how far the one is", ok, tab_labels(user, transfers=True))
     check("…on a cluster tab the header's words: that tab's connection, then what runs (as the terminal's status line, on every tab)",
           view.connection.text == "user@daint.alps.cscs.ch · healthy · 12 ms · ⇅ 1 · 42 % · 12.0 MiB/s", view.connection.text)
@@ -33,11 +33,11 @@ def test_the_tab_its_label_and_switching(check, core):
           view.in_transfers and shown(panel.box) and shown(panel.list.box) and not shown(view.panels[11].box) and view.shown == 11)
     check("…the header's words: Transfers, and what runs (the manager's footer, as the terminal's)",
           view.connection.text == "Transfers · ⇅ 1 · 42 % · 12.0 MiB/s", view.connection.text)
-    check("its subtabs: the list and the endpoints, which stay (no ✕)", labels(panel.subtabs) == ["≡ All transfers", "⇄ Endpoints"]
+    check("its subtabs: the list and the endpoints, which stay (no ✕)", labels(panel.subtabs) == ["All transfers", "Endpoints"]
           and panel.subtabs.value == "list", labels(panel.subtabs))
     t.state, t.progress = "queued", {}
     core.manager.changed(t)
-    ok = await until(core, lambda: view.transfers_tab.label == "⇅ Transfers · 1 waiting" and view.connection.text == "Transfers · ⇅ waiting")
+    ok = await until(core, lambda: view.transfers_tab.label == "Transfers · 1 waiting" and view.connection.text == "Transfers · ⇅ waiting")
     check("…following the transfers: one that waits", ok, (view.transfers_tab.label, view.connection.text))
     view.tabs.set_value("11")
     ok = await until(core, lambda: view.connection.text == "user@daint.alps.cscs.ch · healthy · 12 ms · ⇅ waiting")
@@ -73,7 +73,7 @@ def test_the_tab_its_label_and_switching(check, core):
     core.rows.clear()
     core.clusters.clear()
     server.push(None, "tabs", core.tabs())
-    ok = await until(core, lambda: tab_labels(user, transfers=True) == ["⇅ Transfers · 1 waiting"])
+    ok = await until(core, lambda: tab_labels(user, transfers=True) == ["Transfers · 1 waiting"])
     check("no cluster tab at all: the Transfers tab is still there, and shown", ok and view.in_transfers and shown(panel.box) and not view.no_tabs.visible,
           tab_labels(user, transfers=True))
   simulate(core, scenario)
@@ -162,7 +162,7 @@ def test_what_nobody_caused_shows_in_every_browser(check, core):
       panel = view_of(other).transfers_panel
       panel.open_transfer(t.id)
       ok = await until(core, lambda: t.id in core.manager.shown)
-      check("a transfer opened in one browser: its subtab there only", ok and labels(panel.subtabs) == ["≡ All transfers", "⇄ Endpoints", "⇅ results"]
+      check("a transfer opened in one browser: its subtab there only", ok and labels(panel.subtabs) == ["All transfers", "Endpoints", "results"]
             and view_of(user).transfers_panel is None, labels(panel.subtabs))
     finally:
       await other.http_client.aclose()

@@ -6,6 +6,7 @@ findings marked, each reachable from its finding.
 A job's check is shared by its views (ui/webcore_checks.py): this view shows the latest one, its own (on open and on
 Check, with the tab's connection) or another view's (the TUI's job window, another browser: the tab's topic "checks")."""
 
+from . import theme
 from .. import findings
 from ..checks import engine as checks
 from ..checks import placement
@@ -36,7 +37,7 @@ class ChecksSection:
     self.script = None   # the checked script, read only (made with the first one)
     with ui.row().classes("items-center gap-2 w-full") as self.bar: # (also the place of the dialogs: they stay while it does)
       ui.label("Checks").classes(SECTION)
-      ui.button("☑ Check", on_click=lambda: self.run(asked=True)).props("no-caps dense") \
+      ui.button("Check", icon=theme.icon("check"), on_click=lambda: self.run(asked=True)).props("no-caps dense") \
         .tooltip("all checks of the script and the job: the record, paths, quota and logs, then the script's environment "
                  "(its setup replayed after a fresh login, the programs' libraries)")
       self.placement_button = ui.button("Placement", on_click=self.placement).props("no-caps dense") \
@@ -299,7 +300,7 @@ class PlacementDialog:
           ui.label("NUMA guide").classes("text-primary cursor-pointer underline").props('data-testid="numa-guide"') \
             .on("click", self.numa_guide).tooltip("the guides at NUMA placement, in a subtab of the tab")
       with ui.row().classes("w-full justify-end"):
-        ui.button("↻ Refresh", on_click=self.probe).props("no-caps flat")
+        ui.button("Refresh", icon=theme.icon("reload"), on_click=self.probe).props("no-caps flat")
         ui.button("Close", on_click=self.dialog.close).props("no-caps")
     self.scheduler = PageScheduler(view.client, self.dialog)
     self.dialog.open()

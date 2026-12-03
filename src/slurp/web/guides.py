@@ -13,12 +13,11 @@ from functools import lru_cache
 from urllib.parse import unquote
 
 from ..checks import engine as checks
-from ..resources.icons import ICONS
 from ..state import log
 from .help import help_button
 
 NAME = "guides" # (its subtab's, one per tab)
-LABEL = f"{ICONS['docs'][0]} Guides" # (the terminal's subtab: its icon and title)
+LABEL = "Guides" # (the terminal's subtab: its title; its icon: the subtab's)
 ASKING = "asking the cluster for its numbers …"
 HEADINGS = "h1, h2, h3, h4, h5, h6"
 # a click on a link: a web address in a new browser tab, any other to slurp (a heading of the document, a rule, a guide)
@@ -79,7 +78,7 @@ def open_guides(panel, anchor=""):
   if panel.view.core.cluster(panel.uid) is None:
     return
   made = NAME not in panel.views
-  panel.open_view(NAME, lambda box: GuidesView(panel, box, anchor), LABEL)
+  panel.open_view(NAME, lambda box: GuidesView(panel, box, anchor), LABEL, icon="docs")
   if not made and anchor:
     panel.views[NAME][2].go(anchor)
 

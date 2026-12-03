@@ -77,7 +77,7 @@ TABS_NOTE = ("The open tabs are saved by themselves (+ and ✕ change them), wit
 WEB_NOTES = {
   "theme": "The terminal's theme, and the one of the terminal page when a browser shows it (/terminal): the web UI keeps its own look.",
   "icons": ("In front of tabs, buttons, menu items, states and files in slurp's terminal; from the next start (the web UI "
-            "shows plain symbols)."),
+            "shows its own icons)."),
   "copy": ("For slurp's terminal and the terminal page in a browser: Copy sends the text to the active view (OSC 52). The web "
            "UI copies with the browser's clipboard."),
   "tabs": ("The open tabs are saved by themselves (+ and ✕ change them), with the subtabs of slurp's terminal: there at "

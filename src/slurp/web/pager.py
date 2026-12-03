@@ -14,11 +14,11 @@ changes: self.lines is what the browser has)."""
 import codecs
 import os
 
+from . import theme
 from .. import files
 from ..cluster import remote
 from ..cluster.paths import resolve_path, word_at
 from ..jobnodes import clean
-from ..resources.icons import ICONS
 from ..state import TAIL_BYTES
 from . import files as web_files
 from .help import help_button
@@ -29,7 +29,6 @@ WATCH_EVERY = 5 # seconds between the runs of a watched text (the TUI's w)
 # the status' words where the TUI names its keys (a draft, for Roman's OK)
 HINTS = {"window": "scrolling reads on; Top / Bottom: start / end, Go to: a line or %", "not following": "not following",
          "rerun": ""}
-RELOAD = ICONS["reload"][0]
 
 
 class Pager:
@@ -81,11 +80,11 @@ class Pager:
           if path is not None:
             self.follow_button = ui.button("", on_click=self.toggle_follow).props("no-caps dense flat") \
               .tooltip("show what is written to the file as it comes (each second)")
-            ui.button(f"{RELOAD} Reload", on_click=self.reload).props("no-caps dense flat").tooltip("read the file again")
+            ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat").tooltip("read the file again")
             ui.button("Download", on_click=busy_click(lambda: web_files.download(self.panel, self.path))).props("no-caps dense flat") \
               .tooltip("the file to this computer")
           elif refresher is not None:
-            ui.button(f"{RELOAD} Run again", on_click=self.reload).props("no-caps dense flat").tooltip("run it again")
+            ui.button("Run again", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat").tooltip("run it again")
             self.watch_button = ui.button("Watch", on_click=self.toggle_watch).props("no-caps dense flat") \
               .tooltip(f"run it again every {WATCH_EVERY} s")
           help_button("FileScreen") # (a text's too: the terminal shows it in the same window)

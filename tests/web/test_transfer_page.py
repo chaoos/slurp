@@ -51,9 +51,9 @@ def test_a_transfer_as_the_terminal_shows_it(check, core):
     core.server = server
     await user.open("/")
     panel, view = await opened(user, core, t)
-    check("its state in big, with what goes on; its border in the state's colour", text_of(view.status) == "▶ RUNNING  30 % · 12.0 MiB/s · 2 min left"
+    check("its state in big, with what goes on; its border in the state's colour", text_of(view.status) == "RUNNING  30 % · 12.0 MiB/s · 2 min left"
           and "var(--s-ok)" in view.status.style.get("border", ""), (text_of(view.status), view.status.style))
-    check("its head: its name, its state, why", text_of(view.head) == "results  ▶ running · on login03", text_of(view.head))
+    check("its head: its name, its state, why", text_of(view.head) == "results  running · on login03", text_of(view.head))
     src, dst = card(view, "src"), card(view, "dst")
     check("the source's card: its state, what it is, its paths as links; connected: no button", src[0].startswith("Source  ● connected")
           and "\ndaint (ssh (cluster tab)) · daint\n" in src[0] and src[1:] == (["/data/run", "/data/*.log"], None), src)
@@ -64,7 +64,7 @@ def test_a_transfer_as_the_terminal_shows_it(check, core):
     check("in sync?: not known yet", text_of(view.sync).startswith("○ in sync?  not checked yet, and no run ended well: Check again (below) finds out"),
           text_of(view.sync))
     check("its buttons while it runs: Pause; no Continue, Run now, Its job, Verify, login", visible(view) ==
-          ["‖ Pause", "✎ Edit…", "↻ Reload", "⧉ Copy as a command", "⊘ Delete"], visible(view))
+          ["Pause", "Edit…", "Reload", "Copy as a command", "Delete"], visible(view))
     check("…their tooltips: the terminal's, without its keys", view.buttons["pause"].tip.text == "stop the run; Continue goes on"
           and view.buttons["edit"].tip.text == "its settings, in the wizard"
           and view.buttons["reload"].tip.text == "ask again now: its run on the cluster or at Globus, its endpoints")
@@ -93,12 +93,12 @@ def test_a_transfer_as_the_terminal_shows_it(check, core):
     t.state, t.message, t.run = "paused", "paused", {}
     t.errors = ["rsync: open \"/data/run/x\" failed: Permission denied (13)"]
     core.manager.changed(t)
-    ok = await until(core, lambda: text_of(view.status).startswith("‖ PAUSED"))
-    check("paused: said in big, with what Continue does; as far as it got", ok and text_of(view.status) == "‖ PAUSED  Continue goes on where it stopped"
+    ok = await until(core, lambda: text_of(view.status).startswith("PAUSED"))
+    check("paused: said in big, with what Continue does; as far as it got", ok and text_of(view.status) == "PAUSED  Continue goes on where it stopped"
           and "var(--s-warn)" in view.status.style["border"] and text_of(view.progress) == "3.0 GiB of 10.0 GiB · 4 files of 9" and view.bar.value == 0.3
           and text_of(view.current) == "", (text_of(view.status), text_of(view.progress)))
     check("…Continue and Run now, no Pause; the picture no longer moves; Check again can", visible(view) ==
-          ["▶ Continue", "↻ Run now", "✎ Edit…", "↻ Reload", "⧉ Copy as a command", "⊘ Delete"] and "animate" not in view.flow.content
+          ["Continue", "Run now", "Edit…", "Reload", "Copy as a command", "Delete"] and "animate" not in view.flow.content
           and recheck.enabled and view.buttons["run"].enabled and view.buttons["run"].tip.text == "a run now", visible(view))
     check("…the errors of its last run", view.errors_title.visible and view.errors.text.startswith("rsync: open"))
     ended = time.time() - 5
@@ -106,25 +106,25 @@ def test_a_transfer_as_the_terminal_shows_it(check, core):
     t.progress = {"bytes": 10 * 2 ** 30, "files": 9}
     t.runs = [{"number": 1, "started": ended - 65, "ended": ended, "result": "done", "bytes": 10 * 2 ** 30, "files": 9}]
     core.manager.changed(t)
-    ok = await until(core, lambda: text_of(view.status).startswith("✓ DONE"))
-    check("done: when; the bar full; in sync as of the run; its runs counted", ok and text_of(view.status) == f"✓ DONE  {TV.when_text(ended)}"
+    ok = await until(core, lambda: text_of(view.status).startswith("DONE"))
+    check("done: when; the bar full; in sync as of the run; its runs counted", ok and text_of(view.status) == f"DONE  {TV.when_text(ended)}"
           and view.bar.value == 1.0 and text_of(view.sync).startswith("● in sync  as of the last run") and runs.enabled
           and runs.text == f"ran 1 time (1 done) · last: {TV.when_text(ended)} done · show all …", (text_of(view.status), runs.text))
     t.state, t.message = "waiting", "waiting for jureca (not connected)"
     core.manager.changed(t)
-    ok = await until(core, lambda: text_of(view.status).startswith("◷ WAITING"))
-    check("waiting: for what; Pause ends the waiting", ok and text_of(view.status) == "◷ WAITING  waiting for jureca (not connected)"
-          and visible(view)[0] == "‖ Pause" and "↻ Run now" not in visible(view), text_of(view.status))
+    ok = await until(core, lambda: text_of(view.status).startswith("WAITING"))
+    check("waiting: for what; Pause ends the waiting", ok and text_of(view.status) == "WAITING  waiting for jureca (not connected)"
+          and visible(view)[0] == "Pause" and "Run now" not in visible(view), text_of(view.status))
     t.state, t.message, t.progress = "new", "", {}
     t.plan = {"done": True, "ended": time.time(), "remaining_bytes": 2 ** 20, "remaining_files": 1, "recommended": "relay",
               "steps": {"facts": {"state": "ok", "text": "both sides answer"}},
               "routes": {"relay": {"ok": True, "rate": 50 * 2 ** 20, "estimate": [60, 200]}, "direct-push": {"ok": False, "why": "no route"}}}
     t.runs = []
     core.manager.changed(t)
-    ok = await until(core, lambda: text_of(view.status).startswith("◷ NOT STARTED"))
+    ok = await until(core, lambda: text_of(view.status).startswith("NOT STARTED"))
     said = text_of(view.check)
     check("not started; what the check found: its steps, when, its routes with speed and estimate, the recommended one", ok
-          and text_of(view.status) == "◷ NOT STARTED  Run now starts it" and said.startswith(" ✓ both sides answer\n checked ")
+          and text_of(view.status) == "NOT STARTED  Run now starts it" and said.startswith(" ✓ both sides answer\n checked ")
           and f" ● {M.ROUTES['relay']:28} ✓ {'50.0 MiB/s':>12}  60 s – 3 min  (recommended)\n" in said and " ✗ no route\n" in said, said)
     check("…not in sync, with what is to copy; before a run: what is to copy", text_of(view.sync).startswith("● not in sync  as of the check")
           and text_of(view.sync).endswith("1.0 MiB in 1 file to copy") and text_of(view.progress) == "To copy: 1.0 MiB in 1 files (at the check)"
@@ -189,7 +189,7 @@ def test_what_acts_on_it(check, core, monkeypatch):
     # ---- a transfer job that runs
     panel, view = await opened(user, core, job)
     b = view.buttons
-    check("a transfer job that runs: Pause, and Its job", visible(view) == ["‖ Pause", "✎ Edit…", "≡ Its job", "↻ Reload", "⧉ Copy as a command", "⊘ Delete"],
+    check("a transfer job that runs: Pause, and Its job", visible(view) == ["Pause", "Edit…", "Its job", "Reload", "Copy as a command", "Delete"],
           visible(view))
     click(b["pause"])
     await user.should_see("Pause the transfer job?", retries=20)
@@ -216,7 +216,7 @@ def test_what_acts_on_it(check, core, monkeypatch):
     # ---- one that is not started (rclone here)
     panel, view = await opened(user, core, new)
     b = view.buttons
-    check("not started, rclone here: Run now and Verify", visible(view) == ["↻ Run now", "✎ Edit…", "↻ Reload", "☑ Verify", "⧉ Copy as a command", "⊘ Delete"]
+    check("not started, rclone here: Run now and Verify", visible(view) == ["Run now", "Edit…", "Reload", "Verify", "Copy as a command", "Delete"]
           and b["run"].enabled and b["verify"].enabled, visible(view))
     click(b["run"])
     ok = await until(core, lambda: calls[-1] == ("run_now", new.id))
@@ -314,7 +314,7 @@ def test_the_cards_buttons_and_the_paths(check, core, monkeypatch):
     panel, view = await opened(user, core, gone)
     src, dst = card(view, "src"), card(view, "dst")
     check("a tab that is not open: said, Open its tab; one not connected: Connect", src[0].startswith("Source  ✕ tab not open")
-          and src[2] == "⇄ Open its tab" and dst[0].startswith("Destination  ○ not connected") and dst[2] == "⇄ Connect", (src, dst))
+          and src[2] == "Open its tab" and dst[0].startswith("Destination  ○ not connected") and dst[2] == "Connect", (src, dst))
     check("…Run now waits for both: disabled, its tooltip names them", not view.buttons["run"].enabled
           and view.buttons["run"].tip.text == "first connect jedi and connect jureca", view.buttons["run"].tip.text)
     click(view.cards["src"][1].default_slot.children[0])
@@ -340,7 +340,7 @@ def test_the_cards_buttons_and_the_paths(check, core, monkeypatch):
     panel, view = await opened(user, core, s3)
     src, dst = card(view, "src"), card(view, "dst")
     check("an S3 endpoint without its keys: not set up, Edit…", dst[0].startswith("Destination  ○ not set up") and "\nbucket (S3) · eu · results\n" in dst[0]
-          and dst[2] == "⇄ Edit…", dst)
+          and dst[2] == "Edit…", dst)
     check("…Run now says what it waits for; its subtab says where its secrets go", view.buttons["run"].tip.text.startswith("first bucket: ")
           and view.buttons["run"].tip.text.endswith("(Edit…)") and text_of(view.route).endswith(
           "\nthe secrets of the endpoint go to daint for each run (read and deleted when it starts)"), (view.buttons["run"].tip.text, text_of(view.route)))
@@ -357,7 +357,7 @@ def test_the_cards_buttons_and_the_paths(check, core, monkeypatch):
     await to_transfers(user, core)
     core.manager.endpoint_status["s3-1"] = ("failed", "the bucket does not answer")
     core.manager.changed(s3)
-    ok = await until(core, lambda: card(view, "dst")[2] == "⇄ Connect")
+    ok = await until(core, lambda: card(view, "dst")[2] == "Connect")
     click(view.cards["dst"][2])
     ok = ok and await until(core, lambda: endpoints[-1] == ("connect", "s3-1"))
     check("an endpoint that failed: Connect: the endpoint's own (a test)", ok, (card(view, "dst"), endpoints))

@@ -10,9 +10,10 @@ connection window, its SSH settings) is not in the web UI yet: said so."""
 
 import time
 
+from . import theme
 from .. import endpointview as EV, joblist
 from .joblist import PARTS_CELL, STYLE_CLASS, parts
-from .transferlist import NAME_CELL, sym
+from .transferlist import NAME_CELL
 from .help import help_button, help_corner
 from .toast import toast
 from .busy import busy_click
@@ -69,8 +70,8 @@ class EndpointsView:
     self.reloading = False
     with box, ui.column().classes("w-full gap-1") as self.box:
       with ui.row().classes("items-center gap-2 w-full"):
-        ui.button(sym("new_script", "New endpoint…"), on_click=busy_click(self.new), color="primary").props("no-caps dense").classes("q-px-sm")
-        ui.button(sym("reload", "Reload"), on_click=busy_click(self.reload)).props("no-caps dense outline").classes("q-px-sm").tooltip(EV.TIPS["reload"])
+        ui.button("New endpoint…", icon=theme.icon("new_script"), on_click=busy_click(self.new), color="primary").props("no-caps dense").classes("q-px-sm")
+        ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense outline").classes("q-px-sm").tooltip(EV.TIPS["reload"])
         ui.space()
         self.countdown = ui.button("⟳", on_click=busy_click(self.toggle_auto_refresh)).props("flat dense no-caps") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
@@ -79,12 +80,12 @@ class EndpointsView:
         flat = "no-caps dense flat"
         self.buttons = {
           "open": ui.button("Open", on_click=lambda: self.open(self.row.id)).props(flat).tooltip("its window (also: a click on its name)"),
-          "connect": ui.button(sym("connect", "Connect"), on_click=busy_click(self.connect)).props(flat).tooltip(EV.TIPS["connect"]),
-          "disconnect": ui.button(sym("disconnect", "Disconnect"), on_click=busy_click(self.disconnect)).props(flat),
-          "test": ui.button(sym("check", "Test"), on_click=busy_click(self.test)).props(flat).tooltip(EV.TIPS["test"]),
-          "edit": ui.button(sym("edit", "Edit…"), on_click=busy_click(self.edit)).props(flat).tooltip("its settings"),
+          "connect": ui.button("Connect", icon=theme.icon("connect"), on_click=busy_click(self.connect)).props(flat).tooltip(EV.TIPS["connect"]),
+          "disconnect": ui.button("Disconnect", icon=theme.icon("disconnect"), on_click=busy_click(self.disconnect)).props(flat),
+          "test": ui.button("Test", icon=theme.icon("check"), on_click=busy_click(self.test)).props(flat).tooltip(EV.TIPS["test"]),
+          "edit": ui.button("Edit…", icon=theme.icon("edit"), on_click=busy_click(self.edit)).props(flat).tooltip("its settings"),
           "globus": ui.button("Globus link…", on_click=busy_click(self.globus_link)).props(flat).tooltip(EV.TIPS["globus"]),
-          "delete": ui.button(sym("cancel_job", "Delete"), on_click=busy_click(self.delete), color="negative").props(flat),
+          "delete": ui.button("Delete", icon=theme.icon("cancel_job"), on_click=busy_click(self.delete), color="negative").props(flat),
         }
       columns = [{"name": key, "label": label, "field": key, "align": "left"} for key, label in EV.COLUMNS]
       self.table = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
@@ -313,9 +314,9 @@ class EndpointWindow:
             self.parts[part] = ui.element("div").classes("w-full q-mb-sm").props(f'data-testid="endpoint-{part}"')
         with ui.row().classes("w-full justify-end gap-2"):
           ui.button("Copy address", on_click=busy_click(self.copy)).props("no-caps flat").tooltip(EV.TIPS["copy"])
-          ui.button(sym("check", "Test"), on_click=busy_click(self.test), color="primary").props("no-caps").tooltip(EV.TIPS["test"])
-          ui.button(sym("edit", "Edit…"), on_click=busy_click(self.edit)).props("no-caps flat").tooltip(EV.TIPS["edit_window"])
-          self.disconnect_button = ui.button(sym("disconnect", "Disconnect"), on_click=busy_click(self.disconnect), color="negative").props("no-caps flat")
+          ui.button("Test", icon=theme.icon("check"), on_click=busy_click(self.test), color="primary").props("no-caps").tooltip(EV.TIPS["test"])
+          ui.button("Edit…", icon=theme.icon("edit"), on_click=busy_click(self.edit)).props("no-caps flat").tooltip(EV.TIPS["edit_window"])
+          self.disconnect_button = ui.button("Disconnect", icon=theme.icon("disconnect"), on_click=busy_click(self.disconnect), color="negative").props("no-caps flat")
           ui.button("Close", on_click=self.dialog.close).props("no-caps flat")
         self.timer = ui.timer(1.0, self.draw) # (how long ago its last test was)
       self.end = self.panel.subscribe(lambda ids: self.draw())

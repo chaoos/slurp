@@ -65,13 +65,13 @@ def test_quota(check, core, caplog):
     d = top(user)
     viewer = (user.client.id, "quota")
     check("the menu's Quota: its dialog, asked for the tab with the page's viewer", ok and asks(core) == [("quota", 11, viewer)], core.calls[-3:])
-    check("…while it asks: loading, asking the filesystems (in the background)", title(d) == "◔ Quota on daint · loading …"
+    check("…while it asks: loading, asking the filesystems (in the background)", title(d) == "Quota on daint · loading …"
           and body(d) == SV.QUOTA_ASKING, (title(d), body(d)))
     check("its ?", by_testid(d, "help-QuotaScreen") is not None)
     check("it only shows: a click beside it closes it", "no-backdrop-dismiss" not in d.props and "persistent" not in d.props)
     core.quota_hold.set()
     ok = await until(core, lambda: "/scratch" in body(d), 2)
-    check("the answer: the title as of when", ok and title(d) == "◔ Quota on daint · as of 10:11:12", title(d))
+    check("the answer: the title as of when", ok and title(d) == "Quota on daint · as of 10:11:12", title(d))
     head = [e.text for e in by_testid(d, "quota-table").default_slot.children[:10]]
     check("…the table's columns: the terminal's", head == [c for c, _ in SV.QUOTA_COLUMNS], head)
     text = body(d)
@@ -87,12 +87,12 @@ def test_quota(check, core, caplog):
     check("…the notes: the directories, the site's command, the errors", all(t in text for t in ("$SCRATCH = /scratch/me", "Output of the site's quota command",
           "your project quota: fine", "quota: not on /store")))
     core.quota_hold.clear()
-    emit(button(d, "↻ Reload"), "click", {})
+    emit(button(d, "Reload"), "click", {})
     await until(core, lambda: len(asks(core)) == 2, 2)
-    emit(button(d, "↻ Reload"), "click", {})
+    emit(button(d, "Reload"), "click", {})
     await until(core, lambda: False, 0.2)
     check("Reload: asked again (not twice while it asks), loading said; the last answer stays, dimmed", len(asks(core)) == 2
-          and title(d) == "◔ Quota on daint · loading …" and "$SCRATCH = /scratch/me" in body(d) and "slurp-busy" in by_testid(d, "quota-info").classes)
+          and title(d) == "Quota on daint · loading …" and "$SCRATCH = /scratch/me" in body(d) and "slurp-busy" in by_testid(d, "quota-info").classes)
     emit(button(d, "Close"), "click", {})
     ok = await until(core, lambda: not dialogs(user) and stops(core) == [("quota_stop", viewer)], 2)
     check("Close while it asks: its ask aborted (quota_stop)", ok, stops(core))
@@ -110,7 +110,7 @@ def test_quota(check, core, caplog):
     d = top(user)
     check("the overview's Quota of a tab not connected: said in bold yellow, the terminal's words", ok and body(d) == SV.not_connected(core.cluster(12))
           and any("text-amber-9" in e.classes and "text-weight-bold" in e.classes for e in by_testid(d, "quota-info").descendants())
-          and title(d) == "◔ Quota on jureca · ", (title(d), body(d)))
+          and title(d) == "Quota on jureca · ", (title(d), body(d)))
     check("…a dialog of the page, not of the overview's box", d not in panel.fixed["overview"].descendants())
     emit(button(d, "Close"), "click", {})
     await until(core, lambda: not dialogs(user), 2)

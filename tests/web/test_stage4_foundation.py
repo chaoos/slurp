@@ -194,9 +194,8 @@ def test_the_help_of_a_view(check, core, monkeypatch):
     text = " ".join(getattr(e, "content", "") or "" for e in d.descendants())
     check("…its help: the terminal's text, marked as not yet reworded, then what is true everywhere", ok and "# Job list" in text
           and helptexts.NOT_REWORDED in text and "## Everywhere" in text, text[:300])
-    from slurp.resources.icons import ICONS
-    rules = button(d, f"{ICONS['rules'][0]} Rule catalogue")
-    check("…Guides and Rule catalogue in it, as the terminal's", button(d, f"{ICONS['docs'][0]} Guides") is not None and rules is not None)
+    rules = button(d, "Rule catalogue")
+    check("…Guides and Rule catalogue in it, as the terminal's", button(d, "Guides") is not None and rules is not None)
     emit(rules, "click", {})
     ok = await until(core, lambda: reached == [""] and not dialogs(user), 2)
     check("…Rule catalogue: the catalogue of the tab (web/catalogue.py), the help closed", ok, reached)

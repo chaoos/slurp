@@ -90,7 +90,7 @@ def test_the_subtab(check, core, caplog):
     window, view = await open_scratch(user, server, core)
     panel = view.panels[11]
     check("☰ Menu → Old files in scratch: a subtab of the tab, with the terminal's icon and words", window is not None
-          and panel.subtabs.value == scratch.NAME and panel.views[scratch.NAME][0].props.get("label") == f"{scratch.ICONS['scratch'][0]} old files in scratch",
+          and panel.subtabs.value == scratch.NAME and panel.views[scratch.NAME][0].props.get("label") == "old files in scratch",
           panel.views.keys())
     check("…it joins the tab's search with the page's viewer", calls(core, "scratch_view") == [("scratch_view", 11, (user.client.id, "scratch 11"))],
           calls(core, "scratch_view"))

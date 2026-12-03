@@ -2,9 +2,20 @@
 its panel: the state of its connection, Connect, its login when this browser is to see it, its job list and the
 subtabs this browser opened on it. First in the header, always: the Transfers tab (web/transfers.py: its panel).
 The tabs themselves, their connections and logins, and the transfers are the app's, shared by every view."""
+from . import theme
 from .toast import toast
 
 TRANSFERS = "transfers" # (the name of the Transfers tab in the header; a cluster tab's: its id)
+
+
+def tab_dot(row):
+  """The dot of a tab in the header: its connection's mark (remote.connection_status's first word) as a class"""
+  if not row.get("destination"):
+    return "none"
+  mark = (row.get("connection") or "").split(" ", 1)[0]
+  if mark == "●":
+    return row.get("level") if row.get("level") in ("good", "warn", "bad") else "good"
+  return "busy" if mark == "◌" else "idle"
 
 
 class SubtabPanel:
@@ -27,32 +38,33 @@ class SubtabPanel:
     """The subtab shown when the one shown closes: HOME"""
     return self.HOME
 
-  def new_subtab(self, name, label=None):
-    """A subtab of that name (with its ✕) and its box -> (its tab, its box)"""
+  def new_subtab(self, name, label=None, icon=None):
+    """A subtab of that name (with its ✕; icon: a concept's, in front of its label) and its box -> (its tab, its box)"""
     from nicegui import ui
     with self.subtabs:
-      with ui.tab(name=name, label=label or name) as tab:
+      with ui.tab(name=name, label=label or name, icon=theme.icon(icon) or None) as tab:
         ui.button(icon="close").props('flat dense round size=xs aria-label="close"').on("click.stop", lambda: self.close_view(name)) \
           .tooltip(self.CLOSE_TIP) # (.stop: the click does not choose the tab it closes)
     with self.area:
       box = ui.column().classes("w-full")
     return tab, box
 
-  def open_view(self, name, make, label=None):
-    """Show the subtab of that name (its label: the name, unless given), made the first time: make(box) -> its view"""
+  def open_view(self, name, make, label=None, icon=None):
+    """Show the subtab of that name (its label: the name, unless given; icon: a concept's), made the first time:
+    make(box) -> its view"""
     if name not in self.views:
-      tab, box = self.new_subtab(name, label)
+      tab, box = self.new_subtab(name, label, icon)
       self.views[name] = (tab, box, make(box))
     self.subtabs.set_value(name)
     self.show_subtab(name)
 
-  def open_pending(self, name, label=None):
+  def open_pending(self, name, label=None, icon=None):
     """Open first, then fill: the subtab of that name shown at once, a spinner in it until fill_view() makes its view
     (what it shows is still asked) -> whether it is new (False: open already, shown)"""
     from nicegui import ui
     new = name not in self.views
     if new:
-      tab, box = self.new_subtab(name, label)
+      tab, box = self.new_subtab(name, label, icon)
       with box:
         with ui.column().classes("w-full gap-2 q-pa-md").props('data-testid="subtab-pending"'):
           ui.spinner(size="md")
@@ -67,7 +79,7 @@ class SubtabPanel:
   def is_pending(self, name):
     return name in self.pending and name in self.views
 
-  def fill_view(self, name, make, label=None):
+  def fill_view(self, name, make, label=None, icon=None):
     """The view of a subtab opened by open_pending (its spinner goes): make(box) -> the view; its label as given ->
     whether it was (the subtab was closed meanwhile: not opened again)"""
     if not self.is_pending(name):
@@ -76,6 +88,9 @@ class SubtabPanel:
     box.clear()
     if label is not None and label != tab.label:
       tab.label = label
+      tab.update()
+    if icon is not None and theme.icon(icon) != tab.props.get("icon"):
+      tab.props["icon"] = theme.icon(icon)
       tab.update()
     self.pending.discard(name)
     self.views[name] = (tab, box, make(box))
@@ -387,7 +402,7 @@ class BrowserView:
       add_update_button(self) # (⬆ slurp <version>: while a newer one is known, as the terminal's title bar)
       self.tabs = ui.tabs(on_change=lambda e: self.show(e.value)).props("dense inline-label no-caps").classes("slurp-nav q-ml-sm")
       with self.tabs: # (always there, first, as the terminal's: New transfer and the endpoints are in it)
-        with ui.tab(name=TRANSFERS, label=self.transfers_label()).classes("q-mr-md") as self.transfers_tab:
+        with ui.tab(name=TRANSFERS, label=self.transfers_label(), icon=theme.icon("transfer")).classes("q-mr-md") as self.transfers_tab:
           ui.tooltip("the transfers of data between the tabs") # (in the tab: beside it, it would be a child of the tabs)
       from . import tabsbar
       tabsbar.add_button(self) # (+: a new tab, as the terminal's)
@@ -475,10 +490,9 @@ class BrowserView:
 
   # ---- the Transfers tab
   def transfers_label(self):
-    """The tab's label as the terminal's (how many run, or wait), with the plain symbol"""
+    """The tab's label as the terminal's (how many run, or wait); its symbol: the tab's icon"""
     from .. import transferview as TV
-    from .joblist import symbol
-    return "".join(text for text, _ in TV.with_icons(self.core.transfers()["label"], symbol))
+    return TV.plain(self.core.transfers()["label"])
 
   def transfers_changed(self, _ids=None):
     """The app published the transfers: the tab's label, and what runs in the header's words (on every tab)"""
@@ -545,18 +559,25 @@ class BrowserView:
         panel.ended()
         panel.box.delete()
     for row in rows:
-      label = f"{row['name']} {row['connection'].split(' ', 1)[0]}" if row.get("destination") else row["name"]
-      if row.get("loading"): # (its list loads: as the TUI's tab)
-        label += " ⟳"
+      label = row["name"]
+      # (the state of its connection, as the terminal's mark after the name: connected (●) a dot of its level,
+      # connecting (◌) a pulsing ring, not connected (○) a ring; a spinner while its list loads, as the TUI's ⟳)
+      dot = "slurp-dot " + tab_dot(row)
       item = self.tab_items.get(row["id"])
       if item is None:
         with self.tabs:
           item = self.tab_items[row["id"]] = ui.tab(name=str(row["id"]), label=label)
+          with item:
+            item.slurp_dot = ui.element("span").classes(dot).props('data-testid="tab-dot"').style("margin-left: 6px")
+            item.slurp_spin = ui.spinner(size="12px").props('data-testid="tab-loading"').style("margin-left: 4px")
         from . import tabsbar
         tabsbar.tab_made(self, row["id"], item) # (its ✕)
       elif item.label != label:
         item.label = label
         item.update()
+      if item.slurp_dot.classes != dot.split():
+        item.slurp_dot.classes(replace=dot)
+      item.slurp_spin.visible = bool(row.get("loading"))
     if self.shown not in self.rows and rows: # (at first the tab the TUI shows; the one shown closed: the one shown before it, as the terminal)
       if self.shown is None:
         first = next((r for r in rows if r.get("in_tui")), rows[0])

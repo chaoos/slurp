@@ -183,7 +183,7 @@ def test_the_array(check, core, lab):
     emit(copy, "click", {})
     await user.should_see("copied 5 ids of array 9600 (FAILED (exit 2:0)) (the browser's clipboard)")
     check("Copy ids: the ids of the state, to the browser's clipboard", True)
-    all_ids = next(b for b in view.box.descendants() if isinstance(b, ui.button) and b.text == "⧉ Copy all ids")
+    all_ids = next(b for b in view.box.descendants() if isinstance(b, ui.button) and b.text == "Copy all ids")
     emit(all_ids, "click", {})
     by_hand = lambda: [e for e in list(user.client.elements.values()) if isinstance(e, ui.textarea) and e.value.startswith("1,2,3,")]
     ok = await until(by_hand)
@@ -215,7 +215,7 @@ def test_cancel_and_reload(check, core, lab):
     from nicegui import ui
     view = await open_array(user, made)
     button = lambda text: next(b for b in view.box.descendants() if isinstance(b, ui.button) and b.text == text)
-    emit(button("⊘ Cancel pending tasks"), "click", {})
+    emit(button("Cancel pending tasks"), "click", {})
     await user.should_see("Cancel the pending tasks?")
     d = made["dialogs"][-1]
     await user.should_see("Cancel the pending tasks of job 9600: 10 tasks (141-150).\n\nscancel --state=PENDING 9600")
@@ -232,7 +232,7 @@ def test_cancel_and_reload(check, core, lab):
     await user.should_see("Cancelled because")
     ok = await until(lambda: "Wrong resources asked for" in texts(view.info) and "(the pending tasks)" in texts(view.info))
     check("why, in its information at once (the pending tasks); the view loads again", ok and made["loads"].count("9600") >= 2, made["loads"])
-    emit(button("⊘ Cancel the whole array"), "click", {})
+    emit(button("Cancel the whole array"), "click", {})
     await user.should_see("Cancel the whole array?")
     d = made["dialogs"][-1]
     await user.should_see("running tasks included")
@@ -243,9 +243,9 @@ def test_cancel_and_reload(check, core, lab):
 
     loads = len(made["loads"])
     made["slow"].clear() # (a slow Slurm: the seconds are counted, the tasks of before stay)
-    emit(button("↻ Reload"), "click", {})
+    emit(button("Reload"), "click", {})
     await user.should_see("asking Slurm …")
-    emit(button("↻ Reload"), "click", {}) # (pressed again while it loads: not loaded twice)
+    emit(button("Reload"), "click", {}) # (pressed again while it loads: not loaded twice)
     view.tick()
     check("while Slurm is asked: the seconds so far, the tasks of before stay; loaded once", "asking Slurm … 0 s" in texts(view.info)
           and len(view.groups) == 5 and len(made["loads"]) == loads + 1, texts(view.info)[-40:])
@@ -253,7 +253,7 @@ def test_cancel_and_reload(check, core, lab):
     ok = await until(lambda: not view.fetching and "as of" in texts(view.info))
     check("then the new content", ok)
     made["fail"].append("sacct timed out")
-    emit(button("↻ Reload"), "click", {})
+    emit(button("Reload"), "click", {})
     await user.should_see("loading array 9600 failed: sacct timed out")
     ok = await until(lambda: "loading failed (see the message); Reload tries again" in texts(view.info))
     check("a failed load says so (and why), the tasks of before stay", ok and len(view.groups) == 5)

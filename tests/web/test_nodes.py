@@ -56,7 +56,7 @@ def test_run_on_the_nodes(check, core, monkeypatch):
           "without the terminal's codes", ok and runs == [("9001", "echo hi", None, "daint")] and user.notify.contains("running 'echo hi' on all nodes ...")
           and "\nhi 1\nnew\n" in text and "\x1b" not in text and panel.views["text 9001 nodes None echo hi"][0].label == "9001 · echo hi @ all nodes",
           (runs, text))
-    press(user, "↻ Run again")
+    press(user, "Run again")
     ok = await until(lambda: "hi 2" in output("None echo hi"))
     check("Run again: the same command again", ok and runs[-1] == ("9001", "echo hi", None, "daint"))
     press(user, "Watch")

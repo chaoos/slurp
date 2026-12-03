@@ -77,7 +77,7 @@ async def open_form(user, core, view, uid, how="menu"):
   if how == "menu":
     choose(user, "new_script")
   else:
-    click(button(panel.jobs.box, "✚ New job script…"))
+    click(button(panel.jobs.box, "New job script…"))
   await until(core, lambda: dialogs(user) and form_of(user) is not None, 3)
   return panel, form_of(user)
 
@@ -232,7 +232,7 @@ def test_one_dialog(check, core, cluster_side):
     view = await opened(user, server, core)
     with view.area:
       panel = view.show_cluster(11)
-    new = button(panel.jobs.box, "✚ New job script…")
+    new = button(panel.jobs.box, "New job script…")
     click(new)
     click(new) # (a double click: both come before the first one's dialog is there)
     await until(core, lambda: False, 0.3)

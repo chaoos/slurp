@@ -19,6 +19,7 @@ the tab go with the tab themselves, the list is of the tab the page shows then.
 A page that came through a Cloudflare web link is told so at the login's last lines (they are what the tab's shared
 login shows, where the same is said)."""
 
+from . import theme
 from .. import connview as CV
 from . import tabs as T
 from .joblist import STYLE_CLASS
@@ -86,7 +87,7 @@ class ConnectionWindow:
   async def show(self):
     """The dialog, until it is closed"""
     from nicegui import ui
-    from .job_actions import answer_of, sym
+    from .job_actions import answer_of
     end = timer = None
     try:
       try:
@@ -119,9 +120,9 @@ class ConnectionWindow:
           ui.space()
           self.buttons.update({
             "check": ui.button("Check…", on_click=self.check).props(flat).tooltip(CV.CHECK_TIP),
-            "reconnect": ui.button(sym("reconnect", "Reconnect"), on_click=self.reconnect, color="primary").props("no-caps")
+            "reconnect": ui.button("Reconnect", icon=theme.icon("reconnect"), on_click=self.reconnect, color="primary").props("no-caps")
               .tooltip(CV.web_words(CV.RECONNECT_TIP)),
-            "disconnect": ui.button(sym("disconnect", "Disconnect"), on_click=self.disconnect, color="negative").props(flat),
+            "disconnect": ui.button("Disconnect", icon=theme.icon("disconnect"), on_click=self.disconnect, color="negative").props(flat),
           })
           ui.button("Close", on_click=self.dialog.close).props(flat)
         timer = ui.timer(1.0, self.draw) # (a tab that went while the snapshot's topic was not heard; the tab the page shows)

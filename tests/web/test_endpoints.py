@@ -141,7 +141,7 @@ def test_the_list_and_what_acts_on_the_row_chosen(check, core, monkeypatch):
           and S.get(S.user("b1", "secret_key")) is None and S.get(S.user("b1", "access_key")) is None and view.row.id == "g1", view.row.id)
     reloads = []
     monkeypatch.setattr(core.manager, "reload", lambda transfers=None: reloads.append(transfers))
-    click(next(b for b in view.box.descendants() if getattr(b, "text", "") == "↻ Reload" or getattr(b, "text", "").endswith("Reload")))
+    click(next(b for b in view.box.descendants() if getattr(b, "text", "") == "Reload" or getattr(b, "text", "").endswith("Reload")))
     await until(core, lambda: reloads, 2)
     check("Reload: every endpoint is tested again (the app's reload of all)", reloads == [None], reloads)
     check("nothing of this went to the terminal", core.xfer.notes == [], core.xfer.notes)

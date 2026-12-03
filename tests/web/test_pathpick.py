@@ -73,7 +73,7 @@ def test_picking_the_sources(check, core, tmp_path, monkeypatch):
           and rows["a.h5"]["size"] == "2 Bytes" and len(rows["a.h5"]["mtime"]) == 16, rows)
     labels = [e.text for e in picker.dialog.descendants() if isinstance(e, (ui.label, ui.button))]
     check("its title and controls (the sources: a pattern, Choose the marked; no New folder…)", "Choose what to copy from Local" in labels
-          and all(b in labels for b in ("↑ Up", "↻ Reload", "Choose the pattern", "Cancel", "Choose the marked", "Choose this folder"))
+          and all(b in labels for b in ("↑ Up", "Reload", "Choose the pattern", "Cancel", "Choose the marked", "Choose this folder"))
           and "New folder…" not in labels, labels)
     check("the status: the folder, how many are marked, what a click does (no keys)", picker.status.text == f"{work} · 0 marked · the checkboxes mark, a click: into a folder",
           picker.status.text)
@@ -93,7 +93,7 @@ def test_picking_the_sources(check, core, tmp_path, monkeypatch):
     await until(core, lambda: "notes.txt" in picker.marked, 1)
     (work / "notes.txt").unlink()
     (work / "new.dat").write_bytes(b"1")
-    press(picker, "↻ Reload")
+    press(picker, "Reload")
     ok = await until(core, lambda: "new.dat" in keys(picker))
     check("Reload: the folder again (a file gone, a new one), the marks kept where their entries still are", ok and "notes.txt" not in keys(picker)
           and picker.marked == {"run42"} and [r["key"] for r in picker.table.selected] == ["run42"], (keys(picker), picker.marked))

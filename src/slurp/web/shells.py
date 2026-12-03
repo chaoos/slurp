@@ -17,14 +17,14 @@ import codecs
 import itertools
 import re
 
+from . import theme
 from ..config import web_shell_seconds
-from ..resources.icons import ICONS
 from ..shells import TERMINAL_HELP_KIND, Pty, node_shell, numbered, scrollback_lines, shell_argv, shell_kind, shell_place, tab_shell
 from .joblist import STYLE_CLASS
 from .help import help_corner
 from .toast import toast
 
-SHELL_ICON, COPY_ICON, RESTART_ICON = ICONS["shell"][0], ICONS["copy"][0], ICONS["restart"][0] # (the TUI's symbols)
+
 REPLAY = 1 << 20          # bytes of a shell's latest output kept for a page that comes back (cut at a line start)
 FLUSH = 0.02              # seconds a shell's output is gathered before it goes to the page (one message, not one per read)
 WRITE_CHUNK = 256 * 1024  # characters per message to the page (a replay is sent in parts this size)
@@ -409,7 +409,7 @@ class ShellView:
     self.asking = 0         # the question that waits for that answer (0: none)
     self.removed = False
     with panel.subtabs:
-      with ui.tab(name=self.name, label=self.label()) as self.tab:
+      with ui.tab(name=self.name, label=self.label(), icon=theme.icon("shell")) as self.tab:
         if len(shell.title) > 40:
           ui.tooltip(shell.title)
         ui.button(icon="close").props('flat dense round size=xs aria-label="close"').on("click.stop", self.close).tooltip("close the subtab") # (.stop: not chosen)
@@ -419,8 +419,8 @@ class ShellView:
       with ui.row().classes("items-center w-full no-wrap gap-2"):
         self.status = ui.label("")
         ui.space()
-        self.again = ui.button(f"{RESTART_ICON} Start again", on_click=self.start_again).props("no-caps dense")
-        ui.button("ⓘ Help", on_click=self.help).props('no-caps dense flat data-testid="help-TerminalScreen"') \
+        self.again = ui.button("Start again", icon=theme.icon("restart"), on_click=self.start_again).props("no-caps dense")
+        ui.button("Help", icon=theme.icon("about"), on_click=self.help).props('no-caps dense flat data-testid="help-TerminalScreen"') \
           .tooltip("copy, paste, keys, closing") # (the ? of a shell: its own help, as the terminal's ? of a shell)
       # (all its handlers now: one added after the page has the terminal makes the page draw it anew, empty)
       self.term = ui.xterm({"scrollback": scrollback_lines()}, on_data=self.typed, on_resize=self.resized) \
@@ -430,7 +430,7 @@ class ShellView:
     self.show_state()
 
   def label(self):
-    return f"{SHELL_ICON} {self.shell.title[:40]}" + (" (ended)" if self.shell.done else "")
+    return self.shell.title[:40] + (" (ended)" if self.shell.done else "") # (its icon: the subtab's)
 
   def show_state(self):
     if self.removed or self.box.is_deleted:
@@ -615,7 +615,7 @@ class ShellView:
     with ui.dialog() as dialog, ui.card().classes("w-full max-w-4xl"):
       ui.markdown(help_text(self.shell)).classes("w-full").style("max-height: 70vh; overflow: auto")
       with ui.row().classes("w-full justify-end"):
-        ui.button(f"{COPY_ICON} Copy the screen").props("no-caps") \
+        ui.button("Copy the screen", icon=theme.icon("copy")).props("no-caps") \
           .on("click", lambda e: self.screen_copied(e, dialog), js_handler=COPY_SCREEN.replace("ID", str(self.term.id)))
         ui.button("Close", on_click=lambda: dialog.submit(None)).props("flat no-caps")
     by_hand = await dialog # (the screen's text, when the browser did not let the page copy it)

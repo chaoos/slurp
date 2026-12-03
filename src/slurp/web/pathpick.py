@@ -10,6 +10,7 @@ tab this browser shows: a tab's folder on its cluster, a bucket with rclone, a c
 import threading
 import time
 
+from . import theme
 from .. import transferview as TV, transferwizard as TW
 from .joblist import STYLE_CLASS
 from .help import help_corner
@@ -32,7 +33,7 @@ class PathPicker:
 
   def __init__(self, view, endpoint, start, multi, home=""):
     from nicegui import ui
-    from .job_actions import asking, sym
+    from .job_actions import asking
     self.core, self.client = view.core, view.client
     self.eid, self.name, self.multi, self.home = endpoint["id"], endpoint["name"], multi, home
     self.lister = not endpoint["is_tab"] # (a bucket, a collection: listed by its engine, / or /~/ is its top)
@@ -49,7 +50,7 @@ class PathPicker:
         ui.button("↑ Up", on_click=self.up).props("no-caps dense flat").tooltip(UP_TIP)
         self.path_field = ui.input(value=self.path).props("dense").classes("col-grow").tooltip(TW.PATH_TIP)
         self.path_field.on("keydown.enter", self.path_submitted)
-        ui.button(sym("reload", "Reload"), on_click=self.reload).props("no-caps dense flat").tooltip(RELOAD_TIP)
+        ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat").tooltip(RELOAD_TIP)
       self.places = ui.row().classes("items-center gap-1")
       self.table = ui.table(columns=[{"name": k, "label": label, "field": k, "align": "left"}
                                      for k, label in (("name", "Name"), ("size", "Size"), ("mtime", "Modified"))],

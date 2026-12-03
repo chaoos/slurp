@@ -85,7 +85,7 @@ def test_choosing_a_file(check, core, tmp_path, monkeypatch):
     ok = await until(lambda: picker.status.text == "/no/such/dir: no such directory")
     check("…a path that is not there: said so, it stays", ok and picker.path == str(work), picker.status.text)
     (work / "new.log").write_text("new\n")
-    press(picker, "↻ Reload")
+    press(picker, "Reload")
     ok = await until(lambda: "new.log" in keys())
     check("Reload: listed again, the cursor stays on its file", ok and picker.selected == "slurm-1.out", (keys(), picker.selected))
     press(picker, "Choose")

@@ -8,7 +8,8 @@ An entry that acts on a tab (CLUSTER: the terminal's CLUSTER_ACTIONS) shows the 
 Transfers (the tab it showed before), as the terminal; with no tab it cannot be chosen. A click beside the list closes
 it (it asks nothing)."""
 
-from ..resources.icons import ICONS
+from . import theme
+
 
 # (action, label, icon of resources/icons.py); None: a line between groups. The terminal's order (its job list, Health,
 # Quota, … group; its shell, directory, drive, transfer, … group; Categories, This slurp in your browser; Guides, Rule
@@ -50,9 +51,12 @@ def tip():
   return ", ".join(label[0].lower() + label[1:] for _action, label, _icon in filter(None, entries()))
 
 def label(action):
-  """An entry's label with its icon in front (the TUI's plain symbol)"""
-  item = next(i for i in ITEMS if i and i[0] == action)
-  return f"{ICONS[item[2]][0]} {item[1]}" if item[2] in ICONS else item[1]
+  """An entry's label (its icon: the entry's, icon_of)"""
+  return next(i for i in ITEMS if i and i[0] == action)[1]
+
+def icon_of(action):
+  """An entry's icon (Material Symbols) of its concept in resources/icons.py ("": none)"""
+  return theme.icon(next(i for i in ITEMS if i and i[0] == action)[2])
 
 
 # ---- what the entries do (each with the page's view; the parts' entry points, imported when called: a test stands in
@@ -169,8 +173,12 @@ def add_menu(view):
           ui.separator()
           continue
         action = item[0]
-        view.menu_items[action] = ui.menu_item(label(action), on_click=lambda _e=None, a=action: chosen(a)) \
-          .props(f'data-testid="menu-{action}"')
+        with ui.menu_item(on_click=lambda _e=None, a=action: chosen(a)).props(f'data-testid="menu-{action}"') as item:
+          with ui.item_section().props("avatar").style("min-width: 32px"):
+            if icon_of(action):
+              ui.icon(icon_of(action), size="20px").classes("text-grey-7")
+          ui.item_section(label(action))
+        view.menu_items[action] = item
   return button
 
 def update(view):

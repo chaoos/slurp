@@ -68,7 +68,7 @@ def test_a_job(check, core, monkeypatch, tmp_path):
     await user.should_see("9001  sim")
     check("the job opens in a subtab of this browser's, beside the job list", subtab_labels(user) == ["Jobs", "job 9001"],
           subtab_labels(user))
-    for text in ("▶ RUNNING", "acct1", "partition normal", "2  nid000001", "1.00", "so far", "srun ./app --input in9001.dat"):
+    for text in ("RUNNING", "acct1", "partition normal", "2  nid000001", "1.00", "so far", "srun ./app --input in9001.dat"):
       await user.should_see(text)
     check("its details, as the TUI's job window (state, account and partition, nodes, node hours so far, the command)", True)
     ok = await until(lambda: loads == ["9001"])

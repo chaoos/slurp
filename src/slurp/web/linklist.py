@@ -13,8 +13,9 @@ drive."""
 
 import time
 
+from . import theme
 from .. import linkview as LV
-from .joblist import parts, symbol
+from .joblist import icon_parts
 from .help import help_corner
 from .busy import busy_click
 
@@ -51,7 +52,6 @@ def shown_links(view, uid, now=None):
 
 def browser_rows(view, links, now=None):
   """The terminal's rows of links and sessions (linkview.link_table) as the table takes them"""
-  from ..transferview import with_icons
   from .links import this_view
   out = []
   # (the link the page came through is marked in its row: a page knows its link, not its session: decision 8)
@@ -60,7 +60,7 @@ def browser_rows(view, links, now=None):
     row = {"id": key, "kind": kind, "link": link_id, "session": session_id,
            "title": f"link {link_id}" if kind == "link" else f"session {session_id} of link {link_id}"}
     for (name, _), cell in zip(COLUMNS, cells):
-      row[name] = parts(with_icons(cell, symbol))
+      row[name] = icon_parts(cell)
     out.append(row)
   return out
 
@@ -81,7 +81,7 @@ class LinkList:
     from . import links
     from .chosenrow import ChosenRow
     from .drive import drive_section
-    from .job_actions import answer_of, sym
+    from .job_actions import answer_of
     end = timer = None
     try:
       await self.core.links_shown(self.viewer, self.uid) # (the tab's drive gets its state; traffic follows each second)
@@ -98,7 +98,7 @@ class LinkList:
           flat = "no-caps dense flat"
           self.buttons = {
             "open": ui.button("Open", on_click=lambda: self.open(self.row.id)).props(flat).tooltip(TIPS["open"]),
-            "disconnect": ui.button(sym("disconnect", "Disconnect"), on_click=busy_click(self.disconnect), color="negative").props(flat).tooltip(TIPS["disconnect"]),
+            "disconnect": ui.button("Disconnect", icon=theme.icon("disconnect"), on_click=busy_click(self.disconnect), color="negative").props(flat).tooltip(TIPS["disconnect"]),
           }
         columns = [{"name": name, "label": label, "field": name, "align": "left"} for name, label in COLUMNS]
         self.table = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \

@@ -11,12 +11,13 @@ Unsaved edits: Done, Reload and closing the subtab ask first, as the TUI's Esc, 
 import os
 import shlex
 
+from . import theme
 from .. import findings
 from .. import scriptview as sv
 from ..cluster import remote
 from .files import connection, reachable, ready
 from .findings_list import FindingsList, fix_preview, mark_lines, show_parts
-from .job_actions import answer_of, asking, buttons, command_editor, sym, tell
+from .job_actions import answer_of, asking, buttons, command_editor, tell
 from .help import help_button, help_corner
 from .toast import toast
 from .busy import busy_click
@@ -74,21 +75,21 @@ class ScriptView:
         def button(label, on_click, tooltip=None, **kw):
           b = ui.button(label, on_click=busy_click(on_click), **kw).props("no-caps dense")
           return b.tooltip(tooltip) if tooltip else b
-        button(sym("check", "Check"), self.check,
+        button("Check", self.check,
                "all checks: the script, its paths, programs and quota on the cluster, then its environment (its module loads "
-               "and sources replayed after a fresh login, the programs' libraries)")
-        self.explain_button = button(sym("explain", "Explain"), self.explain, "what Slurm makes of each #SBATCH line")
-        self.edit_button = button(sym("edit", "Edit"), self.edit, "edit it here, checked as you type; Save writes it")
+               "and sources replayed after a fresh login, the programs' libraries)", icon=theme.icon("check"))
+        self.explain_button = button("Explain", self.explain, "what Slurm makes of each #SBATCH line", icon=theme.icon("explain"))
+        self.edit_button = button("Edit", self.edit, "edit it here, checked as you type; Save writes it", icon=theme.icon("edit"))
         self.save_button = button("Save", self.save, "write it to the file and check it fully", color="positive")
         self.done_button = button("Done", self.done, "stop editing")
-        button(sym("reload", "Reload"), self.reload_pressed,
+        button("Reload", self.reload_pressed,
                "read the script from the file again (while editing: into the editor, after asking if there are unsaved "
-               "changes)")
+               "changes)", icon=theme.icon("reload"))
         button("Edit outside", self.edit_outside,
                "open it in your own editor ($VISUAL / $EDITOR), in a shell of this browser's; checked again when saved")
-        button(sym("test", "Test"), self.test, "sbatch --test-only: would Slurm accept it, and when would it start?")
+        button("Test", self.test, "sbatch --test-only: would Slurm accept it, and when would it start?", icon=theme.icon("test"))
         button("Fixed copy…", self.fixed_copy, "the fixes that are safe to make, in a copy of the script")
-        button(sym("submit", "Submit…"), self.submit_pressed, color="primary")
+        button("Submit…", self.submit_pressed, color="primary", icon=theme.icon("submit"))
         button("Rule catalogue", lambda: self.catalogue(""))
         help_button("ScriptScreen")
       self.status = ui.element("div").classes(f"w-full {STATUS}")

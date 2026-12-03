@@ -17,7 +17,7 @@ pytest.importorskip("nicegui")
 from slurp import linkview as LV  # noqa: E402
 
 KEEP = "no-backdrop-dismiss" # (QDialog: a click beside it does not close it; Esc does)
-BUTTONS = ("⏏ Mount…", "Unmount", "Remount", "Force unmount")
+BUTTONS = ("Mount…", "Unmount", "Remount", "Force unmount")
 
 
 def type_in(field, value):
@@ -58,7 +58,7 @@ def test_the_drive_section_in_every_state(check, core):
     check("titled with where it mounts: the machine slurp runs on, by its name (decision 4)",
           by_testid(box, "drive-title").text == f"Drive of daint · On the machine slurp runs on ({core.links()['host']})", by_testid(box, "drive-title").text)
     check("not mounted: the terminal's rows, Mount… only", rows_text(found) == "Statenot mounted (path /home/me/mnt/daint)Path/home/me/mnt/daint"
-          and shown_buttons(box) == ["⏏ Mount…"], (rows_text(found), shown_buttons(box)))
+          and shown_buttons(box) == ["Mount…"], (rows_text(found), shown_buttons(box)))
     check("…its tooltip names no key of the terminal", "(Drive, F)" not in str([e.props for e in box.descendants()]) + text_of(box))
     async def state(name, **fields):
       drive.state = name
@@ -86,7 +86,7 @@ def test_the_drive_section_in_every_state(check, core):
     check("unmounting: nothing to do", "unmounting …" in text and buttons == [], (text, buttons))
     text, buttons = await state("failed", error="mountpoint is not empty", proc=None, messages=["fuse: mountpoint is not empty"])
     check("failed: why, its messages; Mount… again", text.startswith("Statefailed: mountpoint is not empty") and text.endswith("Messagesfuse: mountpoint is not empty")
-          and buttons == ["⏏ Mount…"], (text, buttons))
+          and buttons == ["Mount…"], (text, buttons))
     text, buttons = await state("foreign", foreign=("other:/x", "fuse.sshfs"), messages=[])
     check("mounted, but not by slurp: said; Unmount and Force unmount, no Remount", "/home/me/mnt/daint: mounted, but not by slurp (other:/x, fuse.sshfs)" in text
           and buttons == ["Unmount", "Force unmount"], (text, buttons))
@@ -95,7 +95,7 @@ def test_the_drive_section_in_every_state(check, core):
     click(button(box, "Unmount"))
     await until(core, lambda: "drive at /home/me/mnt/daint unmounted" in notes(user), 2)
     check("Unmount: the app unmounts; said in this browser, and in the terminal", drive.calls == [("unmount", False)] and "drive at /home/me/mnt/daint unmounted" in notes(user)
-          and any(n[0] == "drive at /home/me/mnt/daint unmounted" for n in core.xfer.notes) and shown_buttons(box) == ["⏏ Mount…"], (drive.calls, notes(user)))
+          and any(n[0] == "drive at /home/me/mnt/daint unmounted" for n in core.xfer.notes) and shown_buttons(box) == ["Mount…"], (drive.calls, notes(user)))
     await state("mounted", proc=proc)
     drive.calls.clear()
     click(button(box, "Remount"))
@@ -128,7 +128,7 @@ def test_the_drive_section_in_every_state(check, core):
     check("a tab closed meanwhile: the app's refusal, said here", "its tab is closed" in notes(user), notes(user)[-1:])
     core.clusters[11] = gone
     await state("unmounted", proc=None)
-    click(button(box, "⏏ Mount…"))
+    click(button(box, "Mount…"))
     window = await window_of(user, core, 2)
     check("Mount…: the window Map a directory, over the list", window is not None and window is not found.dialog and found.dialog.value, len(dialogs(user)))
     click(button(window, "Close"))
@@ -159,7 +159,7 @@ def test_the_window_map_a_directory(check, core, monkeypatch):
     check("Map a directory… beside Shell: its window, once; it asks: a click beside it does not close it", window is not None and len(dialogs(user)) == 1
           and window.props.get(KEEP) is True and "persistent" not in window.props, len(dialogs(user)))
     text = text_of(window)
-    check("its title, and where it mounts: on the machine slurp runs on, by its name (decision 4)", by_testid(window, "drive-window-title").text == "⏏ Map a directory: daint"
+    check("its title, and where it mounts: on the machine slurp runs on, by its name (decision 4)", by_testid(window, "drive-window-title").text == "Map a directory: daint"
           and f"On the machine slurp runs on ({core.links()['host']})" in text, text[:200])
     check("…the terminal's words, with the web's own place for its state (no connection window here); the other half: on your own machine",
           "sshfs through the session of this tab (no login); slurp shows its state in the list of links (the header's ⇄) and unmounts it when it quits." in text
@@ -264,7 +264,7 @@ def test_the_window_map_a_directory(check, core, monkeypatch):
       place, remote, path, read_only = fields(window)
       check("the local tab: not possible on the machine slurp runs on (its files are there already); a link for your own machine is",
             f"Not possible: {LV.LOCAL_TAB}" in text_of(window) and not any(f.enabled for f in (place, remote, path, read_only)) and not button(window, "Mount here").enabled
-            and button(window, "Make a link…").enabled and by_testid(window, "drive-window-title").text == "⏏ Map a directory: Local", text_of(window)[:300])
+            and button(window, "Make a link…").enabled and by_testid(window, "drive-window-title").text == "Map a directory: Local", text_of(window)[:300])
       click(button(window, "Make a link…"))
       await until(core, lambda: task.done(), 2)
       check("…Make a link…: the setup of a drive link of the local tab", setups[-1][:2] == ("drive", 10), setups)

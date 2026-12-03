@@ -4,6 +4,7 @@ where it ran, rsync's statistics, its errors, its events). Both show inside the 
 details: ← Back returns (a run: to the list; the list: to the transfer), as the directory view's Back (the terminal:
 windows over the transfer's, Esc goes back)."""
 
+from . import theme
 from .. import transferview as TV
 from .joblist import STYLE_CLASS
 from .help import help_button
@@ -17,7 +18,7 @@ class RunsView:
 
   def __init__(self, owner, box):
     from nicegui import ui
-    from .transferview import RUNS_HINT, SECTION, TEXT, sym
+    from .transferview import RUNS_HINT, SECTION, TEXT
     self.owner, self.box = owner, box
     self.started = None # the run shown (its start), None: none
     self.drawn = {}
@@ -38,7 +39,7 @@ class RunsView:
           self.head = ui.element("div").props('data-testid="run-head"')
           help_button("TransferRunScreen")
         with ui.row():
-          self.job = ui.button(sym("jobs", "Its job"), on_click=busy_click(self.open_job)).props("no-caps dense outline").classes("q-px-sm") \
+          self.job = ui.button("Its job", icon=theme.icon("jobs"), on_click=busy_click(self.open_job)).props("no-caps dense outline").classes("q-px-sm") \
             .tooltip(TV.tip("run-job"))
         self.facts = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline")
         self.stats_title = ui.label("rsync's statistics").classes(SECTION)

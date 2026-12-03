@@ -10,11 +10,11 @@ import contextlib
 import re
 import shlex
 
+from . import theme
 from .. import jobactions
 from ..categoryview import notes_note
 from ..cluster import remote
 from ..cluster.jobs import array_task_id, restart_args, with_array_spec
-from ..resources.icons import ICONS
 from .joblist import STYLE_CLASS
 from .help import help_corner
 from .toast import toast
@@ -28,8 +28,8 @@ TREE_NODE = '<span v-for="p in props.node.parts" :class="p.c" style="white-space
 
 
 def sym(name, text):
-  """A label with the icon of its concept in front, from the TUI's plain symbols"""
-  return f"{ICONS[name][0]} {text}"
+  """A label of a concept: its words (its icon, when it has one: the control's, theme.icon)"""
+  return text
 
 def tell(message, severity="information", caption=None, timeout=None, position=None):
   """A notification on this page (the TUI's notify: its severity, its title as the caption, its timeout in seconds;
@@ -56,11 +56,17 @@ def in_worker(scheduler, connection, work, group, name, exclusive=True):
   return result
 
 def show_parts(box, parts):
-  """Texts with style names [(text, style)] in box, in a line (a new line where a text has one)"""
+  """Texts with style names [(text, style)] in box, in a line (a new line where a text has one); an "icon" part (the
+  transfers': "icon <style>"): the icon of the concept its text names"""
   from nicegui import ui
   box.clear()
   with box:
     for text, style in parts:
+      style = style or ""
+      if style == "icon" or style.startswith("icon "):
+        if theme.icon(text):
+          ui.icon(theme.icon(text)).classes("slurp-pi " + STYLES.get(style[5:], ""))
+        continue
       ui.label(text).classes(STYLES.get(style, "")).style("display: inline; white-space: pre-wrap")
 
 def command_editor(text):
@@ -304,17 +310,17 @@ class ActionsBar:
     self.results = PageScheduler(view.client) # (what Restart and Run array submit: said also once the view is closed)
     from .busy import busy_click
     def button(label, on_click, tooltip=None, until=None, **kw): # (its spinner turns while it asks and does)
-      b = ui.button(label, on_click=busy_click(on_click, until=until), **kw).props("no-caps dense" if kw else "no-caps dense outline")
+      b = ui.button(label, on_click=busy_click(on_click, until=until), **kw).props("no-caps dense" if kw.keys() - {"icon"} else "no-caps dense outline")
       return b.tooltip(tooltip) if tooltip else b
     def cancelled(done): # (Cancel job: until the job shows it, no longer queued or running)
       job = view.job
       return not done or job is None or not (job.queued or job.running)
     with ui.row().classes("items-center gap-2") as self.row:
-      self.cancel = button(sym("cancel_job", "Cancel job"), self.cancel_pressed, until=cancelled, color="negative")
-      self.restart = button(sym("restart", "Restart job"), self.restart_pressed, color="primary")
-      self.run_array = button(sym("restart", "Run array"), self.run_array_pressed, "submit the array again with another range")
-      self.array = button(sym("array", "Array"), self.array_pressed, "all tasks of the array by state, to copy or cancel")
-      self.shell = button(sym("shell", "Shell…"), self.shell_pressed, "an interactive shell on a node of the job (you choose the node)")
+      self.cancel = button("Cancel job", self.cancel_pressed, until=cancelled, color="negative", icon=theme.icon("cancel_job"))
+      self.restart = button("Restart job", self.restart_pressed, color="primary", icon=theme.icon("restart"))
+      self.run_array = button("Run array", self.run_array_pressed, "submit the array again with another range", icon=theme.icon("restart"))
+      self.array = button("Array", self.array_pressed, "all tasks of the array by state, to copy or cancel", icon=theme.icon("array"))
+      self.shell = button("Shell…", self.shell_pressed, "an interactive shell on a node of the job (you choose the node)", icon=theme.icon("shell"))
       self.notes = button("Notes…", self.notes_pressed, "notes of the job, in Markdown")
       self.categorize = button("Categorize…", self.categorize_pressed, "the job in a category, another or a new one")
     self.row.visible = view.job is not None

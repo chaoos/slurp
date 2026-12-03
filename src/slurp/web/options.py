@@ -12,6 +12,7 @@ changed here take the new values, those changed here keep theirs, and it says so
 
 import logging
 
+from . import theme
 from .. import optionsview as OV
 from .help import help_corner
 
@@ -54,7 +55,7 @@ class OptionsDialog:
   # ---- what it shows
   def build(self):
     from nicegui import ui
-    from .job_actions import asking, sym
+    from .job_actions import asking
     s, v = self.snapshot, self.shown
     self.fields, self.looks, self.rules = {}, {}, {}
     def section(i):
@@ -77,7 +78,7 @@ class OptionsDialog:
       return f
     with asking() as self.dialog, ui.card().classes("gap-1").style(WIDE).props('data-testid="options-dialog"'):
       help_corner("OptionsScreen")
-      ui.label(sym("options", OV.TITLE)).classes("text-weight-bold")
+      ui.label(OV.TITLE).classes("text-weight-bold")
       self.changed_line = ui.label("").classes("text-amber-9").props('data-testid="options-changed"')
       self.changed_line.visible = False
       with ui.column().classes("w-full gap-1").style("max-height: 70vh; overflow-y: auto; flex-wrap: nowrap"): # (the buttons stay in view)
@@ -136,12 +137,14 @@ class OptionsDialog:
   def draw_remembered(self):
     """What slurp remembers, each with Forget (chosen: "forgotten (on Save)"), and the tabs of the next start"""
     from nicegui import ui
-    from .job_actions import sym
     self.remembered.clear()
     with self.remembered:
       for entry in self.snapshot["remembered"]:
         with ui.row().classes("w-full items-center gap-2").props(f'data-testid="options-entry-{entry["id"]}"'):
-          ui.label(sym(entry["icon"], entry["label"]) if entry["icon"] else entry["label"]).classes("text-grey-8")
+          with ui.row().classes("items-center gap-1 no-wrap"):
+            if entry["icon"]:
+              ui.icon(theme.icon(entry["icon"])).classes("text-grey-8")
+            ui.label(entry["label"]).classes("text-grey-8")
           ui.label(entry["text"]).style("overflow-wrap: anywhere")
           if entry["button"]:
             gone = entry["id"] in self.forget

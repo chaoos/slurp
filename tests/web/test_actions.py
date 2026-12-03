@@ -133,7 +133,7 @@ def test_the_bar_by_the_jobs_state(check, core, no_loads):
           not state(bars["8000"])["cancel"] and not state(bars["8000"])["restart"] and not state(bars["8000"])["shell"], state(bars["8000"]))
     labels = [b.text for b in bars["9001"].row.default_slot.children if isinstance(b, ui.button)]
     check("in the TUI's order, with its symbols; Categorize… after Notes…",
-          labels == ["⊘ Cancel job", "↺ Restart job", "↺ Run array", "⊞ Array", "❯ Shell…", "Notes…", "Categorize…"], labels)
+          labels == ["Cancel job", "Restart job", "Run array", "Array", "Shell…", "Notes…", "Categorize…"], labels)
   simulate(core, scenario)
 
 

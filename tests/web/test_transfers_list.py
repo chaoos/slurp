@@ -67,11 +67,11 @@ def test_rows_sort_and_the_row_chosen(check, core):
     r = rows["alpha"]
     check("a row: its ends with the dot of their tab and the path, the route, the state with its symbol, how far, how fast, how long",
           (texts(r["from"]), texts(r["to"]), r["how"], texts(r["state"]), r["progress"], r["rate"], r["left"], r["when"]) ==
-          ("● daint:/data/run", "⌂ Local:/scratch/in", "rsync · relay · in slurp", "▶ running", 0.3, "12.0 MiB/s", "2 min", ""), r)
+          ("● daint:/data/run", "⌂ Local:/scratch/in", "rsync · relay · in slurp", "running", 0.3, "12.0 MiB/s", "2 min", ""), r)
     r = rows["beta"]
     check("…a long path shortened in its middle, more sources counted; the last run; paused as far as it got",
           texts(r["from"]) == "⌂ Local:/home/me/a/…/the/data/of/run1 +1" and r["when"].endswith(" paused") and r["when"][:2] == "20"
-          and texts(r["state"]) == "‖ paused" and r["progress"] == 0.6 and r["how"] == "rsync · same filesystem · login node", r)
+          and texts(r["state"]) == "paused" and r["progress"] == 0.6 and r["how"] == "rsync · same filesystem · login node", r)
     check("…an end whose tab is not open: ✕; a run that compares the files: said instead of the bar",
           texts(rows["gamma"]["from"]) == "✕ jedi:/p/x" and rows["gamma"]["comparing"] is True and rows["gamma"]["progress"] is None
           and rows["alpha"]["comparing"] is False, rows["gamma"])
@@ -79,10 +79,10 @@ def test_rows_sort_and_the_row_chosen(check, core):
     check("the first row is the one chosen at the start: marked as the one (a radio mark, not a checkbox as the job list's marks of "
           "several), its note under the list (its state, its paths in full)",
           lst.chosen == c.id and [s["id"] for s in table.selected] == [c.id] and "<q-radio" in table.slots["body-selection"].template
-          and text_of(lst.note) == "gamma: ▶ running\njedi:/p/x  →  Local:/scratch/in", (lst.chosen, text_of(lst.note)))
+          and text_of(lst.note) == "gamma: running\njedi:/p/x  →  Local:/scratch/in", (lst.chosen, text_of(lst.note)))
     emit(table, "rowClick", [{}, rows["delta"], 1])
     check("a click chooses a row: its note (why it failed)", lst.chosen == d.id and [s["id"] for s in table.selected] == [d.id]
-          and text_of(lst.note) == "delta: ✗ failed · the connection broke\nLocal:/data/run  →  Local:/scratch/in", text_of(lst.note))
+          and text_of(lst.note) == "delta: failed · the connection broke\nLocal:/data/run  →  Local:/scratch/in", text_of(lst.note))
     emit(table, "sort", "progress")
     check("a click on a header sorts by it (Progress: the most first), the row chosen stays chosen",
           [r["title"] for r in table.rows] == ["delta", "beta", "alpha", "gamma"] and table.columns[5]["label"] == "Progress ▼"
@@ -120,7 +120,7 @@ def test_rows_sort_and_the_row_chosen(check, core):
     core.manager.delete_transfer(d.id) # (deleted in another view)
     ok = await until(core, lambda: len(table.rows) == 4)
     check("the row chosen is gone (deleted elsewhere): the row where it was is chosen", ok and lst.chosen == e.id
-          and text_of(lst.note).startswith("epsilon: ◷ not started"), (lst.chosen, text_of(lst.note)))
+          and text_of(lst.note).startswith("epsilon: not started"), (lst.chosen, text_of(lst.note)))
     for t in (a, b, c, e):
       t.state = "new"
       core.manager.delete_transfer(t.id)
@@ -164,9 +164,9 @@ def test_the_actions_on_the_row_chosen(check, core, monkeypatch):
       emit(lst.table, "rowClick", [{}, {"id": t.id}, 0])
       return [x.text for x in (lst.pause_button, lst.continue_button, lst.run_button, lst.edit_button, lst.delete_button) if x.enabled]
     check("the bar of the row chosen, with the terminal's symbols", [x.text for x in (lst.open_button, lst.pause_button, lst.continue_button,
-          lst.run_button, lst.edit_button, lst.delete_button)] == ["Open", "‖ Pause", "▶ Continue", "↻ Run now", "✎ Edit…", "⊘ Delete"])
+          lst.run_button, lst.edit_button, lst.delete_button)] == ["Open", "Pause", "Continue", "Run now", "Edit…", "Delete"])
     # ---- Pause
-    check("a transfer that runs: Pause (not Continue, not Run now)", choose(run) == ["‖ Pause", "✎ Edit…", "⊘ Delete"], choose(run))
+    check("a transfer that runs: Pause (not Continue, not Run now)", choose(run) == ["Pause", "Edit…", "Delete"], choose(run))
     click(lst.pause_button)
     ok = await until(core, lambda: calls == [("pause", run.id)])
     check("Pause: paused at once (no question: it is no transfer job)", ok and dialog_button(user, "No") is None, calls)
@@ -182,11 +182,11 @@ def test_the_actions_on_the_row_chosen(check, core, monkeypatch):
     ok = await until(core, lambda: calls[-1] == ("pause", job.id))
     check("…Pause: paused", ok, calls)
     # ---- Continue, Run now
-    check("a paused one: Continue, and Run now", choose(paused) == ["▶ Continue", "↻ Run now", "✎ Edit…", "⊘ Delete"], choose(paused))
+    check("a paused one: Continue, and Run now", choose(paused) == ["Continue", "Run now", "Edit…", "Delete"], choose(paused))
     click(lst.continue_button)
     ok = await until(core, lambda: calls[-1] == ("resume", paused.id))
     check("Continue: it goes on", ok, calls)
-    check("one not started: Run now", choose(new) == ["↻ Run now", "✎ Edit…", "⊘ Delete"], choose(new))
+    check("one not started: Run now", choose(new) == ["Run now", "Edit…", "Delete"], choose(new))
     click(lst.run_button)
     ok = await until(core, lambda: calls[-1] == ("run_now", new.id))
     check("Run now: a run", ok, calls)
@@ -245,11 +245,11 @@ def test_the_actions_on_the_row_chosen(check, core, monkeypatch):
           and lst.chosen == yours.id, (core.xfer.deleted, lst.chosen))
     check("nothing of all this was said to the terminal", core.xfer.notes == [], core.xfer.notes)
     # ---- New transfer
-    click(next(b for b in lst.box.descendants() if getattr(b, "text", "") == "✚ New transfer"))
+    click(next(b for b in lst.box.descendants() if getattr(b, "text", "") == "New transfer"))
     ok = await until(core, lambda: wizards[-1] == (None, None))
     check("New transfer: the wizard", ok, wizards)
     core.rows.clear()
-    click(next(b for b in lst.box.descendants() if getattr(b, "text", "") == "✚ New transfer"))
+    click(next(b for b in lst.box.descendants() if getattr(b, "text", "") == "New transfer"))
     await user.should_see("open the tabs of the clusters first (+)")
     check("…without a cluster tab: said, with where a tab is opened", len(wizards) == 2, wizards)
   simulate(core, scenario)
@@ -287,7 +287,7 @@ def test_a_transfer_in_its_subtab(check, core, monkeypatch):
     ok = await until(core, lambda: f"transfer {a.id}" in panel.views and a.id in core.manager.shown)
     tab, box, view = panel.views.get(f"transfer {a.id}", (None, None, None))
     check("a click on its name: its subtab, with ✕, shown; the list hidden; the row chosen", ok and labels(panel.subtabs) ==
-          ["≡ All transfers", "⇄ Endpoints", "⇅ alpha"] and panel.subtabs.value == f"transfer {a.id}" and shown(box) and not shown(lst.box)
+          ["All transfers", "Endpoints", "alpha"] and panel.subtabs.value == f"transfer {a.id}" and shown(box) and not shown(lst.box)
           and lst.chosen == a.id, labels(panel.subtabs))
     check("…the app is told: its details are in the snapshot, its run is looked at more often",
           core.transfers()["transfers"][a.id]["details"] is not None and core.transfers()["transfers"][b.id]["details"] is None
@@ -298,7 +298,7 @@ def test_a_transfer_in_its_subtab(check, core, monkeypatch):
           and "animate: true" in view.flow.content and "⌂" in view.flow.content, view.flow.content)
     a.name = "alpha, renamed"
     core.manager.changed(a)
-    ok = await until(core, lambda: tab.label == "⇅ alpha, renamed")
+    ok = await until(core, lambda: tab.label == "alpha, renamed")
     check("its subtab's label follows its name", ok and panel.tips[f"transfer {a.id}"].text == "alpha, renamed", tab.label)
     lst.open(a.id)
     check("opened again: the same subtab", list(panel.views) == [f"transfer {a.id}"])
@@ -308,22 +308,22 @@ def test_a_transfer_in_its_subtab(check, core, monkeypatch):
     emit(next(x for x in tab.descendants() if x.props.get("icon") == "close"), "click.stop", {})
     ok = await until(core, lambda: a.id not in core.manager.shown)
     check("✕: its subtab closes (the transfer goes on), the list is shown; the app is told", ok and labels(panel.subtabs) ==
-          ["≡ All transfers", "⇄ Endpoints"] and shown(lst.box) and core.manager.get(a.id) is a and core.transfer_viewers == {}, labels(panel.subtabs))
+          ["All transfers", "Endpoints"] and shown(lst.box) and core.manager.get(a.id) is a and core.transfer_viewers == {}, labels(panel.subtabs))
     lst.open(a.id)
     lst.open(b.id)
     await until(core, lambda: list(core.manager.shown) == [b.id])
     a.state = "new"
     core.manager.delete_transfer(a.id) # (deleted, in any view)
     ok = await until(core, lambda: f"transfer {a.id}" not in panel.views)
-    check("a transfer deleted: its subtab is gone, the other's stays", ok and labels(panel.subtabs) == ["≡ All transfers", "⇄ Endpoints", "⇅ beta"]
+    check("a transfer deleted: its subtab is gone, the other's stays", ok and labels(panel.subtabs) == ["All transfers", "Endpoints", "beta"]
           and list(core.manager.shown) == [b.id], labels(panel.subtabs))
     # ---- New transfer: the one added is opened
     async def open_wizard(view, source_uid=None, editing=None):
       added, _ = await core.transfer_save(E_transfer(local, daint))
       return added
     monkeypatch.setattr(wizard, "open_wizard", open_wizard)
-    click(next(x for x in lst.box.descendants() if getattr(x, "text", "") == "✚ New transfer"))
-    ok = await until(core, lambda: "⇅ added" in labels(panel.subtabs))
+    click(next(x for x in lst.box.descendants() if getattr(x, "text", "") == "New transfer"))
+    ok = await until(core, lambda: "added" in labels(panel.subtabs))
     check("New transfer, added: its subtab opens in this browser", ok and panel.subtabs.value.startswith("transfer "), labels(panel.subtabs))
     # ---- Edit…, saved: opened too (as the terminal does after Save)
     async def open_wizard(view, source_uid=None, editing=None): # noqa: F811
@@ -369,7 +369,7 @@ def test_reload_and_the_shared_automatic_reload(check, core):
           and ":" in lst.countdown.text, lst.countdown.text)
     tips = [x.text for x in lst.box.descendants() if isinstance(x, ui.tooltip) and x.props.get("target") == f"#{lst.countdown.html_id}"]
     check("…its tooltip: the job list's words", tips == ["the next automatic refresh of this view (a click: automatic refreshing off, or on again)"], tips)
-    click(next(x for x in lst.box.descendants() if getattr(x, "text", "") == "↻ Reload"))
+    click(next(x for x in lst.box.descendants() if getattr(x, "text", "") == "Reload"))
     ok = await until(core, lambda: core.transfers()["reloaded"] > 0)
     check("Reload: the transfers are asked again (all of them)", ok and core.manager.last_reload() > 0, core.transfers()["reloaded"])
     core.manager.reloaded.clear()

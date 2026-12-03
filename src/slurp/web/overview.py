@@ -11,9 +11,9 @@ when the last answer is older than overviewview.STALE), followed from the tab's 
 end), "jobs" (Jobs' counts) and the tab's row (its connection, its login: TabPanel.update). Nothing is asked while it is
 hidden."""
 
+from . import theme
 from .. import overviewview as OV
 from ..clusterinfo import HEALTH_STYLES
-from ..resources.icons import ICONS
 from .help import help_button
 from .busy import busy_click
 
@@ -32,12 +32,19 @@ def style_classes(style):
 
 def show_parts(box, parts):
   """Parts [(text, style)] in box, in a line (a new line where a text has one); a "link <url>" part: a link that opens
-  a new browser tab (the page stays)"""
+  a new browser tab (the page stays); an "icon" part (the transfers': "icon <style>"): the icon of the concept its
+  text names"""
   from nicegui import ui
+  from .theme import icon
   box.clear()
   with box:
     for text, style in parts:
       style = style or ""
+      if style == "icon" or style.startswith("icon "):
+        name = icon(text)
+        if name:
+          ui.icon(name).classes("slurp-pi " + style_classes(style[5:])[0])
+        continue
       url = style[5:] if style.startswith("link ") else ""
       if url.startswith(("https://", "http://")):
         ui.link(text, url, new_tab=True).props('rel="noopener noreferrer"').style("overflow-wrap: anywhere")
@@ -78,29 +85,30 @@ class OverviewView:
         with ui.card().classes("gap-1 items-center").style("width: min(72ch, 96vw)").props('data-testid="overview"') as self.card:
           with ui.row().classes("w-full items-center no-wrap gap-1"):
             ui.space()
+            self.name_icon = ui.icon(theme.icon("cluster"), size="20px").classes("text-grey-7")
             self.name = ui.label("").classes("text-weight-bold text-center").props('data-testid="overview-name"')
             ui.space()
-            ui.button(f"{ICONS['reload'][0]} Reload", on_click=busy_click(self.reload)).props('no-caps dense flat data-testid="overview-reload"').tooltip(RELOAD_TIP)
+            ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props('no-caps dense flat data-testid="overview-reload"').tooltip(RELOAD_TIP)
             help_button("OverviewScreen")
           self.lines = {}
           for key, classes in (("about", "text-grey-7"), ("health", ""), ("ssh", ""), ("transfers", "cursor-pointer")):
             self.lines[key] = ui.element("div").classes(f"text-center {classes}").props(f'data-testid="overview-{key}"')
           self.lines["transfers"].on("click", self.transfers_clicked)
           with ui.row().classes("justify-center items-center gap-2 q-mt-sm") as self.links:
-            self.jobs = ui.button(f"{ICONS['jobs'][0]} Jobs", on_click=self.jobs_pressed).props('no-caps data-testid="overview-jobs"') \
+            self.jobs = ui.button("Jobs", icon=theme.icon("jobs"), on_click=self.jobs_pressed).props('no-caps data-testid="overview-jobs"') \
               .tooltip(OV.tip("jobs", web=True))
             self.no_slurm = ui.label(OV.NO_SLURM).classes("text-amber-9").props('data-testid="overview-no-slurm"')
-            ui.button(f"{ICONS['quota'][0]} Quota", on_click=busy_click(self.quota_pressed)).props(f'{flat} data-testid="overview-quota"') \
+            ui.button("Quota", icon=theme.icon("quota"), on_click=busy_click(self.quota_pressed)).props(f'{flat} data-testid="overview-quota"') \
               .tooltip(OV.tip("quota", web=True))
-            ui.button(f"{ICONS['health'][0]} Health", on_click=busy_click(self.health_pressed)).props(f'{flat} data-testid="overview-info"') \
+            ui.button("Health", icon=theme.icon("health"), on_click=busy_click(self.health_pressed)).props(f'{flat} data-testid="overview-info"') \
               .tooltip(OV.tip("health", web=True))
-          self.connect = ui.button(f"{ICONS['connect'][0]} Connect", on_click=self.connect_pressed).props('no-caps data-testid="overview-connect"') \
+          self.connect = ui.button("Connect", icon=theme.icon("connect"), on_click=self.connect_pressed).props('no-caps data-testid="overview-connect"') \
             .classes("q-mt-sm").tooltip(OV.tip("connect", web=True))
-          self.disconnect = ui.button(f"{ICONS['disconnect'][0]} Disconnect", on_click=busy_click(self.disconnect_pressed)) \
+          self.disconnect = ui.button("Disconnect", icon=theme.icon("disconnect"), on_click=busy_click(self.disconnect_pressed)) \
             .props(f'{flat} color=negative data-testid="overview-disconnect"').classes("q-mt-sm")
           with self.disconnect:
             self.disconnect_tip = ui.tooltip(OV.tip("disconnect", web=True))
-          self.config = ui.button(f"{ICONS['options'][0]} SSH settings…", on_click=busy_click(self.config_pressed)) \
+          self.config = ui.button("SSH settings…", icon=theme.icon("options"), on_click=busy_click(self.config_pressed)) \
             .props(f'{flat} data-testid="overview-config"').classes("q-mt-sm").tooltip(OV.tip("config", web=True))
           self.site = ui.element("div").classes("text-center text-grey-7 q-mt-sm").props('data-testid="overview-site"')
       self.timer = ui.timer(1.0, self.tick, active=False)
@@ -209,7 +217,8 @@ class OverviewView:
     connected = state is None and live
     no_slurm = bool(snap.get("no_slurm"))
     name = row.get("name") or snap.get("name") or ""
-    self.put("name", f"{ICONS['cluster' if destination else 'local'][0]} {name}", lambda v: setattr(self.name, "text", v))
+    self.put("name", name, lambda v: setattr(self.name, "text", v))
+    self.put("name_icon", theme.icon("cluster" if destination else "local"), lambda v: setattr(self.name_icon, "name", v))
     lines = {"about": [(snap["about"], "")] if snap.get("about") else [],
              "health": list(snap.get("health") or []) if connected and snap else [],
              "ssh": self.ssh_parts(row, state, live) if destination else [],
@@ -219,7 +228,7 @@ class OverviewView:
     self.put("site", list(snap.get("site") or []), lambda v: self.show_line(self.site, v))
     self.put("links", connected, lambda v: setattr(self.links, "visible", v))
     self.put("no_slurm", no_slurm, lambda v: (setattr(self.jobs, "visible", not v), setattr(self.no_slurm, "visible", v)))
-    self.put("jobs", f"{ICONS['jobs'][0]} {snap.get('jobs') or 'Jobs'}", lambda v: setattr(self.jobs, "text", v))
+    self.put("jobs", snap.get('jobs') or 'Jobs', lambda v: setattr(self.jobs, "text", v))
     self.put("connect", state == "idle", lambda v: setattr(self.connect, "visible", v))
     self.put("disconnect", bool(destination) and row.get("state") not in (None, "new", "closed", "local") and state != "idle",
              lambda v: setattr(self.disconnect, "visible", v))
@@ -238,7 +247,7 @@ class OverviewView:
 
   def label_disconnect(self, live):
     """Disconnect while the session answers; before: Abort (the login is given up)"""
-    self.disconnect.text = f"{ICONS['disconnect'][0]} {'Disconnect' if live else 'Abort'}"
+    self.disconnect.text = "Disconnect" if live else "Abort"
     self.disconnect_tip.text = OV.tip("disconnect" if live else "abort", web=True)
 
   # ---- its controls

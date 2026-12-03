@@ -86,7 +86,7 @@ def test_the_listing(check, core, local, tree, monkeypatch):
     view = panel.views["dir 1"][2]
     ok = await until(lambda: len(view.table.rows) == 7)
     check("../ first, the directories, then the files by name (hidden ones too, at first)",
-          ok and names(view) == ["▤ ../", "▤ alpha/", "▤ run/", "▯ .hidden", "▯ a.out", "▯ b.out", "▯ notes.md"], names(view))
+          ok and names(view) == ["../", "alpha/", "run/", ".hidden", "a.out", "b.out", "notes.md"], names(view))
     row = view.table.rows[5]
     check("a file's row: its size, time, permissions, owner, what you cannot do (nothing), a Download", row["size"][0]["t"] == "500 Bytes"
           and row["mode"][0]["t"].startswith("-rw") and ":" in row["owner"][0]["t"] and row["you"] == [] and row["file"], row)
@@ -94,20 +94,20 @@ def test_the_listing(check, core, local, tree, monkeypatch):
     from nicegui import ui
     check("…its places as buttons next to the path", [b.text for b in view.places_box.descendants() if isinstance(b, ui.button)] == ["Home", "Scratch"])
     emit(view.table, "sort", "size")
-    check("a click on Size: by size, largest first, directories first", names(view)[1:3] in (["▤ alpha/", "▤ run/"], ["▤ run/", "▤ alpha/"])
-          and names(view)[3:] == ["▯ b.out", "▯ notes.md", "▯ a.out", "▯ .hidden"], names(view))
+    check("a click on Size: by size, largest first, directories first", names(view)[1:3] in (["alpha/", "run/"], ["run/", "alpha/"])
+          and names(view)[3:] == ["b.out", "notes.md", "a.out", ".hidden"], names(view))
     emit(view.table, "sort", "size")
-    check("…again: smallest first", names(view)[3:] == ["▯ .hidden", "▯ a.out", "▯ notes.md", "▯ b.out"], names(view))
+    check("…again: smallest first", names(view)[3:] == [".hidden", "a.out", "notes.md", "b.out"], names(view))
     emit(view.table, "sort", "name")
     view.hidden_box.set_value(False)
-    check("Hidden files off: no .hidden", "▯ .hidden" not in names(view) and status(view).startswith("5 of 6 entries"), status(view))
+    check("Hidden files off: no .hidden", ".hidden" not in names(view) and status(view).startswith("5 of 6 entries"), status(view))
     view.search.set_value("*.out")
-    check("the search: only the names that match, said in the status", names(view) == ["▤ ../", "▯ a.out", "▯ b.out"]
+    check("the search: only the names that match, said in the status", names(view) == ["../", "a.out", "b.out"]
           and "search '*.out'" in status(view), (names(view), status(view)))
     view.recursive.set_value(True)
     ok = await until(lambda: view.searching is None and view.results is not None and len(view.table.rows) == 4)
     check("Subdirectories: also the matches below, by their path, without ../",
-          ok and sorted(names(view)) == ["▯ a.out", "▯ b.out", "▯ run/deep/last.out", "▯ run/step.out"], names(view))
+          ok and sorted(names(view)) == ["a.out", "b.out", "run/deep/last.out", "run/step.out"], names(view))
     check("…its status: how many found", status(view) == "4 found for '*.out' here and in the subdirectories", status(view))
     emit(view.table, "rowClick", [{}, {"key": "run/deep/last.out"}, 0])
     check("a click on a file found: it opens in its view, with where it was opened from", opened and opened[-1][0] == str(tree / "run" / "deep" / "last.out")
@@ -116,17 +116,17 @@ def test_the_listing(check, core, local, tree, monkeypatch):
     view.search.set_value("")
     check("the search off: the listing again", len(view.table.rows) == 6, names(view))
     emit(view.table, "rowClick", [{}, {"key": "run"}, 1])
-    ok = await until(lambda: "▯ step.out" in names(view))
+    ok = await until(lambda: "step.out" in names(view))
     check("a click on a directory: entered in the same subtab, with Back", ok and view.path == str(tree / "run") and view.back_button.visible
           and view.path_field.value == str(tree / "run") and set(panel.views) == {"dir 1"}, (view.path, list(panel.views)))
     check("…as the TUI's: a new directory with its defaults (hidden files shown, by name)", view.hidden_box.value and view.sort == ("name", False))
     view.back()
-    ok = await until(lambda: "▯ b.out" in names(view))
+    ok = await until(lambda: "b.out" in names(view))
     check("Back: where it was, as it was left (no hidden files)", ok and view.path == str(tree) and not view.back_button.visible
           and not view.hidden_box.value, (view.path, names(view)))
     view.path_field.set_value("run/deep")
     emit(view.path_field, "keydown.enter", {})
-    ok = await until(lambda: view.path == str(tree / "run" / "deep") and "▯ last.out" in names(view))
+    ok = await until(lambda: view.path == str(tree / "run" / "deep") and "last.out" in names(view))
     check("a path typed (relative: in the home): gone there", ok, view.path)
     view.path_field.set_value(str(tree / "notes.md"))
     emit(view.path_field, "keydown.enter", {})
@@ -137,7 +137,7 @@ def test_the_listing(check, core, local, tree, monkeypatch):
     check("a place: gone there", ok, view.path)
     view.follow_box.set_value(True)
     (tree / "run" / "new.log").write_text("new")
-    ok = await until(lambda: "▯ new.log" in names(view), 5)
+    ok = await until(lambda: "new.log" in names(view), 5)
     check("Follow: listed again every 2 s (a new file shows), said in the status", ok and status(view).endswith(" · following"), status(view))
   from test_pages import simulate
   simulate(core, scenario)
@@ -159,7 +159,7 @@ def test_what_you_cannot_do(check, core, local, tree):
     panel = panel_of()
     panel.open_view("dir 1", lambda box: DirView(panel, box, str(tree)), label="work")
     view = panel.views["dir 1"][2]
-    await until(lambda: "▤ closed/" in names(view))
+    await until(lambda: "closed/" in names(view))
     row = next(r for r in view.table.rows if r["key"] == "closed")
     check("a directory you cannot read: no read, no write (as the TUI marks them)", [p["t"] for p in row["you"]] == ["no read", " ", "no write"]
           and "text-red-8" in row["you"][0]["c"], row["you"])
@@ -193,13 +193,13 @@ def test_shell_here_and_download(check, core, local, tree, monkeypatch):
     panel = panel_of()
     panel.open_view("dir 1", lambda box: DirView(panel, box, str(tree / "run")), label="run")
     view = panel.views["dir 1"][2]
-    await until(lambda: "▯ step.out" in names(view))
-    user.find("❯ Shell here").click()
+    await until(lambda: "step.out" in names(view))
+    user.find("Shell here").click()
     ok = await until(lambda: started)
     check("Shell here: a browser shell started in the directory, named by it", ok and started[0][0][-1] == str(tree / "run")
           and started[0][1] == "shell in run on the machine slurp runs on", started)
     view.go(str(tree))
-    await until(lambda: "▯ data ü.bin" in names(view))
+    await until(lambda: "data ü.bin" in names(view))
     check("no Download for a directory", not next(r for r in view.table.rows if r["key"] == "run")["file"])
     emit(view.table, "download", "data ü.bin")
     response = await user.download.next(timeout=3)
@@ -211,7 +211,7 @@ def test_shell_here_and_download(check, core, local, tree, monkeypatch):
     await user.should_see("downloading data ü.bin (1.0 MB)")
     (tree / "gone").write_text("x")
     view.reload()
-    await until(lambda: "▯ gone" in names(view))
+    await until(lambda: "gone" in names(view))
     os.remove(tree / "gone")
     emit(view.table, "download", "gone")
     await user.should_see(f"cannot download {tree}/gone: no such file", retries=20)

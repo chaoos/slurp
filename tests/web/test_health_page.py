@@ -57,7 +57,7 @@ def test_health(check, core, caplog):
     view, d = await health(user, server, core)
     check("the menu's Health: its dialog, the tab's one load asked (the terminal's at its start)", ("health", 11, True) in core.calls
           and core.overview_loads == [11], core.calls)
-    check("…the cached answer at once, the level and loading in the title", title(d).startswith("♥ Health of daint · ● degraded: ")
+    check("…the cached answer at once, the level and loading in the title", title(d).startswith("Health of daint · ● degraded: ")
           and title(d).endswith(" · loading …"), title(d))
     text = body(d)
     check("…the sections: the terminal's (Health, Occupancy, Partitions), their rows", all(t in text for t in ("Health", "Occupancy", "Partitions", "bad gpu", "normal*")),
@@ -74,15 +74,15 @@ def test_health(check, core, caplog):
     check("it only shows: a click beside it closes it (no persistent, no no-backdrop-dismiss)", "no-backdrop-dismiss" not in d.props
           and "persistent" not in d.props)
     n = reloads(core)
-    click(button(d, "↻ Reload"))
+    click(button(d, "Reload"))
     await until(core, lambda: False, 0.3)
     check("Reload while the load runs: joined, not asked again", reloads(core) == n and core.overview_loads == [11])
     core.overview_done(11, info(states={"allocated": 20}, flags={}, reasons=[]))
     ok = await until(core, lambda: "healthy" in title(d) and "loading" not in title(d), 2)
-    check("the load's end (the topic \"overview\"): the new answer, as of when", ok and title(d) == "♥ Health of daint · ● healthy: all 20 nodes usable · as of 10:11:12",
+    check("the load's end (the topic \"overview\"): the new answer, as of when", ok and title(d) == "Health of daint · ● healthy: all 20 nodes usable · as of 10:11:12",
           title(d))
     check("…the border follows", card_of(d).props.get("data-level") == "good" and clusterinfo.BORDER["good"] in str(card_of(d).style))
-    click(button(d, "↻ Reload"))
+    click(button(d, "Reload"))
     ok = await until(core, lambda: core.overview_loads == [11, 11] and "loading" in title(d), 2)
     check("Reload: the tab's load again", ok and reloads(core) == n + 1)
     core.overview_done(11, failed())
@@ -119,7 +119,7 @@ def test_from_the_overview_and_gone_with_its_tab(check, core, caplog):
     click(by_testid(panel.overview.card, "overview-info"))
     ok = await until(core, lambda: dialogs(user) and by_testid(top(user), "health-title") is not None, 2)
     d = top(user)
-    check("the overview's Health: the dialog of its tab", ok and title(d).startswith("♥ Health of daint"))
+    check("the overview's Health: the dialog of its tab", ok and title(d).startswith("Health of daint"))
     check("…nothing yet: the title says loading, no sections", title(d).endswith("loading …") and body(d) == "", (title(d), body(d)))
     click(by_testid(panel.overview.card, "overview-info"))
     await until(core, lambda: False, 0.2)

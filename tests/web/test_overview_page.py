@@ -43,11 +43,11 @@ def test_the_overview_first_and_its_lines(check, core, monkeypatch, caplog):
           and shown(ov.card))
     ok = await until(core, lambda: core.overview_loads == [11] and "asking the cluster" in line(ov, "health"), 3)
     check("shown: asked (the tab's load started: the app's), asking said", ok, (core.overview_loads, line(ov, "health")))
-    check("the name with its icon", ov.name.text == "▦ daint", ov.name.text)
+    check("the name with its icon", ov.name.text == "daint" and ov.name_icon.name == "sym_o_dns", (ov.name.text, ov.name_icon.name))
     check("what the cluster is: the site's pack, SSH", line(ov, "about") == "CSCS Alps · SSH daint", line(ov, "about"))
     check("the SSH session as the header says it", "● healthy · 12 ms" in line(ov, "ssh"), line(ov, "ssh"))
-    check("Jobs with its counts, Quota, Health; no Connect; Disconnect; SSH settings…", shown(ov.jobs) and ov.jobs.text == "≡ Jobs · 1 running, 0 pending"
-          and not shown(ov.no_slurm) and not shown(ov.connect) and shown(ov.disconnect) and ov.disconnect.text == "⊘ Disconnect" and shown(ov.config),
+    check("Jobs with its counts, Quota, Health; no Connect; Disconnect; SSH settings…", shown(ov.jobs) and ov.jobs.text == "Jobs · 1 running, 0 pending"
+          and not shown(ov.no_slurm) and not shown(ov.connect) and shown(ov.disconnect) and ov.disconnect.text == "Disconnect" and shown(ov.config),
           ov.jobs.text)
     from nicegui import ui
     links = [(e.text, e.props.get("href"), e.props.get("target")) for e in ov.site.descendants() if isinstance(e, ui.link)]
@@ -78,7 +78,7 @@ def test_the_overview_first_and_its_lines(check, core, monkeypatch, caplog):
       panel.close_jobs()
     ok = await until(core, lambda: panel.subtabs.value == "overview" and asked(core, 11) > n, 2)
     check("Jobs' ✕: back to the overview, asked at once", ok and not panel.jobs_tab.visible)
-    ok = await until(core, lambda: ov.jobs.text == "≡ Jobs · 1 running, 1 pending", 2)
+    ok = await until(core, lambda: ov.jobs.text == "Jobs · 1 running, 1 pending", 2)
     check("…Jobs' counts as they are now", ok, ov.jobs.text)
     server.push(11, "jobs", None)
     check("the tab's jobs changed while shown: asked", await until(core, lambda: asked(core, 11) > n + 1, 2))
@@ -170,7 +170,7 @@ def test_not_connected_connecting_and_abort(check, core, caplog):
     ok = await until(core, lambda: "Connecting to jureca" in line(ov, "ssh"), 2)
     check("connecting, its login shown in this page: \"log in below\"", ok and line(ov, "ssh") == "Connecting to jureca …\nlog in below"
           and panel.login.card.visible, line(ov, "ssh"))
-    check("…Abort (the login is given up), no Connect", shown(ov.disconnect) and ov.disconnect.text == "⊘ Abort" and not shown(ov.connect)
+    check("…Abort (the login is given up), no Connect", shown(ov.disconnect) and ov.disconnect.text == "Abort" and not shown(ov.connect)
           and ov.disconnect_tip.text == OV.tip("abort", web=True))
     click(ov.disconnect)
     ok = await until(core, lambda: ("disconnect", 12) in core.calls, 2)
@@ -199,7 +199,7 @@ def test_a_local_tab_without_slurm(check, core):
     ok = await until(core, lambda: ov.snap is not None and not shown(ov.jobs), 2)
     check("no Slurm: said in place of Jobs; Quota and Health stay", ok and shown(ov.no_slurm) and ov.no_slurm.text == OV.NO_SLURM)
     check("…not asked of the cluster (no Slurm)", 10 not in core.overview_loads)
-    check("a local tab: the machine slurp runs on; no SSH line, no SSH settings…, no Disconnect", ov.name.text == "⌂ Local"
+    check("a local tab: the machine slurp runs on; no SSH line, no SSH settings…, no Disconnect", ov.name.text == "Local" and ov.name_icon.name == "sym_o_computer"
           and line(ov, "about") == "the machine slurp runs on" and line(ov, "ssh") == "" and not shown(ov.config) and not shown(ov.disconnect))
     click(ov.jobs)
     await asyncio.sleep(0.2)

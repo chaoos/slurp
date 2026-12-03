@@ -228,7 +228,7 @@ def test_findings_and_the_script(check, core, monkeypatch, tmp_path):
     await until(lambda: summary(s).endswith("(the script as submitted)"))
     # Check: the summary says it checks, the entries stay meanwhile
     lab.first.clear()
-    user.find("☑ Check").click()
+    emit(button_in(s.list.parent_slot.parent, "Check"), "click", {})
     ok = await until(lambda: summary(s) == "checking the script and the job …")
     check("Check: the summary says so at once, the entries stay meanwhile", ok and len(s.entries) == 9, summary(s))
     lab.first.set()
@@ -327,7 +327,7 @@ def test_placement_what_changed_and_no_script(check, core, monkeypatch, tmp_path
     # a tab that is not connected: nothing runs on this machine instead
     core.clusters[11].connection = None
     n = len(lab.checks)
-    emit(button_in(s8.list.parent_slot.parent, "☑ Check"), "click", {})
+    emit(button_in(s8.list.parent_slot.parent, "Check"), "click", {})
     await until(lambda: "not connected to daint" in user.notify.messages)
     check("Check on a tab that is not connected: it says so, nothing runs", "not connected to daint" in user.notify.messages
           and len(lab.checks) == n, user.notify.messages)

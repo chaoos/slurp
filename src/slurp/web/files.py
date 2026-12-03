@@ -77,6 +77,13 @@ def scheduler(panel):
 def key_of(path):
   return f"path {os.path.normpath(path)}"
 
+def icon_of(path, kind=None):
+  """A subtab's icon: the concept of its kind of file (a directory: a folder)"""
+  from ..resources.icons import file_kind
+  if kind == "dir":
+    return "folder"
+  return {"hdf5": "hdf5", "markdown": "markdown", "script": "script", "core": "core"}.get(kind) or file_kind(os.path.basename(path))
+
 def label_of(path, kind=None):
   """A subtab's label, as the TUI's: a file's name; a directory's whole path with its slash (two run1/ apart), 40
   characters at most"""
@@ -119,12 +126,12 @@ def show(panel, kind, path, **how):
   """The view of that kind for the path, in its subtab (made the first time; opened first: filled, unless it was
   closed meanwhile)"""
   cls = view_class(kind)
-  key, label = key_of(path), label_of(path, kind)
+  key, label, icon = key_of(path), label_of(path, kind), icon_of(path, kind)
   make = lambda box: cls(panel, box, path, **how)
   if panel.is_pending(key):
-    panel.fill_view(key, make, label=label)
+    panel.fill_view(key, make, label=label, icon=icon)
   elif key not in panel.views:
-    panel.open_view(key, make, label=label)
+    panel.open_view(key, make, label=label, icon=icon)
 
 def open_transfer_path(panel, path, crumbs=()):
   """A path of a transfer in the panel's tab (the TUI's open_transfer_path; where: transferview.path_place): a folder
@@ -166,10 +173,10 @@ def open_transfer_path(panel, path, crumbs=()):
     key = key_of(where) + (f" {search}" if search else "")
     make = lambda box: cls(panel, box, where, crumbs=list(crumbs), search=search)
     if key == first:
-      panel.fill_view(key, make, label=label_of(where, "dir"))
+      panel.fill_view(key, make, label=label_of(where, "dir"), icon="folder")
       return
     panel.close_view(first)
-    panel.open_view(key, make, label=label_of(where, "dir"))
+    panel.open_view(key, make, label=label_of(where, "dir"), icon="folder")
   remote.in_background(scheduler(panel), work, found, group="open", name=f"opening {path}", connection=connection(panel))
 
 def open_text(panel, key, title, text, refresher=None, **how):

@@ -3,8 +3,8 @@ the machine it runs on and this slurp (the facts the terminal shows: the app ask
 details (them as text, for a bug report), Guides and Rule catalogue (of the tab shown), Close. A dialog that only shows
 (Close, Esc, a click beside it), one at a time in a page, without a ? (as the terminal's)."""
 
+from . import theme
 from .. import about
-from ..resources.icons import ICONS
 from ..state import log
 
 COPY_TIP = "the version and the machine, as text (for a bug report)" # (the terminal's)
@@ -44,11 +44,11 @@ async def open_about(view):
       doc = ui.markdown(text).classes("w-full").style("max-height: 65vh; overflow: auto")
       doc.on("click", lambda: None, js_handler=LINK) # (a web address in a new browser tab: the page stays)
       with ui.row().classes("w-full justify-end gap-2"):
-        ui.button(f"{ICONS['copy'][0]} Copy details", on_click=lambda: copy(details, dialog)).props("no-caps flat").tooltip(COPY_TIP)
+        ui.button("Copy details", icon=theme.icon("copy"), on_click=lambda: copy(details, dialog)).props("no-caps flat").tooltip(COPY_TIP)
         shown = view.shown is not None # (Guides and the catalogue are a tab's: none without one)
-        ui.button(f"{ICONS['docs'][0]} Guides", on_click=lambda: (dialog.close(), guides(view))).props("no-caps flat") \
+        ui.button("Guides", icon=theme.icon("docs"), on_click=lambda: (dialog.close(), guides(view))).props("no-caps flat") \
           .set_enabled(shown)
-        ui.button(f"{ICONS['rules'][0]} Rule catalogue", on_click=lambda: (dialog.close(), catalogue(view, ""))).props("no-caps flat") \
+        ui.button("Rule catalogue", icon=theme.icon("rules"), on_click=lambda: (dialog.close(), catalogue(view, ""))).props("no-caps flat") \
           .set_enabled(shown)
         ui.button("Close", on_click=dialog.close).props("no-caps")
     dialog.on_value_change(lambda e: None if e.value else OPEN.discard(client.id)) # (closed: another may open at once)

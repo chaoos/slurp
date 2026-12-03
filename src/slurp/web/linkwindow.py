@@ -16,6 +16,7 @@ import itertools
 import json
 import time
 
+from . import theme
 from .. import linkview as LV
 from ..links import share
 from . import links
@@ -73,7 +74,7 @@ class LinkWindow:
 
   async def show(self):
     from nicegui import ui
-    from .job_actions import answer_of, show_parts, sym
+    from .job_actions import answer_of, show_parts
     if self.link() is None:
       tell(links.GONE, "warning")
       return
@@ -101,7 +102,7 @@ class LinkWindow:
           self.password = ui.button("New password", on_click=busy_click(self.new_password)).props("no-caps flat").tooltip(LV.TIPS["password"])
           self.password.visible = False
           self.extend = ui.button("Extend lifetime…", on_click=busy_click(self.extend_it)).props("no-caps flat").tooltip(LV.TIPS["extend"])
-          self.revoke = ui.button(sym("revoke", "Revoke"), on_click=busy_click(self.revoke_it), color="negative").props("no-caps flat").tooltip(LV.TIPS["revoke"])
+          self.revoke = ui.button("Revoke", icon=theme.icon("revoke"), on_click=busy_click(self.revoke_it), color="negative").props("no-caps flat").tooltip(LV.TIPS["revoke"])
           ui.button("Close", on_click=self.dialog.close, color="primary").props("no-caps").tooltip(CLOSE_TIP)
         self.timer = ui.timer(1.0, self.draw) # (its times are counted here: nothing is published for them)
       self.end = links.subscribe(self.view, self.draw)
@@ -149,7 +150,6 @@ class LinkWindow:
   def draw_commands(self, link, web_ui):
     """What is copied to the user's own machine, once the relay is ready (an own relay gives its port only then)"""
     from nicegui import ui
-    from .job_actions import sym
     self.commands.clear()
     with self.commands:
       if not link.ready():
@@ -161,7 +161,7 @@ class LinkWindow:
           ui.label(LV.helper_note(link, web=True)).classes("text-grey-7")
           with ui.row().classes("gap-2"):
             ui.button("Open on my computer", on_click=busy_click(self.open_helper), color="primary").props("no-caps dense").classes("q-px-sm")
-            ui.button(sym("copy", "Copy helper link"), on_click=lambda: self.copy("helper")).props("no-caps dense outline").classes("q-px-sm")
+            ui.button("Copy helper link", icon=theme.icon("copy"), on_click=lambda: self.copy("helper")).props("no-caps dense outline").classes("q-px-sm")
             ui.button("Set up the helper…", on_click=busy_click(self.set_up_helper)).props("no-caps dense outline").classes("q-px-sm")
           # (what happens next is said here, not in a notification: it would lie over the window's buttons)
           self.helper_said = ui.label("").classes("text-green-8").props('data-testid="link-helper-said"')
@@ -171,7 +171,7 @@ class LinkWindow:
           ui.label(title).classes("text-weight-bold")
           with ui.row().classes("w-full items-start no-wrap gap-2"):
             ui.label(shown).classes("grow bg-grey-2 q-px-sm").style(COMMAND)
-            ui.button(sym("copy", "Copy"), on_click=lambda what=what: self.copy(what)).props("no-caps dense outline no-wrap").classes("q-px-sm").style("flex-shrink: 0")
+            ui.button("Copy", icon=theme.icon("copy"), on_click=lambda what=what: self.copy(what)).props("no-caps dense outline no-wrap").classes("q-px-sm").style("flex-shrink: 0")
           if what != "password":
             ui.label(note).classes("text-grey-7")
 
@@ -308,7 +308,7 @@ async def helper_setup(view):
   from nicegui import ui
   from .clipboard import copy_text
   from .download import save
-  from .job_actions import answer_of, sym
+  from .job_actions import answer_of
   core = view.core
   setups = {system: await core.helper_setup(system) for system in ("Windows", "Linux")}
   if gone(view):
@@ -333,7 +333,7 @@ async def helper_setup(view):
           with ui.scroll_area().style("height: min(58vh, 40rem)"):
             ui.markdown(setup["text"]).classes("w-full")
           with ui.row().classes("w-full justify-end gap-2 q-mt-sm"):
-            ui.button(sym("copy", "Copy the setup command"), on_click=lambda setup=setup: copy(setup)).props("no-caps outline") \
+            ui.button("Copy the setup command", icon=theme.icon("copy"), on_click=lambda setup=setup: copy(setup)).props("no-caps outline") \
               .tooltip(f"to paste into {setup['where']}")
             ui.button("Download the setup", on_click=lambda system=system, setup=setup: download(system, setup), color="primary").props("no-caps") \
               .tooltip(DOWNLOAD_TIP.format(name=setup["name"]))

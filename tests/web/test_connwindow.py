@@ -126,7 +126,7 @@ def test_the_window_of_a_connected_tab(check, core):
     check("whose ssh it is: said under the title", note.visible and note.text == "What ssh makes of the destination, the ssh process and its TCP connection are "
           "those of the machine slurp runs on.", note.text)
     check("its buttons: SSH settings…, Links…, Check…, Reconnect, Disconnect, Close", shown_buttons(win) == [
-      "SSH settings…", "Links…", "Check…", "⇄ Reconnect", "⊘ Disconnect", "Close"], shown_buttons(win))
+      "SSH settings…", "Links…", "Check…", "Reconnect", "Disconnect", "Close"], shown_buttons(win))
     check("…with the terminal's tooltips, Reconnect's without its key", tip(win, "check") == CV.CHECK_TIP and tip(win, "reconnect") == "end the session and log in again"
           and tip(win, "settings") == CV.SETTINGS_TIP and tip(win, "links").startswith("the links and the drive of this tab")
           and not tip(win, "links").endswith("then)") and tip(win, "disconnect") is None, {name: tip(win, name) for name in win.buttons})
@@ -157,7 +157,7 @@ def test_it_follows_the_tab_through_its_states(check, core, monkeypatch):
           (title_of(win), level_of(win), rows_of(win)))
     check("…the course of a connect is not bold while there is none, as in the terminal", "text-weight-bold" not in win.drawn[0][3].classes
           and classes(win.drawn[0][3]) == ["text-grey-6"], (win.drawn[0][3].classes, classes(win.drawn[0][3])))
-    check("…its buttons are the terminal's all the same", shown_buttons(win) == ["SSH settings…", "Links…", "Check…", "⇄ Reconnect", "⊘ Disconnect", "Close"], shown_buttons(win))
+    check("…its buttons are the terminal's all the same", shown_buttons(win) == ["SSH settings…", "Links…", "Check…", "Reconnect", "Disconnect", "Close"], shown_buttons(win))
     status, grid, scroll = win.drawn[0][3], win.grid, win.grid.parent_slot.parent
     # ---- it logs in: the snapshot is the app's, each second
     jureca.connection = connection("connecting", events=deque())

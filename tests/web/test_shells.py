@@ -144,7 +144,7 @@ def test_the_tabs_shell(check, core, daint, written):
     await asyncio.sleep(0.2)
     check("…Cancel: no shell", not shells_of(server) and subtab_labels(user) == ["Jobs"], subtab_labels(user))
     first = await open_shell(user, server, 1)
-    check("In slurp: a subtab of this browser's beside the job list, shown", subtab_labels(user) == ["Jobs", "❯ shell on me@daint"]
+    check("In slurp: a subtab of this browser's beside the job list, shown", subtab_labels(user) == ["Jobs", "shell on me@daint"]
           and first.parent_slot.parent.visible, subtab_labels(user))
     check("…the tab's login shell, over the tab's connection (a new channel: command_argv, interactive)",
           daint.connection.asked[:1] == [([], True)], daint.connection.asked)
@@ -162,7 +162,7 @@ def test_the_tabs_shell(check, core, daint, written):
     check("…and follows it: a size that is not a number is refused, one too large is bounded", ok and shells_of(server)[0].size == (120, 33),
           (text_of(written, first)[-200:], shells_of(server)[0].size))
     second = await open_shell(user, server, 2)
-    check("a second one: its own subtab, numbered as the TUI's", subtab_labels(user) == ["Jobs", "❯ shell on me@daint", "❯ shell on me@daint (2)"],
+    check("a second one: its own subtab, numbered as the TUI's", subtab_labels(user) == ["Jobs", "shell on me@daint", "shell on me@daint (2)"],
           subtab_labels(user))
     emit(second, "data", "echo second-$((1+1))\r")
     ok = await until(lambda: "second-2" in text_of(written, second))
@@ -172,7 +172,7 @@ def test_the_tabs_shell(check, core, daint, written):
     ok = await until(lambda: shells_of(server)[1].done)
     await user.should_see("ended (exit code 3)", retries=SEE)
     check("exit: it ended, its subtab and its status say so (the exit code), its screen stays",
-          ok and subtab_labels(user)[-1] == "❯ shell on me@daint (2) (ended)" and "second-2" in text_of(written, second), subtab_labels(user))
+          ok and subtab_labels(user)[-1] == "shell on me@daint (2) (ended)" and "second-2" in text_of(written, second), subtab_labels(user))
     from nicegui import ui
     again = [b for b in user.find(kind=ui.button, content="Start again").elements if b.visible]
     check("…Start again is there (only for the ended one)", len(again) == 1)
@@ -181,13 +181,13 @@ def test_the_tabs_shell(check, core, daint, written):
     emit(second, "data", "echo again-$((2+2))\r")
     ok = ok and await until(lambda: "again-4" in text_of(written, second))
     check("Start again: a new shell in its place, its terminal reset (the old one's state is gone)",
-          ok and (second.id, ("reset",)) in written and subtab_labels(user)[-1] == "❯ shell on me@daint (2)", subtab_labels(user))
+          ok and (second.id, ("reset",)) in written and subtab_labels(user)[-1] == "shell on me@daint (2)", subtab_labels(user))
     from nicegui import ui
     helps = sorted(user.find(kind=ui.button, content="Help").elements, key=lambda b: b.id)
     emit(helps[0], "click", {})
     await user.should_see("This terminal: a shell on the login node", retries=SEE)
     await user.should_see("Copy the screen", retries=SEE)
-    check("ⓘ Help: what it is (the TUI's words), copying, pasting, keys, closing for a browser",
+    check("Help: what it is (the TUI's words), copying, pasting, keys, closing for a browser",
           bool(user.find(content="Ctrl+W` closes the browser tab").elements))
     copy = list(user.find(kind=ui.button, content="Copy the screen").elements)[0]
     emit(copy, "click", {"result": "empty"})
@@ -211,7 +211,7 @@ def test_the_tabs_shell(check, core, daint, written):
     closes = sorted((b for b in user.find(ui.button).elements if b.props.get("icon") == "close" and b.props.get("size") == "xs" and b.props.get("data-testid") not in ("tab-close", "close-jobs")), key=lambda b: b.id) # (the subtabs', not the header's tabs', not Jobs')
     emit(closes[0], "click.stop", {})
     ok = await until(lambda: proc.poll() is not None)
-    check("✕ of its subtab: the shell ends (no question), its subtab goes", ok and subtab_labels(user) == ["Jobs", "❯ shell on me@daint (2)"],
+    check("✕ of its subtab: the shell ends (no question), its subtab goes", ok and subtab_labels(user) == ["Jobs", "shell on me@daint (2)"],
           subtab_labels(user))
     daint.connection.ready = False
     click(user, "Shell on the cluster")
@@ -287,7 +287,7 @@ def test_a_node_shell(check, core, daint, written, monkeypatch):
                                 "--job-name=slurp", "bash", "-l"] and shell.title == "shell on nid003 · job 9001" and shell.kind == "node",
           shell and (shell.args, shell.title))
     check("…over the tab's connection (the job view's tab, never the TUI's)", daint.connection.asked[-1] == (shell.args, True), daint.connection.asked)
-    check("…in a subtab beside the job's", subtab_labels(user) == ["Jobs", "job 9001", "❯ shell on nid003 · job 9001"], subtab_labels(user))
+    check("…in a subtab beside the job's", subtab_labels(user) == ["Jobs", "job 9001", "shell on nid003 · job 9001"], subtab_labels(user))
     job.rec["State"] = "COMPLETED"
     panel.open_node_shell(view) # (the job view itself: as its Shell… may give it)
     ok = await until(lambda: "the job is not running" in user.notify.messages)
@@ -314,7 +314,7 @@ def test_a_reload_gets_them_back(check, core, daint, written, monkeypatch):
     await user.open("/")
     ok = await until(lambda: len(terms(user)) == 1 and terms(user)[0] is not term)
     new = terms(user)[0] if ok else None
-    check("a reload of the same browser tab gets it back: its subtab, shown again", ok and subtab_labels(user) == ["Jobs", "❯ shell on me@daint"]
+    check("a reload of the same browser tab gets it back: its subtab, shown again", ok and subtab_labels(user) == ["Jobs", "shell on me@daint"]
           and new.parent_slot.parent.visible, subtab_labels(user))
     replayed = text_of(written, new) if new else ""
     check("…with its output, from before and meanwhile (from the shell's latest output)", "before-42" in replayed and "meanwhile-42" in replayed,

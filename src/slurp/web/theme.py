@@ -101,6 +101,8 @@ body .bg-cyan-1 { background: var(--s-cyan-bg) !important; }
 .slurp-pill > .q-field, .slurp-pill .nicegui-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slurp-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--s-muted); }
 .slurp-dot.good { background: var(--s-ok); } .slurp-dot.warn { background: var(--s-warn); } .slurp-dot.bad { background: var(--s-err); }
+.slurp-dot.idle { background: transparent; border: 1.5px solid var(--s-muted); }
+.slurp-dot.busy { background: transparent; border: 1.5px solid var(--s-warn); animation: slurp-pulse 1.1s ease-in-out infinite alternate; }
 .slurp-dot.none { display: none; }
 
 /* buttons and dialogs: flat (no shadow), slightly rounded; a dialog's card with room around its contents */
@@ -109,6 +111,17 @@ body .bg-cyan-1 { background: var(--s-cyan-bg) !important; }
 .q-dialog .q-card { border-radius: 10px; border: 1px solid var(--s-line); padding: 18px 20px;
   box-shadow: 0 10px 40px rgba(0, 0, 0, .18); }
 .q-menu { border-radius: 8px; border: 1px solid var(--s-line); box-shadow: 0 6px 24px rgba(0, 0, 0, .12); }
+
+/* a badge (a state: its icon and words on its colour's ground); an icon in front of words in a text or a cell */
+.slurp-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 6px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; line-height: 18px; white-space: nowrap; background: var(--s-code); color: var(--s-muted); }
+.slurp-badge.b-ok { background: var(--s-ok-bg); color: var(--s-ok); }
+.slurp-badge.b-err { background: var(--s-err-bg); color: var(--s-err); }
+.slurp-badge.b-warn { background: var(--s-warn-bg); color: var(--s-warn); }
+.slurp-badge.b-run { background: var(--s-run-bg); color: var(--s-run); }
+.slurp-badge.b-info { background: var(--s-info-bg); color: var(--s-info); }
+.slurp-pi { font-size: 1.15em; margin-right: .3em; vertical-align: -.2em; }
+.slurp-badge .slurp-pi { margin-right: 0; font-size: 14px; vertical-align: 0; }
 
 /* a part of the page that waits for what it asked */
 .slurp-busy { opacity: .55; cursor: progress !important; transition: opacity .15s; }
@@ -138,3 +151,33 @@ def head():
 def colors():
   """Quasar's brand colours as the page's: the accent as primary, the grounds of dark mode as the tokens'"""
   return {"primary": ACCENT, "dark": "#1f1f22", "dark_page": "#161618"}
+
+# the TUI's concepts (resources/icons.py) as icons of Material Symbols (Outlined, NiceGUI's own copy: no CDN); the
+# web shows these in place of the terminal's plain symbols in front of a label
+ICON = {
+  "local": "computer", "cluster": "dns", "jobs": "list", "shell": "terminal", "drive": "storage", "folder": "folder",
+  "file": "draft", "script": "description", "docs": "menu_book", "status": "traffic", "health": "monitor_heart",
+  "quota": "pie_chart", "scratch": "cleaning_services", "rules": "fact_check", "steps": "format_list_numbered",
+  "progress": "pie_chart", "options": "settings", "web": "language", "interactive": "keyboard", "categories": "sell",
+  "new_script": "add", "filter": "search", "key": "key", "about": "info", "quit": "logout", "array": "grid_view",
+  "transfer": "swap_vert",
+  "connect": "power", "reconnect": "sync", "disconnect": "power_off", "reload": "refresh", "copy": "content_copy",
+  "revoke": "link_off", "check": "fact_check", "edit": "edit", "submit": "send", "test": "science",
+  "explain": "lightbulb", "restart": "restart_alt", "cancel_job": "cancel",
+  "pending": "schedule", "running": "play_circle", "completed": "check_circle", "failed": "error",
+  "cancelled": "cancel", "timeout": "timer_off", "suspended": "pause_circle", "requeued": "replay",
+  "markdown": "article", "hdf5": "database", "core": "bug_report", "text": "description", "code": "code",
+  "image": "image", "archive": "folder_zip",
+}
+
+# a style of the TUI's texts (joblist.state_style: its colour) -> the badge's kind
+BADGE = {"green": "b-ok", "bold green": "b-ok", "red": "b-err", "bold red": "b-err", "yellow": "b-warn", "bold yellow": "b-warn",
+         "magenta": "b-run", "bold magenta": "b-run", "blue": "b-info", "bold blue": "b-info", "cyan": "b-info"}
+
+def badge_class(style):
+  return f"slurp-badge {BADGE.get(style, 'b-muted')}"
+
+def icon(name):
+  """A concept's icon, as Quasar names it ("" when it has none)"""
+  found = ICON.get(name)
+  return f"sym_o_{found}" if found else ""

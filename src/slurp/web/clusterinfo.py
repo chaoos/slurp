@@ -7,7 +7,7 @@ Health and every page): its last answer at once, asked again when it opens and b
 followed from the tab's topic "overview" while it is open. A tab that is not connected: said, as the terminal's. It
 only shows: Close, Esc and a click beside it close it; it goes when another view closes its tab."""
 
-from ..resources.icons import ICONS
+from . import theme
 from . import tabs as T
 from .help import help_corner
 from .overview import show_parts
@@ -55,7 +55,7 @@ class HealthWindow:
         with ui.scroll_area().style("height: min(70vh, 48rem)"):
           self.body = ui.column().classes("w-full gap-0").props('data-testid="health-info"')
         with ui.row().classes("w-full justify-end gap-2"):
-          self.reload_button = ui.button(f"{ICONS['reload'][0]} Reload", on_click=busy_click(self.reload)).props('no-caps data-testid="health-reload"')
+          self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props('no-caps data-testid="health-reload"')
           ui.button("Close", on_click=self.dialog.close).props("no-caps flat")
     ends = [self.view.hub.subscribe(self.client, self.uid, "overview", self.overview_said), T.closes_with_tab(self.view, self.uid, self.dialog)]
     try:
@@ -97,7 +97,7 @@ class HealthWindow:
 
   def draw(self, snap):
     self.snap = snap
-    show_parts(self.title, [(f"{ICONS['health'][0]} Health of {snap['name']}", "bold"), *snap["title"]])
+    show_parts(self.title, [(f"Health of {snap['name']}", "bold"), *snap["title"]])
     level = snap["level"] if snap["level"] in BORDER else None
     if level != self.shown_level:
       self.shown_level = level

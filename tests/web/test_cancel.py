@@ -88,7 +88,7 @@ async def open_job(user, made, jid):
   await user.should_see(f"{jid}  ")
   view = made["views"][-1]
   with view.box:
-    button = ui.button("⊘ Cancel job", on_click=lambda: cancel_job(view))
+    button = ui.button("Cancel job", on_click=lambda: cancel_job(view))
   return view, button
 
 

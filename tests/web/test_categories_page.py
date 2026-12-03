@@ -105,7 +105,7 @@ def test_opened_from_the_menu_and_a_category_link(check, core, caplog):
     check("the menu's Categories: the window of the tab shown in a subtab of its own, all of them, shown",
           ok and panel.subtabs.value == "categories" and window_of(panel).path == "", list(panel.views))
     tab = panel.views["categories"][0]
-    check("…labelled as the terminal's subtab, with its symbol", tab.props.get("label") == "◆ Categories", tab.props)
+    check("…labelled as the terminal's subtab, with its symbol", tab.props.get("label") == "Categories", tab.props)
     with view.area:
       panel.show_subtab("jobs")
       panel.subtabs.set_value("jobs")
@@ -120,7 +120,7 @@ def test_opened_from_the_menu_and_a_category_link(check, core, caplog):
     win = await window(core, view, path="proj X/production")
     check("a category's path (a job's category link): a subtab of its own, at that category, beside the first",
           win is not None and win.path == "proj X/production" and panel.subtabs.value == "category proj X/production"
-          and panel.views["category proj X/production"][0].props.get("label") == "◆ category proj X/production"
+          and panel.views["category proj X/production"][0].props.get("label") == "category proj X/production"
           and "categories" in panel.views, list(panel.views))
     other = await window(core, view, path="CI")
     check("…another path: another subtab", other is not None and other is not win and len([n for n in panel.views if n.startswith("categor")]) == 3)
@@ -565,7 +565,7 @@ def test_reload(check, core):
     kept = cat.Store("daint", daint.categories.to_data())
     kept.add("from another slurp")
     core.categories_file[11] = kept
-    check("the reload button: the terminal's, with its symbol", win.reload.text == "↻ Reload")
+    check("the reload button: the terminal's, with its symbol", win.reload.text == "Reload")
     await press(core, win, win.reload)
     ok = await until(core, lambda: "from another slurp" in str(win.tree.props["nodes"]) and len(jobs_asks(core)) == count + 1, 2)
     check("Reload: the categories read again from the cluster (another slurp's change there), Slurm asked again", ok

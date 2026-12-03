@@ -12,9 +12,9 @@ move); what acts on the transfer is the app's command, with its id, and what tha
 import asyncio
 import time
 
+from . import theme
 from .. import joblist, transferlist as TL, transferview as TV
 from ..diagnostics import plot_note
-from .joblist import symbol
 from .transfers import subtab_of
 from .help import help_button
 from .busy import busy_click
@@ -34,7 +34,7 @@ TEXT = "white-space: pre-wrap; font-family: monospace; margin: 0" # (lines as th
 
 
 def sym(name, text):
-  return f"{symbol(name)} {text}"
+  return text # (the icon: the control's)
 
 def rate_options(points):
   """An ECharts chart of the rate over time [(time, bytes per second)]: from zero, in the unit of the largest value,
@@ -67,7 +67,7 @@ class TransferView:
     self.reloading = False
     self.buttons, self.cards = {}, {}
     def button(name, label, icon, on_click, color=None, tip=None):
-      b = ui.button(sym(icon, label), on_click=busy_click(on_click), color=color).props("no-caps dense" + (" outline" if color is None else "")).classes("q-px-sm")
+      b = ui.button(label, icon=theme.icon(icon), on_click=busy_click(on_click), color=color).props("no-caps dense" + (" outline" if color is None else "")).classes("q-px-sm")
       with b:
         b.tip = ui.tooltip(tip or TV.tip(name))
       self.buttons[name] = b
@@ -85,7 +85,7 @@ class TransferView:
           with ui.card().props("flat bordered").classes("col q-pa-sm gap-1").style("min-width: 18rem"):
             text = ui.element("div")
             paths = ui.column().classes("gap-0")
-            connect = ui.button(sym("connect", "Connect"), on_click=lambda side=side: self.connect_end(side)).props("no-caps dense outline") \
+            connect = ui.button("Connect", icon=theme.icon("connect"), on_click=lambda side=side: self.connect_end(side)).props("no-caps dense outline") \
               .classes("q-px-sm")
           self.cards[side] = (text, paths, connect)
       self.flow = flow_picture(None)
@@ -193,12 +193,12 @@ class TransferView:
     t = entry["t"]
     details = self.details = entry["details"] or self.details
     self.spinning(self.status_spin, TV.status_parts(t, SPINNER[0]) != TV.status_parts(t, ""))
-    self.put(self.status, TV.with_icons(TV.status_parts(t, ""), lambda name: symbol(name) or "●"))
+    self.put(self.status, TV.status_parts(t, ""))
     border = BORDER[TV.STATUS_BORDER.get(t.state, "grey")]
     if self.drawn.get("border") != border:
       self.drawn["border"] = border
       self.status.style(f"border: 2px solid {border}; border-radius: 6px; padding: 2px 10px")
-    self.put(self.head, TV.with_icons(TV.head_parts(t), symbol))
+    self.put(self.head, TV.head_parts(t))
     login = TV.your_login(t, details["login"] if details else None)
     kinds = [e["kind"] if e["kind"] in TV.STORE_KINDS else "" for e in details["endpoints"]] if details else ["", ""]
     # (never its run's rate: Mermaid draws the whole picture anew for any change of it)

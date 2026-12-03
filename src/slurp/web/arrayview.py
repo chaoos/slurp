@@ -7,6 +7,7 @@ the rows in sight (virtual scroll), the ids of a state as one element."""
 
 import time
 
+from . import theme
 from .help import help_button
 from .. import arrayview, joblist
 from ..cluster import remote
@@ -77,14 +78,14 @@ class ArrayView:
         ui.space()
         with ui.column().classes("gap-1 items-stretch"):
           with ui.row().classes("gap-1 no-wrap"):
-            ui.button("↻ Reload", on_click=self.reload).props("no-caps dense").classes("col-grow")
+            ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense").classes("col-grow")
             self.countdown = ui.button("⟳", on_click=self.panel.jobs.toggle_auto_refresh).props("flat dense no-caps") \
               .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
             help_button("ArrayScreen") # (its help: helptexts_web, the web's wording of the terminal's)
-          ui.button("⧉ Copy all ids", on_click=busy_click(self.copy_all)).props("no-caps dense outline")
-          ui.button("⊘ Cancel pending tasks", on_click=busy_click(lambda: cancel_array(self, True)), color="warning").props("no-caps dense") \
+          ui.button("Copy all ids", icon=theme.icon("copy"), on_click=busy_click(self.copy_all)).props("no-caps dense outline")
+          ui.button("Cancel pending tasks", icon=theme.icon("cancel_job"), on_click=busy_click(lambda: cancel_array(self, True)), color="warning").props("no-caps dense") \
             .tooltip("scancel --state=PENDING: the tasks that have not started")
-          ui.button("⊘ Cancel the whole array", on_click=busy_click(lambda: cancel_array(self, False)), color="negative").props("no-caps dense") \
+          ui.button("Cancel the whole array", icon=theme.icon("cancel_job"), on_click=busy_click(lambda: cancel_array(self, False)), color="negative").props("no-caps dense") \
             .tooltip("scancel of the array job")
       with ui.tabs(value="states").props("dense no-caps align=left") as tabs:
         ui.tab(name="states", label="By state")
@@ -232,7 +233,7 @@ class ArrayView:
             ui.label(state_label(group)).classes(STYLE_CLASS[joblist.state_style(group)])
             ui.label(f"  {len(ids)} task{'s' if len(ids) != 1 else ''}").style("white-space: pre")
             ui.space()
-            ui.button("⧉ Copy ids", on_click=lambda _, g=group: self.copy(self.groups.get(g, []), g)).props("flat dense no-caps") \
+            ui.button("Copy ids", icon=theme.icon("copy"), on_click=lambda _, g=group: self.copy(self.groups.get(g, []), g)).props("flat dense no-caps") \
               .tooltip("copy the ids of these tasks")
           # (one element for all its ids: digits only, links by the browser's click)
           ui.html(", ".join(f"<u>{int(i)}</u>" for i in ids), sanitize=False).classes("slurp-ids w-full") \

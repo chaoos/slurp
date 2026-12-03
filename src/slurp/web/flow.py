@@ -12,7 +12,7 @@ import re
 import unicodedata
 
 from .. import transferview as TV
-from .joblist import STYLE_CLASS, symbol
+from .joblist import STYLE_CLASS
 
 CONFIG = {"securityLevel": "strict", "theme": "neutral", "flowchart": {"htmlLabels": True, "curve": "linear", "useMaxWidth": False}}
 SCROLLS = "max-width: 100%; overflow-x: auto" # (a narrow window: the picture keeps its size and scrolls in its box)
@@ -85,7 +85,7 @@ class FlowPicture:
         self.picture.move(target_index=0)
       else:
         self.picture.set_content(content)
-    show_parts(self.login, TV.with_icons(flow["login"], symbol))
+    show_parts(self.login, flow["login"])
     self.login.visible = bool(flow["login"])
     self.estimate.text = f"⏱ {estimate}" if estimate else ""
     self.estimate.visible = bool(estimate)

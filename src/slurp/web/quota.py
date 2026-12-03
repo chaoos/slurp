@@ -6,8 +6,8 @@ It is the page's own ask (core.quota: in a worker bound to the tab's connection)
 aborted when it closes or its page goes (core.quota_stop). It only shows: Close, Esc and a click beside it close it;
 it goes when another view closes its tab."""
 
+from . import theme
 from .. import storageview as SV
-from ..resources.icons import ICONS
 from . import tabs as T
 from .help import help_corner
 from .overview import show_parts
@@ -51,7 +51,7 @@ class QuotaWindow:
         with ui.scroll_area().style("height: min(60vh, 40rem)"):
           self.body = ui.column().classes("w-full gap-1").props('data-testid="quota-info"')
         with ui.row().classes("w-full justify-end gap-2"):
-          ui.button(f"{ICONS['reload'][0]} Reload", on_click=busy_click(self.reload)).props('no-caps data-testid="quota-reload"')
+          ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props('no-caps data-testid="quota-reload"')
           ui.button("Close", on_click=self.dialog.close).props("no-caps flat")
     ends = [T.closes_with_tab(self.view, self.uid, self.dialog),
             when_gone(self.client, lambda: background_tasks.create(self.stop(), name="quota gone"))]
@@ -77,7 +77,7 @@ class QuotaWindow:
 
   def set_title(self):
     title = SV.quota_title(self.name, True, None) if self.fetching else self.done_title or SV.quota_title(self.name, False, None)
-    self.title.text = f"{ICONS['quota'][0]} {title}"
+    self.title.text = title
 
   async def reload(self):
     """Reload (and at the start): the quotas asked in the background (not while an ask runs)"""

@@ -4,8 +4,8 @@ how to update it: what changed, the command that updates it as it was installed 
 Copy, and that slurp must be started again there (a browser cannot quit slurp: decision R3), Skip this version. Check
 for updates (the ☰ menu) asks PyPI now (the app, in a thread). The words are update.py's (web=True)."""
 
+from . import theme
 from .. import update
-from ..resources.icons import ICONS
 from .busy import busy_click
 
 
@@ -81,7 +81,7 @@ async def open_update(view, version=None):
         tell(update.skipped_text(version), timeout=5)
       ui.button(update.SKIP, on_click=busy_click(skip)).props("no-caps flat").tooltip(update.SKIP_TIP)
       ui.button("Close", on_click=dialog.close).props("no-caps flat")
-      ui.button(f"{ICONS['copy'][0]} {update.COPY}", on_click=lambda: copy_text(info["command"], "the update command")).props("no-caps")
+      ui.button(f"{update.COPY}", icon=theme.icon("copy"), on_click=lambda: copy_text(info["command"], "the update command")).props("no-caps")
   dialog.open()
   await dialog
   dialog.delete()

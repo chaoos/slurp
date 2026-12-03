@@ -12,13 +12,12 @@ import asyncio
 from functools import lru_cache
 
 from ..checks import engine as checks
-from ..resources.icons import ICONS
 from ..state import log
 from .guides import LINK, TO_ELEMENT, keyless, own_links, target
 from .help import help_button
 
 NAME = "rules" # (its subtab's, one per tab)
-LABEL = f"{ICONS['rules'][0]} Rule catalogue" # (the terminal's subtab: its icon and title)
+LABEL = "Rule catalogue" # (the terminal's subtab: its title; its icon: the subtab's)
 TITLE = "Rule catalogue"
 SEARCH = "search the rules: words, an id (E01), a severity …" # (the terminal's, without its keys: / and Esc clears)
 INACTIVE = "opacity: 0.45" # (the terminal's text-opacity 45%)
@@ -47,7 +46,7 @@ def open_catalogue(panel, rule_id=""):
   if panel.view.core.cluster(panel.uid) is None:
     return
   made = NAME not in panel.views
-  panel.open_view(NAME, lambda box: CatalogueView(panel, box, rule_id), LABEL)
+  panel.open_view(NAME, lambda box: CatalogueView(panel, box, rule_id), LABEL, icon="rules")
   if not made:
     panel.views[NAME][2].show_rule(rule_id)
 

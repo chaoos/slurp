@@ -245,7 +245,7 @@ def test_reload(check, core, monkeypatch, tmp_path, caplog):
     with h5py.File(path, "a") as f:
       f["results/new"] = 1
     n = len(core.calls)
-    emit(button(h5v.box, "↻ Reload"), "click", {})
+    emit(button(h5v.box, "Reload"), "click", {})
     await until(core, lambda: h5v.tree is not old and len(core.calls) > n + 1 and "reading …" not in info(h5v), 3)
     results = child(root(h5v)["children"], "/results")
     check("Reload: the file opened again with the groups expanded and the item shown", calls(core, "h5_reload") == [(7, ["/", "/results"], "/results/big")])
@@ -324,7 +324,7 @@ def test_what_cannot_be_opened(check, core, monkeypatch, tmp_path, caplog):
           and HV.FALLBACK_NOTE in text_of(h5v.box) and h5v.tree is None, (notes(user), getattr(h5v.pager, "lines", None)))
     check("…its ?: the pager's (the terminal's text pager is its file window)",
           [e.props.get("data-testid") for e in h5v.box.descendants() if str(e.props.get("data-testid", "")).startswith("help-")] == ["help-FileScreen"])
-    emit(button(h5v.box, "↻ Run again"), "click", {})
+    emit(button(h5v.box, "Run again"), "click", {})
     await until(core, lambda: ran and h5v.pager.lines[2] == '   DATASET "new"', 3)
     check("…Run again: h5dump -H on the cluster again, with the tab's connection (in a worker)", ran == [(command, daint.connection)]
           and h5v.pager.lines[2] == '   DATASET "new"', ran)
@@ -341,7 +341,7 @@ def test_what_cannot_be_opened(check, core, monkeypatch, tmp_path, caplog):
           and h5v.status.classes == ["text-red-8"] and info(h5v) == "cannot open /x/b.h5"
           and "opening an HDF5 file failed: cannot read the HDF5 file over SSH (bad signature)" in notes(user), (h5v.status.text, notes(user)))
     core.h5_answers["open"] = {"handle": 5, "status": "/x/b.h5  1 kB · Reload (e.g. while a job writes it)", "listings": {"/": ([], 0)}}
-    emit(button(h5v.box, "↻ Reload"), "click", {})
+    emit(button(h5v.box, "Reload"), "click", {})
     await until(core, lambda: h5v.handle == 5, 2)
     check("…Reload: opened again", h5v.handle == 5 and h5v.status.text.startswith("/x/b.h5  1 kB") and h5v.status.classes == [], h5v.status.text)
     check("nothing raised", errors(caplog) == [], errors(caplog))

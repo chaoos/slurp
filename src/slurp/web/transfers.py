@@ -9,15 +9,15 @@ browser shows Transfers: its details; the endpoints while their subtab or a wiza
 
 import asyncio
 
+from . import theme
 from .view import SubtabPanel, end_view
 
 LIST, ENDPOINTS = "list", "endpoints"
 
 
 def label_of(name):
-  """A transfer's subtab: its name (40 characters), with the transfer's symbol"""
-  from .joblist import symbol
-  return f"{symbol('transfer')} {name[:40]}"
+  """A transfer's subtab: its name (40 characters); its icon: the subtab's (the transfer's)"""
+  return name[:40]
 
 def subtab_of(tid):
   return f"transfer {tid}"
@@ -33,7 +33,6 @@ class TransfersPanel(SubtabPanel):
   def __init__(self, view):
     from nicegui import ui
     from .cancel import notify, on_page
-    from .joblist import symbol
     from .transferlist import TransferList
     self.view, self.core, self.hub, self.client = view, view.core, view.hub, view.client
     self.viewer = (self.client.id, "transfers") # (who this page is to the app: what it shows)
@@ -49,9 +48,9 @@ class TransfersPanel(SubtabPanel):
       self.subtabs = ui.tabs(value=LIST, on_change=lambda e: self.show_subtab(e.value)).props("dense inline-label no-caps align=left") \
         .classes("min-w-0 slurp-subnav w-full")
       with self.subtabs:
-        with ui.tab(name=LIST, label=f"{symbol('jobs')} All transfers"):
+        with ui.tab(name=LIST, label="All transfers", icon=theme.icon("jobs")):
           ui.tooltip("the list of transfers: the first subtab of the Transfers tab")
-        with ui.tab(name=ENDPOINTS, label=f"{symbol('connect')} Endpoints"):
+        with ui.tab(name=ENDPOINTS, label="Endpoints", icon=theme.icon("connect")):
           ui.tooltip("the endpoints: the machine slurp runs on, the cluster tabs, S3, Globus, …")
       self.area = ui.column().classes("w-full")
       with self.area:
@@ -142,7 +141,7 @@ class TransfersPanel(SubtabPanel):
     name = subtab_of(tid)
     new = name not in self.views
     from .transferview import TransferView
-    self.open_view(name, lambda box: TransferView(self, tid, box), label=label_of(entry["t"].name))
+    self.open_view(name, lambda box: TransferView(self, tid, box), label=label_of(entry["t"].name), icon="transfer")
     if new:
       from nicegui import ui
       with self.views[name][0]:

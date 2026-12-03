@@ -9,6 +9,7 @@ Rendered as ui.markdown does it (sanitized in the browser); its links: a web add
 rule catalogue at that rule, guides:<heading> the guides there (slurp's own links kept as #rule:… : the sanitizer drops a
 scheme it does not know), #… a heading of it; none takes slurp's page away."""
 
+from . import theme
 from .. import helptexts
 
 TIP = "about this view: what it shows, what it can do" # (the terminal's, without its keys)
@@ -64,9 +65,8 @@ async def open_help(key, client=None):
     doc.on("click", lambda e: rule_clicked(view, dialog, e.args), js_handler=LINK)
     with ui.row().classes("w-full justify-end gap-2"):
       if view is not None:
-        from ..resources.icons import ICONS
-        ui.button(f"{ICONS['docs'][0]} Guides", on_click=lambda: (dialog.close(), guides(view))).props("no-caps flat")
-        ui.button(f"{ICONS['rules'][0]} Rule catalogue", on_click=lambda: (dialog.close(), catalogue(view, ""))).props("no-caps flat")
+        ui.button("Guides", icon=theme.icon("docs"), on_click=lambda: (dialog.close(), guides(view))).props("no-caps flat")
+        ui.button("Rule catalogue", icon=theme.icon("rules"), on_click=lambda: (dialog.close(), catalogue(view, ""))).props("no-caps flat")
       ui.button("Close", on_click=dialog.close).props("no-caps")
   dialog.open()
   await dialog

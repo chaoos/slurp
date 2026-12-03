@@ -11,8 +11,8 @@ import os
 import re
 from urllib.parse import unquote
 
+from . import theme
 from ..cluster import remote
-from ..resources.icons import ICONS
 from ..state import TAIL_BYTES
 from . import files
 from .help import help_button
@@ -20,7 +20,6 @@ from .toast import toast
 
 EXTRAS = ["fenced-code-blocks", "tables"] # (ui.markdown's)
 HEADINGS = "h1, h2, h3, h4, h5, h6"
-RELOAD = ICONS["reload"][0]
 # a click on a link: a web address in a new browser tab, #… the heading of that name (as GitHub names them), any other
 # to slurp (a path)
 LINK = """(e) => { const a = e.target.closest('a'); if (!a) return; e.preventDefault();
@@ -58,7 +57,7 @@ class MarkdownView:
         with ui.row().classes("items-center gap-2 w-full no-wrap"):
           ui.label(path).classes("text-weight-bold").style("word-break: break-all")
           ui.space()
-          ui.button(f"{RELOAD} Reload", on_click=self.reload).props("no-caps dense flat").tooltip("read the file again")
+          ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat").tooltip("read the file again")
           help_button("MarkdownScreen")
         with ui.row().classes("items-center gap-2") as self.note_row:
           self.spin = ui.spinner(size="1em")

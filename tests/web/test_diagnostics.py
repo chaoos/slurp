@@ -182,7 +182,7 @@ def test_diagnostics_and_the_memory_watch(check, core, monkeypatch):
     check("one node: measured there, in a dialog of its own; the memory row says which node; not kept",
           ok and ok2 and measured[-1] == ("nid002", "Local") and core.calls.count(("record_memory", 10, "9001")) == 1
           and "diagnostics 9001 nid002" in labels(user), measured)
-    press(user, "↻ Again")
+    press(user, "Again")
     ok = await until(lambda: len(measured) == 3)
     check("Again: measured again", ok)
     press(user, "Query runtime diagnostics…")
