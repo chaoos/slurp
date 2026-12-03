@@ -33,6 +33,16 @@ body.body--dark { --q-primary: #6f95f0 !important; --q-positive: #6fd28f !import
   --q-warning: #f0bf5a !important; --q-info: #9fb6ec !important; } /* (over NiceGUI's, on the body's own style) */
 body .text-primary { color: var(--s-accent) !important; }
 body.body--dark .q-btn.bg-primary { color: var(--s-accent-fg) !important; }
+/* the script editors (CodeMirror) in a dark page: a dark theme (EDITOR_JS) on slurp's own code colour; a line with
+   findings in the dark tones of its severity (Quasar's bg-*-1 are pale, its text would be unreadable) */
+body.body--dark .nicegui-codemirror .cm-editor, body.body--dark .nicegui-codemirror .cm-gutters {
+  background-color: var(--s-code) !important; }
+body.body--dark .nicegui-codemirror .cm-gutters { border-right: 1px solid var(--s-line) !important; color: var(--s-muted) !important; }
+body.body--dark .nicegui-codemirror .cm-activeLine, body.body--dark .nicegui-codemirror .cm-activeLineGutter {
+  background-color: rgba(255, 255, 255, .05) !important; }
+body.body--dark .nicegui-codemirror .cm-line.bg-red-1 { background: var(--s-err-bg) !important; }
+body.body--dark .nicegui-codemirror .cm-line.bg-amber-1 { background: var(--s-warn-bg) !important; }
+body.body--dark .nicegui-codemirror .cm-line.bg-cyan-1 { background: var(--s-cyan-bg) !important; }
 /* the header: quiet, the panel's colour with a line under it (no coloured bar); its controls in the text's colour */
 body .q-header.slurp-header { background: var(--s-panel) !important; color: var(--s-fg) !important;
   border-bottom: 1px solid var(--s-line) !important; box-shadow: none !important; }
@@ -198,6 +208,8 @@ def dark(config):
   """The page's dark mode from the config's "web_theme": None follows the browser's system (Quasar's auto)"""
   return {"light": False, "dark": True}.get((config or {}).get("web_theme"))
 
+EDITOR_LIGHT, EDITOR_DARK = "basicLight", "vscodeDark" # (CodeMirror's themes, as NiceGUI has them)
+
 # the countdowns to the next refresh count down in the browser (show_countdown): data-countdown="<deadline>:<seconds
 # left when it was sent>"; the seconds are counted from when the page got them (no clock of the server's needed)
 COUNTDOWN_JS = """<script>
@@ -213,9 +225,23 @@ setInterval(() => {
 }, 250);
 </script>"""
 
+# the script editors (CodeMirror) follow the page's light or dark (also an automatic one, which only the browser knows):
+# a dark theme while the body is dark, the light one else; an editor not yet made is looked at again in the next round
+EDITOR_JS = """<script>
+setInterval(() => {
+  const theme = document.body.classList.contains("body--dark") ? "%s" : "%s";
+  for (const el of document.querySelectorAll(".nicegui-codemirror")) {
+    if (el._slurpTheme === theme) continue;
+    const editor = typeof getElement === "function" ? getElement(el) : null;
+    if (!editor || !editor.editor || !editor.setTheme) continue;
+    editor.setTheme(theme); el._slurpTheme = theme;
+  }
+}, 300);
+</script>""" % (EDITOR_DARK, EDITOR_LIGHT)
+
 def head():
-  """What the page's head gets: the tokens and the shared classes, the countdowns' script"""
-  return f"<style>{CSS}</style>{COUNTDOWN_JS}"
+  """What the page's head gets: the tokens and the shared classes, the countdowns' and the editors' scripts"""
+  return f"<style>{CSS}</style>{COUNTDOWN_JS}{EDITOR_JS}"
 
 def colors():
   """Quasar's brand colours as the page's: the accent as primary, the grounds of dark mode as the tokens'"""
