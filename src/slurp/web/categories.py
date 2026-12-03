@@ -166,6 +166,7 @@ class CategoriesView:
                                 on_select=lambda e: self.marks_changed()) \
             .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 360px)" '
                                      'data-testid="categories-jobs"')
+          theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
           self.table.add_slot("body-cell", TEXT_CELL)
           for key in PARTS_KEYS:
             self.table.add_slot(f"body-cell-{key}", CELL)

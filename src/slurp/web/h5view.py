@@ -383,6 +383,7 @@ class H5View:
     with self.table_box:
       self.table = ui.table(columns=head, rows=data, row_key="_row").props("dense flat bordered virtual-scroll separator=cell") \
         .style("max-height: 60vh; max-width: 100%; width: fit-content")
+      theme.sortable(self.table) # (the rows of this page, by a column's values; the order of the dataset first)
 
   def limits(self):
     """How far the page may go: (the last first row, the last first column) of the selection (None: not known)"""

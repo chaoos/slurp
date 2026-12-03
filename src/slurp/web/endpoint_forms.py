@@ -13,6 +13,7 @@ says that the keyring has it. A page that came through a Cloudflare web link say
 typed (the form of a kind with secrets, the Globus login)."""
 
 from .. import endpointview as EV
+from . import theme
 from .clipboard import copy_button
 from .joblist import STYLE_CLASS
 from .help import help_corner
@@ -323,6 +324,7 @@ class GlobusForm:
       columns = [{"name": key, "label": label, "field": key, "align": "left"} for key, label in EV.RESULT_COLUMNS]
       self.results = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
         .classes("w-full cursor-pointer").props('flat dense hide-bottom table-style="max-height: 14rem"')
+      theme.sortable(self.results) # (a click on a header sorts; the order slurp gives first)
       self.results.add_slot("body-cell-name", RESULT_NAME)
       self.results.on("rowClick", lambda event: self.picked((event.args[1] or {}).get("id") if len(event.args) > 1 else None))
       self.results.visible = False

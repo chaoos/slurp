@@ -11,6 +11,7 @@ The view leaving (its subtab closed, its tab closed, its page gone: core.scratch
 shows; the last one gone, the find stops. What a page typed, marked and chose is its own."""
 
 from .. import storageview as SV
+from . import theme
 from .help import help_button
 
 NAME = "scratch" # (its subtab's name: one per tab)
@@ -92,6 +93,7 @@ class ScratchView:
       self.table = ui.table(columns=columns, rows=[], row_key="key", pagination={"rowsPerPage": 0}) \
         .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 300px)" '
                                  'data-testid="scratch-files"')
+      theme.sortable(self.table, skip=("mark",)) # (a click on a header sorts; the order slurp gives first)
       self.table.add_slot("body-cell", CELL)
       self.table.add_slot("body-cell-mark", MARK_CELL)
       self.table.on("rowClick", lambda e: self.toggle((e.args[1] or {}).get("key") if len(e.args) > 1 else None))

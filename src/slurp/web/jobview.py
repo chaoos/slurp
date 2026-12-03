@@ -110,6 +110,7 @@ class JobView:
       ui.label("Steps").classes(SECTION)
       self.steps = ui.table(columns=[{"name": k, "label": label, "field": k, "align": "left"} for k, label in jobview.STEP_COLUMNS],
                             rows=[], row_key="key", pagination={"rowsPerPage": 0}).props("flat dense hide-bottom").classes("w-full")
+      theme.sortable(self.steps) # (a click on a header sorts; the order slurp gives first)
       self.steps.add_slot("body-cell-state", '<q-td :props="props"><span v-if="props.value" :class="props.row.state_c">'
                           '<q-icon v-if="props.row.state_i" :name="props.row.state_i" class="slurp-pi"/>{{ props.value }}</span></q-td>')
       self.steps.on("rowClick", lambda e: self.step_opened(e.args[1] if len(e.args) > 1 else None))

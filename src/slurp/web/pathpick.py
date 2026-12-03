@@ -57,6 +57,7 @@ class PathPicker:
                             rows=[], row_key="key", pagination={"rowsPerPage": 0}, selection="multiple" if multi else None,
                             on_select=self.selected if multi else None) \
         .classes("w-full col-grow").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(85vh - 300px)"')
+      theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
       self.status = ui.label("").classes("text-grey-7")
       if multi:
         with ui.row().classes("items-center w-full no-wrap gap-2"):
@@ -142,9 +143,9 @@ class PathPicker:
   def populate(self):
     pattern = self.pattern()
     shown = TW.pick_shown(self.entries, pattern)
-    rows = [{"key": "..", "name": "..", "name_c": STYLES["bold"], "size": "", "mtime": ""}] if TW.pick_up_row(self.path, pattern) else []
+    rows = [{"key": "..", "name": "..", "name_c": STYLES["bold"], "size": "", "mtime": "", "_first": True}] if TW.pick_up_row(self.path, pattern) else []
     for e in shown:
-      rows.append({"key": e["name"], "name": e["name"] + ("/" if e["dir"] else ""), "name_c": STYLES["bold blue"] if e["dir"] else "",
+      rows.append({"key": e["name"], "name": e["name"] + ("/" if e["dir"] else ""), "_group": 0 if e["dir"] else 1, "name_c": STYLES["bold blue"] if e["dir"] else "",
                    "size": "" if e["dir"] else TV.human(e["size"]), "mtime": TW.pick_mtime(e)})
     self.table.rows = rows
     if self.multi:

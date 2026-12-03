@@ -270,10 +270,59 @@ document.addEventListener("wheel", (e) => {
 }, {passive: false});
 </script>"""
 
+# a table sorted by a click on a header (sortable): first the order it came in (slurp's, the "natural" one), then
+# ascending, descending, and that order again (Quasar's three clicks). Values compared as what they say: numbers,
+# sizes (12 KiB, 1.5 GB), durations (1-02:03:04, 5:00), percentages, else words with their numbers as numbers
+# (node9 < node10); a cell made of parts (a list) by its words; empty cells last. A row's _first stays at the top (..),
+# its _group goes before its order (directories before files)
+SORT_JS = """<script>
+window.slurpSort = (() => {
+  const words = new Intl.Collator(undefined, {numeric: true, sensitivity: "base"});
+  const UNITS = {b: 1, k: 1e3, kb: 1e3, kib: 1024, m: 1e6, mb: 1e6, mib: 1024 ** 2, g: 1e9, gb: 1e9, gib: 1024 ** 3,
+                 t: 1e12, tb: 1e12, tib: 1024 ** 4, p: 1e15, pb: 1e15, pib: 1024 ** 5};
+  const text = (v) => Array.isArray(v) ? v.map((p) => p && typeof p === "object" ? (p.text ?? p[0] ?? "") : p).join("")
+    : v && typeof v === "object" ? (v.text ?? JSON.stringify(v)) : String(v ?? "");
+  const key = (v) => {
+    if (typeof v === "number" || typeof v === "boolean") return [0, +v];
+    const t = text(v).replace(/<[^>]*>/g, "").trim();
+    if (!t || t === "—" || t === "-") return [2, ""];
+    let m = t.match(/^[-+]?\d+(?:[.,]\d+)?%?$/);
+    if (m) return [0, parseFloat(t.replace(",", "."))];
+    m = t.match(/^(\d+(?:\.\d+)?)\s*([kmgtp]?i?b|[kmgtp])$/i);
+    if (m && UNITS[m[2].toLowerCase()]) return [0, parseFloat(m[1]) * UNITS[m[2].toLowerCase()]];
+    m = t.match(/^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d\d)(?:\.\d+)?$/);
+    if (m) return [0, ((+(m[1] || 0) * 24 + +(m[2] || 0)) * 60 + +m[3]) * 60 + +m[4]];
+    return [1, t];
+  };
+  return (rows, by, descending) => {
+    if (!by) return rows;
+    const dir = descending ? -1 : 1;
+    const value = (row) => row._sort && by in row._sort ? row._sort[by] : row[by];
+    const keyed = rows.map((row, i) => ({row, i, k: key(value(row))}));
+    keyed.sort((a, b) => {
+      if (!!a.row._first !== !!b.row._first) return a.row._first ? -1 : 1;
+      const g = (a.row._group ?? 0) - (b.row._group ?? 0);
+      if (g) return g;
+      if (a.k[0] !== b.k[0]) return a.k[0] === 2 ? 1 : b.k[0] === 2 ? -1 : (a.k[0] - b.k[0]) * dir;
+      const c = a.k[0] === 0 ? a.k[1] - b.k[1] : words.compare(a.k[1], b.k[1]);
+      return c ? c * dir : a.i - b.i;
+    });
+    return keyed.map((x) => x.row);
+  };
+})();
+</script>"""
+
+def sortable(table, skip=()):
+  """A table sorted by a click on a header (SORT_JS: from the order it came in, then up, down, back), each column with
+  a label but those in skip; its columns may be set anew later: those keep the flag (dict(c, …))"""
+  table.columns = [dict(c, sortable=True) if c.get("label") and c["name"] not in skip else c for c in table.columns]
+  table.props(':sort-method="(rows, by, descending) => window.slurpSort(rows, by, descending)"')
+  return table
+
 def head():
-  """What the page's head gets: the tokens and the shared classes, the countdowns', the editors' and the tab rows'
-  scripts"""
-  return f"<style>{CSS}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}"
+  """What the page's head gets: the tokens and the shared classes, the countdowns', the editors', the tab rows' and the
+  tables' scripts"""
+  return f"<style>{CSS}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}{SORT_JS}"
 
 def colors():
   """Quasar's brand colours as the page's: the accent as primary, the grounds of dark mode as the tokens'"""

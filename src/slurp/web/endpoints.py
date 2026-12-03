@@ -91,6 +91,7 @@ class EndpointsView:
       columns = [{"name": key, "label": label, "field": key, "align": "left"} for key, label in EV.COLUMNS]
       self.table = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
         .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 280px)"')
+      theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
       self.note = ui.element("div").classes("q-px-sm").props('data-testid="endpoints-note"')
       self.timer = ui.timer(1.0, self.tick)
     self.table.add_slot("body-cell-state", PARTS_CELL)

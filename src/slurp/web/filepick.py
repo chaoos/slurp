@@ -52,6 +52,7 @@ class FilePicker:
                                      for k, label in (("name", "Name"), ("size", "Size"), ("mtime", "Modified"))],
                             rows=[], row_key="key", pagination={"rowsPerPage": 0}) \
         .classes("w-full col-grow").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(85vh - 330px)"')
+      theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
       self.status = ui.label("").classes("text-grey-7")
       self.preview = ui.column().classes("w-full gap-0 q-pa-xs rounded-borders").style("border: 1px solid var(--s-line); height: 9.5em; overflow: hidden")
       with ui.row().classes("w-full justify-end gap-2"):
@@ -106,9 +107,9 @@ class FilePicker:
     import humanize
     text = (self.filter.value or "").strip()
     shown = files.pick_shown(self.entries, text)
-    rows = [{"key": "..", "name": "..", "name_c": "text-weight-bold", "size": "", "mtime": ""}] if self.path != "/" else []
+    rows = [{"key": "..", "name": "..", "name_c": "text-weight-bold", "size": "", "mtime": "", "_first": True}] if self.path != "/" else []
     for e in shown:
-      rows.append({"key": e["name"], "name": e["name"] + ("/" if e["dir"] else ""),
+      rows.append({"key": e["name"], "name": e["name"] + ("/" if e["dir"] else ""), "_group": 0 if e["dir"] else 1, # (sorted: folders first)
                    "name_c": STYLES["bold blue"] if e["dir"] else "" if lister.can_read(e) else STYLES["dim"],
                    "size": "" if e["dir"] else humanize.naturalsize(e["size"] or 0), "mtime": files.pick_mtime(e)})
     if self.selected not in [e["name"] for e in shown if not e["dir"]]:

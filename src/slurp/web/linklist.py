@@ -103,6 +103,7 @@ class LinkList:
         columns = [{"name": name, "label": label, "field": name, "align": "left"} for name, label in COLUMNS]
         self.table = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
           .classes("w-full").props('flat dense hide-bottom table-style="max-height: 50vh"')
+        theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
         self.table.add_slot(f"body-cell-{COLUMNS[0][0]}", LINK_CELL)
         for name, _ in COLUMNS[1:]:
           self.table.add_slot(f"body-cell-{name}", CELL)

@@ -31,6 +31,7 @@ class RunsView:
           help_button("TransferRunsScreen")
         self.table = ui.table(columns=[{"name": key, "label": label, "field": key, "align": "left"} for key, label in TV.RUN_COLUMNS],
                               rows=[], row_key="key", pagination={"rowsPerPage": 0}).props("flat dense hide-bottom").classes("w-full cursor-pointer")
+        theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
         self.table.add_slot("body-cell-result", RESULT_CELL)
         self.table.on("rowClick", lambda e: self.open_run(e.args[1]["key"]) if len(e.args) > 1 and e.args[1] else None, [[], ["key"], None])
       with ui.column().classes("w-full gap-1") as self.run_box:
