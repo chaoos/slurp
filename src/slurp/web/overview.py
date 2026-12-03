@@ -96,7 +96,7 @@ class OverviewView:
           self.connect = ui.button(f"{ICONS['connect'][0]} Connect", on_click=self.connect_pressed).props('no-caps data-testid="overview-connect"') \
             .classes("q-mt-sm").tooltip(OV.tip("connect", web=True))
           self.disconnect = ui.button(f"{ICONS['disconnect'][0]} Disconnect", on_click=self.disconnect_pressed) \
-            .props(f'{flat} data-testid="overview-disconnect"').classes("q-mt-sm")
+            .props(f'{flat} color=negative data-testid="overview-disconnect"').classes("q-mt-sm")
           with self.disconnect:
             self.disconnect_tip = ui.tooltip(OV.tip("disconnect", web=True))
           self.config = ui.button(f"{ICONS['options'][0]} SSH settings…", on_click=self.config_pressed) \

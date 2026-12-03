@@ -78,7 +78,7 @@ def test_plus_and_the_crosses(check, core, monkeypatch, caplog):
     crosses = tab_buttons(user, "✕")
     check("a ✕ in each tab, none in Transfers, with the terminal's words", [c.parent_slot.parent for c in crosses] == [view.tab_items[u] for u in (10, 11, 12)]
           and by_testid(view.transfers_tab, "tab-close") is None and all(tips(c) == ["close the tab"] and c.props.get("data-testid") == "tab-close" for c in crosses)
-          and all(b.props.get("text-color") == "white" for b in (*crosses, *plus)), # (on the header's colour: a flat button's own is the header's)
+          and all(b.props.get("icon") == "close" for b in crosses) and plus[0].props.get("icon") == "add", # (icon buttons, in the header's text colour)
           [tips(c) for c in crosses])
     check("…its click does not choose the tab it closes (the browser stops it there)", all(list(c._event_listeners.values())[0].type == "click.stop" and len(c._event_listeners) == 1
                                                                                          for c in crosses), [c._event_listeners for c in crosses])

@@ -412,7 +412,7 @@ class ShellView:
       with ui.tab(name=self.name, label=self.label()) as self.tab:
         if len(shell.title) > 40:
           ui.tooltip(shell.title)
-        ui.button("✕").props("flat dense size=xs").on("click.stop", self.close).tooltip("close the subtab") # (.stop: not chosen)
+        ui.button(icon="close").props('flat dense round size=xs aria-label="close"').on("click.stop", self.close).tooltip("close the subtab") # (.stop: not chosen)
     with panel.area:
       self.box = ui.column().classes("w-full gap-1")
     with self.box:

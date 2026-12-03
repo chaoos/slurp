@@ -208,7 +208,7 @@ def test_the_tabs_shell(check, core, daint, written):
     check("…where the browser does not let the page copy: the screen's text to copy by hand, after the help is gone",
           ok and by_hand(), by_hand())
     proc = shells_of(server)[0].pty.proc
-    closes = sorted((b for b in user.find("✕").elements if b.props.get("size") == "xs" and b.props.get("data-testid") not in ("tab-close", "close-jobs")), key=lambda b: b.id) # (the subtabs', not the header's tabs', not Jobs')
+    closes = sorted((b for b in user.find(ui.button).elements if b.props.get("icon") == "close" and b.props.get("size") == "xs" and b.props.get("data-testid") not in ("tab-close", "close-jobs")), key=lambda b: b.id) # (the subtabs', not the header's tabs', not Jobs')
     emit(closes[0], "click.stop", {})
     ok = await until(lambda: proc.poll() is not None)
     check("✕ of its subtab: the shell ends (no question), its subtab goes", ok and subtab_labels(user) == ["Jobs", "❯ shell on me@daint (2)"],

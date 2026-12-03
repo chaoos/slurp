@@ -32,7 +32,7 @@ class SubtabPanel:
     if name not in self.views:
       with self.subtabs:
         with ui.tab(name=name, label=label or name) as tab:
-          ui.button("✕").props("flat dense size=xs").on("click.stop", lambda: self.close_view(name)) \
+          ui.button(icon="close").props('flat dense round size=xs aria-label="close"').on("click.stop", lambda: self.close_view(name)) \
             .tooltip(self.CLOSE_TIP) # (.stop: the click does not choose the tab it closes)
       with self.area:
         box = ui.column().classes("w-full")
@@ -122,22 +122,22 @@ class TabPanel(SubtabPanel):
       # (what it shows first: its overview, or its job list (Options: At the start a tab shows), as the terminal)
       self.jobs_open = view.core.start_page() == "jobs"
       first = "jobs" if self.jobs_open else "overview"
-      with ui.row().classes("items-center w-full no-wrap gap-2"):
+      with ui.row().classes("slurp-subnav items-center w-full no-wrap gap-2"):
         self.subtabs = ui.tabs(value=first, on_change=lambda e: self.show_subtab(e.value)).props("dense inline-label no-caps align=left") \
           .classes("min-w-0")
-        from .shells import SHELL_ICON
-        ui.button(f"{SHELL_ICON} Shell on the cluster", on_click=self.open_shell).props("no-caps dense flat") \
+        ui.space()
+        SIDE = "no-caps dense outline color=grey-8"
+        ui.button("Shell on the cluster", icon="terminal", on_click=self.open_shell).props(SIDE).classes("q-px-sm") \
           .tooltip("a shell of this browser's on the tab (on the machine slurp runs on for a local tab), in a subtab")
-        from ..resources.icons import ICONS
-        ui.button(f"{ICONS['folder'][0]} Open a directory…", on_click=self.open_directory).props("no-caps dense flat") \
+        ui.button("Open a directory…", icon="folder_open", on_click=self.open_directory).props(SIDE).classes("q-px-sm") \
           .tooltip("your home, $SCRATCH, $PROJECT, … or a path: in a new subtab")
-        ui.button(f"{ICONS['drive'][0]} Map a directory…", on_click=self.map_directory).props("no-caps dense flat") \
+        ui.button("Map a directory…", icon="storage", on_click=self.map_directory).props(SIDE).classes("q-px-sm") \
           .tooltip("a directory of the cluster as a drive: on the machine slurp runs on, or on your own (a link)")
       with self.subtabs: # (the overview, the first, always there; Jobs with ✕: the menu and the overview open it again)
         with ui.tab(name="overview", label="Overview").props('data-testid="subtab-overview"'):
           ui.tooltip(OVERVIEW_TIP)
         with ui.tab(name="jobs", label="Jobs").props('data-testid="subtab-jobs"') as self.jobs_tab:
-          ui.button("✕").props('flat dense size=xs data-testid="close-jobs"').on("click.stop", self.close_jobs).tooltip(JOBS_CLOSE_TIP)
+          ui.button(icon="close").props('flat dense round size=xs aria-label="close" data-testid="close-jobs"').on("click.stop", self.close_jobs).tooltip(JOBS_CLOSE_TIP)
         self.jobs_tab.visible = self.jobs_open
       self.area = ui.column().classes("w-full")
       with self.area:
@@ -332,31 +332,32 @@ class BrowserView:
     from ..config import load_config
     from .theme import dark
     self.dark = ui.dark_mode(dark(load_config())) # (Options' "Light or dark in the web UI": every page follows it)
-    with ui.header().classes("items-center gap-3 py-1"):
+    with ui.header().classes("slurp-header items-center gap-2 py-1 px-3"):
       from . import menu
       menu.add_menu(self) # (☰ Menu, first: as the terminal's)
       ui.html(logo.svg(size=32, boxed=True), sanitize=False) # (slurp's own drawing)
-      ui.label("slurp").classes("text-xl font-bold")
+      ui.label("slurp").classes("slurp-brand")
       from .. import VERSION_TEXT
-      ui.label(VERSION_TEXT).classes("text-sm opacity-70").props('data-testid="version"') # (as the terminal's title)
+      ui.label(VERSION_TEXT).classes("slurp-version").props('data-testid="version"') # (as the terminal's title)
       from .update import add_update_button
       add_update_button(self) # (⬆ slurp <version>: while a newer one is known, as the terminal's title bar)
-      self.tabs = ui.tabs(on_change=lambda e: self.show(e.value)).props("dense inline-label no-caps")
+      self.tabs = ui.tabs(on_change=lambda e: self.show(e.value)).props("dense inline-label no-caps").classes("slurp-nav q-ml-sm")
       with self.tabs: # (always there, first, as the terminal's: New transfer and the endpoints are in it)
         with ui.tab(name=TRANSFERS, label=self.transfers_label()).classes("q-mr-md") as self.transfers_tab:
           ui.tooltip("the transfers of data between the tabs") # (in the tab: beside it, it would be a child of the tabs)
       from . import tabsbar
       tabsbar.add_button(self) # (+: a new tab, as the terminal's)
-      ui.button("? slurp", on_click=self.open_about).props('flat dense no-caps text-color=white data-testid="about"') \
-        .tooltip(ABOUT_TIP) # (as the terminal's, after +)
+      ui.button(icon="info_outline", on_click=self.open_about).props('flat dense round size=sm aria-label="About slurp" data-testid="about"') \
+        .tooltip(ABOUT_TIP) # (as the terminal's ? slurp, after +)
       ui.space()
       from .links import LinksControl
       self.links = LinksControl(self) # (the footer's words of links and drives, ⏱: of the tab shown)
       # (the state of the shown tab's connection; a click: its connection window, as on the terminal's footer)
-      self.connection = ui.label("").classes("text-sm cursor-pointer").props('data-testid="connection"').on("click", self.open_connection)
-      with self.connection:
+      with ui.element("div").classes("slurp-pill cursor-pointer") as self.connection_pill: # (its words take the click)
+        self.connection_dot = ui.element("span").classes("slurp-dot none")
+        self.connection = ui.label("").props('data-testid="connection"').on("click", self.open_connection)
         ui.tooltip("the connection of the tab shown: a click opens its window")
-      self.status_page = ui.link("", "#", new_tab=True).classes("text-sm text-white") # (its site's, while the login fails)
+      self.status_page = ui.link("", "#", new_tab=True).classes("text-sm text-primary") # (its site's, while the login fails)
       self.status_page.visible = False
     self.area = ui.column().classes("w-full")
     with self.area: # (the TUI's words)
@@ -582,12 +583,17 @@ class BrowserView:
     elif "status" in row:
       words = row["status_login"] if panel is not None and panel.login.card.visible else row["status"]
     else:
-      words = f"{row['where']} · {row['connection']}"
+      words = f"{row['where']} · {row['connection'].split(' ', 1)[-1]}" # (its dot: the pill's, in the level's colour)
     text = " · ".join(part for part in (words, self.core.transfers()["footer"]) if part)
     # (which tab this page shows: the app says who else shows a tab when one is closed, ui/webcore_tabs.py)
     self.server.showing[self.client.id] = None if self.in_transfers else self.shown
     if self.connection.text != text:
       self.connection.text = text
+    level = (row or {}).get("level")
+    dot = f"slurp-dot {level if level in ('good', 'warn', 'bad') else 'none'}"
+    if self.connection_dot.classes != dot.split():
+      self.connection_dot.classes(replace=dot)
+    self.connection_pill.visible = bool(text)
     if self.links is not None: # (of the tab shown now)
       self.links.refresh()
     url = (row or {}).get("status_page")

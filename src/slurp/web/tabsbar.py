@@ -29,7 +29,7 @@ def add_button(view):
   from nicegui import ui
   async def clicked():
     await add_tab(view)
-  return ui.button("+", on_click=clicked).props('flat dense no-caps text-color=white data-testid="tab-add"').tooltip(ADD_TIP)
+  return ui.button(icon="add", on_click=clicked).props('flat dense round size=sm aria-label="Add a cluster" data-testid="tab-add"').tooltip(ADD_TIP)
 
 def tab_made(view, uid, item):
   """A tab's ui.tab was made (item): its ✕, built in it"""
@@ -37,7 +37,7 @@ def tab_made(view, uid, item):
   async def clicked():
     await close_tab(view, uid)
   with item: # (.stop: the click does not choose the tab it closes)
-    ui.button("✕").props('flat dense size=xs text-color=white data-testid="tab-close"').on("click.stop", clicked).tooltip(CLOSE_TIP)
+    ui.button(icon="close").props('flat dense round size=xs aria-label="close the tab" data-testid="tab-close"').on("click.stop", clicked).tooltip(CLOSE_TIP)
 
 def once(view, key):
   """This page asks that now (+'s form, a tab's close question: a second click while the app is asked opens no second

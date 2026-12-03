@@ -160,7 +160,7 @@ def add_menu(view):
   from nicegui import background_tasks, ui
   def chosen(action):
     background_tasks.create(run(view, action), name=f"menu: {action}", context=view.client)
-  with ui.button("☰ Menu").props('flat dense no-caps text-color=white data-testid="menu"') as button:
+  with ui.button(icon="menu").props('flat dense round aria-label="Menu" data-testid="menu"') as button:
     ui.tooltip(tip())
     with ui.menu().props('data-testid="menu-list"') as view.menu:
       view.menu_items = {}

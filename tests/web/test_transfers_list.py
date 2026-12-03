@@ -305,7 +305,7 @@ def test_a_transfer_in_its_subtab(check, core, monkeypatch):
     panel.show("list")
     click(lst.open_button)
     check("Open of the bar: the row chosen", panel.subtabs.value == f"transfer {a.id}")
-    emit(next(x for x in tab.descendants() if getattr(x, "text", "") == "✕"), "click.stop", {})
+    emit(next(x for x in tab.descendants() if x.props.get("icon") == "close"), "click.stop", {})
     ok = await until(core, lambda: a.id not in core.manager.shown)
     check("✕: its subtab closes (the transfer goes on), the list is shown; the app is told", ok and labels(panel.subtabs) ==
           ["≡ All transfers", "⇄ Endpoints"] and shown(lst.box) and core.manager.get(a.id) is a and core.transfer_viewers == {}, labels(panel.subtabs))

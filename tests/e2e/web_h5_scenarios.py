@@ -94,7 +94,7 @@ async def t_web_h5(app, pilot):
 
     # ---- the subtabs closed: the files too
     for name in ("other.h5", "data.h5"):
-      await browser.run(lambda name=name: page.get_by_role("tab", name=name).get_by_role("button", name="✕").click())
+      await browser.run(lambda name=name: page.get_by_role("tab", name=name).get_by_role("button", name="close").click())
       check(f"✕ of {name}'s subtab: it goes", await absent(browser, lambda name=name: page.get_by_role("tab", name=name)))
     check("…the files closed in the app", await until(pilot, lambda: not core.h5_files, 10), list(core.h5_files))
   finally:

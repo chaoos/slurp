@@ -44,7 +44,8 @@ def said(core):
   return [message for _name, message, *_ in core.xfer.said]
 
 def tab_buttons(user, text):
-  """The buttons of the header's tabs with that text (+, ✕)"""
+  """The buttons of the header's tabs: + (its icon add), ✕ (its icon close)"""
   from nicegui import ui
+  icon = {"+": "add", "✕": "close"}[text]
   header = next(e for e in user.client.elements.values() if isinstance(e, ui.header))
-  return sorted((e for e in header.descendants() if isinstance(e, ui.button) and e.text == text), key=lambda e: e.id)
+  return sorted((e for e in header.descendants() if isinstance(e, ui.button) and e.props.get("icon") == icon), key=lambda e: e.id)

@@ -33,7 +33,7 @@ def test_the_menu(check, core, monkeypatch, caplog):
     view = await opened(user, server, core)
     header = next(e for e in user.client.elements.values() if isinstance(e, ui.header))
     first = header.default_slot.children[0]
-    check("☰ Menu: first in the header (before slurp's logo and the tabs), as the terminal's", isinstance(first, ui.button) and first.text == "☰ Menu"
+    check("☰ Menu: first in the header (before slurp's logo and the tabs), as the terminal's: its icon", isinstance(first, ui.button) and first.props.get("icon") == "menu"
           and first.props.get("data-testid") == "menu", [type(e).__name__ for e in header.default_slot.children][:4])
     tips = [e.text for e in first.default_slot.children if isinstance(e, ui.tooltip)]
     check("…its tooltip says what is in it", tips == ["job list, health, quota, old files in scratch, interactive job, new job script, "

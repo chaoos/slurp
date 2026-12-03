@@ -47,7 +47,7 @@ class TransfersPanel(SubtabPanel):
     self.endpoints = None # the EndpointsView (made when first shown)
     with ui.column().classes("w-full gap-2") as self.box:
       self.subtabs = ui.tabs(value=LIST, on_change=lambda e: self.show_subtab(e.value)).props("dense inline-label no-caps align=left") \
-        .classes("min-w-0")
+        .classes("min-w-0 slurp-subnav w-full")
       with self.subtabs:
         with ui.tab(name=LIST, label=f"{symbol('jobs')} All transfers"):
           ui.tooltip("the list of transfers: the first subtab of the Transfers tab")

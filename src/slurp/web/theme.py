@@ -33,7 +33,13 @@ body.body--dark { --q-primary: #6f95f0 !important; --q-positive: #6fd28f !import
   --q-warning: #f0bf5a !important; --q-info: #9fb6ec !important; } /* (over NiceGUI's, on the body's own style) */
 body .text-primary { color: var(--s-accent) !important; }
 body.body--dark .q-btn.bg-primary { color: var(--s-accent-fg) !important; }
-body .q-header { background: #2f5fd0 !important; } /* (the header keeps the deep accent under its white text) */
+/* the header: quiet, the panel's colour with a line under it (no coloured bar); its controls in the text's colour */
+body .q-header.slurp-header { background: var(--s-panel) !important; color: var(--s-fg) !important;
+  border-bottom: 1px solid var(--s-line) !important; box-shadow: none !important; }
+body .slurp-header .q-btn { color: var(--s-fg) !important; }
+body .slurp-header .q-btn.text-red-8 { color: var(--s-err) !important; }
+body .slurp-header .q-btn.text-amber-9 { color: var(--s-warn) !important; }
+body .slurp-header .q-btn.slurp-update { color: var(--s-accent) !important; }
 
 /* the palette's classes the views use (the terminal's colours: green, red, yellow…) as the tokens: right in light
    and dark alike */
@@ -69,6 +75,40 @@ body .bg-cyan-1 { background: var(--s-cyan-bg) !important; }
 .body--dark .q-notification.slurp-toast-negative .q-notification__caption,
 .body--dark .q-notification.slurp-toast-negative .q-notification__icon { color: #0d0d0f !important; }
 }
+
+/* the tabs of the header: pills, the chosen one filled (no underline) */
+.slurp-nav .q-tab { border-radius: 6px; min-height: 30px; padding: 0 10px; margin: 0 1px; color: var(--s-fg); opacity: .85; }
+.slurp-nav .q-tab:hover { background: var(--s-code); opacity: 1; }
+.slurp-nav .q-tab--active { background: var(--s-code); font-weight: 600; opacity: 1; }
+.slurp-nav .q-tab__indicator { display: none; }
+.slurp-nav .q-tab .q-btn { opacity: .55; margin-left: 2px; }
+.slurp-nav .q-tab:hover .q-btn, .slurp-nav .q-tab--active .q-btn { opacity: 1; }
+.slurp-brand { font-weight: 650; font-size: 16px; letter-spacing: -.01em; }
+.slurp-version { color: var(--s-muted); font-size: 12.5px; }
+
+/* the subtabs: underlined in the accent, over a line */
+.slurp-subnav { border-bottom: 1px solid var(--s-line); }
+.slurp-subnav .q-tab { color: var(--s-muted); padding: 0 12px; }
+.slurp-subnav .q-tab--active { color: var(--s-fg); font-weight: 600; background: transparent !important; }
+.slurp-subnav .q-btn--outline { font-size: 12.5px; }
+.slurp-subnav .q-tab__indicator { color: var(--s-accent); height: 2px; }
+.slurp-subnav .q-tab .q-btn { opacity: .55; }
+.slurp-subnav .q-tab:hover .q-btn, .slurp-subnav .q-tab--active .q-btn { opacity: 1; }
+
+/* a pill (the state of the tab's connection: a dot of its level, its words) */
+.slurp-pill { display: inline-flex; align-items: center; gap: 7px; padding: 3px 11px; border-radius: 999px;
+  background: var(--s-code); font-size: 13px; max-width: 46vw; }
+.slurp-pill > .q-field, .slurp-pill .nicegui-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slurp-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--s-muted); }
+.slurp-dot.good { background: var(--s-ok); } .slurp-dot.warn { background: var(--s-warn); } .slurp-dot.bad { background: var(--s-err); }
+.slurp-dot.none { display: none; }
+
+/* buttons and dialogs: flat (no shadow), slightly rounded; a dialog's card with room around its contents */
+.q-btn:not(.q-btn--round) { border-radius: 6px; }
+.q-btn--standard:before { box-shadow: none; }
+.q-dialog .q-card { border-radius: 10px; border: 1px solid var(--s-line); padding: 18px 20px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, .18); }
+.q-menu { border-radius: 8px; border: 1px solid var(--s-line); box-shadow: 0 6px 24px rgba(0, 0, 0, .12); }
 
 /* a part of the page that waits for what it asked */
 .slurp-busy { opacity: .55; cursor: progress !important; transition: opacity .15s; }

@@ -44,7 +44,7 @@ def test_the_tabs_and_their_connections(check, core):
     await user.should_see("slurp")
     check("the app's tabs in the header, a remote one with the dot of its connection",
           tab_labels(user) == ["Local", "daint ●", "jureca ○"], tab_labels(user))
-    await user.should_see("user@daint.alps.cscs.ch · ● healthy · 12 ms")
+    await user.should_see("user@daint.alps.cscs.ch · healthy · 12 ms") # (its dot: the pill's)
     check("it starts on the tab the TUI shows (daint): where, and the state of its connection", True)
     core.rows[2] = dict(core.rows[2], connection="◌ connecting", state="connecting", needs_login=False)
     core.rows.append(tab(13, "new", "new", "○ not connected", "warn", "new", "new", ready=False, needs_login=True))

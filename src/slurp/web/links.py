@@ -94,12 +94,12 @@ class LinksControl:
     self.view = view
     self.warned = set() # what this page was warned about (linkview.warn_key)
     self.now = time.time # (the clock the countdown is counted with)
-    self.web = ui.button("This slurp in your browser…", on_click=self.web_setup).props("flat dense no-caps text-color=white") \
+    self.web = ui.button("This slurp in your browser…", on_click=self.web_setup).props("flat dense no-caps") \
       .tooltip("a web link: this slurp in a browser, from anywhere")
-    self.timer = ui.button("", on_click=self.open_deadline).props('flat dense no-caps text-color=white data-testid="web-timer"') \
+    self.timer = ui.button("", on_click=self.open_deadline).props('flat dense no-caps data-testid="web-timer"') \
       .tooltip("until the web link that ends first ends (a click: its window)")
     self.timer.visible = False
-    self.button = ui.button(NO_LINKS, on_click=self.open_list).props('flat dense no-caps text-color=white data-testid="links"') \
+    self.button = ui.button(NO_LINKS, on_click=self.open_list).props('flat dense no-caps data-testid="links"') \
       .tooltip("links (shells and drives from your own terminal, web links) and the tab's drive: the list")
     self.ticker = ui.timer(1.0, self.tick)
     self.end = subscribe(view, self.refresh)
@@ -126,7 +126,7 @@ class LinksControl:
     text = self.text()
     if self.button.text != text:
       self.button.text = text
-    self.button.classes(add="text-red-3" if self.alarming() else "", remove="" if self.alarming() else "text-red-3")
+    self.button.classes(add="text-red-8" if self.alarming() else "", remove="" if self.alarming() else "text-red-8")
     self.web.visible = not self.view.core.links()["can_web"]
     self.tick()
 
@@ -156,7 +156,7 @@ class LinksControl:
       if self.timer.text != text:
         self.timer.text = text
       ending = left <= LV.WEB_WARN
-      self.timer.classes(add="text-yellow-4" if ending else "", remove="" if ending else "text-yellow-4")
+      self.timer.classes(add="text-amber-9" if ending else "", remove="" if ending else "text-amber-9")
     own = self.own_deadline()
     if own is None or own[0] > LV.WEB_WARN:
       return

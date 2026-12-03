@@ -45,13 +45,13 @@ def test_the_header_says_the_footers_words(check, core):
     check("its drive, mounted on the machine slurp runs on", control.button.text == "⇄ 2 links, 1 session open  ⛁ /home/me/mnt/daint", control.button.text)
     drive.state = "broken"
     await until(core, lambda: "not answering" in control.button.text)
-    check("…one that does not answer: said, in red", control.button.text.endswith("⛁ /home/me/mnt/daint (not answering)") and "text-red-3" in control.button.classes,
+    check("…one that does not answer: said, in red", control.button.text.endswith("⛁ /home/me/mnt/daint (not answering)") and "text-red-8" in control.button.classes,
           (control.button.text, control.button.classes))
     core.manager_links.revoke(shell); core.manager_links.revoke(web)
     core.end(shell.sessions[0])
     drive.state = "unmounted"
     await until(core, lambda: control.button.text == "⇄ Links")
-    check("revoked, ended, unmounted: nothing open", control.button.text == "⇄ Links" and "text-red-3" not in control.button.classes, control.button.text)
+    check("revoked, ended, unmounted: nothing open", control.button.text == "⇄ Links" and "text-red-8" not in control.button.classes, control.button.text)
     snapshot = core.links()
     check("the snapshot: masked copies, nothing live, no password and no token anywhere in it",
           [l.id for l in snapshot["links"]] == [shell.id, web.id] and all(l.password in ("", "••••••••") and l.web_token in ("", "••••••••") for l in snapshot["links"])
@@ -83,7 +83,7 @@ def test_the_countdown_and_the_warning(check, core, monkeypatch):
     soon = core.link("web", "daint", expiry=200)
     await until(core, lambda: control.timer.text.startswith("⏱ 3:"))
     control.tick()
-    check("the one that ends first; its last minutes: marked", control.timer.text.startswith("⏱ 3:1") and "text-yellow-4" in control.timer.classes, control.timer.text)
+    check("the one that ends first; its last minutes: marked", control.timer.text.startswith("⏱ 3:1") and "text-amber-9" in control.timer.classes, control.timer.text)
     check("…no warning in a page that came through another link", warned == [], warned)
     came_through(user, server, soon)
     control.tick()
@@ -99,7 +99,7 @@ def test_the_countdown_and_the_warning(check, core, monkeypatch):
     control.now = time.time
     ok, said = await core.link_extend(soon.id, 3600, by=soon.id)
     await until(core, lambda: control.timer.text.startswith("⏱ 1:0"))
-    check("extended: the countdown follows, the mark goes", ok and control.timer.text.startswith("⏱ 1:0") and "text-yellow-4" not in control.timer.classes, (said, control.timer.text))
+    check("extended: the countdown follows, the mark goes", ok and control.timer.text.startswith("⏱ 1:0") and "text-amber-9" not in control.timer.classes, (said, control.timer.text))
     core.manager_links.revoke(soon); core.manager_links.revoke(far)
     await until(core, lambda: not control.timer.visible)
     check("no web link ends any more: no countdown", not control.timer.visible)
@@ -136,7 +136,7 @@ def test_a_page_is_warned_for_its_own_link(check, core, monkeypatch):
     control.tick(); control.tick()
     await until(core, lambda: len(warned) > 2, 0.3)
     check("a page whose own link ends in hours: no warning, though the countdown is in its last minutes",
-          len(warned) == 2 and "text-yellow-4" in control.timer.classes, warned)
+          len(warned) == 2 and "text-amber-9" in control.timer.classes, warned)
     came_through(user, server, "")
     control.tick()
     check("a page that came through none: none", len(warned) == 2, warned)
