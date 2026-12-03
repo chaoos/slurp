@@ -190,6 +190,7 @@ class JobList:
         ui.icon(theme.icon("cluster"), size="48px").classes("text-grey-6")
         self.no_slurm = ui.markdown("").classes("text-grey-7").style("max-width: 60ch")
         ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload_or_abort)).props("no-caps unelevated color=primary")
+      self.no_slurm_box.visible = False # (until the list says there is no Slurm)
       with ui.column().classes("w-full gap-2 q-pa-sm").props('data-testid="jobs-skeleton"') as self.skeleton: # (the first load: rows to come)
         for width in (100, 92, 97, 85, 95, 88):
           ui.skeleton("text", height="18px").style(f"width: {width}%")
