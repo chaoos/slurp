@@ -131,9 +131,9 @@ async def t_web_scratch(app, pilot):
     ok = await until(pilot, lambda: os.stat(old1).st_atime > now - 60, 20)
     check("…only that file's access time is now on the lab, its modification time stays", ok and os.stat(old1).st_mtime < now - 80 * DAY
           and os.stat(old2).st_atime < now - 40 * DAY)
-    check("…both browsers are told who did it", await shows(browser, page2, "touched 1 files from a browser (through web link")
-          and await shows(browser, page, "touched 1 files from a browser (through web link"))
-    check("…slurp's log has who", any("touched 1 files" in line and "through web link" in line for line in log_text().splitlines()))
+    check("…both browsers are told who did it", await shows(browser, page2, "touched 1 file from a browser (through web link")
+          and await shows(browser, page, "touched 1 file from a browser (through web link"))
+    check("…slurp's log has who", any("touched 1 file" in line and "through web link" in line for line in log_text().splitlines()))
     check("…the search runs again: the touched file is no longer the oldest", await until(pilot, lambda: app.scratch_searches[lab.uid].result is not None
           and app.scratch_searches[lab.uid].result["files"][0]["path"] != old1, 30))
     await shot(page, "touched")
