@@ -17,6 +17,7 @@ from ..cluster.jobs import array_task_id, restart_args, with_array_spec
 from ..resources.icons import ICONS
 from .joblist import STYLE_CLASS
 from .help import help_corner
+from .toast import toast
 
 SEVERITY = {"information": None, "warning": "warning", "error": "negative"} # (the TUI's severities: ui.notify's types)
 STYLES = {**STYLE_CLASS, "dim italic": "text-grey-6 text-italic"}
@@ -33,13 +34,12 @@ def sym(name, text):
 def tell(message, severity="information", caption=None, timeout=None, position=None):
   """A notification on this page (the TUI's notify: its severity, its title as the caption, its timeout in seconds;
   position: where, None: NiceGUI's, at the bottom)"""
-  from nicegui import ui
   kw = {"caption": caption} if caption else {}
   if position:
     kw["position"] = position
   if timeout:
     kw["timeout"] = int(timeout * 1000)
-  ui.notify(message, type=SEVERITY.get(severity), multi_line=len(message) > 80, **kw)
+  toast(message, type=SEVERITY.get(severity), multi_line=len(message) > 80, **kw)
 
 def in_worker(scheduler, connection, work, group, name, exclusive=True):
   """work() in a worker of the page bound to a tab's connection (exclusive: a newer one of its group aborts it, as the

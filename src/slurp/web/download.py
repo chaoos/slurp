@@ -22,6 +22,7 @@ import urllib.parse
 from .. import files
 from ..cluster import remote
 from ..state import log
+from .toast import toast
 
 ROUTE = "/_nicegui/slurp/download/{key}" # (under NiceGUI's own prefix: the holder passes it on, links/holder.py NG_DOWNLOAD)
 EXPIRY = 60.0     # seconds a key lives unused
@@ -174,12 +175,12 @@ def start(panel, path):
       return
     size, why = result
     if why is not None:
-      ui.notify(f"cannot download {path}: {why}", type="warning")
+      toast(f"cannot download {path}: {why}", type="warning")
       return
     import humanize
     view = panel.view
     url = offer(view.server, view.client, panel.uid, path)
     name = os.path.basename(path)
     ui.download.from_url(url, filename=name)
-    ui.notify(f"downloading {name} ({humanize.naturalsize(size)})")
+    toast(f"downloading {name} ({humanize.naturalsize(size)})")
   remote.in_background(scheduler(panel), check, checked, group="download", name=f"downloading {path}", connection=connection(panel))

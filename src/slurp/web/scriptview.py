@@ -18,6 +18,7 @@ from .files import connection, reachable, ready
 from .findings_list import FindingsList, fix_preview, mark_lines, show_parts
 from .job_actions import answer_of, asking, buttons, command_editor, sym, tell
 from .help import help_button, help_corner
+from .toast import toast
 
 STATUS = "q-px-xs"
 # (the browser asks before a page with unsaved edits goes: a reload, closing its tab; its own words)
@@ -292,10 +293,9 @@ class ScriptView:
 
   async def mute(self, f):
     """Mute … everywhere: the rule into the config (the app's), then the script checked again"""
-    from nicegui import ui
     from .tabs import by
     await self.core.mute_rule(f.rule.id, by=by(self.panel.view), page=self.client.id) # (every other view is told)
-    ui.notify(findings.MUTED.format(f.rule.id), timeout=6000, caption=self.caption())
+    toast(findings.MUTED.format(f.rule.id), timeout=6000, caption=self.caption())
     self.check()
 
   def mute_in_script(self, f):
@@ -543,14 +543,13 @@ class ScriptView:
 def write_fixed_copy(panel, target, text):
   """Write the copy (target, or target with a number if it exists) and open it in the script view (the TUI's
   write_fixed_copy)"""
-  from nicegui import ui
   from ..checks import fixes
   from .files import scheduler
   cluster = panel.view.core.cluster(panel.uid)
   caption = cluster.name if cluster is not None else None
   def written(path):
     if path:
-      ui.notify(f"wrote {path}", timeout=5000, caption=caption)
+      toast(f"wrote {path}", timeout=5000, caption=caption)
       panel.open_path(path)
   remote.in_background(scheduler(panel), lambda: fixes.write_copy(target, text), written, group="write",
                        connection=connection(panel))

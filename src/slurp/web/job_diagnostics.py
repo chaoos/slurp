@@ -15,6 +15,7 @@ from ..cluster.details import MEMORY_EVERY
 from .joblist import STYLE_CLASS
 from .jobview import SECTION
 from .help import help_button, help_corner
+from .toast import toast
 
 AGAIN = " · Again: measure again" # (the TUI's " · r: again": the button's name instead of its key)
 SPAN_CLASS = {**STYLE_CLASS, "bold underline": "text-weight-bold underline"}
@@ -32,9 +33,8 @@ def work_connection(view):
 
 def notify(view, message, kind=None, timeout=None):
   """A notification for this browser, titled with the view's tab (as the TUI titles them)"""
-  from nicegui import ui
   cluster = view.cluster()
-  ui.notify(message, type=kind, caption=cluster.name if cluster is not None else None, multi_line="\n" in message,
+  toast(message, type=kind, caption=cluster.name if cluster is not None else None, multi_line="\n" in message,
             **({"timeout": timeout * 1000} if timeout else {}))
 
 def not_connected(view):

@@ -14,6 +14,7 @@ from ..cluster.jobs import annotate, array_overview, compress_array_ids, load_jo
 from ..resources import icons
 from .cancel import cancel_array
 from .joblist import HEADER_CELL, PROGRESS_CELL, STYLE_CLASS
+from .toast import toast
 
 IDS_CSS = ".slurp-ids u { cursor: pointer; }"
 # a click on an id (one element for all ids of a state, however many: the browser says which one)
@@ -125,9 +126,8 @@ class ArrayView:
     return not self.box.is_deleted
 
   def notify(self, message, kind=None, seconds=5):
-    from nicegui import ui
     cluster = self.cluster()
-    ui.notify(message, type=kind, caption=cluster.name if cluster is not None else None, timeout=seconds * 1000)
+    toast(message, type=kind, caption=cluster.name if cluster is not None else None, timeout=seconds * 1000)
 
   # ---- loading (array_overview: sacct and squeue of all its tasks, one round trip)
   def reload(self):

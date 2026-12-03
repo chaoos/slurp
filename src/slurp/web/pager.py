@@ -22,6 +22,7 @@ from ..resources.icons import ICONS
 from ..state import TAIL_BYTES
 from . import files as web_files
 from .help import help_button
+from .toast import toast
 
 WATCH_EVERY = 5 # seconds between the runs of a watched text (the TUI's w)
 # the status' words where the TUI names its keys (a draft, for Roman's OK)
@@ -400,7 +401,6 @@ class Pager:
     self.show("end")
 
   def goto(self):
-    from nicegui import ui
     text = (self.goto_field.value or "").strip().replace(",", "").replace("_", "")
     try:
       if text.endswith("%"):
@@ -408,7 +408,7 @@ class Pager:
         return
       line = int(text)
     except ValueError:
-      ui.notify("a line number (12000) or a place in the file (50%)", type="warning")
+      toast("a line number (12000) or a place in the file (50%)", type="warning")
       return
     first = self.first_line
     if first is not None and first <= line < first + len(self.lines): # (shown already)
@@ -426,7 +426,6 @@ class Pager:
   def find(self, forward):
     """The next (previous) match: in the text shown, then (a large file) in the rest of the file, searched on the
     cluster; the whole file shown: around"""
-    from nicegui import ui
     raw = self.search_field.value or ""
     if not raw:
       return
@@ -443,7 +442,7 @@ class Pager:
       self.show(self.at(found[0], found[1], len(term)))
       return
     if around or (forward and not self.head_only) or (not forward and not self.truncated):
-      ui.notify(f"'{raw}' not found" + ("" if around else " " + ("below" if forward else "above")), type="warning")
+      toast(f"'{raw}' not found" + ("" if around else " " + ("below" if forward else "above")), type="warning")
       return
     if not web_files.reachable(self.panel):
       return
@@ -451,12 +450,12 @@ class Pager:
     def found_in_file(at):
       self.reading = False
       if at is None:
-        ui.notify(f"'{raw}' not found {'below' if forward else 'above'} (in the rest of the file)", type="warning")
+        toast(f"'{raw}' not found {'below' if forward else 'above'} (in the rest of the file)", type="warning")
         self.update_status()
         return
       self.jump("offset", at, select=raw)
     self.reading = True
-    ui.notify(f"searching the rest of the file for '{raw}' …", timeout=3000)
+    toast(f"searching the rest of the file for '{raw}' …", timeout=3000)
     self.work(lambda: files.grep_offset(path, raw, offset, forward), found_in_file, "search-file", "searching the file")
     self.update_status()
 
@@ -496,13 +495,12 @@ class Pager:
 
 def open_resolved(panel, word, crumbs, bases, env, quiet=True):
   """Open the file or directory a word of a text names (looked up in the background, with the tab's connection)"""
-  from nicegui import ui
   if not web_files.reachable(panel):
     return
   def opened(path):
     if path:
       web_files.open_path(panel, path, crumbs=crumbs, bases=bases, env=env)
     elif path is not None and not quiet:
-      ui.notify(f"no existing file or directory named {word}", type="warning")
+      toast(f"no existing file or directory named {word}", type="warning")
   remote.in_background(web_files.scheduler(panel), lambda: resolve_path(word, bases, env) or "", opened, group="resolve",
                        name=f"looking up {word}", connection=web_files.connection(panel))

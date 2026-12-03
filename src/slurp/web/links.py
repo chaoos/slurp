@@ -12,6 +12,7 @@ or, as the helper's link, to the slurp helper (Open on my computer), and is show
 import time
 
 from .. import linkview as LV
+from .toast import toast
 
 NO_LINKS = "⇄ Links" # (the control when nothing is open: it is always there)
 GONE = "that link is gone"
@@ -64,17 +65,16 @@ async def copy(view, link_id, what, parent=None):
   ("helper"), a Cloudflare link's address ("address"): the app's real text to this browser's clipboard, shown
   nowhere (a browser that does not let the page: said, not shown) -> whether it was copied. What the app refuses (a
   command of a link whose relay is not ready any more) is said, nothing is copied"""
-  from nicegui import ui
   from .clipboard import copy_secret
   found = await view.core.link_copy(link_id, what)
   if view.client.is_deleted:
     return False
   if found is None:
-    ui.notify(GONE if find(view, link_id) is None else "that is not there (any more)", type="warning", position=SAID)
+    toast(GONE if find(view, link_id) is None else "that is not there (any more)", type="warning", position=SAID)
     return False
   text, label = found
   if text is None: # (refused: why, e.g. its relay was lost since the commands were drawn)
-    ui.notify(label, type="warning", position=SAID)
+    toast(label, type="warning", position=SAID)
     return False
   return await copy_secret(text, label, parent=parent)
 

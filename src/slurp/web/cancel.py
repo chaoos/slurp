@@ -7,6 +7,7 @@ from .. import cancel
 from ..state import log
 from .joblist import STYLE_CLASS
 from .help import help_corner
+from .toast import toast
 
 # where the TUI's texts name its keys, the web names its controls (drafts, for Roman's OK): no Enter in the search
 # (a click chooses a job); the quota has no control in the web UI yet
@@ -18,8 +19,7 @@ SEVERITY = {"information": None, "warning": "warning", "error": "negative"} # (t
 
 def notify(message, severity="information", title="", timeout=None, position="bottom"):
   """A notification as the app makes it (its severity, its tab as the title, its seconds: None the usual), in this page"""
-  from nicegui import ui
-  ui.notify(message, type=SEVERITY.get(severity), caption=title or None, timeout=(timeout or 5) * 1000, multi_line=severity == "error", position=position)
+  toast(message, type=SEVERITY.get(severity), caption=title or None, timeout=(timeout or 5) * 1000, multi_line=severity == "error", position=position)
 
 
 def on_page(client, fn):

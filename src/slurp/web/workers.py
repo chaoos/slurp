@@ -7,6 +7,7 @@ import threading
 
 from ..cluster.workers import Scheduler, Worker
 from ..state import log
+from .toast import toast
 
 DELIVER_WAIT = 30 # seconds a worker waits for its result to be shown (a loop that does not run any more, slurp ending,
                   # does not hold it for good)
@@ -57,10 +58,9 @@ class PageScheduler(Scheduler):
     return not self.client.is_deleted and (self.element is None or not self.element.is_deleted)
 
   def notify_error(self, tab, message):
-    from nicegui import ui
     if not self.client.is_deleted:
       with self.client:
-        ui.notify(message, type="negative", caption=tab or None, multi_line=True, timeout=10000)
+        toast(message, type="negative", caption=tab or None, multi_line=True, timeout=10000)
 
   def cancel_group(self, group):
     with self.lock:

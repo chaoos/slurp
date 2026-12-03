@@ -16,6 +16,7 @@ from ..resources.icons import ICONS
 from ..state import TAIL_BYTES
 from . import files
 from .help import help_button
+from .toast import toast
 
 EXTRAS = ["fenced-code-blocks", "tables"] # (ui.markdown's)
 HEADINGS = "h1, h2, h3, h4, h5, h6"
@@ -69,7 +70,6 @@ class MarkdownView:
     self.reload()
 
   def reload(self):
-    from nicegui import ui
     if not files.reachable(self.panel):
       return
     path = self.path
@@ -85,7 +85,7 @@ class MarkdownView:
       error, html, headings = result
       if error: # (said, also in its place: the subtab is not left empty)
         self.note.text = error
-        ui.notify(error, type="negative")
+        toast(error, type="negative")
         return
       self.show(html, headings)
     self.note.visible = True

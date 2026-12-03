@@ -10,6 +10,7 @@ from ..cluster import remote
 from ..cluster.paths import job_vars, resolve_path
 from .joblist import STYLE_CLASS, with_symbol
 from .help import help_button
+from .toast import toast
 
 SECTION = "text-subtitle1 text-primary text-weight-bold q-mt-sm" # (a section's title: the TUI's .section)
 
@@ -232,7 +233,6 @@ class JobView:
     """A click on a link of the details: the array, the job a kept reason names (its view; an array's: the array's),
     the job's category (the categories window there, in a subtab of its own: web/categories.py), the guides at a
     heading (a kept reason's: web/guides.py)"""
-    from nicegui import ui
     from ..cancel import find_job
     kind, _, arg = target.partition(":")
     if kind == "array":
@@ -251,7 +251,7 @@ class JobView:
       cluster = self.cluster()
       found = find_job(cluster.jobs, arg) if cluster is not None else None
       if found is None:
-        ui.notify(f"job {arg} is not in the job list (any more: its 'finished since' may be too short)", type="warning",
+        toast(f"job {arg} is not in the job list (any more: its 'finished since' may be too short)", type="warning",
                   caption=cluster.name if cluster is not None else None)
       elif found[0] == "array":
         self.panel.open_array(arg)

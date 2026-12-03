@@ -2,6 +2,7 @@
 its panel: the state of its connection, Connect, its login when this browser is to see it, its job list and the
 subtabs this browser opened on it. First in the header, always: the Transfers tab (web/transfers.py: its panel).
 The tabs themselves, their connections and logins, and the transfers are the app's, shared by every view."""
+from .toast import toast
 
 TRANSFERS = "transfers" # (the name of the Transfers tab in the header; a cluster tab's: its id)
 
@@ -403,12 +404,11 @@ class BrowserView:
   def notice(self, uid, data):
     """A notification nobody caused (an automatic reconnect, "connected to", a link event, a warning of slurp's): shown
     while this browser shows its tab"""
-    from nicegui import ui
     if uid != self.shown or self.in_transfers:
       return
     title, message, severity = data
     from .links import SAID # (a link's login or loss is among them: where the links' notifications are, clear of their dialogs' buttons)
-    ui.notify(message, caption=title or None, type=self.SEVERITY.get(severity, "info"), multi_line=True, position=SAID)
+    toast(message, caption=title or None, type=self.SEVERITY.get(severity, "info"), multi_line=True, position=SAID)
 
   # ---- the Transfers tab
   def transfers_label(self):

@@ -22,6 +22,7 @@ from ..resources.icons import ICONS
 from ..shells import TERMINAL_HELP_KIND, Pty, node_shell, numbered, scrollback_lines, shell_argv, shell_kind, shell_place, tab_shell
 from .joblist import STYLE_CLASS
 from .help import help_corner
+from .toast import toast
 
 SHELL_ICON, COPY_ICON, RESTART_ICON = ICONS["shell"][0], ICONS["copy"][0], ICONS["restart"][0] # (the TUI's symbols)
 REPLAY = 1 << 20          # bytes of a shell's latest output kept for a page that comes back (cut at a line start)
@@ -590,7 +591,6 @@ class ShellView:
 
   async def start_again(self):
     """An ended shell: a new one in its place (the old one's state is gone)"""
-    from nicegui import ui
     shell = self.shell
     if not shell.done or self.removed:
       return
@@ -599,7 +599,7 @@ class ShellView:
       return
     connection = cluster.connection if cluster.destination else None
     if cluster.destination and (connection is None or not connection.ready):
-      ui.notify("log in first", type="warning")
+      toast("log in first", type="warning")
       return
     shell.connection = connection
     self.term.run_terminal_method("reset")
@@ -627,16 +627,15 @@ class ShellView:
 
   def screen_copied(self, e, dialog):
     """Copy the screen: the browser copied it, or the screen is empty, or it could not (the text to copy by hand)"""
-    from nicegui import ui
     args = e.args[0] if isinstance(e.args, list) and len(e.args) == 1 else e.args
     result = args.get("result") if isinstance(args, dict) else None
     if result == "empty":
-      ui.notify("the screen is empty", type="warning")
+      toast("the screen is empty", type="warning")
       return
     failed = result == "failed" and isinstance(args.get("text"), str)
     dialog.submit(args["text"] if failed else None) # (help shows it, once its dialog is gone)
     if result == "copied":
-      ui.notify("copied the screen of the terminal")
+      toast("copied the screen of the terminal")
 
 # (run in the page) the terminal fitted whenever its place changes size (its subtab or tab shown: after xterm.js
 # measured its font, which it does when it comes into view), focused when it comes into view; SIZE: its size now
@@ -798,13 +797,12 @@ def can_link(panel):
 async def open_in(panel, args, title):
   """A shell of this browser tab on the panel's tab, in a subtab of its own (shown), started at the size of its
   terminal in the page -> the Shell (None: not opened)"""
-  from nicegui import ui
   cluster = panel.view.core.cluster(panel.uid)
   if cluster is None:
     return None
   connection = cluster.connection if cluster.destination else None # (the tab this page shows: never the TUI's)
   if cluster.destination and (connection is None or not connection.ready):
-    ui.notify("log in first", type="warning")
+    toast("log in first", type="warning")
     return None
   shells = registry(panel)
   page = shells.page_of(panel.view)
@@ -845,7 +843,6 @@ async def open_node_shell(panel, job):
   """Shell… of a running job's view (job: the job, or its JobView): on which of its nodes (the one chosen in Run on the
   nodes first, else the first) and where, then a shell there, as an extra step of the job, in slurp -> the Shell; or,
   from the user's own terminal, the setup of a link to it -> None"""
-  from nicegui import ui
   view = job if hasattr(job, "details") else None
   if view is not None:
     job = view.job
@@ -855,11 +852,11 @@ async def open_node_shell(panel, job):
   if job is None:
     return None
   if not job.running:
-    ui.notify("the job is not running", type="negative")
+    toast("the job is not running", type="negative")
     return None
   nodes = list((view.details.get("nodes") if view is not None else None) or [])
   if not nodes:
-    ui.notify("the nodes of the job are not known yet, try again in a moment", type="warning")
+    toast("the nodes of the job are not known yet, try again in a moment", type="warning")
     return None
   picked = getattr(getattr(getattr(view, "nodes", None), "node", None), "value", None) # (Run on the nodes' node)
   result = await ask_where(f"Shell on a node of job {job.jid}", nodes, picked if picked in nodes else nodes[0], missing=can_link(panel), panel=panel)

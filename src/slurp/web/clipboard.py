@@ -2,6 +2,7 @@
 dialog shows it to copy by hand; a secret (a link's password, a URL with its token: copy_secret) is shown nowhere"""
 import json
 import logging
+from .toast import toast
 
 log = logging.getLogger("slurp")
 
@@ -18,7 +19,7 @@ async def copy_text(text, label, caption=None, parent=None, position="bottom"):
   except TimeoutError:
     took = None
   if took:
-    ui.notify(f"copied {label} (the browser's clipboard)", caption=caption, timeout=4000, position=position)
+    toast(f"copied {label} (the browser's clipboard)", caption=caption, timeout=4000, position=position)
     return True
   if parent is not None and parent.is_deleted: # (its view closed meanwhile)
     return False
@@ -76,7 +77,6 @@ async def copy_secret(text, label, caption=None, parent=None):
   said at the bottom left of the page (web/links.py: SAID): a secret is copied in a link's window, whose buttons are
   at the bottom right. Not sent to a page whose socket is down, and withdrawn when no answer comes (run_secret): what
   the page said was not copied does not land on the clipboard later"""
-  from nicegui import ui
   from .links import SAID
   try:
     took = await run_secret(COPY % json.dumps(text))
@@ -84,8 +84,8 @@ async def copy_secret(text, label, caption=None, parent=None):
   except NotConnected:
     took, why = False, NOT_CONNECTED
   if took:
-    ui.notify(f"copied {label} (the browser's clipboard)", caption=caption, timeout=4000, position=SAID)
+    toast(f"copied {label} (the browser's clipboard)", caption=caption, timeout=4000, position=SAID)
     return True
   if parent is None or not parent.is_deleted:
-    ui.notify(f"{label}: not copied. {why}", type="warning", multi_line=True, timeout=12000, position=SAID)
+    toast(f"{label}: not copied. {why}", type="warning", multi_line=True, timeout=12000, position=SAID)
   return False

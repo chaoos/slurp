@@ -15,6 +15,7 @@ from ..state import log
 from .findings_list import FindingsList, fix_preview, mark_lines, show_parts # (also the script view's)
 from .jobview import SECTION
 from .help import help_corner
+from .toast import toast
 
 NUMA_GUIDE = "numa-placement" # (the heading of the guides on NUMA placement: Placement's pointer, the terminal's "NUMA guide: F1")
 
@@ -75,13 +76,12 @@ class ChecksSection:
   def reachable(self, asked=True):
     """The job's tab can be asked (this machine, or a connection: the work waits while it is not ready); else it says
     so (asked: notified)"""
-    from nicegui import ui
     cluster = self.view.cluster()
     if cluster is None or self.view.job is None:
       return False
     if cluster.destination and cluster.connection is None:
       if asked:
-        ui.notify(f"not connected to {cluster.destination}", type="warning", caption=cluster.name)
+        toast(f"not connected to {cluster.destination}", type="warning", caption=cluster.name)
       return False
     return True
 
@@ -181,10 +181,9 @@ class ChecksSection:
 
   async def mute(self, f):
     """Mute … everywhere: the rule into the config (the app's: on its loop), then this job checked again"""
-    from nicegui import ui
     from .tabs import by
     await self.view.core.mute_rule(f.rule.id, by=by(self.view.panel.view), page=self.view.client.id) # (every other view is told)
-    ui.notify(findings.MUTED.format(f.rule.id), timeout=6000, caption=self.caption())
+    toast(findings.MUTED.format(f.rule.id), timeout=6000, caption=self.caption())
     self.run()
 
   # ---- the script (the owner's addition: the job window of the TUI does not show it)
@@ -224,10 +223,9 @@ class ChecksSection:
   # ---- the bar's other actions
   async def placement(self):
     """Placement (a running job): where its tasks and threads run; with its result the job is checked again (N05)"""
-    from nicegui import ui
     job = self.view.job
     if not job.running:
-      ui.notify("the job is not running", type="warning", caption=self.caption())
+      toast("the job is not running", type="warning", caption=self.caption())
       return
     if not self.reachable():
       return
@@ -243,16 +241,15 @@ class ChecksSection:
   async def fixed_copy(self):
     """Fixed copy…: the fixes that are safe to make, as a diff of the script and its copy next to it; Write writes the
     copy (with the tab's connection)"""
-    from nicegui import ui
     from ..checks import fixes
     checked = self.shown
     ctx = checked.ctx if checked is not None else None
     if ctx is None or ctx.script is None:
-      ui.notify("no batch script known for this job", type="warning", caption=self.caption())
+      toast("no batch script known for this job", type="warning", caption=self.caption())
       return
     new, done = fixes.apply_fixes(ctx.script.text, checked.findings)
     if not done:
-      ui.notify("none of the findings can be fixed automatically: see How to fix in each", timeout=6000, caption=self.caption())
+      toast("none of the findings can be fixed automatically: see How to fix in each", timeout=6000, caption=self.caption())
       return
     base, target = fixes.fixed_copy_paths(self.view.job)
     write = await fix_preview(base, target, ctx.script.text, new, done)

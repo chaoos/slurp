@@ -14,6 +14,7 @@ from .. import endpointview as EV, joblist
 from .joblist import PARTS_CELL, STYLE_CLASS, parts
 from .transferlist import NAME_CELL, sym
 from .help import help_button, help_corner
+from .toast import toast
 
 # where the TUI's texts name its keys, the web names its controls or says nothing (drafts, for Roman's OK)
 HINTS = {"open": "", "untested": " (Test)"}
@@ -170,10 +171,9 @@ class EndpointsView:
     self.tick()
 
   async def toggle_auto_refresh(self):
-    from nicegui import ui
     on = not joblist.auto_refresh()
     await self.core.set_auto_refresh(on)
-    ui.notify(f"automatic refreshing {'on: every ' + str(joblist.refresh_seconds()) + ' s' if on else 'off (Reload reloads)'}", timeout=4000)
+    toast(f"automatic refreshing {'on: every ' + str(joblist.refresh_seconds()) + ' s' if on else 'off (Reload reloads)'}", timeout=4000)
     self.tick()
 
   # ---- what acts on the endpoint chosen (the terminal's questions and messages)

@@ -9,6 +9,7 @@ from .. import joblist
 from ..resources import icons
 from ..cluster.jobs import COLLAPSE_MIN, array_task_id, collapse_arrays, fmt_time, progress_for_job
 from .help import help_button
+from .toast import toast
 
 # the styles of joblist's texts, as the page's classes
 STYLE_CLASS = {"": "", "bold": "text-weight-bold", "dim": "text-grey-6", "green": "text-green-8",
@@ -288,16 +289,15 @@ class JobList:
 
   # ---- the tab's list (shared)
   async def reload_or_abort(self):
-    from nicegui import ui
     cluster = self.cluster()
     if cluster is not None and cluster.loader is not None:
       aborted = await self.core.abort(self.uid)
       if aborted is not None:
-        ui.notify(self.ABORTED[aborted], caption=cluster.name)
+        toast(self.ABORTED[aborted], caption=cluster.name)
       return
     why = await self.core.reload(self.uid)
     if why:
-      ui.notify(why, type="warning", caption=cluster.name if cluster else None)
+      toast(why, type="warning", caption=cluster.name if cluster else None)
 
   ABORTED = {"files": "reading the files of the jobs aborted: commands, error files and progress of the new jobs are missing",
              "list": "loading aborted: the list is the one loaded before"}
@@ -320,14 +320,13 @@ class JobList:
       self.say(await self.core.set_since(self.uid, e.value))
 
   async def since_typed(self):
-    from nicegui import ui
     from ..cluster.slurm import parse_duration
     value = (self.since_custom.value or "").strip()
     if value.lower() not in ("", "0", "off", "no", "none"):
       try:
         parse_duration(value)
       except Exception as e:
-        ui.notify(str(e), type="negative")
+        toast(str(e), type="negative")
         return
     self.custom_chosen = False # (shown as the tab's value once it is set: a preset's value as that preset)
     self.say(await self.core.set_since(self.uid, value or "off"))
@@ -343,16 +342,14 @@ class JobList:
 
   def say(self, why):
     """Why the tab's list does not load now (not connected), if it does not"""
-    from nicegui import ui
     cluster = self.cluster()
     if why:
-      ui.notify(why, type="warning", caption=cluster.name if cluster is not None else None)
+      toast(why, type="warning", caption=cluster.name if cluster is not None else None)
 
   async def toggle_auto_refresh(self):
-    from nicegui import ui
     on = not joblist.auto_refresh()
     await self.core.set_auto_refresh(on)
-    ui.notify(f"automatic refreshing {'on: every ' + str(joblist.refresh_seconds()) + ' s' if on else 'off (Reload reloads)'}", timeout=4000)
+    toast(f"automatic refreshing {'on: every ' + str(joblist.refresh_seconds()) + ' s' if on else 'off (Reload reloads)'}", timeout=4000)
     self.tick()
 
   async def categorize(self):

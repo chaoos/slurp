@@ -11,6 +11,7 @@ import time
 from .. import joblist, transferlist as TL, transferview as TV
 from .joblist import HEADER_CELL, PARTS_CELL, parts, symbol
 from .help import help_button
+from .toast import toast
 
 # where the TUI's texts name its keys, the web names its controls or says nothing (drafts, for Roman's OK)
 HINTS = {"summary": "", "tabs": TL.HINTS["tabs"]} # (+ is in the header here too)
@@ -192,10 +193,9 @@ class TransferList:
     self.tick()
 
   async def toggle_auto_refresh(self):
-    from nicegui import ui
     on = not joblist.auto_refresh()
     await self.core.set_auto_refresh(on)
-    ui.notify(f"automatic refreshing {'on: every ' + str(joblist.refresh_seconds()) + ' s' if on else 'off (Reload reloads)'}", timeout=4000)
+    toast(f"automatic refreshing {'on: every ' + str(joblist.refresh_seconds()) + ' s' if on else 'off (Reload reloads)'}", timeout=4000)
     self.tick()
 
   async def new_transfer(self):

@@ -15,6 +15,7 @@ from ..resources.icons import ICONS, file_kind
 from .files import connection, label_of, reachable, ready
 from .joblist import HEADER_CELL, PARTS_CELL, STYLE_CLASS
 from .help import help_button, help_corner
+from .toast import toast
 
 FOLLOW_EVERY = 2.0 # seconds between listings while following (the TUI's)
 SEARCH_PAUSE = 0.5 # seconds of no typing before a search in the subdirectories starts (the TUI's)
@@ -150,9 +151,8 @@ class DirView:
     return self.alive() and self.outer.visible and self.panel.box.visible
 
   def notify(self, message, kind=None):
-    from nicegui import ui
     cluster = self.cluster()
-    ui.notify(message, type=kind, caption=cluster.name if cluster is not None else None, multi_line=len(message) > 80)
+    toast(message, type=kind, caption=cluster.name if cluster is not None else None, multi_line=len(message) > 80)
 
   # ---- listing
   def reload(self):
@@ -470,17 +470,16 @@ async def ask_directory(panel, cluster, home):
 async def open_directory(panel):
   """Open a directory… of the panel's tab (home, $SCRATCH, $PROJECT, … or a path, asked in a dialog) in a new subtab:
   each time another one"""
-  from nicegui import ui
   from .files import label_of, scheduler
   cluster = panel.view.core.cluster(panel.uid)
   if cluster is None:
     return
   if cluster.destination and (cluster.connection is None or not cluster.connection.ready):
-    ui.notify(f"{cluster.name}: log in first", type="warning")
+    toast(f"{cluster.name}: log in first", type="warning")
     return
   home = files.home_of(cluster)
   if not home:
-    ui.notify(f"{cluster.name}: the login directory is not available yet", type="warning")
+    toast(f"{cluster.name}: the login directory is not available yet", type="warning")
     return
   path = await ask_directory(panel, cluster, home)
   if not path or panel.box.is_deleted:
@@ -495,5 +494,5 @@ async def open_directory(panel):
       panel.open_view(f"dir {panel.next_dir}", lambda box: DirView(panel, box, path, crumbs=[cluster.name], bases=[home]),
                       label=label_of(path, "dir")) # (a key of its own: never an open subtab instead)
     elif kind is not None:
-      ui.notify(f"{path} is not a directory" if kind == "file" else f"{path} does not exist", type="warning")
+      toast(f"{path} is not a directory" if kind == "file" else f"{path} does not exist", type="warning")
   remote.in_background(scheduler(panel), work, checked, group="open", name=f"opening {path}", connection=connection(panel))

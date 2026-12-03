@@ -17,6 +17,7 @@ variables), follow (a log of a running job), at_end (a log: at its end), search 
 import os
 
 from .. import files
+from .toast import toast
 
 VIEWS = {"dir": ("dirview", "DirView"), "text": ("pager", "Pager"), "markdown": ("markdownview", "MarkdownView"),
          "script": ("scriptview", "ScriptView"), "core": ("coreview", "CoreView"), "hdf5": ("h5view", "H5View")}
@@ -50,12 +51,11 @@ def connection(panel):
 
 def reachable(panel):
   """Whether the panel's tab can be reached now (else said so: its work would run on this machine)"""
-  from nicegui import ui
   cluster = panel.view.core.cluster(panel.uid)
   if cluster is None:
     return False
   if cluster.destination and cluster.connection is None:
-    ui.notify(f"not connected to {cluster.destination}", type="warning", caption=cluster.name)
+    toast(f"not connected to {cluster.destination}", type="warning", caption=cluster.name)
     return False
   return True
 
@@ -87,7 +87,6 @@ def label_of(path, kind=None):
 def open_path(panel, path, then=None, **how):
   """Open the path in its view (a subtab of this browser's on the panel's tab; open already: shown), what it is found
   out in a worker; missing or binary: said so. then(): after it opened, or said why not."""
-  from nicegui import ui
   from ..cluster import remote
   if not reachable(panel):
     return
@@ -96,9 +95,9 @@ def open_path(panel, path, then=None, **how):
       if kind is None: # (the worker failed: said so)
         return
       if kind == "missing":
-        ui.notify(f"{path} does not exist (yet)", type="warning")
+        toast(f"{path} does not exist (yet)", type="warning")
       elif kind == "binary":
-        ui.notify(f"{path} is a binary file", type="warning")
+        toast(f"{path} is a binary file", type="warning")
       else:
         show(panel, kind, path, **how)
     finally:
@@ -116,7 +115,6 @@ def open_transfer_path(panel, path, crumbs=()):
   """A path of a transfer in the panel's tab (the TUI's open_transfer_path; where: transferview.path_place): a folder
   in a directory view, a file in its view (one that cannot be shown: its folder, searched for it), a pattern (*.log)
   as its folder searched for it, a path that is not there (yet: a destination) as the nearest folder that is: said so"""
-  from nicegui import ui
   from .. import transferview as TV
   from ..cluster import remote
   if not reachable(panel):
@@ -137,7 +135,7 @@ def open_transfer_path(panel, path, crumbs=()):
     notice = TV.path_notice(path, where, search)
     if notice:
       cluster = panel.view.core.cluster(panel.uid)
-      ui.notify(notice, caption=cluster.name if cluster is not None else None, timeout=5000)
+      toast(notice, caption=cluster.name if cluster is not None else None, timeout=5000)
     cls = view_class("dir")
     panel.open_view(key_of(where) + (f" {search}" if search else ""), lambda box: cls(panel, box, where, crumbs=list(crumbs), search=search),
                     label=label_of(where, "dir"))
