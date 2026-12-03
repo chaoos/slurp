@@ -80,21 +80,32 @@ async def busy(*controls, fade=(), until=None, settle=SETTLE):
   done = _start(controls, fade)
   try:
     yield True
-    await settled(until, settle)
+    if done or fade: # (nothing shows the wait: nothing waits for the change)
+      await settled(until, settle)
   finally:
     _end(done, fade)
 
 def busy_click(work, *more, fade=(), until=None):
-  """An on_click handler: work(), awaited if it is a coroutine, with the clicked button (and more) busy meanwhile
-  (until: as busy's, called with work's result)"""
-  async def handler(event=None):
+  """An on_click handler: work() (no arguments); when it is a coroutine, the clicked button (and more) are busy at once
+  and until it is done, a second click doing nothing (until: as busy's, called with work's result); NiceGUI awaits it
+  as any handler's, in the button's slot. What does its work at once (no coroutine) runs as it did"""
+  def handler(event): # (a parameter without a default: NiceGUI hands the click's arguments only then)
     sender = getattr(event, "sender", None)
-    async with busy(sender, *more, fade=fade) as first:
-      if not first:
-        return
-      result = work()
-      if asyncio.iscoroutine(result):
-        result = await result
-      if until is not None:
-        await settled(lambda: until(result))
+    controls = [c for c in (sender, *more) if c is not None]
+    if any(is_busy(c) for c in controls):
+      return None
+    result = work()
+    if not asyncio.iscoroutine(result):
+      return result
+    fades = [fade] if fade and not isinstance(fade, (list, tuple)) else list(fade or ())
+    done = _start(controls, fades)
+    async def waiting():
+      try:
+        value = await result
+        if until is not None:
+          await settled(lambda: until(value))
+        return value
+      finally:
+        _end(done, fades)
+    return waiting()
   return handler

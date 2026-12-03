@@ -11,6 +11,7 @@ from ..resources.icons import ICONS
 from . import tabs as T
 from .help import help_corner
 from .overview import show_parts
+from .busy import busy_click
 
 BORDER = {"good": "var(--s-ok)", "warn": "var(--s-warn)", "bad": "var(--s-err)", None: "var(--s-accent)"} # (the terminal's $success, $warning, $error; else $accent)
 
@@ -54,7 +55,7 @@ class HealthWindow:
         with ui.scroll_area().style("height: min(70vh, 48rem)"):
           self.body = ui.column().classes("w-full gap-0").props('data-testid="health-info"')
         with ui.row().classes("w-full justify-end gap-2"):
-          self.reload_button = ui.button(f"{ICONS['reload'][0]} Reload", on_click=self.reload).props('no-caps data-testid="health-reload"')
+          self.reload_button = ui.button(f"{ICONS['reload'][0]} Reload", on_click=busy_click(self.reload)).props('no-caps data-testid="health-reload"')
           ui.button("Close", on_click=self.dialog.close).props("no-caps flat")
     ends = [self.view.hub.subscribe(self.client, self.uid, "overview", self.overview_said), T.closes_with_tab(self.view, self.uid, self.dialog)]
     try:

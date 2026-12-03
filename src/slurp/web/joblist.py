@@ -145,6 +145,10 @@ class JobList:
         self.load_spin.visible = False
         self.load = ui.label("").classes("text-amber-9")
       self.no_slurm = ui.markdown("").classes("q-pa-lg text-center text-grey-7 w-full")
+      with ui.column().classes("w-full gap-2 q-pa-sm").props('data-testid="jobs-skeleton"') as self.skeleton: # (the first load: rows to come)
+        for width in (100, 92, 97, 85, 95, 88):
+          ui.skeleton("text", height="18px").style(f"width: {width}%")
+      self.skeleton.visible = False
       self.table = ui.table(columns=[], rows=[], row_key="key", selection="multiple", pagination={"rowsPerPage": 0},
                             on_select=lambda e: self.marks_changed()) \
         .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 230px)"')
@@ -250,6 +254,9 @@ class JobList:
     self.stale.text = stale or ""
     self.load.text = joblist.load_text(cluster, "", HINTS)
     loading = cluster.loader is not None
+    first = loading and cluster.updated is None and not cluster.jobs and not cluster.no_slurm
+    if self.skeleton.visible != first: # (nothing loaded yet: grey rows where the jobs will be)
+      self.skeleton.visible = first
     if self.load_spin.visible != loading: # (a load runs: a spinner, the table's bar; its rows stay)
       self.load_spin.visible = loading
       if loading:

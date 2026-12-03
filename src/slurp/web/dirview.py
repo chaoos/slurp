@@ -16,6 +16,7 @@ from .files import connection, label_of, reachable, ready
 from .joblist import HEADER_CELL, PARTS_CELL, STYLE_CLASS
 from .help import help_button, help_corner
 from .toast import toast
+from .busy import busy_click
 
 FOLLOW_EVERY = 2.0 # seconds between listings while following (the TUI's)
 SEARCH_PAUSE = 0.5 # seconds of no typing before a search in the subdirectories starts (the TUI's)
@@ -108,10 +109,10 @@ class DirView:
           .tooltip("The directory: edit and Enter to go there (~ is your home)")
         self.path_field.on("keydown.enter", self.path_submitted)
         self.places_box = ui.row().classes("items-center gap-1 no-wrap")
-        ui.button(f"{ICONS['shell'][0]} Shell here", on_click=self.shell_here).props("no-caps dense flat").tooltip(SHELL_TIP)
+        ui.button(f"{ICONS['shell'][0]} Shell here", on_click=busy_click(self.shell_here)).props("no-caps dense flat").tooltip(SHELL_TIP)
         help_button("DirScreen")
       with ui.row().classes("items-center w-full gap-3"):
-        ui.button(f"{ICONS['reload'][0]} Reload", on_click=self.reload).props("no-caps dense")
+        ui.button(f"{ICONS['reload'][0]} Reload", on_click=busy_click(self.reload)).props("no-caps dense")
         self.follow_box = ui.checkbox("Follow", on_change=self.follow_changed).props("dense") \
           .tooltip("list it again every 2 s, while it is shown")
         self.hidden_box = ui.checkbox("Hidden files", value=True, on_change=self.hidden_changed).props("dense")
@@ -210,6 +211,7 @@ class DirView:
     else:
       self.show_parts(files.dir_status(count, self.entries, self.this, text, self.following, follow_hint=""))
     self.stop_button.visible = self.searching is not None
+    self.table.props(remove="loading") # (listed: the table's bar goes)
 
   def show_parts(self, pairs):
     from nicegui import ui
@@ -220,6 +222,8 @@ class DirView:
 
   def show_status_text(self, text):
     self.show_parts([(text, "")])
+    if text == "listing …": # (the table's bar while it lists; its rows stay until the new ones are there)
+      self.table.props("loading")
 
   def sort_by(self, column):
     if column not in dict(files.DIR_COLUMNS):
@@ -317,7 +321,7 @@ class DirView:
     self.places_box.clear()
     with self.places_box:
       for label, path in places:
-        ui.button(label, on_click=lambda _, p=path: self.go_path(p)).props("no-caps dense outline").tooltip(path)
+        ui.button(label, on_click=busy_click(lambda p=path: self.go_path(p))).props("no-caps dense outline").tooltip(path)
 
   def shell_here(self):
     """A shell of this browser's in this directory, in a subtab: the login shell of the tab's cluster (or this

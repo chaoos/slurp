@@ -8,6 +8,7 @@ from ..cluster import remote
 from ..state import PRESETS
 from .job_diagnostics import not_connected, notify, work_connection
 from .jobview import SECTION
+from .busy import busy_click
 
 
 class NodesSection:
@@ -22,7 +23,7 @@ class NodesSection:
         self.cmd = ui.input(placeholder="command, e.g. nvidia-smi").props("dense").classes("grow")
         self.cmd.on("keydown.enter", self.run_pressed)
         self.node = ui.select({"": "all nodes"}, value="").props("dense options-dense").classes("w-56")
-        ui.button("Run", on_click=self.run_pressed).props("no-caps dense")
+        ui.button("Run", on_click=busy_click(self.run_pressed)).props("no-caps dense")
       with ui.row().classes("items-center gap-2"):
         for name, cmd in PRESETS.items():
           ui.button(name, on_click=lambda cmd=cmd: self.preset(cmd)).props("no-caps dense flat")

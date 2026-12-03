@@ -19,6 +19,7 @@ from .. import categoryview as CV
 from ..cluster import categories as cat
 from . import tabs as T
 from .help import help_corner
+from .busy import busy_click
 
 # where the TUI's texts name its keys, the web names its controls (drafts, for Roman's OK): the terminal's On / off is
 # its Space; the rest are the web's own words where the terminal has none (it shows one view only)
@@ -95,11 +96,11 @@ class RulesList:
         flat = "no-caps dense flat"
         label = lambda key: CV.RULE_BUTTONS[key][0]
         self.buttons = {
-          "new": ui.button(sym("new_script", label("new")), on_click=self.new).props(flat).tooltip(CV.rule_tip("new", web=True)),
+          "new": ui.button(sym("new_script", label("new")), on_click=busy_click(self.new)).props(flat).tooltip(CV.rule_tip("new", web=True)),
           "edit": ui.button(sym("edit", label("edit")), on_click=lambda: self.edit()).props(flat).tooltip(CV.rule_tip("edit", web=True)),
-          "toggle": ui.button(TOGGLE[0], on_click=self.toggle).props(flat).tooltip(TOGGLE[1]),
-          "delete": ui.button(label("delete"), on_click=self.delete, color="negative").props(flat).tooltip(CV.rule_tip("delete", web=True)),
-          "apply": ui.button(label("apply"), on_click=self.apply, color="primary").props("no-caps dense").tooltip(CV.rule_tip("apply", web=True)),
+          "toggle": ui.button(TOGGLE[0], on_click=busy_click(self.toggle)).props(flat).tooltip(TOGGLE[1]),
+          "delete": ui.button(label("delete"), on_click=busy_click(self.delete), color="negative").props(flat).tooltip(CV.rule_tip("delete", web=True)),
+          "apply": ui.button(label("apply"), on_click=busy_click(self.apply), color="primary").props("no-caps dense").tooltip(CV.rule_tip("apply", web=True)),
         }
       columns = [{"name": key, "label": text, "field": key, "align": "left"} for key, text in CV.RULE_COLUMNS]
       self.table = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
@@ -366,7 +367,7 @@ class RuleForm:
       self.error = ui.label("").classes("text-red-8").style("white-space: pre-wrap").props('data-testid="rule-error"')
       with ui.row().classes("w-full justify-end gap-2"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
-        self.save_button = ui.button("Save", on_click=self.save, color="primary").props("no-caps")
+        self.save_button = ui.button("Save", on_click=busy_click(self.save), color="primary").props("no-caps")
     for element in (self.pattern, self.path, self.scope, self.on):
       element.on_value_change(lambda _e: self.changed())
     for element in (self.pattern, self.path): # (as the terminal: Enter in them is Save)

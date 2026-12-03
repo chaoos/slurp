@@ -60,7 +60,9 @@ class MarkdownView:
           ui.space()
           ui.button(f"{RELOAD} Reload", on_click=self.reload).props("no-caps dense flat").tooltip("read the file again")
           help_button("MarkdownScreen")
-        self.note = ui.label("reading …").classes("text-grey-7")
+        with ui.row().classes("items-center gap-2") as self.note_row:
+          self.spin = ui.spinner(size="1em")
+          self.note = ui.label("reading …").classes("text-grey-7")
         with ui.row().classes("w-full no-wrap gap-4 items-start"):
           self.toc = ui.column().classes("gap-0 shrink-0").style("width: 16rem; max-height: 75vh; overflow: auto")
           # (rendered in a worker: the HTML set as ui.markdown's own, still sanitized in the browser)
@@ -83,12 +85,13 @@ class MarkdownView:
       if result is None:
         return
       error, html, headings = result
+      self.spin.visible = False
       if error: # (said, also in its place: the subtab is not left empty)
         self.note.text = error
         toast(error, type="negative")
         return
       self.show(html, headings)
-    self.note.visible = True
+    self.note.visible = self.spin.visible = True
     remote.in_background(self.scheduler, read, got, group="reload", name=f"reading {path}", connection=files.connection(self.panel))
 
   def show(self, html, headings):

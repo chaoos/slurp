@@ -7,6 +7,7 @@ windows over the transfer's, Esc goes back)."""
 from .. import transferview as TV
 from .joblist import STYLE_CLASS
 from .help import help_button
+from .busy import busy_click
 
 RESULT_CELL = '<q-td :props="props" :class="props.row.result_c">{{ props.value }}</q-td>'
 
@@ -37,7 +38,7 @@ class RunsView:
           self.head = ui.element("div").props('data-testid="run-head"')
           help_button("TransferRunScreen")
         with ui.row():
-          self.job = ui.button(sym("jobs", "Its job"), on_click=self.open_job).props("no-caps dense outline").classes("q-px-sm") \
+          self.job = ui.button(sym("jobs", "Its job"), on_click=busy_click(self.open_job)).props("no-caps dense outline").classes("q-px-sm") \
             .tooltip(TV.tip("run-job"))
         self.facts = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline")
         self.stats_title = ui.label("rsync's statistics").classes(SECTION)

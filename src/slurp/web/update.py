@@ -6,6 +6,7 @@ for updates (the ☰ menu) asks PyPI now (the app, in a thread). The words are u
 
 from .. import update
 from ..resources.icons import ICONS
+from .busy import busy_click
 
 
 def add_update_button(view):
@@ -78,7 +79,7 @@ async def open_update(view, version=None):
         await view.core.update_skip(version, by=by(view), page=view.client.id)
         dialog.close()
         tell(update.skipped_text(version), timeout=5)
-      ui.button(update.SKIP, on_click=skip).props("no-caps flat").tooltip(update.SKIP_TIP)
+      ui.button(update.SKIP, on_click=busy_click(skip)).props("no-caps flat").tooltip(update.SKIP_TIP)
       ui.button("Close", on_click=dialog.close).props("no-caps flat")
       ui.button(f"{ICONS['copy'][0]} {update.COPY}", on_click=lambda: copy_text(info["command"], "the update command")).props("no-caps")
   dialog.open()

@@ -302,11 +302,15 @@ class ActionsBar:
     self.shown = None # (what the tab's categories said of the job when it was shown: its category, notes, why it was
                       # cancelled)
     self.results = PageScheduler(view.client) # (what Restart and Run array submit: said also once the view is closed)
-    def button(label, on_click, tooltip=None, **kw):
-      b = ui.button(label, on_click=on_click, **kw).props("no-caps dense" if kw else "no-caps dense outline")
+    from .busy import busy_click
+    def button(label, on_click, tooltip=None, until=None, **kw): # (its spinner turns while it asks and does)
+      b = ui.button(label, on_click=busy_click(on_click, until=until), **kw).props("no-caps dense" if kw else "no-caps dense outline")
       return b.tooltip(tooltip) if tooltip else b
+    def cancelled(done): # (Cancel job: until the job shows it, no longer queued or running)
+      job = view.job
+      return not done or job is None or not (job.queued or job.running)
     with ui.row().classes("items-center gap-2") as self.row:
-      self.cancel = button(sym("cancel_job", "Cancel job"), self.cancel_pressed, color="negative")
+      self.cancel = button(sym("cancel_job", "Cancel job"), self.cancel_pressed, until=cancelled, color="negative")
       self.restart = button(sym("restart", "Restart job"), self.restart_pressed, color="primary")
       self.run_array = button(sym("restart", "Run array"), self.run_array_pressed, "submit the array again with another range")
       self.array = button(sym("array", "Array"), self.array_pressed, "all tasks of the array by state, to copy or cancel")
@@ -377,7 +381,7 @@ class ActionsBar:
   # ---- the buttons
   async def cancel_pressed(self):
     from .cancel import cancel_job
-    await cancel_job(self.view)
+    return await cancel_job(self.view)
 
   async def restart_pressed(self):
     """Restart job: what Slurm kept of the submission and the array ids to retry, the dialog, then sbatch again (with

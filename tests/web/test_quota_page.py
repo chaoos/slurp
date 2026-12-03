@@ -91,8 +91,8 @@ def test_quota(check, core, caplog):
     await until(core, lambda: len(asks(core)) == 2, 2)
     emit(button(d, "↻ Reload"), "click", {})
     await until(core, lambda: False, 0.2)
-    check("Reload: asked again (not twice while it asks), loading said", len(asks(core)) == 2 and title(d) == "◔ Quota on daint · loading …"
-          and body(d) == SV.QUOTA_ASKING)
+    check("Reload: asked again (not twice while it asks), loading said; the last answer stays, dimmed", len(asks(core)) == 2
+          and title(d) == "◔ Quota on daint · loading …" and "$SCRATCH = /scratch/me" in body(d) and "slurp-busy" in by_testid(d, "quota-info").classes)
     emit(button(d, "Close"), "click", {})
     ok = await until(core, lambda: not dialogs(user) and stops(core) == [("quota_stop", viewer)], 2)
     check("Close while it asks: its ask aborted (quota_stop)", ok, stops(core))

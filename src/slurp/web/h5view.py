@@ -18,6 +18,7 @@ from ..resources.icons import ICONS
 from . import files
 from .help import help_button
 from .job_actions import STYLES, show_parts, tell
+from .busy import busy_click
 
 RELOAD = ICONS["reload"][0]
 PAGING = [("Rows ↑", -1, 0), ("Rows ↓", 1, 0), ("Cols ←", 0, -1), ("Cols →", 0, 1)] # (the terminal's bindings' words)
@@ -77,7 +78,7 @@ class H5View:
         with ui.row().classes("items-center gap-2 w-full no-wrap"):
           self.status = ui.label("").style("word-break: break-all")
           ui.space()
-          self.reload_button = ui.button(f"{RELOAD} Reload", on_click=self.reload).props("no-caps dense flat") \
+          self.reload_button = ui.button(f"{RELOAD} Reload", on_click=busy_click(self.reload)).props("no-caps dense flat") \
             .tooltip("open the file again (e.g. while a job writes it)")
           help_button("H5Screen")
         with ui.row().classes("w-full no-wrap gap-4 items-start") as self.body:
@@ -91,7 +92,7 @@ class H5View:
             with ui.row().classes("items-center gap-2 w-full no-wrap") as self.selection_row:
               self.selection = ui.input(placeholder=HV.SELECTION_PLACEHOLDER).props("dense clearable").classes("grow")
               self.selection.on("keydown.enter", self.apply_selection)
-              ui.button("Apply", on_click=self.apply_selection).props("no-caps dense flat")
+              ui.button("Apply", on_click=busy_click(self.apply_selection)).props("no-caps dense flat")
             self.selection_row.visible = False
             with ui.row().classes("items-center gap-2 w-full") as self.paging:
               self.page_status = ui.element("div").classes("grow")

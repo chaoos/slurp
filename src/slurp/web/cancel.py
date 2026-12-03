@@ -150,7 +150,7 @@ async def cancel_job(view):
   choices = cancel.job_choices(job, list(cluster.jobs.values())) if cluster is not None else []
   answer = await CancelDialog(plan["title"], plan["message"], plan["ok"], choices, view.panel).ask()
   if answer is None:
-    return
+    return None
   gone = lambda: view.box.is_deleted
   def kept():
     if not gone():
@@ -158,6 +158,7 @@ async def cancel_job(view):
   done = await view.core.cancel(view.uid, plan, answer["reason"], on_page(view.client, notify), on_page(view.client, kept))
   if done and not gone():
     view.load(refresh_job=True)
+  return done
 
 
 async def cancel_array(view, pending):

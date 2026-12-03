@@ -22,6 +22,7 @@ from . import links
 from .joblist import STYLE_CLASS
 from .links import tell
 from .help import help_corner
+from .busy import busy_click
 
 # where the TUI's texts name its keys or its windows, the web names its own (drafts, for Roman's OK); what a page says
 # of the terminal and of itself in the link's own texts is linkview's (web=True)
@@ -97,10 +98,10 @@ class LinkWindow:
             ui.label(LV.CLOUDFLARE_COPY).classes("text-amber-9").props('data-testid="cloudflare-note"')
           self.commands = ui.column().classes("w-full gap-2").props('data-testid="link-commands"')
         with ui.row().classes("w-full justify-end gap-2"):
-          self.password = ui.button("New password", on_click=self.new_password).props("no-caps flat").tooltip(LV.TIPS["password"])
+          self.password = ui.button("New password", on_click=busy_click(self.new_password)).props("no-caps flat").tooltip(LV.TIPS["password"])
           self.password.visible = False
-          self.extend = ui.button("Extend lifetime…", on_click=self.extend_it).props("no-caps flat").tooltip(LV.TIPS["extend"])
-          self.revoke = ui.button(sym("revoke", "Revoke"), on_click=self.revoke_it, color="negative").props("no-caps flat").tooltip(LV.TIPS["revoke"])
+          self.extend = ui.button("Extend lifetime…", on_click=busy_click(self.extend_it)).props("no-caps flat").tooltip(LV.TIPS["extend"])
+          self.revoke = ui.button(sym("revoke", "Revoke"), on_click=busy_click(self.revoke_it), color="negative").props("no-caps flat").tooltip(LV.TIPS["revoke"])
           ui.button("Close", on_click=self.dialog.close, color="primary").props("no-caps").tooltip(CLOSE_TIP)
         self.timer = ui.timer(1.0, self.draw) # (its times are counted here: nothing is published for them)
       self.end = links.subscribe(self.view, self.draw)
@@ -159,9 +160,9 @@ class LinkWindow:
           ui.label(LV.HELPER_TITLE).classes("text-weight-bold")
           ui.label(LV.helper_note(link, web=True)).classes("text-grey-7")
           with ui.row().classes("gap-2"):
-            ui.button("Open on my computer", on_click=self.open_helper, color="primary").props("no-caps dense").classes("q-px-sm")
+            ui.button("Open on my computer", on_click=busy_click(self.open_helper), color="primary").props("no-caps dense").classes("q-px-sm")
             ui.button(sym("copy", "Copy helper link"), on_click=lambda: self.copy("helper")).props("no-caps dense outline").classes("q-px-sm")
-            ui.button("Set up the helper…", on_click=self.set_up_helper).props("no-caps dense outline").classes("q-px-sm")
+            ui.button("Set up the helper…", on_click=busy_click(self.set_up_helper)).props("no-caps dense outline").classes("q-px-sm")
           # (what happens next is said here, not in a notification: it would lie over the window's buttons)
           self.helper_said = ui.label("").classes("text-green-8").props('data-testid="link-helper-said"')
           self.helper_said.visible = False

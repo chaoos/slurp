@@ -17,6 +17,7 @@ from ..diagnostics import plot_note
 from .joblist import symbol
 from .transfers import subtab_of
 from .help import help_button
+from .busy import busy_click
 
 # where the TUI's texts name its keys, the web names its controls or says nothing (drafts, for Roman's OK): the
 # buttons' tooltips are the terminal's without their keys (transferview.tip); over the runs: no Enter
@@ -66,7 +67,7 @@ class TransferView:
     self.reloading = False
     self.buttons, self.cards = {}, {}
     def button(name, label, icon, on_click, color=None, tip=None):
-      b = ui.button(sym(icon, label), on_click=on_click, color=color).props("no-caps dense" + (" outline" if color is None else "")).classes("q-px-sm")
+      b = ui.button(sym(icon, label), on_click=busy_click(on_click), color=color).props("no-caps dense" + (" outline" if color is None else "")).classes("q-px-sm")
       with b:
         b.tip = ui.tooltip(tip or TV.tip(name))
       self.buttons[name] = b

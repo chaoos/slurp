@@ -114,7 +114,7 @@ class TabPanel(SubtabPanel):
     with ui.column().classes("w-full gap-2") as self.box:
       with ui.row().classes("items-center gap-3") as self.connect_bar:
         self.connect_note = ui.markdown("")
-        self.connect_button = ui.button("Connect", on_click=self.connect).props("no-caps")
+        self.connect_button = ui.button("Connect", on_click=lambda e: self.connect(e)).props("no-caps") # (e: the click, its sender spins)
       from .tabs import through_cloudflare # (a passphrase, a password, a code is typed in it: said in a page that came through Cloudflare)
       self.login = LoginView(view.core, view.hub, view.client, uid, on_change=self.refresh, cloudflare=lambda: through_cloudflare(view))
       self.login.card.visible = False

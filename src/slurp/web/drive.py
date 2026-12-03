@@ -11,6 +11,7 @@ titles (decision 4 of M4)."""
 
 from .. import linkview as LV
 from .help import help_corner
+from .busy import busy_click
 
 # where the TUI's texts name a key or a window of the terminal, the web names its own controls (drafts, for Roman's OK)
 MOUNT_TIP = "choose the directory and where it is mounted, and mount"
@@ -73,10 +74,10 @@ def drive_section(view, uid, box):
     with ui.row().classes("items-center gap-2"):
       flat = "no-caps dense"
       buttons = {
-        "mount": ui.button(sym("drive", "Mount…"), on_click=mount, color="primary").props(flat).classes("q-px-sm").tooltip(MOUNT_TIP),
-        "unmount": ui.button("Unmount", on_click=unmount).props(flat + " outline").classes("q-px-sm"),
-        "remount": ui.button("Remount", on_click=remount).props(flat + " outline").classes("q-px-sm").tooltip(LV.DRIVE_TIPS["remount"]),
-        "force": ui.button("Force unmount", on_click=force, color="negative").props(flat + " outline").classes("q-px-sm").tooltip(LV.DRIVE_TIPS["force"]),
+        "mount": ui.button(sym("drive", "Mount…"), on_click=busy_click(mount), color="primary").props(flat).classes("q-px-sm").tooltip(MOUNT_TIP),
+        "unmount": ui.button("Unmount", on_click=busy_click(unmount)).props(flat + " outline").classes("q-px-sm"),
+        "remount": ui.button("Remount", on_click=busy_click(remount)).props(flat + " outline").classes("q-px-sm").tooltip(LV.DRIVE_TIPS["remount"]),
+        "force": ui.button("Force unmount", on_click=busy_click(force), color="negative").props(flat + " outline").classes("q-px-sm").tooltip(LV.DRIVE_TIPS["force"]),
       }
 
   def redraw():
@@ -213,8 +214,8 @@ async def drive_window(view, uid):
         read_only = ui.switch(value=bool(first["read_only"]))
       state = ui.element("div").props('data-testid="drive-state"')
       with ui.row().classes("w-full justify-end gap-2"):
-        unmount = ui.button("Unmount", on_click=unmount_it, color="negative").props("no-caps")
-        mount = ui.button("Mount here", on_click=mount_here, color="primary").props("no-caps")
+        unmount = ui.button("Unmount", on_click=busy_click(unmount_it), color="negative").props("no-caps")
+        mount = ui.button("Mount here", on_click=busy_click(mount_here), color="primary").props("no-caps")
       unmount.visible = False
       if reason:
         read_only.disable()

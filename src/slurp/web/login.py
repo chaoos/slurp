@@ -6,6 +6,7 @@ the login's screen in the app answers those already (a second answer would reach
 
 import codecs
 import re
+from .busy import busy_click
 
 # xterm.js's answers: device attributes (\e[?…c, \e[>…c), the cursor position (\e[r;cR), colours (OSC 10/11 rgb:…)
 ANSWERS = re.compile(r"\x1b\[[?>][\d;]*c|\x1b\[\d+;\d+R|\x1b\]\d+;rgb:[0-9a-fA-F/]+(?:\x07|\x1b\\)")
@@ -30,9 +31,9 @@ class LoginView:
         self.title = ui.label("").classes("font-bold")
         self.state = ui.label("").classes("text-grey-7")
         ui.space()
-        self.again = ui.button("Log in again", on_click=self.log_in_again).props("flat dense no-caps")
+        self.again = ui.button("Log in again", on_click=busy_click(self.log_in_again)).props("flat dense no-caps")
         self.again.visible = False
-        ui.button("✕", on_click=self.give_up).props("flat dense").tooltip("close the login: this gives up the connection")
+        ui.button("✕", on_click=busy_click(self.give_up)).props("flat dense").tooltip("close the login: this gives up the connection")
       from .tabs import cloudflare_note # (a passphrase, a password, a one-time code is typed below: decision L1.10 of M5)
       self.note = cloudflare_note()
       self.note.visible = False

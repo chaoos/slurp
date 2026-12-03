@@ -22,6 +22,7 @@ from .. import transferview as TV, transferwizard as TW
 from ..transfer import model as M
 from .joblist import STYLE_CLASS
 from .help import help_corner
+from .busy import busy_click
 
 STYLES = {**STYLE_CLASS, "dim italic": "text-grey-6 text-italic"}
 WARNING_BOX = "border: 1px solid var(--s-warn); border-radius: 4px; padding: 4px 8px"
@@ -295,7 +296,7 @@ class Wizard:
     with ui.row().classes("items-center w-full no-wrap gap-2"):
       self.src_path = ui.input(placeholder=SOURCE_PLACEHOLDER).props("dense").classes("col-grow")
       self.src_path.on("keydown.enter", self.src_typed)
-      self.src_browse = ui.button("Browse…", on_click=self.src_browse_pressed).props("no-caps dense flat")
+      self.src_browse = ui.button("Browse…", on_click=busy_click(self.src_browse_pressed)).props("no-caps dense flat")
       self.src_remove = ui.button("Remove the last", on_click=self.src_remove_pressed).props("no-caps dense flat")
 
   def build_dest(self):
@@ -304,7 +305,7 @@ class Wizard:
     self.dst_row = self.side_row("dst", "To")
     with ui.row().classes("items-center w-full no-wrap gap-2"):
       self.dst_path = ui.input(value=self.dest_path, placeholder="the destination folder", on_change=self.dst_typed).props("dense").classes("col-grow")
-      self.dst_browse = ui.button("Browse…", on_click=self.dst_browse_pressed).props("no-caps dense flat")
+      self.dst_browse = ui.button("Browse…", on_click=busy_click(self.dst_browse_pressed)).props("no-caps dense flat")
     self.dst_places = ui.row().classes("items-center gap-1")
     self.dst_preview = ui.label("").classes("text-grey-7").style("white-space: pre-wrap")
 
@@ -341,7 +342,7 @@ class Wizard:
       ui.label("How it logs in").classes("text-weight-bold")
       self.login = ui.radio({login: label for login, label in M.LOGINS.items()}, on_change=self.login_set).props("dense")
       with ui.row().classes("items-center gap-2") as self.login_row:
-        ui.button("Log in now…", on_click=self.login_now).props("no-caps dense").tooltip(TW.LOGIN_NOW_TIP)
+        ui.button("Log in now…", on_click=busy_click(self.login_now)).props("no-caps dense").tooltip(TW.LOGIN_NOW_TIP)
         self.login_state = ui.label("")
       self.key_warning = ui.label("").classes(STYLES["yellow"]).style(WARNING_BOX)
     self.globus = parts_box()

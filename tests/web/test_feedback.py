@@ -126,3 +126,37 @@ def test_light_or_dark_in_the_web_ui(check, core, tmp_path, monkeypatch):
       await asyncio.sleep(0.05)
     check("saved by any view: the page follows at once", view.dark.value is True)
   simulate(core, scenario)
+
+def test_a_busy_click(check, core):
+  from test_pages import simulate
+  async def scenario(user, server):
+    from nicegui import ui
+
+    from nicekit import emit
+    await user.open("/")
+    gate, runs, shown = asyncio.Event(), [], {"done": False}
+    async def work():
+      runs.append("ran")
+      await gate.wait()
+      return "answer"
+    def at_once():
+      runs.append("at once")
+    with user.client:
+      slow = ui.button("Slow", on_click=busy.busy_click(work, until=lambda value: value == "answer" and shown["done"]))
+      quick = ui.button("Quick", on_click=busy.busy_click(at_once))
+    emit(slow, "click", {})
+    emit(slow, "click", {}) # (a double click)
+    await asyncio.sleep(0.1)
+    check("a coroutine: its button busy at once, a second click does nothing", runs == ["ran"] and "loading" in slow.props, (runs, slow.props))
+    emit(quick, "click", {})
+    check("what does its work at once: done at once, never busy", runs == ["ran", "at once"] and "loading" not in quick.props)
+    gate.set()
+    await asyncio.sleep(0.4)
+    check("answered, the change not shown yet: still busy", "loading" in slow.props)
+    shown["done"] = True
+    for _ in range(20):
+      if "loading" not in slow.props:
+        break
+      await asyncio.sleep(0.05)
+    check("…shown: as before", "loading" not in slow.props and not busy.is_busy(slow))
+  simulate(core, scenario)

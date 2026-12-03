@@ -17,6 +17,7 @@ from types import SimpleNamespace
 from .. import categoryview as CV, joblist
 from .joblist import parts, with_symbol
 from .help import help_button, help_corner
+from .busy import busy_click
 
 # where the TUI's texts name its keys or have none, the web's (drafts, for Roman's OK)
 GONE = "the category {} is not there any more (another view changed the categories)"
@@ -135,9 +136,9 @@ class CategoriesView:
             .classes("w-full").style("max-height: calc(100vh - 260px); overflow: auto")
           self.tree.add_slot("default-header", TREE_NODE)
           with ui.row().classes("gap-1"):
-            self.new = ui.button(CV.BUTTONS["new"][0], on_click=self.new_pressed).props(flat).tooltip(CV.tip("new", web=True))
-            self.rename = ui.button(CV.BUTTONS["rename"][0], on_click=self.rename_pressed).props(flat).tooltip(CV.tip("rename", web=True))
-            self.delete = ui.button(CV.BUTTONS["delete"][0], on_click=self.delete_pressed, color="negative").props(flat) \
+            self.new = ui.button(CV.BUTTONS["new"][0], on_click=busy_click(self.new_pressed)).props(flat).tooltip(CV.tip("new", web=True))
+            self.rename = ui.button(CV.BUTTONS["rename"][0], on_click=busy_click(self.rename_pressed)).props(flat).tooltip(CV.tip("rename", web=True))
+            self.delete = ui.button(CV.BUTTONS["delete"][0], on_click=busy_click(self.delete_pressed), color="negative").props(flat) \
               .tooltip(CV.tip("delete", web=True))
         with ui.column().classes("col gap-2 min-w-0"):
           self.info = ui.element("div").classes("w-full").props('data-testid="categories-info"')
@@ -147,18 +148,18 @@ class CategoriesView:
             self.notes.on("click", self.note_link, js_handler=NEW_TAB)
           self.notes_box.visible = False
           with ui.row().classes("items-center gap-2"):
-            self.reload = ui.button(sym("reload", CV.BUTTONS["reload"][0]), on_click=self.reload_pressed, color="primary") \
+            self.reload = ui.button(sym("reload", CV.BUTTONS["reload"][0]), on_click=busy_click(self.reload_pressed), color="primary") \
               .props("no-caps dense").tooltip(CV.tip("reload", web=True))
             self.in_list = ui.button(CV.BUTTONS["list"][0], on_click=self.in_list_pressed).props(flat).tooltip(CV.tip("list", web=True))
-            self.categorize = ui.button(CV.categorize_label(0), on_click=self.categorize_pressed).props(flat) \
+            self.categorize = ui.button(CV.categorize_label(0), on_click=busy_click(self.categorize_pressed)).props(flat) \
               .tooltip(CV.tip("categorize", web=True))
-            self.take_out = ui.button(CV.take_out_label(0), on_click=self.take_out_pressed, color="warning").props(flat) \
+            self.take_out = ui.button(CV.take_out_label(0), on_click=busy_click(self.take_out_pressed), color="warning").props(flat) \
               .tooltip(CV.tip("take_out", web=True))
-            self.notes_edit = ui.button(CV.BUTTONS["notes"][0], on_click=self.notes_pressed).props(flat).tooltip(CV.tip("notes", web=True))
-            self.rules = ui.button(CV.BUTTONS["rules"][0], on_click=self.rules_pressed).props(flat).tooltip(CV.tip("rules", web=True))
+            self.notes_edit = ui.button(CV.BUTTONS["notes"][0], on_click=busy_click(self.notes_pressed)).props(flat).tooltip(CV.tip("notes", web=True))
+            self.rules = ui.button(CV.BUTTONS["rules"][0], on_click=busy_click(self.rules_pressed)).props(flat).tooltip(CV.tip("rules", web=True))
             help_button("CategoriesScreen")
           with ui.row().classes("items-center gap-2"):
-            self.hide = ui.button(CV.BUTTONS["hide"][0], on_click=self.hide_pressed).props(flat).tooltip(CV.tip("hide", web=True))
+            self.hide = ui.button(CV.BUTTONS["hide"][0], on_click=busy_click(self.hide_pressed)).props(flat).tooltip(CV.tip("hide", web=True))
           columns = [{"name": key, "label": label, "field": key, "align": "left", "sel": None} for key, label in CV.COLUMNS]
           self.table = ui.table(columns=columns, rows=[], row_key="key", selection="multiple", pagination={"rowsPerPage": 0},
                                 on_select=lambda e: self.marks_changed()) \

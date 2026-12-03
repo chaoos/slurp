@@ -15,6 +15,7 @@ from ..resources import icons
 from .cancel import cancel_array
 from .joblist import HEADER_CELL, PROGRESS_CELL, STYLE_CLASS
 from .toast import toast
+from .busy import busy_click
 
 IDS_CSS = ".slurp-ids u { cursor: pointer; }"
 # a click on an id (one element for all ids of a state, however many: the browser says which one)
@@ -80,10 +81,10 @@ class ArrayView:
             self.countdown = ui.button("⟳", on_click=self.panel.jobs.toggle_auto_refresh).props("flat dense no-caps") \
               .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
             help_button("ArrayScreen") # (its help: helptexts_web, the web's wording of the terminal's)
-          ui.button("⧉ Copy all ids", on_click=self.copy_all).props("no-caps dense outline")
-          ui.button("⊘ Cancel pending tasks", on_click=lambda: cancel_array(self, True), color="warning").props("no-caps dense") \
+          ui.button("⧉ Copy all ids", on_click=busy_click(self.copy_all)).props("no-caps dense outline")
+          ui.button("⊘ Cancel pending tasks", on_click=busy_click(lambda: cancel_array(self, True)), color="warning").props("no-caps dense") \
             .tooltip("scancel --state=PENDING: the tasks that have not started")
-          ui.button("⊘ Cancel the whole array", on_click=lambda: cancel_array(self, False), color="negative").props("no-caps dense") \
+          ui.button("⊘ Cancel the whole array", on_click=busy_click(lambda: cancel_array(self, False)), color="negative").props("no-caps dense") \
             .tooltip("scancel of the array job")
       with ui.tabs(value="states").props("dense no-caps align=left") as tabs:
         ui.tab(name="states", label="By state")

@@ -19,6 +19,7 @@ from ..newscript import LOG_IN_FIRST
 from .files import connection
 from .job_actions import answer_of, asking, command_editor, in_worker, integer_input, only_one, tell
 from .help import help_corner
+from .busy import busy_click
 
 WIDE = "width: min(110ch, 96vw); max-width: 96vw"
 FIELD = "dense outlined stack-label"
@@ -60,7 +61,7 @@ class InteractiveJobForm:
         self.result = ui.label("").classes("text-red-8").style("white-space: pre-wrap").props('data-testid="interactive-result"')
         with ui.row().classes("w-full justify-end gap-2"):
           ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
-          self.submit_button = ui.button("Submit", on_click=self.submit).props('no-caps data-testid="interactive-submit"')
+          self.submit_button = ui.button("Submit", on_click=busy_click(self.submit)).props('no-caps data-testid="interactive-submit"')
     self.scheduler = PageScheduler(self.view.client, self.dialog)
     self.pick.on_value_change(self.picked)
     for field in (self.account, self.partition, self.time, self.nodes, self.gpus, self.name):

@@ -12,6 +12,7 @@ from .. import jobprogress
 from ..cluster import remote
 from .job_diagnostics import not_connected, notify, work_connection
 from .jobview import SECTION
+from .busy import busy_click
 
 # where the TUI's help names its file chooser and a key, the web's names its controls (drafts, for Roman's OK)
 CHOOSER = (" in a dialog with the\n  directory listing, which shows the end of the file clicked and whether it has progress "
@@ -40,9 +41,9 @@ class ProgressSection:
       with ui.row().classes("items-center gap-2"):
         self.bar = ui.linear_progress(0, show_value=False, size="10px").style("width: 20rem")
         self.percent = ui.label("--%")
-        self.file_button = ui.button("Progress file…", on_click=self.choose_file).props("no-caps dense flat") \
+        self.file_button = ui.button("Progress file…", on_click=busy_click(self.choose_file)).props("no-caps dense flat") \
           .tooltip("choose the (log) file checked for n/N or M% lines, for this job")
-        self.stdout_button = ui.button("Use stdout", on_click=self.use_stdout).props("no-caps dense flat")
+        self.stdout_button = ui.button("Use stdout", on_click=busy_click(self.use_stdout)).props("no-caps dense flat")
         ui.button("?", on_click=self.help).props("no-caps dense flat") \
           .tooltip("what the progress is, what it needs (a file with progress lines), how the estimates are made")
       self.line = ui.label("").style("white-space: pre-wrap")

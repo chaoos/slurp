@@ -15,6 +15,7 @@ from .. import overviewview as OV
 from ..clusterinfo import HEALTH_STYLES
 from ..resources.icons import ICONS
 from .help import help_button
+from .busy import busy_click
 
 ASK_EVERY = 5 # seconds between the asks while it is shown (the app loads again when the answer is older than STALE)
 RELOAD_TIP = "ask the cluster again now" # (the terminal's r: a button here, a draft)
@@ -79,7 +80,7 @@ class OverviewView:
             ui.space()
             self.name = ui.label("").classes("text-weight-bold text-center").props('data-testid="overview-name"')
             ui.space()
-            ui.button(f"{ICONS['reload'][0]} Reload", on_click=self.reload).props('no-caps dense flat data-testid="overview-reload"').tooltip(RELOAD_TIP)
+            ui.button(f"{ICONS['reload'][0]} Reload", on_click=busy_click(self.reload)).props('no-caps dense flat data-testid="overview-reload"').tooltip(RELOAD_TIP)
             help_button("OverviewScreen")
           self.lines = {}
           for key, classes in (("about", "text-grey-7"), ("health", ""), ("ssh", ""), ("transfers", "cursor-pointer")):
@@ -89,17 +90,17 @@ class OverviewView:
             self.jobs = ui.button(f"{ICONS['jobs'][0]} Jobs", on_click=self.jobs_pressed).props('no-caps data-testid="overview-jobs"') \
               .tooltip(OV.tip("jobs", web=True))
             self.no_slurm = ui.label(OV.NO_SLURM).classes("text-amber-9").props('data-testid="overview-no-slurm"')
-            ui.button(f"{ICONS['quota'][0]} Quota", on_click=self.quota_pressed).props(f'{flat} data-testid="overview-quota"') \
+            ui.button(f"{ICONS['quota'][0]} Quota", on_click=busy_click(self.quota_pressed)).props(f'{flat} data-testid="overview-quota"') \
               .tooltip(OV.tip("quota", web=True))
-            ui.button(f"{ICONS['health'][0]} Health", on_click=self.health_pressed).props(f'{flat} data-testid="overview-info"') \
+            ui.button(f"{ICONS['health'][0]} Health", on_click=busy_click(self.health_pressed)).props(f'{flat} data-testid="overview-info"') \
               .tooltip(OV.tip("health", web=True))
           self.connect = ui.button(f"{ICONS['connect'][0]} Connect", on_click=self.connect_pressed).props('no-caps data-testid="overview-connect"') \
             .classes("q-mt-sm").tooltip(OV.tip("connect", web=True))
-          self.disconnect = ui.button(f"{ICONS['disconnect'][0]} Disconnect", on_click=self.disconnect_pressed) \
+          self.disconnect = ui.button(f"{ICONS['disconnect'][0]} Disconnect", on_click=busy_click(self.disconnect_pressed)) \
             .props(f'{flat} color=negative data-testid="overview-disconnect"').classes("q-mt-sm")
           with self.disconnect:
             self.disconnect_tip = ui.tooltip(OV.tip("disconnect", web=True))
-          self.config = ui.button(f"{ICONS['options'][0]} SSH settings…", on_click=self.config_pressed) \
+          self.config = ui.button(f"{ICONS['options'][0]} SSH settings…", on_click=busy_click(self.config_pressed)) \
             .props(f'{flat} data-testid="overview-config"').classes("q-mt-sm").tooltip(OV.tip("config", web=True))
           self.site = ui.element("div").classes("text-center text-grey-7 q-mt-sm").props('data-testid="overview-site"')
       self.timer = ui.timer(1.0, self.tick, active=False)

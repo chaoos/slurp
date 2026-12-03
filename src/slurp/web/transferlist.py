@@ -12,6 +12,7 @@ from .. import joblist, transferlist as TL, transferview as TV
 from .joblist import HEADER_CELL, PARTS_CELL, parts, symbol
 from .help import help_button
 from .toast import toast
+from .busy import busy_click
 
 # where the TUI's texts name its keys, the web names its controls or says nothing (drafts, for Roman's OK)
 HINTS = {"summary": "", "tabs": TL.HINTS["tabs"]} # (+ is in the header here too)
@@ -52,25 +53,25 @@ class TransferList:
     self.reloading = False
     with ui.column().classes("w-full gap-1") as self.box:
       with ui.row().classes("items-center gap-2 w-full"):
-        ui.button(sym("new_script", "New transfer"), on_click=self.new_transfer, color="primary").props("no-caps dense").classes("q-px-sm") \
+        ui.button(sym("new_script", "New transfer"), on_click=busy_click(self.new_transfer), color="primary").props("no-caps dense").classes("q-px-sm") \
           .tooltip("set up a transfer")
-        ui.button(sym("reload", "Reload"), on_click=self.reload).props("no-caps dense outline").classes("q-px-sm") \
+        ui.button(sym("reload", "Reload"), on_click=busy_click(self.reload)).props("no-caps dense outline").classes("q-px-sm") \
           .tooltip("ask again now: the runs on the clusters and at Globus, the endpoints")
         self.summary = ui.label("").classes("text-grey-7").props('data-testid="transfers-summary"')
         ui.space()
-        self.countdown = ui.button("⟳", on_click=self.toggle_auto_refresh).props("flat dense no-caps") \
+        self.countdown = ui.button("⟳", on_click=busy_click(self.toggle_auto_refresh)).props("flat dense no-caps") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
         help_button("TransfersScreen")
       with ui.row().classes("items-center gap-2 w-full") as self.actions: # (what acts on the row chosen)
         self.open_button = ui.button("Open", on_click=lambda: self.open(self.chosen)).props("no-caps dense flat") \
           .tooltip("its details, in a subtab (also: a click on its name)")
-        self.pause_button = ui.button(sym("suspended", "Pause"), on_click=self.pause, color="warning").props("no-caps dense flat") \
+        self.pause_button = ui.button(sym("suspended", "Pause"), on_click=busy_click(self.pause), color="warning").props("no-caps dense flat") \
           .tooltip("stop the run; Continue goes on")
-        self.continue_button = ui.button(sym("running", "Continue"), on_click=self.resume).props("no-caps dense flat") \
+        self.continue_button = ui.button(sym("running", "Continue"), on_click=busy_click(self.resume)).props("no-caps dense flat") \
           .tooltip("a new run: it goes on where it stopped")
-        self.run_button = ui.button(sym("reload", "Run now"), on_click=self.run_now).props("no-caps dense flat").tooltip("a run now")
-        self.edit_button = ui.button(sym("edit", "Edit…"), on_click=self.edit).props("no-caps dense flat").tooltip("its settings, in the wizard")
-        self.delete_button = ui.button(sym("cancel_job", "Delete"), on_click=self.delete, color="negative").props("no-caps dense flat") \
+        self.run_button = ui.button(sym("reload", "Run now"), on_click=busy_click(self.run_now)).props("no-caps dense flat").tooltip("a run now")
+        self.edit_button = ui.button(sym("edit", "Edit…"), on_click=busy_click(self.edit)).props("no-caps dense flat").tooltip("its settings, in the wizard")
+        self.delete_button = ui.button(sym("cancel_job", "Delete"), on_click=busy_click(self.delete), color="negative").props("no-caps dense flat") \
           .tooltip("its settings and history (not the files)")
       self.table = ui.table(columns=[], rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
         .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 280px)"')

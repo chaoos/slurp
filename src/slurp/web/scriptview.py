@@ -19,6 +19,7 @@ from .findings_list import FindingsList, fix_preview, mark_lines, show_parts
 from .job_actions import answer_of, asking, buttons, command_editor, sym, tell
 from .help import help_button, help_corner
 from .toast import toast
+from .busy import busy_click
 
 STATUS = "q-px-xs"
 # (the browser asks before a page with unsaved edits goes: a reload, closing its tab; its own words)
@@ -71,7 +72,7 @@ class ScriptView:
     with self.box:
       with ui.row().classes("items-center gap-2 w-full") as self.bar:
         def button(label, on_click, tooltip=None, **kw):
-          b = ui.button(label, on_click=on_click, **kw).props("no-caps dense")
+          b = ui.button(label, on_click=busy_click(on_click), **kw).props("no-caps dense")
           return b.tooltip(tooltip) if tooltip else b
         button(sym("check", "Check"), self.check,
                "all checks: the script, its paths, programs and quota on the cluster, then its environment (its module loads "

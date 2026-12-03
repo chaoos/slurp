@@ -16,6 +16,7 @@ import time
 from .. import linkview as LV
 from .joblist import parts, symbol
 from .help import help_corner
+from .busy import busy_click
 
 # where the TUI's texts name its keys or a click, the web names its controls or says nothing (drafts, for Roman's OK)
 TITLE = LV.LINKS_TITLE.replace(" (click one)", "")
@@ -97,7 +98,7 @@ class LinkList:
           flat = "no-caps dense flat"
           self.buttons = {
             "open": ui.button("Open", on_click=lambda: self.open(self.row.id)).props(flat).tooltip(TIPS["open"]),
-            "disconnect": ui.button(sym("disconnect", "Disconnect"), on_click=self.disconnect, color="negative").props(flat).tooltip(TIPS["disconnect"]),
+            "disconnect": ui.button(sym("disconnect", "Disconnect"), on_click=busy_click(self.disconnect), color="negative").props(flat).tooltip(TIPS["disconnect"]),
           }
         columns = [{"name": name, "label": label, "field": name, "align": "left"} for name, label in COLUMNS]
         self.table = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
