@@ -191,10 +191,15 @@ class TabPanel(SubtabPanel):
     self.jobs.centred = center # (its table and notes give way to Connect; its controls stay: since and scope can be set)
     self.jobs.refresh_status()
 
-  async def connect(self):
-    self.asked = True
-    if not await self.view.core.connect(self.uid):
-      self.asked = False
+  async def connect(self, event=None):
+    """Connect (here or the overview's: the clicked button's spinner turns until the tab shows connecting)"""
+    from .busy import busy
+    async with busy(getattr(event, "sender", None), until=lambda: not self.connect_button.visible or not self.asked) as first:
+      if not first:
+        return
+      self.asked = True
+      if not await self.view.core.connect(self.uid):
+        self.asked = False
 
   def show_jobs(self, filter=None):
     """The job list (its subtab, opened again if it was closed: the menu's Job list, the overview's Jobs, the terminal's

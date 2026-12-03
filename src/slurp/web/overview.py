@@ -262,8 +262,12 @@ class OverviewView:
     await open_health(self.panel)
 
   async def connect_pressed(self):
-    await self.panel.connect()
-    self.draw()
+    """Connect: its spinner turns until the tab shows connecting (Connect goes) or the app refused"""
+    from .busy import busy
+    async with busy(self.connect, until=lambda: not self.connect.visible or not self.panel.asked) as first:
+      if first:
+        await self.panel.connect()
+        self.draw()
 
   async def disconnect_pressed(self):
     """Disconnect (Abort while it logs in): the session ends (the views showing the tab are told by the app)"""

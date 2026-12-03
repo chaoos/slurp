@@ -496,6 +496,7 @@ class Slurp(TransfersTab, App):
     cluster.attempts, cluster.broken_at = 0, None
     self.login(cluster, show=False)
     self.refresh_status()
+    self.webui.core.tabs_changed() # (every page shows "connecting" at once, not with the next second)
     return True
 
   def login_again_from_view(self, cluster):

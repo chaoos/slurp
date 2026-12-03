@@ -1,0 +1,101 @@
+"""The web UI's feedback (web/toast.py, web/busy.py, web/theme.py, web/pages.py): every notification is a toast of
+one look (none goes to ui.notify by itself); a clicked control shows it waits and takes no second click, until the
+change shows; the page has the theme's tokens and the pill for a lost connection; the config is read again only when
+it changed."""
+import asyncio
+import json
+import pathlib
+import re
+
+import pytest
+
+pytest.importorskip("nicegui")
+
+from slurp import config  # noqa: E402
+from slurp.web import busy, pages, theme, toast  # noqa: E402
+
+
+def test_toasts_one_look(check):
+  quiet = toast.options()
+  check("a toast: at the bottom right, quiet, an icon of its kind, 4 s", quiet["position"] == "bottom-right" and quiet["timeout"] == 4000
+        and "slurp-toast-info" in quiet["classes"] and quiet["icon"] == "info", quiet)
+  check("…a warning: its icon, not Quasar's yellow", toast.options("warning")["icon"] == "warning" and "type" not in toast.options("warning"))
+  error = toast.options("negative", timeout=3000, caption="daint")
+  check("…an error: red, stays at least 9 s, with its caption", "slurp-toast-negative" in error["classes"] and error["timeout"] == 9000
+        and error["caption"] == "daint", error)
+  check("…where its caller says (the links' dialogs: bottom left)", toast.options(position="bottom-left")["position"] == "bottom-left")
+  web = pathlib.Path(toast.__file__).parent
+  direct = [p.name for p in web.glob("*.py") if p.name != "toast.py" and re.search(r"\bui\.notify\(", p.read_text())]
+  check("no view calls ui.notify by itself (toast does)", direct == [], direct)
+
+def test_the_page_has_the_theme_and_the_pill(check):
+  check("tokens for light and dark", ".body--light" in theme.CSS and ".body--dark" in theme.CSS and "--s-accent: #2f5fd0" in theme.CSS)
+  check("the accent is Quasar's primary", theme.colors() == {"primary": "#2f5fd0"})
+  check("the pill: shown while the socket is down, the page dimmed, NiceGUI's own popup hidden",
+        "body.slurp-down #slurp-down" in theme.CSS and "body.slurp-down #app" in theme.CSS and "#popup" in theme.CSS)
+  script = pages.GONE_SCRIPT
+  check("…the page's script says it and its return", json.dumps(pages.DOWN) in script and json.dumps(pages.BACK) in script
+        and "slurp-down" in script and "Quasar.Notify.create" in script)
+
+def test_the_config_is_read_again_only_when_it_changed(check, tmp_path, monkeypatch):
+  monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+  check("none: {}", config.load_config() == {})
+  config.update_config(refresh_seconds=30)
+  first = config.load_config()
+  first["refresh_seconds"] = 5 # (a caller's own copy)
+  check("read, and a copy of its own for each caller", config.load_config() == {"refresh_seconds": 30})
+  reads = []
+  real = open
+  def counting(path, *a, **k):
+    if str(path).endswith("config.json"):
+      reads.append(path)
+    return real(path, *a, **k)
+  monkeypatch.setattr("builtins.open", counting)
+  config.load_config()
+  config.load_config()
+  check("unchanged: not read again", reads == [], reads)
+  monkeypatch.setattr("builtins.open", real)
+  config.update_config(auto_refresh=False)
+  check("changed: read again", config.load_config() == {"refresh_seconds": 30, "auto_refresh": False})
+  pathlib.Path(config.config_path()).unlink()
+  check("gone: {}", config.load_config() == {})
+
+def test_a_busy_button(check, core):
+  from test_pages import simulate
+  async def scenario(user, server):
+    from nicegui import ui
+    await user.open("/")
+    with user.client:
+      button = ui.button("Go")
+      other = ui.input("x")
+      box = ui.element("div")
+    runs, gate, shown = [], asyncio.Event(), {"done": False}
+    async def press():
+      async with busy.busy(button, other, fade=box, until=lambda: shown["done"]) as first:
+        if not first:
+          runs.append("refused")
+          return
+        runs.append("ran")
+        await gate.wait()
+    first = asyncio.ensure_future(press())
+    await asyncio.sleep(0.05)
+    check("while it waits: the button's spinner, the other control disabled, the part dimmed",
+          "loading" in button.props and not other.enabled and "slurp-busy" in box.classes, (button.props, box.classes))
+    await press()
+    check("…a second click does nothing", runs == ["ran", "refused"], runs)
+    gate.set()
+    await asyncio.sleep(0.5)
+    check("answered, the change not shown yet: still busy", "loading" in button.props and busy.is_busy(button))
+    shown["done"] = True
+    await asyncio.wait_for(first, 2)
+    check("the change shown: as before", "loading" not in button.props and other.enabled and "slurp-busy" not in box.classes
+          and not busy.is_busy(button))
+    with user.client:
+      off = ui.input("y")
+    off.disable()
+    async with busy.busy(off):
+      pass
+    check("a control disabled before stays so", not off.enabled)
+    ok = await busy.settled(lambda: False, 0.3)
+    check("until never true: it ends after settle seconds", ok is False)
+  simulate(core, scenario)
