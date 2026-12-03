@@ -29,7 +29,7 @@ def test_a_rule_deleted_meanwhile(check):
       cat.change("lab", lambda st: st.drop_rule(rule["id"])) # (another slurp deleted it; this one has it still)
       answer = await core.change_categories(local.uid, CV.apply_op(rule, pairs, "none"), "applying a rule")
       check("Apply now of a rule the file no longer has: not made, said to that page", not answer["done"] and answer["notices"]
-            and "the rule is gone" in answer["notices"][0][0] and not cat.load("lab").jobs, answer)
+            and "the rule was deleted meanwhile (elsewhere)" in answer["notices"][0][0] and not cat.load("lab").jobs, answer)
       answer = await core.change_categories(local.uid, ["drop_rule", rule["id"]], "deleting a rule")
       check("…Delete: nothing more to do", answer["done"] and local.categories.rules == [], answer)
       again = dict(rule, pattern="ci-x[0-9]+")
@@ -39,7 +39,7 @@ def test_a_rule_deleted_meanwhile(check):
       cat.change("lab", lambda st: st.drop_rule(rule["id"]))
       answer = await core.change_categories(local.uid, ["set_rule", CV.toggled(again, pairs), True], "turning a rule on or off")
       check("On / off of a rule the file no longer has: not made again, said to that page", not answer["done"] and answer["notices"]
-            and "is not there any more" in answer["notices"][0][0] and cat.load("lab").rule(rule["id"]) is None, answer)
+            and "was deleted meanwhile (elsewhere)" in answer["notices"][0][0] and cat.load("lab").rule(rule["id"]) is None, answer)
   asyncio.run(main())
 
 
@@ -57,10 +57,10 @@ def test_a_category_deleted_meanwhile(check):
       local.categories = cat.load("lab")
       cat.change("lab", lambda st: st.delete("proj/x")) # (this slurp has it still)
       answer = await core.change_categories(local.uid, ["note", "proj/x", "notes", True], "writing notes")
-      check("Notes… of it: not made, said", not answer["done"] and "the category proj/x is not there any more" in answer["notices"][0][0]
+      check("Notes… of it: not made, said", not answer["done"] and "the category proj/x was deleted or moved meanwhile (elsewhere)" in answer["notices"][0][0]
             and "proj/x" not in cat.load("lab").paths, answer)
       answer = await core.change_categories(local.uid, CV.hide_op(local.categories, "proj/x"), "hiding a category")
-      check("Hide of it: not made, said", not answer["done"] and "is not there any more" in answer["notices"][0][0]
+      check("Hide of it: not made, said", not answer["done"] and "deleted or moved meanwhile (elsewhere)" in answer["notices"][0][0]
             and "proj/x" not in cat.load("lab").paths and not cat.load("lab").hidden, answer)
       answer = await core.change_categories(local.uid, CV.hide_op(local.categories, "proj"), "hiding a category")
       check("…of one that is there: made", answer["done"] and cat.load("lab").hidden == {"proj"}, answer)

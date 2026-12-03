@@ -451,6 +451,6 @@ def test_its_job_that_is_not_in_the_list(check, core, monkeypatch):
     check("its cluster's tab is not connected: said (the job of its last run that had one)", browser.in_transfers)
     panel, view = await opened(user, core, closed)
     click(view.buttons["job"])
-    await user.should_see("job 6: its tab is not open")
+    await user.should_see("job 6: its tab is closed")
     check("its cluster's tab is not open: said", browser.in_transfers)
   simulate(core, scenario)

@@ -94,7 +94,7 @@ def tab_test(e):
   return stated(e), "information", TITLE, 5
 
 def not_open(name):
-  return f"{name}: its tab is not open"
+  return f"{name}: its tab is closed"
 
 NOTHING_TO_SET = "the machine slurp runs on has nothing to set"
 TABS_STAY = "the machine slurp runs on and the cluster tabs are endpoints as long as they are open: close a tab to remove it"
@@ -274,7 +274,7 @@ ELSEWHERE = "the machine slurp runs on" # (where the keyring is)
 NAME_HINT = "shown everywhere"
 WRITE_LABEL, WRITE_TIP = "as a destination (also write)", "Test also writes a marker (.slurp-test-…) and deletes it"
 ASKING = "asking it …"
-GONE = "it was deleted meanwhile: its settings are not saved"
+GONE = "it was deleted meanwhile (elsewhere): its settings are not saved"
 # (what is typed in a browser passes Cloudflare's servers when its page came through a Cloudflare web link)
 CLOUDFLARE = ("This page came through a Cloudflare web link: Cloudflare carries what is typed here, and can read it "
               "(it ends the HTTPS). An SSH web link, or slurp's terminal, passes it only between this browser and slurp.")

@@ -250,7 +250,7 @@ def test_notes_shown_in_every_view(check, core, no_loads):
       check("no notes: no box", not mine.notes.visible and not theirs.notes.visible)
       emit(mine.actions.notes, "click", {})
       await user.should_see("Notes of job 9001")
-      await user.should_see("Shown in the job window. Empty: no notes.")
+      await user.should_see("Shown in the job view. Empty: no notes.")
       editor = [t for t in user.find(ui.textarea).elements][-1]
       editor.value = "## Run 1\n\nthe **baseline**\n"
       user.find("Save").click()

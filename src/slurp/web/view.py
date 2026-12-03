@@ -480,7 +480,7 @@ class BrowserView:
     from .links import said
     from .options import options_changed
     if data.get("said") and data.get("page") != self.client.id:
-      said(data["said"], "information", "Options", 6)
+      said(data.get("said_web") or data["said"], "information", "Options", 6)
     options_changed(self, data)
 
   SEVERITY = {"warning": "warning", "error": "negative"}

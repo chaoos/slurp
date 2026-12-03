@@ -58,5 +58,5 @@ def test_the_guides_in_the_webs_words(check):
   check("the guides' words the web says otherwise are in the terminal's guides (else a change of theirs is missed)", missing == [], missing)
   web = guides_markdown(None, "lab", web=True)
   check("…said in the web's words: no key, no window of the terminal's", "`i` in the job list" not in web and "(`Q`)" not in web and "(`X`)" not in web
-        and "job window" not in web and "*Interactive job* in the ☰ Menu" in web and "the job view" in web)
+        and "job window" not in web and "☰ Menu → *Interactive job*" in web and "the job view" in web)
   check("the checks' texts: the job's view", guides.keyless("Placement in the job window") == "Placement in the job view")

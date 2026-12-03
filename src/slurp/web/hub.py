@@ -26,7 +26,7 @@ Of no tab (published with the tab None, to every page that subscribed with uid A
               name, message, severity, seconds), shown by every page whatever it shows
   options     a view saved Options or muted a rule (ui/webcore_options.py): {"keys": the config keys written, "by": who
               (None: slurp's terminal; else a web link's id, "": not known), "said": the notice (shown by every page
-              but the one that did it: "page", its client id)}; open dialogs and windows follow
+              but the one that did it: "page", its client id), "said_web": the same with the web's field labels}; open dialogs and windows follow
   update      a newer slurp is known, or it was skipped (ui/webcore_docs.py's update_snapshot: {"version": None when
               there is none, "current", "how", "command", "by": who skipped it (None: slurp's terminal), "skipped": the
               version skipped, else None}); the header's ⬆ follows

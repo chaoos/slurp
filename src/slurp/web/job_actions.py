@@ -21,7 +21,7 @@ from .toast import toast
 
 SEVERITY = {"information": None, "warning": "warning", "error": "negative"} # (the TUI's severities: ui.notify's types)
 STYLES = {**STYLE_CLASS, "dim italic": "text-grey-6 text-italic"}
-NOTES_NOTE = notes_note("in the job window", web=True) # (the TUI's, without its key: Ctrl+S saves)
+NOTES_NOTE = notes_note("in the job view", web=True) # (the TUI's, without its key: Ctrl+S saves)
 INTEGER = re.compile(r"[-+]?(?:\d*|\d+_)*") # (what Textual's Input(type="integer") lets be typed)
 OPEN = set() # (page, kind): the dialogs of only_one that are open
 TREE_NODE = '<span v-for="p in props.node.parts" :class="p.c" style="white-space: pre">{{ p.t }}</span>'
@@ -208,7 +208,7 @@ async def run_array_dialog(parent, args, states, ids):
   update()
   return await answer_of(dialog)
 
-async def notes_dialog(jid, text, what=None, shown="in the job window"):
+async def notes_dialog(jid, text, what=None, shown="in the job view"):
   """Notes' dialog (the TUI's NotesScreen): the job's notes in Markdown (what: of what else, e.g. a category's path;
   shown: where they are shown) -> the text ("": none), or None"""
   from nicegui import ui

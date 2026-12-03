@@ -118,9 +118,9 @@ def test_two_pages_one_search(check, core):
       dialog = await until(core, lambda: dialogs(user), 2) and top(user)
       check("Touch selected asks in the page that touches only", dialog and not dialogs(other))
       press(one, button(dialog, "Touch"))
-      ok = await until(core, lambda: any("touched 1 files from a browser (through web link w1)" in n for n in notes(other)), 2)
+      ok = await until(core, lambda: any("touched 1 file from a browser (through web link w1)" in n for n in notes(other)), 2)
       check("…done: the other page is told, with who did it", ok, notes(other))
-      check("…and the page that touched too", await until(core, lambda: any("touched 1 files" in n for n in notes(user)), 2), notes(user))
+      check("…and the page that touched too", await until(core, lambda: any("touched 1 file" in n for n in notes(user)), 2), notes(user))
       second.panels[11].close_view(scratch.NAME)
       await until(core, lambda: len(search.viewers) == 1, 2)
       check("the second page's subtab closed: the search is kept for the first", search.viewers == {(user.client.id, "scratch 11")}

@@ -46,7 +46,7 @@ TEST_TIP = "try the connection in a terminal, as the login goes (answer what it 
 SAVE_TIP = "the tab takes these settings (the next login uses them)"
 ADD_TIP = "add the tab (checked or not); it logs in"
 NOTHING_TO_CHECK = "the machine slurp runs on: nothing to check (no SSH)"
-CHANGED_MEANWHILE = "the SSH settings of {name} were changed meanwhile (another view saved them): close the form and open it again"
+CHANGED_MEANWHILE = "the SSH settings of {name} were changed meanwhile (elsewhere): close the form and open it again"
 # what a page of the web UI says in place of the terminal's words (its keys, its login pane)
 WEB_WORDS = (("in the login pane", "in the login's terminal"),
              ("; ↑ ↓ choose, Enter takes it", ""),

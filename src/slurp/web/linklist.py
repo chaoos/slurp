@@ -25,7 +25,7 @@ WEB_TITLE = "Links: web views of this slurp (a tab's list has its shells and dri
 NO_LINKS = "Links: none. Shell on the cluster → From your own terminal…, Map a directory… or This slurp in your browser… makes one."
 NO_WEB_LINKS = "Links: no web link. This slurp in your browser… makes one."
 TIPS = {"open": "the link's window: its commands, Copy, Extend, New password, Revoke (also: a click on its id)",
-        "disconnect": "end the session chosen"}
+        "disconnect": "end the session selected"}
 ENDED = "that session has ended already"
 
 COLUMNS = [(f"c{i}", label) for i, label in enumerate(LV.LINK_COLUMNS)]

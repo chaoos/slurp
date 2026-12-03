@@ -159,7 +159,7 @@ def _reason(key):
 def reason_hint(key, hints=HINTS):
   """What the dialog says of a reason when it is chosen ("" for none)"""
   entry = _reason(key)
-  return entry[2].replace(QUOTA, hints["quota"]) if entry else ""
+  return entry[2].replace(QUOTA, hints["quota"]).replace("job window", hints.get("window", "job window")) if entry else ""
 
 def wants(key):
   """What a reason asks for besides: "job" (a related job), "text" (your own words), "" """

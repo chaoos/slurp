@@ -619,7 +619,7 @@ def job_of(t, jid=""):
   return jid or t.run.get("job") or next((r.get("job") for r in reversed(t.runs) if r.get("job")), "")
 
 def job_tab_closed(jid):
-  return f"job {jid}: its tab is not open"
+  return f"job {jid}: its tab is closed"
 
 def job_not_connected(jid, cluster):
   return f"job {jid}: connect {cluster} first"

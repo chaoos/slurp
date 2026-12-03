@@ -180,7 +180,7 @@ Your quotas (and those of your groups where they use space or have a limit) on e
 used, soft limit, limit, and a bar coloured by how full it is; also what the site's own quota command says. A full
 quota (space *or* files) makes writes fail. `r` asks again, `Esc` closes the window.
 """),
-  "ScratchScreen": ("Old scratch files", """
+  "ScratchScreen": ("Old files in scratch", """
 Your files in `$SCRATCH` with the oldest access (or modification) time: the ones a purge deletes first. Older than the
 given days: red, close to it: yellow. An exclude regex leaves paths out.
 

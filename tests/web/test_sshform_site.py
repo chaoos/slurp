@@ -286,7 +286,7 @@ def test_a_pack_of_your_own_and_a_cluster_that_is_gone(check, core, monkeypatch,
     await until(core, lambda: field(form, "Run before login").value == "labproxy -u me" and not mark(form, "User")[0], 3)
     click(button(form, "Add"))
     await until(core, lambda: result(form), 3)
-    check("Add without the jump host it needs: said with its own words", result(form) == "Add: fill in the jump host (marked red). Add anyway: press it again"
+    check("Add without the jump host it needs: said with its own words", result(form) == "Add: fill in the jump host (marked red). Add anyway: click it again"
           and mark(form, "Jump hosts") == ("missing", "↑ fill in the jump host: Lab needs it"), (result(form), mark(form, "Jump hosts")))
     # ---- the pack goes while the form is open
     os.remove(os.path.join(rules, "lab.toml"))

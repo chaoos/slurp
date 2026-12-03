@@ -88,7 +88,7 @@ def test_the_dialog(check, core, caplog):
           and not set(d.fields) & set(OV.LOOK), looks)
     for key in ("theme", "icons", "copy", "tabs", "terminal_scrollback", "web_shell_minutes", "link_relay"):
       check(f"the note of {key}: the web's words", OV.note(key, web=True) in texts, key)
-    check("…the progress note", OV.PROGRESS_NOTE in texts)
+    check("…the progress note", OV.PROGRESS_NOTE.replace("job window", "job view") in texts)
     check("no progress warning for the defaults", not by_testid(box, "options-progress-warning").visible)
     rules = [b.text for b in d.rules.values()]
     check("the muted rules: every rule as 'R07  title', none muted", len(rules) == len(checks.RULES) and rules[0] == f"S01  {checks.RULES['S01'].title}"

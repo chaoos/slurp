@@ -89,7 +89,7 @@ FORGET_ALL = "Forget all"
 FORGOTTEN = "forgotten (on Save)"
 REMEMBERED = (("progress_files", "progress files chosen for jobs"), ("array_progress_patterns", "progress patterns of arrays"))
 SAVED = "options saved"
-CHANGED = "Changed meanwhile: {said}. What you did not change here shows the new values; Save writes only what you changed."
+CHANGED = "The options were changed meanwhile (elsewhere): {said}. What you did not change here shows the new values; Save writes only what you changed."
 ICONS_LATER = " · the icons change at the next start"
 
 
@@ -307,7 +307,7 @@ def mute(rule_id, muted=True):
 def saved_text(keys, by=None, web=False):
   """What every view is told of a Save (by: None slurp's terminal, else from a browser: the web link its page came
   through, "": not known): the fields saved"""
-  names = [LABELS.get(k) or ("What slurp remembers" if k in ("drive_mounts", *dict(REMEMBERED)) else k) for k in keys]
+  names = [(label(k, web) if k in LABELS else None) or ("What slurp remembers" if k in ("drive_mounts", *dict(REMEMBERED)) else k) for k in keys]
   names = list(dict.fromkeys(names))
   return f"options saved {where_text(by)}: " + (", ".join(names) if names else "nothing changed")
 

@@ -123,7 +123,7 @@ def test_the_subtab(check, core, caplog):
     ok = await until(core, lambda: 10 in view.panels and scratch.NAME in view.panels[10].views
                      and view.panels[10].views[scratch.NAME][2].snap is not None, 2)
     local = view.panels[10].views[scratch.NAME][2] if ok else None
-    check("the local tab: its own subtab; $SCRATCH not set: the terminal's words, the field empty", ok and local.status.text == SV.NO_SCRATCH
+    check("the local tab: its own subtab; $SCRATCH not set: the terminal's words, the field empty", ok and local.status.text == SV.NO_SCRATCH.replace("press Search", "click Search")
           and not local.directory.value and local.search.text == "Search", local and local.status.text)
     check("no error", not errors(caplog), errors(caplog))
   simulate(core, scenario)

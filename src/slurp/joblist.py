@@ -227,7 +227,7 @@ def summary(cluster, all_jobs, listed, hidden, text, problems_only, marked, hint
     return f"no Slurm on {cluster.destination or 'the machine slurp runs on'}"
   if not cluster.loaded:
     return ("no jobs loaded yet" if not cluster.destination or (cluster.connection and cluster.connection.ready)
-            else "press Connect to load the jobs")
+            else hints.get("connect", "press Connect to load the jobs"))
   queued = [j for j in all_jobs if j.queued]
   running = sum(j.running for j in queued)
   finished = [j for j in all_jobs if not j.queued]

@@ -397,7 +397,7 @@ def test_notes(check, core, monkeypatch, tmp_path):
     dialog = await until(core, lambda: dialogs(user), 2) and top(user)
     editor = next(e for e in dialog.descendants() if isinstance(e, ui.textarea))
     check("its dialog: the notes as they are, where they are shown", "Notes of proj X/production" in text_of(dialog)
-          and "Shown in the categories window." in text_of(dialog) and editor.value.startswith("## Production"), text_of(dialog))
+          and "Shown in the categories view." in text_of(dialog) and editor.value.startswith("## Production"), text_of(dialog))
     editor.value = editor.value + "\n\n  "
     emit(button(dialog, "Save"), "click", {})
     await until(core, lambda: not dialogs(user), 2)

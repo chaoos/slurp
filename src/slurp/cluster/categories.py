@@ -245,7 +245,7 @@ class Store:
     """(there=True of a change: of a category a view showed) another view or slurp deleted it meanwhile: not made
     again, said"""
     if normalize(path) not in self.paths:
-      raise ValueError(f"the category {path} is not there any more (deleted meanwhile?)")
+      raise ValueError(f"the category {path} was deleted or moved meanwhile (elsewhere)")
 
   def note(self, path, text, there=False):
     """Notes of a category (Markdown; empty: none; there: of one that is there, see there())"""
@@ -297,7 +297,7 @@ class Store:
     is not made again, said)"""
     rule = rule_entry(entry)
     if there and self.rule(rule["id"]) is None:
-      raise ValueError(f"the rule {rule_text(rule)} is not there any more (deleted meanwhile?)")
+      raise ValueError(f"the rule {rule_text(rule)} was deleted meanwhile (elsewhere)")
     self.paths.update(lineage(rule["category"]))
     for i, r in enumerate(self.rules):
       if r["id"] == rule["id"]:
@@ -338,7 +338,7 @@ class Store:
     also those in another one. [jids] put in"""
     rule = self.rule(rid)
     if rule is None:
-      raise ValueError("the rule is gone (deleted meanwhile?)")
+      raise ValueError("the rule was deleted meanwhile (elsewhere)")
     done = []
     for jid, name in {array_of(j): n for j, n in jobs if job_number(j) is not None}.items():
       now = self.category_of(jid)

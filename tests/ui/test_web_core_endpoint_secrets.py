@@ -47,7 +47,7 @@ def test_a_save_refused_at_the_store_puts_the_secrets_back(check, monkeypatch):
           m.endpoint_store.defs[:] = [x for x in m.endpoint_store.defs if x.id != eid]
         meanwhile.append(deleted)
         answer = await core.endpoint_save("s3", "runs", s3, {"access_key": "late-ak"}, eid)
-        check("Edit… of one deleted meanwhile: said, the key typed does not stay", answer == (None, "it was deleted meanwhile: its settings are not saved")
+        check("Edit… of one deleted meanwhile: said, the key typed does not stay", answer == (None, "it was deleted meanwhile (elsewhere): its settings are not saved")
               and "late-ak" not in ring.secrets.values(), (answer, ring.secrets))
       finally:
         app.webui.server = None

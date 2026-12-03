@@ -297,7 +297,7 @@ def test_a_rule_deleted_elsewhere(check, core, caplog):
     await core.change_categories(11, ["drop_rule", "r1"], "test")
     ok = await until(core, lambda: len(rows(rules)) == 1, 2)
     check("the rule chosen deleted in another view: said, the row in its place chosen", ok and chosen(rules) == ["r2"]
-          and "the rule ci-[0-9]+ → CI was deleted meanwhile, in another view" in notes(user), notes(user))
+          and "the rule ci-[0-9]+ → CI was deleted meanwhile (elsewhere)" in notes(user), notes(user))
     calls = len(changes(core))
     click(f, "Save")
     ok = await until(core, lambda: error(f), 2)
@@ -315,13 +315,13 @@ def test_a_rule_deleted_elsewhere(check, core, caplog):
     await core.change_categories(11, ["drop_rule", "r2"], "test")
     calls = len(changes(core))
     click(with_testid(user, "rule-apply"), "Also move the 2 in another")
-    ok = await until(core, lambda: with_testid(user, "rule-apply") is None and notes(user).count("the rule prod-[0-9]+ → CI was deleted meanwhile, in another view") == 1, 2)
+    ok = await until(core, lambda: with_testid(user, "rule-apply") is None and notes(user).count("the rule prod-[0-9]+ → CI was deleted meanwhile (elsewhere)") == 1, 2)
     check("Apply now… of a rule deleted while its dialog was open: said once, nothing applied", ok and len(changes(core)) == calls, notes(user))
     count = len(notes(user))
     await core.change_categories(11, ["drop_rule", "r1"], "test")
     await until(core, lambda: not rows(rules), 2)
     await until(core, lambda: False, 0.2)
-    check("the last one deleted elsewhere: said once", notes(user)[count:] == ["the rule ci-x[0-9]+ → CI was deleted meanwhile, in another view"], notes(user)[count:])
+    check("the last one deleted elsewhere: said once", notes(user)[count:] == ["the rule ci-x[0-9]+ → CI was deleted meanwhile (elsewhere)"], notes(user)[count:])
     check("no error", not errors(caplog), errors(caplog))
   simulate(core, scenario)
 
@@ -390,7 +390,7 @@ def test_two_browsers(check, core, caplog):
       click(with_testid(user, "rule-question"), "Delete")
       ok = await until(core, lambda: len(rows(theirs)) == 1, 3)
       check("deleted in this page while the other had it chosen: said there, not here", ok
-            and notes(other)[count:] == ["the rule ci-[0-9]+ → CI was deleted meanwhile, in another view"]
+            and notes(other)[count:] == ["the rule ci-[0-9]+ → CI was deleted meanwhile (elsewhere)"]
             and not any("deleted meanwhile" in n for n in notes(user)), (notes(other)[count:], notes(user)))
       check("no error", not errors(caplog), errors(caplog))
     finally:

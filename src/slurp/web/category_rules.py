@@ -24,9 +24,9 @@ from .busy import busy_click
 
 # where the TUI's texts name its keys, the web names its controls (drafts, for Roman's OK): the terminal's On / off is
 # its Space; the rest are the web's own words where the terminal has none (it shows one view only)
-TOGGLE = ("On / off", "the rule chosen off (kept, but it does nothing), or on again")
-GONE_RULE = "the rule {} was deleted meanwhile, in another view"
-SAVE_AGAIN = "This rule was deleted meanwhile, in another view: Save makes it again, Cancel leaves it deleted."
+TOGGLE = ("On / off", "turns the rule selected off (kept, but it does nothing), or on again")
+GONE_RULE = "the rule {} was deleted meanwhile (elsewhere)"
+SAVE_AGAIN = "This rule was deleted meanwhile (elsewhere): Save makes it again, Cancel leaves it deleted."
 
 LIST_WIDE = "width: min(130ch, 96vw); max-width: 96vw; max-height: 92vh"
 FORM_WIDE = "width: min(100ch, 96vw); max-width: 96vw"

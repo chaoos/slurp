@@ -127,7 +127,7 @@ def test_cancel_a_job(check, core, lab):
     check("submitted twice: the job that looks the same first (★), then the other jobs of the job list, not itself",
           d.related.visible and items[0].startswith("★ 9002  run01  RUNNING  submitted") and len(items) > 3
           and not any(i[2:].startswith("9001 ") for i in items) and d.error.text == "", items[:4])
-    check("…none chosen yet: a click chooses one (the TUI: Enter or a click)", texts(d.chosen) == "none chosen (a click chooses one; none: leave it)",
+    check("…none chosen yet: a click chooses one (the TUI: Enter or a click)", texts(d.chosen) == "none chosen (a click selects one; none: leave it)",
           texts(d.chosen))
     d.search.set_value("run05")
     items = [texts(item) for item in d.jobs.default_slot.children]

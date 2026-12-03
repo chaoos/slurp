@@ -104,7 +104,7 @@ def test_the_forms_commands(check, core, monkeypatch, tmp_path):
     found = await core.ssh_validate(values(name="jureca", host="h", port="x", identities="~/.ssh/nope"), "Add")
     check("Add: what keeps it from being taken, and the marks (an identity file that is not there)", found["errors"] == [
       "the port x is no port number (1 to 65535)", "a tab is called jureca already"] and found["missing"] == ["identities"] and found["marks"]["identities"][1]
-          and found["said"] == "Add: ~/.ssh/nope does not exist on the machine slurp runs on (marked red). Add anyway: press it again", found)
+          and found["said"] == "Add: ~/.ssh/nope does not exist on the machine slurp runs on (marked red). Add anyway: click it again", found)
     found = await core.ssh_validate(values(name="jureca", destination="jureca"), "Add", uid=12)
     check("…a tab's own name is not taken; Test does not ask for the name", found["errors"] == [] and found["said"] == ""
           and (await core.ssh_validate(values(name="jureca", destination="x"), "Test"))["errors"] == [], found)
@@ -174,7 +174,7 @@ def test_add_save_close(check, core, monkeypatch, tmp_path):
           == "the SSH settings of the tab jureca were changed from a browser (through web link w1): Run before login: sign", (saved, said(core)[-1]))
     again = await core.tab_save(12, {**form["values"], "pre_login": "other"}, form["mark"], by="")
     check("another view's Save with the mark it opened with: changed meanwhile, nothing saved (the form stays)", again == {
-      "error": "the SSH settings of jureca were changed meanwhile (another view saved them): close the form and open it again", "changed": True}
+      "error": "the SSH settings of jureca were changed meanwhile (elsewhere): close the form and open it again", "changed": True}
           and jureca.pre_login == "sign", again)
     told = len(core.xfer.said)
     same = await core.tab_save(12, {**form["values"], "pre_login": "sign"}, saved["mark"], by="")

@@ -21,7 +21,7 @@ from .help import help_button, help_corner
 from .busy import busy_click
 
 # where the TUI's texts name its keys or have none, the web's (drafts, for Roman's OK)
-GONE = "the category {} is not there any more (another view changed the categories)"
+GONE = "the category {} was deleted or moved meanwhile (elsewhere)"
 NOTE_NONE = "no jobs here"
 ARRAY_WORDS = "array {} ({} tasks)"
 
@@ -586,7 +586,7 @@ class CategoriesView:
     if not path or path == CV.NONE:
       self.select_first()
       return
-    text = await notes_dialog(None, self.store.notes_of(path), what=path, shown="in the categories window")
+    text = await notes_dialog(None, self.store.notes_of(path), what=path, shown="in the categories view")
     if text is None or self.gone():
       return
     facts = await self.still_there(path)

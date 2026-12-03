@@ -5,7 +5,7 @@ first at the start; kept by its id while the rows are sorted or change; gone: th
 
 # (Quasar's cell of a row's selection, drawn as a radio mark: the keyboard chooses with it too)
 MARK = ('<q-radio dense size="xs" :model-value="props.selected" :val="true" @update:model-value="props.selected = true" '
-        ':aria-label="\'choose \' + (props.row.title || props.row.id)"/>')
+        ':aria-label="\'select \' + (props.row.title || props.row.id)"/>')
 
 
 class ChosenRow:

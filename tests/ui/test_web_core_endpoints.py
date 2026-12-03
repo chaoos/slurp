@@ -176,7 +176,7 @@ def test_save_connect_test_delete(check, monkeypatch, caplog):
         check("…else it goes, its keys out of the keyring", await core.endpoint_delete(eid, tell) is True and m.endpoint_store.get(eid) is None
               and S.get(S.user(eid, "access_key")) is None and S.get(S.user(eid, "session_token")) is None and await core.endpoint_delete(eid, tell) is True)
         check("Save of one that was deleted meanwhile: it is not put back, and no key of it stays",
-              await core.endpoint_save("s3", "runs2", s3, {"access_key": "late-ak", "secret_key": "late-sk"}, eid) == (None, "it was deleted meanwhile: its settings are not saved")
+              await core.endpoint_save("s3", "runs2", s3, {"access_key": "late-ak", "secret_key": "late-sk"}, eid) == (None, "it was deleted meanwhile (elsewhere): its settings are not saved")
               and m.endpoint_store.defs == [] and S.get(S.user(eid, "access_key")) is None)
         # SMB and WebDAV, a password in a URL
         answer = await core.endpoint_save("webdav", "cloud", {"url": "https://me:pw@cloud.example.org/dav", "vendor": "nextcloud"}, {"password": SECRETS[2]})
@@ -299,7 +299,7 @@ def test_globus(check, monkeypatch, caplog):
               {"collection": SRC, "collection_name": "CSCS scratch", "needs_consent": True, "path": "/data"}, d)
         check("…a second of its name: why; Edit… keeps its id", await core.endpoint_save_globus("site", settings) == (None, "an endpoint is called site already")
               and await core.endpoint_save_globus("site2", settings, gid) == (gid, "") and m.endpoint_store.get(gid).name == "site2"
-              and await core.endpoint_save_globus("x", settings, "nope") == (None, "it was deleted meanwhile: its settings are not saved"))
+              and await core.endpoint_save_globus("x", settings, "nope") == (None, "it was deleted meanwhile (elsewhere): its settings are not saved"))
         step = await core.endpoint_connect(gid, tell)
         ok = await until(pilot, lambda: m.endpoint_status.get(gid, ("",))[0] == "connected")
         check("Connect of a Globus endpoint, logged in: its test (the collection, its folder)", step == ("test", "globus") and ok and told == [], (step, m.endpoint_status))
@@ -329,7 +329,7 @@ def test_globus(check, monkeypatch, caplog):
         ok = await until(pilot, lambda: (row(core, "tab:jedi") or {}).get("link") is not None)
         check("…the snapshot has it: the tab's where names the collection", ok and row(core, "tab:jedi")["where"] == "jedi · Globus: CSCS scratch", row(core, "tab:jedi"))
         check("…no collection: refused; a tab that is not open: said", await core.endpoint_link("tab:jedi", {"collection": ""}, tell) == "choose a collection first (search, or its id)"
-              and await core.endpoint_link("tab:gone", link, tell) == "gone: its tab is not open")
+              and await core.endpoint_link("tab:gone", link, tell) == "gone: its tab is closed")
         del told[:]
         check("…removed: said", await core.endpoint_link("tab:jedi", None, tell) == "" and m.endpoint_store.links == {}
               and told == [("jedi is no longer linked to a Globus collection", "information", "Endpoints", 5)], told)

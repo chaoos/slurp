@@ -55,7 +55,7 @@ def test_options_from_a_browser(check):
             and cfg["progress_files"] == {"1": "a"}, (answer, cfg))
       said = "options saved from a browser (through web link w1): Muted rules, What slurp remembers, Browser shells: kept after their page goes (minutes)"
       check("…every browser hears it (but the page that did it says its own answer), the terminal too", published(pushed)[-1:] == [
-        {"keys": ["checks_muted", "drive_mounts", "web_shell_minutes"], "by": "w1", "said": said, "page": "p1"}] and await heard(pilot, app, said), published(pushed))
+        {"keys": ["checks_muted", "drive_mounts", "web_shell_minutes"], "by": "w1", "said": said, "said_web": said, "page": "p1"}] and await heard(pilot, app, said), published(pushed))
       check("…the muted rules changed: the terminal's windows check again", Checking.checked == 1, Checking.checked)
       check("nothing changed: nothing written, nobody told", await core.options_save(dict(v), v, by="w1") == {"ok": True, "saved": []} and len(published(pushed)) == 1)
       # ---- a rule muted from a browser (Mute … everywhere)
@@ -63,7 +63,7 @@ def test_options_from_a_browser(check):
             and load_config()["checks_muted"] == ["R08", "S07"] and published(pushed)[-1]["said"] == "rule S07 muted from a browser"
             and published(pushed)[-1]["page"] == "p2" and await heard(pilot, app, "rule S07 muted from a browser") and Checking.checked == 2)
       check("…the job window's Mute (mute_rule) is the same", await core.mute_rule("R09", by="w2", page="p3") is None and "R09" in load_config()["checks_muted"]
-            and published(pushed)[-1] == {"keys": ["checks_muted"], "by": "w2", "said": "rule R09 muted from a browser (through web link w2)", "page": "p3"})
+            and published(pushed)[-1] == {"keys": ["checks_muted"], "by": "w2", "said": "rule R09 muted from a browser (through web link w2)", "said_web": "rule R09 muted from a browser (through web link w2)", "page": "p3"})
       check("…reported again", await core.options_mute("R09", False) == "" and "R09" not in load_config()["checks_muted"]
             and await core.options_mute("NOPE") == "there is no rule NOPE")
       app.pop_screen()
@@ -75,7 +75,7 @@ def test_options_from_a_browser(check):
       await pilot.click("#op-save")
       await until(pilot, lambda: not isinstance(app.screen, OptionsScreen))
       check("the terminal's Save: the browsers hear what it saved, the terminal says its own words", published(pushed)[before:] == [
-        {"keys": ["link_relay"], "by": None, "said": "options saved in slurp's terminal: Relay", "page": None}]
+        {"keys": ["link_relay"], "by": None, "said": "options saved in slurp's terminal: Relay", "said_web": "options saved in slurp's terminal: Relay", "page": None}]
         and await heard(pilot, app, "options saved") and not any("in slurp's terminal" in n for n in notes(app)), (published(pushed)[before:], notes(app)))
   asyncio.run(main())
 
@@ -172,7 +172,7 @@ def test_the_terminals_mute_everywhere_tells_the_browsers(check):
       await pilot.pause(0.2)
       check("in the config", load_config().get("checks_muted") == ["R07"], load_config())
       check("the browsers told who did it", published(pushed)[before:] == [
-        {"keys": ["checks_muted"], "by": None, "said": "rule R07 muted in slurp's terminal", "page": None}], published(pushed)[before:])
+        {"keys": ["checks_muted"], "by": None, "said": "rule R07 muted in slurp's terminal", "said_web": "rule R07 muted in slurp's terminal", "page": None}], published(pushed)[before:])
       check("the terminal says its own words, once", notes(app).count(MUTED.format("R07")) == 1
             and not any("in slurp's terminal" in n for n in notes(app)), notes(app))
       check("the window checks again", Window.rechecked == 1, Window.rechecked)

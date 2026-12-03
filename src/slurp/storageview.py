@@ -96,7 +96,7 @@ NO_SCRATCH = "$SCRATCH is not set on this cluster: type the directory and press 
 ABORTED = "search aborted"
 TOUCHING = "touching …"
 SEARCH_FIRST = "search first"
-CHANGED = "the search changed meanwhile (in another view): nothing touched; look at its result and touch again"
+CHANGED = "the search changed meanwhile (elsewhere): nothing touched; search again"
 SELECT_FIRST = ("select files first (click a row or Space; A selects all)", "select files first (click a row; Select all selects all)")
 TOUCH_BUTTONS = {"touch-selected": "Touch selected", "touch-listed": "Touch all listed", "touch-all": "Touch all my files there"}
 
@@ -190,5 +190,5 @@ def touch_what(result):
 
 def touched_text(count, error):
   """(what a touch says when done, its severity)"""
-  return (f"touched {'all files' if count is None else f'{count} files'}" + (f" (errors: {error})" if error else ""),
+  return (f"touched {'all files' if count is None else f'{count} file' + ('' if count == 1 else 's')}" + (f" (errors: {error})" if error else ""),
           "warning" if error else "information")

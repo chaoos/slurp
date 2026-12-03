@@ -59,7 +59,7 @@ def test_topology_and_the_guides(check):
   sections = CI.info_sections(info(facts=facts))
   check("the node topology from the facts", sections[-1]["title"] == "Node topology" and "128" in rows_text(sections[-1:]), rows_text(sections))
   check("…its pointer to the guides: the terminal's key, the web's menu", plain(sections[-1]["rows"][-1][2]) == "NUMA placement: the guides (F1)"
-        and plain(CI.info_sections(info(facts=facts), web=True)[-1]["rows"][-1][2]) == "NUMA placement: the guides (Guides in the ☰ menu)")
+        and plain(CI.info_sections(info(facts=facts), web=True)[-1]["rows"][-1][2]) == "NUMA placement: the guides (☰ Menu → Guides)")
 
 
 def test_title_and_health(check):

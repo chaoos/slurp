@@ -105,7 +105,7 @@ class OptionsDialog:
         section(2)
         for key, *_ in OV.PROGRESS_FIELDS:
           field(key, OV.progress_tip(key)).on_value_change(lambda _e: self.progress_warning())
-        note(OV.PROGRESS_NOTE)
+        note(OV.PROGRESS_NOTE.replace("job window", "job view"))
         self.warning = ui.element("div").classes("w-full").props('data-testid="options-progress-warning"')
         section(3)
         look("copy")
@@ -165,7 +165,7 @@ class OptionsDialog:
   def progress_warning(self):
     """Said at once as typed: values out of range, or so high that slurp gets slow"""
     from .job_actions import show_parts
-    said = OV.progress_warning(self.values())
+    said = [(text.replace("job window", "job view"), style) for text, style in OV.progress_warning(self.values())]
     show_parts(self.warning, said)
     self.warning.visible = bool(said)
 
@@ -263,7 +263,8 @@ class OptionsDialog:
     self.draw_remembered()
     self.path.text = snapshot["path"]
     self.progress_warning()
-    self.changed_line.text = CHANGED.format(said=data.get("said") or OV.saved_text(data.get("keys") or [], data.get("by")))
+    self.changed_line.text = CHANGED.format(said=data.get("said_web") or data.get("said")
+                                             or OV.saved_text(data.get("keys") or [], data.get("by"), web=True))
     self.changed_line.visible = True
 
 

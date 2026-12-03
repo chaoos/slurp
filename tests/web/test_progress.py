@@ -77,7 +77,8 @@ def test_the_progress(check, core, monkeypatch, tmp_path):
     help_text = [m.content for m in user.find(ui.markdown).elements if "# Progress of a job" in m.content]
     check("?: what the progress is, what it needs, how the estimates are made; the web's controls, no keys",
           help_text and "What it needs" in help_text[0] and "the last 64 KiB" in help_text[0] and "On current pace" in help_text[0]
-          and "which shows the end of the file clicked" in help_text[0] and "**Options** (*Progress*)" in help_text[0] and "F3" not in help_text[0], help_text)
+          and "which shows the end of the file clicked" in help_text[0] and "**Options** (☰ Menu → Options, *Progress*)" in help_text[0] and "F3" not in help_text[0]
+          and "job window" not in help_text[0], help_text)
   from test_pages import simulate
   simulate(core, scenario)
 

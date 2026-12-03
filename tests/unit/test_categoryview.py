@@ -68,7 +68,7 @@ def test_info():
   loose = CV.uncategorized(store, listed)
   info = CV.plain(CV.info_parts(store, CV.NONE, list(loose), lambda jid: loose.get(jid, []), cluster))
   assert info.startswith("not categorized\n2 jobs of the job list in no category (queued, and those finished since 11-29 08:00: older ones are "
-                         "not known here), 3 with their array tasks\n")
+                         "not in the job list), 3 with their array tasks\n")
   empty = cat.Store("c")
   assert "In the job list: mark jobs (m), then c puts them" in CV.plain(CV.info_parts(empty, "", [], jobs_of, cluster))
   assert "In the job list: mark jobs, then Categorize… puts them" in CV.plain(CV.info_parts(empty, "", [], jobs_of, cluster, web=True))

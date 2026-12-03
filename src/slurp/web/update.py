@@ -13,7 +13,7 @@ def add_update_button(view):
   """⬆ slurp <version> in the header (hidden while no newer slurp is known), following the topic "update" -> it"""
   from nicegui import background_tasks, ui
   view.update_button = ui.button("", on_click=lambda: background_tasks.create(open_update(view), name="update", context=view.client)) \
-    .props('flat dense no-caps data-testid="update"').classes("slurp-update").tooltip("a newer slurp: how to update it")
+    .props('flat dense no-caps data-testid="update"').classes("slurp-update").tooltip("a newer slurp is there: how to update")
   view.update_version = None
   shown(view, None)
   view.hub.subscribe(view.client, None, "update", lambda data: update_changed(view, data))

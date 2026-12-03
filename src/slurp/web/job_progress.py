@@ -17,7 +17,7 @@ from .busy import busy_click
 # where the TUI's help names its file chooser and a key, the web's names its controls (drafts, for Roman's OK)
 CHOOSER = (" in a dialog with the\n  directory listing, which shows the end of the file clicked and whether it has progress "
            "in it")
-OPTIONS = "**Options** (*Progress*)"
+OPTIONS = "**Options** (☰ Menu → Options, *Progress*)"
 
 
 def percent_text(bar):
@@ -185,5 +185,6 @@ class ProgressSection:
           self.help_text = ui.markdown("")
           with ui.row().classes("w-full justify-end"):
             ui.button("Close", on_click=self.help_dialog.close).props("flat no-caps")
-    self.help_text.content = jobprogress.progress_help_markdown(jobprogress.PROGRESS_EVERY, chooser=CHOOSER, options=OPTIONS)
+    self.help_text.content = jobprogress.progress_help_markdown(jobprogress.PROGRESS_EVERY, chooser=CHOOSER, options=OPTIONS) \
+      .replace("job window", "job view")
     self.help_dialog.open()

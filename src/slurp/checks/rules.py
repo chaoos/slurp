@@ -906,7 +906,7 @@ def p10(ctx):
       "full or nearly full.",
       "When the quota is reached, writes fail: Disk quota exceeded, logs that stop in the middle, corrupt result "
       "files; the job may run on and waste its time. The file count (inodes) runs out as easily as the space.",
-      "Clean up (Old scratch files lists candidates), move results to permanent storage, pack many small files "
+      "Clean up (Old files in scratch lists candidates), move results to permanent storage, pack many small files "
       "into archives, or write elsewhere.",
       "$ lfs quota -u $USER /scratch     # files: 999500 of 1000000", needs="quota")
 def q01(ctx):
@@ -981,7 +981,7 @@ def q03(ctx):
 @rule("Q04", WARNING, "Inputs close to the scratch purge",
       "Inputs on scratch that were not used for a long time, on clusters that delete old scratch files.",
       "The purge may delete them while the job is still waiting: the job then fails with missing files.",
-      "Touch or copy the inputs before the job starts (Old scratch files → keep), or keep them on permanent storage.",
+      "Touch or copy the inputs before the job starts (Old files in scratch → keep), or keep them on permanent storage.",
       needs="probe")
 def q04(ctx):
   days = (ctx.facts.site.get("scratch_purge_days") if ctx.facts else None)

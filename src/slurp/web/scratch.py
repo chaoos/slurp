@@ -160,7 +160,7 @@ class ScratchView:
 
   def say(self, text, style=""):
     from .job_actions import STYLES
-    self.status.text = text
+    self.status.text = text.replace("press Search", "click Search") # (the terminal's words: a button is pressed there)
     self.status.classes(replace=STYLES.get(style, ""))
 
   def running(self):

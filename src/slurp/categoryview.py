@@ -130,7 +130,7 @@ def info_parts(store, path, ids, jobs_of, cluster, fetching=False, started=0.0, 
   if none:
     since = f"those finished since {cluster.since:%m-%d %H:%M}" if cluster.since else "no finished ones"
     add(f"{len(ids)} job{s(len(ids))} of the job list in no category (queued, and {since}: "
-        "older ones are not known here)" + (f", {m['tasks']} with their array tasks" if m["tasks"] > m["jobs"] else "") + "\n")
+        "older ones are not in the job list)" + (f", {m['tasks']} with their array tasks" if m["tasks"] > m["jobs"] else "") + "\n")
   else:
     add(f"{len(ids)} job{s(len(ids))} put in it" + (f" (with the {len([p for p in store.paths if cat.within(p, path) and p != path])} categories in it)" if subs else "")
         + (f", {m['tasks']} with their array tasks" if m["tasks"] > m["jobs"] else "") + "\n")

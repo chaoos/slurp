@@ -20,10 +20,10 @@ def rule_list(prefix):
   return "\n".join(f"- [{r.id}](rule:{r.id}) **{r.title}.** {r.implies}" for r in checks.RULES.values() if r.id.startswith(prefix))
 
 # the guides' words that name the terminal's keys or windows, and the web's
-WEB_WORDS = [("(or *Interactive job*, `i` in the job list)", "(or *Interactive job* in the ☰ Menu)"),
-             ("(`n` in the job list)", "(**New job script…** above the job list, or the ☰ Menu)"),
-             ("**Quota** (`Q`) shows yours, **Old scratch files** (`X`) what the purge would take.",
-              "**Quota** (☰ Menu) shows yours, **Old files in scratch** (☰ Menu) what the purge would take."),
+WEB_WORDS = [("(or *Interactive job*, `i` in the job list)", "(or ☰ Menu → *Interactive job*)"),
+             ("(`n` in the job list)", "(**New job script…** above the job list, or ☰ Menu → New job script)"),
+             ("**Quota** (`Q`) shows yours, **Old files in scratch** (`X`) what the purge would take.",
+              "**Quota** (☰ Menu → Quota) shows yours, **Old files in scratch** (☰ Menu → Old files in scratch) what the purge would take."),
              ("job window", "job view")]
 
 def guides_markdown(facts=None, cluster="", web=False):
@@ -137,7 +137,7 @@ A job script should run the same for anyone, any time: log in, `sbatch job.sh`, 
   `srun --bcast`).
 - **Project / store**: permanent; copy what you keep there.
 - **Quotas** count space *and* files. When either is full, writes fail: `Disk quota exceeded` ([Q01](rule:Q01)).
-  **Quota** (`Q`) shows yours, **Old scratch files** (`X`) what the purge would take.
+  **Quota** (`Q`) shows yours, **Old files in scratch** (`X`) what the purge would take.
 - Parallel filesystems hate many small files: pack them (HDF5, tar), avoid tens of thousands in one directory
   ([Q06](rule:Q06)).
 - The node's `/tmp` is local and wiped after the job: copy results back ([B07](rule:B07)).
@@ -180,7 +180,7 @@ spread over domains, unbound tasks, GPUs used from the wrong domain ([N03](rule:
 
 - Request them: `--gpus-per-node`, or better `--gpus-per-task=1` so that each task sees its own GPU ([N03](rule:N03)).
 - Build for the GPUs of the cluster{f' ({site["cuda_arch"]})' if site.get('cuda_arch') else ''} ([P06](rule:P06)).
-- Watch them: **Query current memory** in the job window shows GPU memory; `nvidia-smi` on the node (Run on the nodes).
+- Watch them: **Query runtime diagnostics…** in the job window shows GPU memory; `nvidia-smi` on the node (Run on the nodes).
 - Idle GPUs are expensive: a GPU job that does not use them should not ask for them ([R07](rule:R07)).
 
 ## When a job fails

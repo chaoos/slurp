@@ -33,7 +33,7 @@ Your queued and running jobs and those that ended recently, of the tab's cluster
 - **Categories**, like folders (`project X/production runs`): the checkbox of a row marks it (the header's: all or
   none), **Categorize…** puts the marked jobs in a category, an existing one or a new one. The **Category** column
   shows it (sort by it with a click); the filter with `cat:project X` lists only that category (`cat:-`: the jobs in
-  none). The Categories window (☰ Menu) has the tree, the numbers of each (node hours, …) and its jobs, also old ones.
+  none). The Categories view (☰ Menu → Categories) has the tree, the numbers of each (node hours, …) and its jobs, also old ones.
 - **Kept list:** the list of the last load is kept on the machine slurp runs on. When the cluster cannot be reached
   (or before it answers after a start) that one is shown, and the status line says it may be outdated; categorizing
   still works, the changes go to the cluster with the next load.
@@ -44,9 +44,9 @@ Your queued and running jobs and those that ended recently, of the tab's cluster
 Everything about one job.
 {REFRESH} **↻ Reload** reloads at once.
 
-- **Category:** a click on it opens the categories window at that category, in a subtab of its own.
+- **Category:** a click on it opens the categories view at that category, in a subtab of its own.
 - **Cancel job** asks why (a list of the usual reasons, or your own words); the reason is kept with the job and shown
-  here (**Cancelled because**) and in the categories window.
+  here (**Cancelled because**) and in the categories view.
 - **Notes…**: notes of the job, in Markdown (what this run was for, what came out); shown rendered under its
   details. Kept on the cluster with the categories, so slurp on the login node sees them too.
 - **Array** (a task of an array): a click on it opens the view of the array, in a subtab of its own.
@@ -86,13 +86,13 @@ One job array as a whole.
   "CancelScreen": ("Cancel a job", """
 Cancelling cannot be undone; the dialog shows the `scancel` command. It also asks **why** (you may also not say):
 submitted twice (name the one that stays: a searchable list of the job list's jobs, those that look the same
-first, ★; a click chooses one), the program hangs, wrong resources or account, a job it depends on failed (with how
+first, ★; a click selects one), the program hangs, wrong resources or account, a job it depends on failed (with how
 Slurm does that for you: `--dependency=afterok`, and **Dependencies in the guides**), a bug, wrong input, replaced by a
 newer job, too slow, out of memory or quota, waits too long, a problem of the cluster, not needed any more, a test, or
 your own words. **Details** add to any of them. **Do not cancel** leaves the job as it is.
 
 The reason is kept with the job, on the cluster (next to the categories): the job view (and the array view) show it,
-with the other job as a link, and the categories window has a column for it.
+with the other job as a link, and the categories view has a column for it.
 """),
   "RestartScreen": ("Restart job", """
 How to submit the job again: as it was submitted (with its original environment and script, if the cluster kept
@@ -105,7 +105,7 @@ completed. **Submit array** submits it.
 """),
   "NotesScreen": ("Notes", """
 Notes of a category or a job, in Markdown: `# headings`, `**bold**`, `- lists`, `` `code` ``, `[links](https://…)`.
-The categories window (under the numbers of the category) and the job view (under its details) show them
+The categories view (under the numbers of the category) and the job view (under its details) show them
 rendered, with web addresses and the paths in them that exist on the cluster (`/scratch/…/out.log`, `~/input.dat`,
 `$SCRATCH/run`, `logs/run.out` from the job's directory, also with `:line` or in `code`) as links: a click opens the
 page in a new browser tab, or the file or directory in slurp. **Save** keeps them with the categories (on the
@@ -139,16 +139,16 @@ What a running job does now on a node (or all its nodes), measured over one seco
 Memory in binary units (MiB, GiB), as `free -h` and `nvidia-smi` show it.
 """),
   "NodeChoiceScreen": ("On which node", """
-The node of the job to query: all of them (the default) or one, a click chooses; **Query** measures there, **Cancel**
+The node of the job to query: all of them (the default) or one, a click selects one; **Query** measures there, **Cancel**
 does nothing.
 """),
   "FilePickScreen": ("Choose a file", """
 A directory of the cluster, to choose a file from (the progress file of a job, …), or of the machine slurp runs on (an
-identity file of an SSH connection: nothing of it is shown). A click goes into a directory, or chooses the file;
+identity file of an SSH connection: nothing of it is shown). A click goes into a directory, or selects the file;
 **↑ Up** goes up; the path at the top can be typed, to go there (`~` is your home); **↻ Reload** lists the directory
-again (new files, ones gone; the file chosen stays); the filter keeps the files whose names contain what you type, or
+again (new files, ones gone; the file selected stays); the filter keeps the files whose names contain what you type, or
 match a pattern (`run_123*.log`, `step_??.out`, `*.[oe]*`); directories stay listed, and the filter stays when you
-change directory. Under the list: the end of the file chosen, and (the progress file) whether slurp finds progress in
+change directory. Under the list: the end of the file selected, and (the progress file) whether slurp finds progress in
 it (`n/N` or `M%`). **Choose** takes it, **Cancel** does not.
 """),
   # ---- the files of a tab, scripts
@@ -255,14 +255,14 @@ The transfers of data between the tabs (clusters, or the machine slurp runs on):
 tab, at the left of the header's tabs. Each row: its name, from where and to where (each tab with a dot for its
 connection, and its path, a long one shortened in the middle: /very/long/…/in/its/path; several sources: the first
 and +n), what moves the data (rsync, rclone, Globus), its route and where it runs, its state, how far it is, its rate
-and the time left, and when it runs next (or when it ran last). A click chooses a row; the lines below say more of it
+and the time left, and when it runs next (or when it ran last). A click selects a row; the lines below say more of it
 (why it waits, how it failed, its full paths). **Endpoints** (the subtab beside it) lists where data can come from
 and go to. **Open** (or a click on its name) opens its subtab with everything about it. A click on a column's header
 sorts the list by it (▲), another click the other way (▼); by State the running ones come first. **Reload** asks again
 now (also automatically, counted down at the right of the bar as in the other views; a click there turns it off and
 on): the runs on the clusters and at Globus, and the S3, SMB, WebDAV and Globus endpoints.
 
-**New transfer** sets one up in a wizard. For the row chosen: **Pause** (a transfer job is cancelled for it: slurp
+**New transfer** sets one up in a wizard. For the row selected: **Pause** (a transfer job is cancelled for it: slurp
 asks first), **Continue** (rsync goes on where it stopped: what is there is not copied again), **Run now**,
 **Edit…** (its settings, in the wizard), **Delete** (its settings and history; the files stay).
 """),
@@ -369,7 +369,7 @@ Where transfers take data from and put it: the machine slurp runs on, every tab 
 itself, as long as it is open), S3 buckets, SMB shares, WebDAV folders and Globus collections. Each row: its name, its
 kind, where it is (a tab linked to a Globus collection: which), its state (● connected, ○ needs login, connecting,
 needs you, tab not open; Globus: not set up until you log in, expired or needs consent: log in again) and how many
-transfers use it. A click chooses a row; for it: **Connect** logs in (a tab: in its tab; Globus: the Globus login if
+transfers use it. A click selects a row; for it: **Connect** logs in (a tab: in its tab; Globus: the Globus login if
 there is none, then a test), **Disconnect**, **Test**, **Edit…** (a cluster tab: its SSH settings; a Globus
 endpoint: its collection; S3, SMB, WebDAV: its settings and secrets), **Globus link…** (a cluster tab: the Globus
 collection of its site), **Delete** (refused while transfers use it; its keys leave the keyring too; a tab goes away
@@ -417,7 +417,7 @@ slurp runs on. Collections that need a consent to their data (mapped collections
 for in the same login.
 """),
   "GlobusEndpointScreen": ("A Globus collection", """
-A Globus endpoint: its name, its collection (**Search** by name at Globus, or paste its id; a click on a result chooses
+A Globus endpoint: its name, its collection (**Search** by name at Globus, or paste its id; a click on a result selects
 it), and its folder (where Browse… starts; empty: your home there). Linking a tab: the collection of its site (the
 site's suggestion, where its rule pack names one), and which folder of the tab is which folder in the collection (the
 paths of transfers under the folder of the tab map to it); **Remove the link** unlinks it. **Test** asks Globus for the
@@ -429,8 +429,8 @@ moves the data between collections itself: not through the machine slurp runs on
 The links of the tab shown and the web links, with their sessions and health, and the tab's drive on the machine slurp
 runs on (its state; **Mount…**, **Unmount**, **Remount**, **Force unmount**). The header's words of the links open it.
 
-- A click chooses a row; the note under the table says what it is. **Open** opens the window of the link chosen (a
-  click on its id too): its commands, a new password, more time or Revoke. **Disconnect** ends the session chosen
+- A click selects a row; the note under the table says what it is. **Open** opens the window of the link selected (a
+  click on its id too): its commands, a new password, more time or Revoke. **Disconnect** ends the session selected
   (after asking).
 - **Health** is as for the SSH login: healthy (a heartbeat's round trip), slow or unstable (reconnects in the last 10
   minutes), no answer or relay lost. A drive lists the folders its clients mounted, one row each, with their
@@ -551,7 +551,7 @@ in, with the blocks of your `~/.ssh/config` that apply (with their file and line
 The clusters of the site packs (built in, and yours in `~/.config/slurp/rules/`): the cluster, its site, its host,
 how it logs in (directly or through a jump host; the command before the login, or a key) and the pack's version.
 The search field: every word must match the cluster, its site, its host or the pack (`juwels booster`, `cscs`, `lumi`;
-`jülich`, `juelich` and `julich` are the same). A click chooses a row; below the list, how the chosen one logs in,
+`jülich`, `juelich` and `julich` are the same). A click selects a row; below the list, how the one selected logs in,
 what it needs on the machine slurp runs on and what to do once. **Choose** takes it: it fills in the form, to see and
 change before **Add**. **Cancel** does not.
 """),
@@ -572,18 +572,18 @@ check that runs).
   # ---- the categories and their rules
   "CategoriesScreen": ("Categories", """
 Your jobs in categories, like folders (`project X/production runs`): the tree on the left (with how many jobs each
-has, the ones in the categories in it counted too), and for the one chosen its numbers and its jobs.
+has, the ones in the categories in it counted too), and for the one selected its numbers and its jobs.
 
 - **Numbers:** jobs (arrays once, with their tasks), by state, how many of those that ended completed; node, CPU
   and GPU hours (from Slurm's accounting: nodes, CPUs, GPUs times run time); from the first submit to the last end;
   partitions, accounts. Slurm is asked for the jobs themselves (`sacct -j`), so old jobs count too, as long as its
   accounting keeps them.
 - **Jobs:** a double click (or a click on its id) opens a job (an array: its view), in a subtab of its own; a click
-  chooses one. The checkbox of a job marks it (the header's: all of them or none), as in the job list.
-  **Categorize…** puts the marked jobs (else the one chosen) in a category, **Take job out** takes them out of theirs.
+  selects one. The checkbox of a job marks it (the header's: all of them or none), as in the job list.
+  **Categorize…** puts the marked jobs (else the one selected) in a category, **Take job out** takes them out of theirs.
 - **not categorized** (at the end of the tree): the jobs of the job list (queued, and those finished since …) that
   are in no category, with their numbers; **Categorize…** sorts them in.
-- **New** (in the category chosen), **Rename** (another path moves it, with all it has), **Delete** (its jobs go to
+- **New** (in the category selected), **Rename** (another path moves it, with all it has), **Delete** (its jobs go to
   the category it is in). **In the job list** filters the job list to the category (`cat:` in the filter).
   **Reload** reads the categories and asks Slurm again.
 - **Notes…**: notes of the category, in Markdown (what it is for, how the runs differ, links); shown under its
@@ -592,7 +592,7 @@ has, the ones in the categories in it counted too), and for the one chosen its n
   it) and counts them in its status line (*3 hidden jobs*); the tree marks it *hidden*. **Show jobs in this category
   in the job list** shows them again. `cat:` in the job list's filter shows them all the same.
 - **Rules…**: rules that put jobs in a category by their name (`ci-[0-9]+` into `CI`), when the job list loads; the
-  category chosen lists its own, with how many jobs of the job list each matches.
+  category selected lists its own, with how many jobs of the job list each matches.
 - They are kept on the cluster (`~/.config/slurp/categories.json` in your home there), per Slurm cluster: slurp on
   your own machine and slurp on the login node see the same.
 """),
@@ -603,8 +603,8 @@ with all it has; into a category that exists, the two are merged.
   "RulesScreen": ("Rules of the categories", """
 Each rule puts jobs in a category by their name, when the job list loads (**↻ Reload** of the job list, or by
 itself). The list shows for each whether it is on, its pattern, its category, which jobs it takes, and how many jobs of
-the job list it **matches now** (with how many of them are not in its category yet); under it, for the rule chosen (a
-click chooses one): in its category already, in no category, in another one.
+the job list it **matches now** (with how many of them are not in its category yet); under it, for the rule selected (a
+click selects one): in its category already, in no category, in another one.
 
 - **New…**, **Edit…** (or a double click), **Delete** (the jobs it put in stay), **On / off**.
 - **Apply now…**: the rule on all the jobs of the job list now, whatever it has looked at: the ones in no category,
@@ -679,7 +679,7 @@ added with **+** logs in right away); connected: **Disconnect**. While it connec
 answer yet) it is not shown as connected: no Jobs and no health, what ssh printed last (a host key that changed: said
 plainly), and **Abort** gives up the login. **SSH settings…**: how the tab logs in, its destination or full SSH
 settings, what `~/.ssh/config` and `ssh -G` make of it, **Test**; saved, the next login uses them. **Reload** asks the
-cluster again (it does by itself after 5 minutes). *At the start a tab shows* in **Options** (☰ Menu) can open the
+cluster again (it does by itself after 5 minutes). *At the start a tab shows* in **Options** (☰ Menu → Options) can open the
 job list instead.
 """),
   "ClusterInfoScreen": ("Health", """
@@ -731,8 +731,8 @@ Some rules are about one software stack: environment modules (E01, E04) or uenv 
 apply on this tab's cluster (it has no modules, or no uenv) are greyed out, here and in the contents.
 """),
   "UpdateScreen": ("A newer slurp", """
-slurp asks PyPI (`slurp-ui`) at the start, at most once a day, whether there is a newer version (**Check for updates**
-in the ☰ Menu asks now); then the header has **⬆ slurp <version>**, which opens this. It says what changed (the
+slurp asks PyPI (`slurp-ui`) at the start, at most once a day, whether there is a newer version (☰ Menu → **Check for
+updates** asks now); then the header has **⬆ slurp <version>**, which opens this. It says what changed (the
 changelog), how slurp is installed (pipx, uv tool, pip, or a git checkout) and the command that updates it (**Copy the
 command**), to run on the machine slurp runs on. Then start slurp again: quit it in slurp's terminal and run `slurp`
 there; the running one stays as it is until then. **Skip this version**: no reminder until a newer one. No check at
@@ -761,7 +761,7 @@ one SSH connection each, with its jump hosts and keys from your `~/.ssh/config`)
 - **The job list**: your queued, running and recently ended jobs, with progress, estimates and the findings of the
   checks. A click opens a job: details, steps, logs that follow as they grow, nodes, placement, a shell.
 - **Checks** look at job scripts and finished jobs for mistakes (memory, time, paths, MPI, GPUs, …); the rule
-  catalogue lists them, the guides explain the background with the numbers of the tab's cluster (both in the ☰ Menu).
+  catalogue lists them, the guides explain the background with the numbers of the tab's cluster (☰ Menu → Rule catalogue, ☰ Menu → Guides).
 - **Shells and drives**: a shell on the cluster in a subtab of this page (**Shell on the cluster**), or from your own
   terminal; your files as a drive on the machine slurp runs on or on yours (**Map a directory…**). **Links** (an ssh
   command and a password, through a relay) bring shells, drives and this slurp itself (**This slurp in your

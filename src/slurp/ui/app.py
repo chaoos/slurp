@@ -260,7 +260,7 @@ class Slurp(TransfersTab, App):
     Binding("i", "interactive_job", "Interactive job", show=False),
     Binding("C", "cluster_info", "Health", show=False),
     Binding("Q", "quota", "Quota", show=False),
-    Binding("X", "scratch", "Old scratch files", show=False),
+    Binding("X", "scratch", "Old files in scratch", show=False),
     Binding("a", "abort_load", "Abort loading"),
     Binding("ctrl+w", "close_view", "Close subtab"),
     Binding(SWITCH_KEY, "switch_side", "Shell ⇄", key_display="^]"),
@@ -2495,13 +2495,14 @@ class Slurp(TransfersTab, App):
     keys = sorted(keys or ())
     if not keys:
       return
+    said_web = said or OV.saved_text(keys, by, web=True) # (a page names the fields as its Options dialog does)
     said = said or OV.saved_text(keys, by)
     if by is not None:
       self.notify(said, title="Options", timeout=6)
       self.follow_options(said)
       if "checks_muted" in keys:
         self.recheck_screens()
-    self.webui.publish(None, "options", {"keys": keys, "by": by, "said": said, "page": page})
+    self.webui.publish(None, "options", {"keys": keys, "by": by, "said": said, "said_web": said_web, "page": page})
 
   def action_toggle_problems(self):
     self.problems_only = not self.problems_only

@@ -188,7 +188,7 @@ def test_the_buttons_by_the_state(check):
   check("its job: of the run under way, else of the last run that had one", TV.job_of(transfer(run={"job": "12"}, runs=[run(1.0, job="11")])) == "12"
         and TV.job_of(transfer(runs=[run(1.0, job="11"), run(2.0)])) == "11" and TV.job_of(transfer()) == "" and TV.job_of(transfer(), "9") == "9")
   check("…what it says when it cannot", (TV.job_tab_closed("12"), TV.job_not_connected("12", "alps"), TV.job_unknown("12", "alps")) ==
-        ("job 12: its tab is not open", "job 12: connect alps first", "job 12 is not known to Slurm on alps (any more)"))
+        ("job 12: its tab is closed", "job 12: connect alps first", "job 12 is not known to Slurm on alps (any more)"))
 
 
 def test_progress_and_the_check(check):

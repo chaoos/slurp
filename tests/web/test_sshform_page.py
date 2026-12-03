@@ -291,7 +291,7 @@ def test_the_form_of_a_tabs_settings(check, core, monkeypatch, tmp_path):
     click(button(form, "Save"))
     await until(core, lambda: result(form), 3)
     check("another view saved its settings since the form opened: Save is refused, said in the form, which stays with what was typed; nothing saved",
-          result(form) == "the SSH settings of me1@jureca.fz-juelich.de:2200 were changed meanwhile (another view saved them): close the form and open it again"
+          result(form) == "the SSH settings of me1@jureca.fz-juelich.de:2200 were changed meanwhile (elsewhere): close the form and open it again"
           and top(user) is form and field(form, "Port").value == "2222" and field(form, "User").value == "me2" and jureca.ssh["port"] == "2200"
           and jureca.ssh["user"] == "me1" and jureca.pre_login == "other" and button(form, "Save").enabled, (result(form), jureca.ssh))
     click(button(form, "Save"))

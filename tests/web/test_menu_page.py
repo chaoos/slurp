@@ -102,7 +102,7 @@ def test_options_said_to_every_other_page(check, core, monkeypatch):
       check("…the terminal too", any(n[0] == said for n in core.xfer.notes), core.xfer.notes)
       check("…every page's views are told (web/options.py), the saving one too", sorted(told) == sorted([(user.client.id, ["web_shell_minutes"]),
             (other.client.id, ["web_shell_minutes"])]), told)
-      check("…what the app published", options_published(core)[-1] == {"keys": ["web_shell_minutes"], "by": "w1", "said": said, "page": user.client.id})
+      check("…what the app published", options_published(core)[-1] == {"keys": ["web_shell_minutes"], "by": "w1", "said": said, "said_web": said, "page": user.client.id})
       await core.options_mute("R07", True, by="", page=None)
       ok = await until(core, lambda: "rule R07 muted from a browser" in notes(user) and "rule R07 muted from a browser" in notes(other), 2)
       check("a rule muted from a browser (a page not named): every page told; the terminal's windows check again", ok and core.xfer.rechecked == 1)
@@ -129,12 +129,12 @@ def test_job_list_of_a_category_and_notes(check, core):
     import asyncio
     async def ask():
       with view.area:
-        return await job_actions.notes_dialog(None, "old", what="proj X/production", shown="in the categories window")
+        return await job_actions.notes_dialog(None, "old", what="proj X/production", shown="in the categories view")
     task = asyncio.ensure_future(ask())
     await until(core, lambda: dialogs(user), 2)
     texts = [e.text for e in top(user).descendants() if isinstance(e, ui.label)]
     check("the notes' dialog of a category: its title, where they are shown, no key", texts[:2] == ["Notes of proj X/production",
-          "Markdown: # headings, **bold**, - lists, `code`, [links](https://…). Shown in the categories window. Empty: no notes."], texts)
+          "Markdown: # headings, **bold**, - lists, `code`, [links](https://…). Shown in the categories view. Empty: no notes."], texts)
     top(user).submit("new")
     check("…its answer", await task == "new")
   simulate(core, scenario)

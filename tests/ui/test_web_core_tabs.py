@@ -167,7 +167,7 @@ def test_a_browser_adds_saves_and_closes_tabs(check, home):
         app.screen.add_pressed()
         await pilot.pause(0.2)
         check("the terminal's form, saved after a browser saved: refused there too, the form stays (decision L1.9)", isinstance(app.screen, AddClusterScreen)
-              and await heard(pilot, app, "the SSH settings of nowhere were changed meanwhile (another view saved them): close the form and open it again")
+              and await heard(pilot, app, "the SSH settings of nowhere were changed meanwhile (elsewhere): close the form and open it again")
               and isinstance(app.screen, AddClusterScreen) and remote.pre_login == "date", notes(app)[-1])
         app.screen.dismiss(None)
         await until(pilot, lambda: not isinstance(app.screen, AddClusterScreen))

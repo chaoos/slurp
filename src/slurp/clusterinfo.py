@@ -108,7 +108,7 @@ def nodes_text(n):
 SECTIONS = ("health", "reservations", "occupancy", "partitions", "topology")
 LEVEL_WORDS = {"good": "healthy", "warn": "degraded", "bad": "unhealthy"}
 GUIDES = "NUMA placement: the guides (F1)"
-GUIDES_WEB = "NUMA placement: the guides (Guides in the ☰ menu)"
+GUIDES_WEB = "NUMA placement: the guides (☰ Menu → Guides)"
 
 def health_parts(info):
   """"● degraded: 3 of 20 nodes not usable" in the colour of its level (parts), of cluster_info()"""

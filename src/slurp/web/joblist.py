@@ -23,8 +23,8 @@ STYLE_CLASS = {"": "", "bold": "text-weight-bold", "dim": "text-grey-6", "green"
 
 # where the TUI's texts name its keys, the web names its controls (drafts, for Roman's OK)
 PRESETS = [v for _, v in joblist.SINCE_CHOICES if v != "custom"] # (the values of finished since's choices)
-HINTS = {"problems": "Only problems: all", "marked": "Categorize…; the header's checkbox: none", "hidden": "", "reload": " (Reload)",
-         "abort": " · Abort"}
+HINTS = {"problems": "Only problems: all", "marked": "Categorize…; the header's checkbox: none", "hidden": ": Categories (☰ Menu → Categories), Show in the job list",
+         "reload": " (Reload)", "abort": " · Abort", "connect": "click Connect to load the jobs"}
 
 # parts: each its words in its classes, an icon (i) in front of them if it has one
 PARTS = '<span v-for="p in props.value" :class="p.c"><q-icon v-if="p.i" :name="p.i" class="slurp-pi"/>{{ p.t }}</span>'

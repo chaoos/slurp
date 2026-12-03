@@ -179,7 +179,8 @@ class TabCommands:
     action = action if action in ("Add", "Test") else "Add"
     def look(): # (what is said of the marks looks at the identity files again: in the thread too, never on a loop)
       found = marks_of(values, site_id, red, True)
-      return {**found, "said": SF.missing_text(action, found["missing"], values) if found["missing"] else ""}
+      return {**found, "said": SF.missing_text(action, found["missing"], values).replace("press it again", "click it again") # (a page's words)
+              if found["missing"] else ""}
     return {"errors": SF.errors(values, names if action == "Add" else ()), **await asyncio.to_thread(look)}
 
   async def ssh_config(self, values):

@@ -123,7 +123,7 @@ class StorageCommands:
         return None
       known = {f["path"] for f in s.result["files"]}
       if not paths or any(p not in known for p in paths):
-        return "the files to touch are not among those the search found: search again"
+        return SV.CHANGED
       s.touch(paths, SV.touch_what(s.result), None, "", by or "", page)
       return None
     return await self.call(self.on_tab, uid, touch)

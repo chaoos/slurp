@@ -10,8 +10,8 @@ from .help import help_corner
 from .toast import toast
 
 # where the TUI's texts name its keys, the web names its controls (drafts, for Roman's OK): no Enter in the search
-# (a click chooses a job); the quota has no control in the web UI yet
-HINTS = {"choose": "a click chooses one", "quota": ""}
+# (a click chooses a job); the quota is in the ☰ Menu; the job window is the job view
+HINTS = {"choose": "a click selects one", "quota": " (☰ Menu → Quota)", "window": "job view"}
 GUIDE_TIP = "the guides at arrays and dependencies, in a subtab of the tab (behind this dialog)"
 
 SEVERITY = {"information": None, "warning": "warning", "error": "negative"} # (the TUI's severities, as NiceGUI's types)

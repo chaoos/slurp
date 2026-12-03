@@ -108,7 +108,7 @@ class H5Commands:
         return task(opened.file)
     answer = await self.in_tab_worker(opened.uid, work, f"h5 {handle}", name)
     if answer is None:
-      return {"error": "the tab is closed"}
+      return {"error": "its tab is closed"}
     return answer["result"] if answer["done"] else {"error": error_of(answer)}
 
   async def h5_list(self, handle, groups):
@@ -152,7 +152,7 @@ class H5Commands:
         return H.listings_of(file, H.groups_to(target, expanded))
     answer = await self.in_tab_worker(opened.uid, reopen, f"h5 {handle}", "opening an HDF5 file")
     if answer is None or not answer["done"]:
-      return {"error": "the tab is closed" if answer is None else error_of(answer)}
+      return {"error": "its tab is closed" if answer is None else error_of(answer)}
     return {"status": opened.status(), "listings": answer["result"]}
 
   async def h5_status(self, handle):
@@ -169,7 +169,7 @@ class H5Commands:
       return target if remote.fs_isfile(target) and is_hdf5(target) else None
     answer = await self.in_tab_worker(uid, check, "h5-link", "an external link")
     if answer is None:
-      return {"error": "the tab is closed"}
+      return {"error": "its tab is closed"}
     return answer["result"] if answer["done"] else {"error": error_of(answer)}
 
   async def h5_close(self, handle):
