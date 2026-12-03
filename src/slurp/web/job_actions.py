@@ -114,6 +114,7 @@ def buttons(dialog, label, on_click):
   from nicegui import ui
   with ui.row().classes("w-full justify-end gap-2"):
     ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
+    ui.space() # (Cancel at the left, the actions at the right)
     return ui.button(label, on_click=on_click).props("no-caps unelevated")
 
 @contextlib.contextmanager
@@ -259,6 +260,7 @@ async def categorize_dialog(store, jids, describe):
     error = ui.label("").classes("text-red-8")
     with ui.row().classes("w-full justify-end gap-2"):
       ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
+      ui.space() # (Cancel at the left, the actions at the right)
       ui.button("Take out of its category", color="warning", on_click=lambda: dialog.submit(("remove", None))) \
         .props("no-caps").set_enabled(bool(current))
       ui.button("Put in the category", on_click=ok).props("no-caps")

@@ -61,6 +61,7 @@ class InteractiveJobForm:
         self.result = ui.label("").classes("text-red-8").style("white-space: pre-wrap").props('data-testid="interactive-result"')
         with ui.row().classes("w-full justify-end gap-2"):
           ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
+          ui.space() # (Cancel at the left, the actions at the right)
           self.submit_button = ui.button("Submit", on_click=busy_click(self.submit)).props('no-caps data-testid="interactive-submit"')
     self.scheduler = PageScheduler(self.view.client, self.dialog)
     self.pick.on_value_change(self.picked)

@@ -188,8 +188,8 @@ def test_what_a_site_needs(check, core, monkeypatch, tmp_path):
     check("Add without them: they turn red, each with what to fill in below it", mark(form, "User") == ("missing", "↑ fill in your CSCS username: CSCS Alps needs it")
           and mark(form, "Identity files") == ("missing", "↑ fill in the private key whose public half you registered at CSCS Alps (Browse… finds it): it logs in with a key only")
           and "var(--s-err)" in field(form, "User").style["outline"], (mark(form, "User"), mark(form, "Identity files")))
-    check("…said in the form, nothing added; the buttons say \"… anyway\"", result(form) == "Add: fill in the user; fill in the identity files (marked red). Add anyway: press it again"
-          and labels(form)[-3:] == ["Test anyway", "Cancel", "Add anyway"] and len(core.rows) == 3 and top(user) is form, (result(form), labels(form)))
+    check("…said in the form, nothing added; the buttons say \"… anyway\"", result(form) == "Add: fill in the user; fill in the identity files (marked red). Add anyway: click it again"
+          and labels(form)[-3:] == ["Cancel", "Test anyway", "Add anyway"] and len(core.rows) == 3 and top(user) is form, (result(form), labels(form)))
     type_in(field(form, "Identity files"), "~/.ssh/cscs-key")
     await until(core, lambda: not mark(form, "Identity files")[0], 3)
     check("one of them filled in: its mark goes; the other stays red, the buttons stay", mark(form, "Identity files") == ("", "") and mark(form, "User")[0] == "missing"
@@ -197,15 +197,15 @@ def test_what_a_site_needs(check, core, monkeypatch, tmp_path):
     type_in(field(form, "User"), "m")
     type_in(field(form, "User"), "me")
     await until(core, lambda: labels(form)[-1] == "Add" and field(form, "Jump hosts").value == "me@ela.cscs.ch", 3)
-    check("all filled in: no marks, the buttons as they were; the jump host followed the typing to its end", mark(form, "User") == ("", "") and labels(form)[-3:] == ["Test", "Cancel", "Add"]
+    check("all filled in: no marks, the buttons as they were; the jump host followed the typing to its end", mark(form, "User") == ("", "") and labels(form)[-3:] == ["Cancel", "Test", "Add"]
           and field(form, "Jump hosts").value == "me@ela.cscs.ch", (labels(form), field(form, "Jump hosts").value))
     type_in(field(form, "User"), "")
     await until(core, lambda: mark(form, "User")[0], 3)
     check("emptied again: yellow, red only after the next Add or Test", mark(form, "User") == ("required", ""), mark(form, "User"))
     click(button(form, "Test"))
     await until(core, lambda: result(form), 3)
-    check("Test without it: red, said as Test's, \"Test anyway\"", mark(form, "User")[0] == "missing" and result(form) == "Test: fill in the user (marked red). Test anyway: press it again"
-          and labels(form)[-3:] == ["Test anyway", "Cancel", "Add anyway"], (result(form), labels(form)))
+    check("Test without it: red, said as Test's, \"Test anyway\"", mark(form, "User")[0] == "missing" and result(form) == "Test: fill in the user (marked red). Test anyway: click it again"
+          and labels(form)[-3:] == ["Cancel", "Test anyway", "Add anyway"], (result(form), labels(form)))
     # ---- a jump host changed by hand does not follow
     type_in(field(form, "User"), "me")
     await until(core, lambda: field(form, "Jump hosts").value == "me@ela.cscs.ch", 3)
@@ -306,7 +306,7 @@ def test_a_pack_of_your_own_and_a_cluster_that_is_gone(check, core, monkeypatch,
     monkeypatch.setattr(SF, "site_clusters", lambda: [])
     task = start(view, sshform.new_tab)
     form = await opened(user, core)
-    check("no cluster in the site packs (or they cannot be read): the form opens without From a site", by_testid(form, "ssh-site") is None and labels(form) == ["Browse…", "Test", "Cancel", "Add"]
+    check("no cluster in the site packs (or they cannot be read): the form opens without From a site", by_testid(form, "ssh-site") is None and labels(form) == ["Browse…", "Cancel", "Test", "Add"]
           and dialogs(user) == [form], labels(form))
     click(button(form, "Cancel"))
     await task

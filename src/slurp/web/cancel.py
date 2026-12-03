@@ -74,6 +74,7 @@ class CancelDialog:
       self.error = ui.label("").classes("text-red-8")
       with ui.row().classes("w-full justify-end gap-2"):
         ui.button(cancel.BACK, on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
+        ui.space() # (Cancel at the left, the actions at the right)
         self.ok_button = ui.button(ok_label, on_click=self.ok, color="negative").props("no-caps")
     self.show_jobs()
     self.show_choice()

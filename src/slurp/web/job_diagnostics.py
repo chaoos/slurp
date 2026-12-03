@@ -259,6 +259,7 @@ class DiagnosticsSection:
         choice = ui.radio({diagnostics.ALL: f"All nodes ({len(nodes)})", **{n: n for n in nodes}}, value=diagnostics.ALL)
         with ui.row().classes("w-full justify-end"):
           ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
+          ui.space() # (Cancel at the left, the actions at the right)
           ui.button("Query", on_click=lambda: dialog.submit(choice.value)).props("no-caps")
     node = await dialog
     if not dialog.is_deleted:

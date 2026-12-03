@@ -130,6 +130,7 @@ async def fix_preview(path, target, old, new, done):
       .style("max-height: 55vh; overflow: auto")
     with ui.row().classes("w-full justify-end"):
       ui.button("Cancel", on_click=lambda: dialog.submit(False)).props("no-caps flat")
+      ui.space() # (Cancel at the left, the actions at the right)
       ui.button(f"Write {target.rsplit('/', 1)[-1]}", on_click=lambda: dialog.submit(True)).props("no-caps")
   write = await dialog
   if not dialog.is_deleted:

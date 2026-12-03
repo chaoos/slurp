@@ -131,6 +131,7 @@ class OptionsDialog:
       self.result = ui.label("").classes("text-red-8").style("white-space: pre-wrap").props('data-testid="options-result"')
       with ui.row().classes("w-full justify-end gap-2"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props('flat no-caps data-testid="options-cancel"')
+        ui.space() # (Cancel at the left, the actions at the right)
         self.save_button = ui.button("Save", on_click=self.save, color="primary").props('no-caps data-testid="options-save"')
     self.progress_warning()
 

@@ -270,6 +270,7 @@ class Wizard:
           self.panels.append(box)
       with ui.row().classes("w-full justify-end items-center gap-2"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
+        ui.space() # (Cancel at the left, the actions at the right)
         self.back = ui.button("← Back", on_click=self.back_pressed).props("flat no-caps")
         self.next = Tipped("Next →", self.next_pressed)
         self.add = Tipped("Add", self.add_pressed, color="positive")

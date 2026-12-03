@@ -458,6 +458,7 @@ async def ask_directory(panel, cluster, home):
     path.on("keydown.enter", chosen)
     with ui.row().classes("w-full justify-end gap-2"):
       ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
+      ui.space() # (Cancel at the left, the actions at the right)
       ui.button("Open", on_click=chosen).props("no-caps")
   def show(places, looking=False):
     if dialog.is_deleted:

@@ -150,6 +150,7 @@ class LinkSetup:
       self.result = ui.label("").classes("text-red-8").style("white-space: pre-wrap").props('data-testid="link-setup-result"')
       with ui.row().classes("w-full justify-end gap-2"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
+        ui.space() # (Cancel at the left, the actions at the right)
         self.create_button = ui.button("Create link", on_click=self.create, color="primary").props("no-caps")
     self.fields["custom"].on_value_change(self.typed)
     for name in ("sshreach", "host", "port"):

@@ -314,6 +314,7 @@ class RulesList:
       ui.label(message).style("white-space: pre-wrap")
       with ui.row().classes("w-full justify-end gap-2"):
         ui.button("No", on_click=lambda: dialog.submit(False)).props("flat no-caps")
+        ui.space() # (No at the left, the action at the right)
         ui.button(label, color="negative", on_click=lambda: dialog.submit(True)).props("no-caps")
     dialog.open()
     return bool(await self.answer(dialog))
@@ -329,6 +330,7 @@ class RulesList:
       show(ui.element("div").props('data-testid="rule-apply-text"'), CV.apply_parts(count, path))
       with ui.row().classes("w-full justify-end gap-2"):
         ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
+        ui.space() # (Cancel at the left, the actions at the right)
         for answer, label, variant, enabled in CV.apply_choices(count, path):
           button = ui.button(label, color=COLORS.get(variant, "primary"), on_click=lambda a=answer: dialog.submit(a)).props("no-caps")
           button.set_enabled(enabled)
@@ -368,6 +370,7 @@ class RuleForm:
       self.error = ui.label("").classes("text-red-8").style("white-space: pre-wrap").props('data-testid="rule-error"')
       with ui.row().classes("w-full justify-end gap-2"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
+        ui.space() # (Cancel at the left, the actions at the right)
         self.save_button = ui.button("Save", on_click=busy_click(self.save), color="primary").props("no-caps")
     for element in (self.pattern, self.path, self.scope, self.on):
       element.on_value_change(lambda _e: self.changed())

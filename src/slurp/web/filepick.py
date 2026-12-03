@@ -56,6 +56,7 @@ class FilePicker:
       self.preview = ui.column().classes("w-full gap-0 q-pa-xs rounded-borders").style("border: 1px solid var(--s-line); height: 9.5em; overflow: hidden")
       with ui.row().classes("w-full justify-end gap-2"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
+        ui.space() # (Cancel at the left, the actions at the right)
         self.ok = ui.button("Choose", on_click=self.choose).props("no-caps")
     self.table.add_slot("body-cell", CELL)
     self.table.on("rowClick", lambda e: self.clicked(e.args[1]["key"]) if len(e.args) > 1 and e.args[1] else None, [[], ["key"], None])

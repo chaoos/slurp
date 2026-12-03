@@ -186,11 +186,12 @@ class RcloneForm:
           .props(SECRET).classes("w-full")
       self.result = ui.label("").props('data-testid="endpoint-form-result"').style("white-space: pre-wrap")
       with ui.row().classes("w-full justify-end items-center gap-2"):
+        ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("no-caps flat")
+        ui.space() # (Cancel at the left, the actions at the right)
         self.write = ui.checkbox(EV.WRITE_LABEL).props("dense")
         with self.write:
           ui.tooltip(EV.WRITE_TIP)
         self.test_button = ui.button("Test", on_click=self.test).props("no-caps flat")
-        ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("no-caps flat")
         self.save_button = ui.button("Save" if d else "Add", on_click=self.save, color="primary").props("no-caps")
     if why_not: # (no rclone, or no keyring, on the machine slurp runs on)
       say(self.result, why_not, "red")
@@ -338,10 +339,11 @@ class GlobusForm:
         ui.label(EV.LINK_NOTE).classes("text-grey-7")
       self.result = ui.label("").props('data-testid="globus-form-result"').style("white-space: pre-wrap")
       with ui.row().classes("w-full justify-end items-center gap-2"):
+        ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("no-caps flat")
+        ui.space() # (Cancel at the left, the actions at the right)
         self.test_button = ui.button("Test", on_click=self.test).props("no-caps flat").tooltip(EV.GLOBUS_TEST_TIP)
         if tab and self.link:
           ui.button(EV.UNLINK, on_click=self.unlink, color="negative").props("no-caps flat")
-        ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("no-caps flat")
         self.save_button = ui.button("Save" if d or self.link else "Add", on_click=self.save, color="primary").props("no-caps")
     self.show_login()
     self.show_chosen()
@@ -541,6 +543,7 @@ class GlobusLogin:
       self.status_line = ui.label("").props('data-testid="globus-login-status"').style("white-space: pre-wrap")
       with ui.row().classes("w-full justify-end gap-2"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(False)).props("no-caps flat")
+        ui.space() # (Cancel at the left, the actions at the right)
         self.done = ui.button("Log in", on_click=self.log_in, color="primary").props("no-caps")
 
   @staticmethod

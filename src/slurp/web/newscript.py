@@ -63,6 +63,7 @@ class NewScriptForm:
         self.result = ui.label("").classes("text-red-8").style("white-space: pre-wrap").props('data-testid="newscript-result"')
         with ui.row().classes("w-full justify-end gap-2"):
           ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
+          ui.space() # (Cancel at the left, the actions at the right)
           self.create_button = ui.button("Create", on_click=self.create).props('no-caps data-testid="newscript-create"')
     self.scheduler = PageScheduler(self.view.client, self.dialog)
     self.kind.on_value_change(lambda _: self.apply_defaults())

@@ -28,6 +28,7 @@ async def gdb_dialog(default_args):
     ui.label(coreview.GDB_HELP).classes("text-grey-7")
     with ui.row().classes("w-full justify-end gap-2"):
       ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
+      ui.space() # (Cancel at the left, the actions at the right)
       ui.button("Run in a shell", on_click=run).props("no-caps")
   return await answer_of(dialog)
 

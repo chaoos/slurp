@@ -72,9 +72,10 @@ class PathPicker:
           ui.button("Cancel", on_click=self.close_new).props("no-caps dense flat")
         self.new_row.visible = False
       with ui.row().classes("w-full justify-end gap-2"):
+        ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
+        ui.space() # (Cancel at the left, the actions at the right)
         if not multi:
           ui.button("New folder…", on_click=self.open_new).props("flat no-caps").tooltip(TW.NEW_FOLDER_TIP)
-        ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
         if multi:
           self.marked_button = ui.button("Choose the marked", on_click=self.choose_marked).props("flat no-caps")
         ui.button("Choose this folder", on_click=lambda: self.dialog.submit([self.path])).props("no-caps")

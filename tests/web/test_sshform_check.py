@@ -73,8 +73,8 @@ def test_test_and_the_check(check, core, monkeypatch, tmp_path, written, checks,
     click(button(form, "Test"))
     await until(core, lambda: result(form), 3)
     check("an identity file that is not there: said as Test's, \"Test anyway\"; a name another tab has does not keep Test (it is Add's)",
-          result(form) == "Test: ~/.ssh/nope does not exist on the machine slurp runs on (marked red). Test anyway: press it again"
-          and labels(form)[-3:] == ["Test anyway", "Cancel", "Add anyway"] and dialogs(user) == [form] and made == [], (result(form), labels(form)))
+          result(form) == "Test: ~/.ssh/nope does not exist on the machine slurp runs on (marked red). Test anyway: click it again"
+          and labels(form)[-3:] == ["Cancel", "Test anyway", "Add anyway"] and dialogs(user) == [form] and made == [], (result(form), labels(form)))
     # ---- the check
     type_in(field(form, "Run before login"), "sign-key")
     await until(core, lambda: False, 0.4)

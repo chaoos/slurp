@@ -44,6 +44,7 @@ class SitePick:
         .style("border: 1px solid var(--s-line); height: 11em; overflow-y: auto")
       with ui.row().classes("w-full justify-end gap-2"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
+        ui.space() # (Cancel at the left, the actions at the right)
         self.ok = ui.button("Choose", on_click=self.choose, color="primary").props("no-caps")
     self.row = ChosenRow(self.table, self.show_info)
 

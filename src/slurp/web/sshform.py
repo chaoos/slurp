@@ -121,9 +121,10 @@ class SshForm:
             .props('data-testid="ssh-config"')
           show_parts(self.config, data.get("config") or [])
       self.result = ui.label("").classes("text-red-8").style("white-space: pre-wrap").props('data-testid="ssh-form-result"')
-      with ui.row().classes("w-full justify-end gap-2"): # (as the endpoints' forms: Test, Cancel, Add)
-        self.test_button = ui.button("Test", on_click=self.test).props("flat no-caps").tooltip(SF.TEST_TIP)
+      with ui.row().classes("w-full justify-end gap-2"): # (as the endpoints' forms: Cancel; Test, Add)
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
+        ui.space() # (Cancel at the left, the actions at the right)
+        self.test_button = ui.button("Test", on_click=self.test).props("flat no-caps").tooltip(SF.TEST_TIP)
         self.confirm_label = "Save" if tab else "Add"
         self.confirm_button = ui.button(self.confirm_label, on_click=self.confirm, color="primary").props("no-caps") \
           .tooltip(SF.SAVE_TIP if tab else SF.ADD_TIP)

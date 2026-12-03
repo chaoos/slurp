@@ -39,6 +39,7 @@ async def confirm(title, message, label, color="negative"):
     ui.label(message).style("white-space: pre-wrap")
     with ui.row().classes("w-full justify-end gap-2"):
       ui.button("No", on_click=lambda: dialog.submit(False)).props("flat no-caps")
+      ui.space() # (No at the left, the action at the right)
       ui.button(label, color=color, on_click=lambda: dialog.submit(True)).props("no-caps")
   return bool(await answer_of(dialog))
 

@@ -114,7 +114,7 @@ def test_the_form_of_a_new_tab(check, core, monkeypatch, tmp_path):
           and tips(field(form, "Run before login")) == [SF.web_words(SF.PRE_LOGIN_TIP)] and "in the login's terminal" in tips(field(form, "Run before login"))[0]
           and "login pane" not in text_of(form) + "".join(tips(form)), (tips(field(form, "Run before login")), field(form, "Run before login")))
     check("the buttons: From a site's Choose… and Clear (not shown: none chosen), Browse…, Test, Cancel, Add; no what applies (a tab's only)",
-          labels(form) == ["Choose…", "Browse…", "Test", "Cancel", "Add"] and by_testid(form, "ssh-config") is None, labels(form))
+          labels(form) == ["Choose…", "Browse…", "Cancel", "Test", "Add"] and by_testid(form, "ssh-config") is None, labels(form))
     check("…their tooltips, the terminal's", tips(button(form, "Browse…")) == [SF.BROWSE_TIP] and tips(button(form, "Test")) == [SF.TEST_TIP]
           and tips(button(form, "Add")) == [SF.ADD_TIP] and tips(button(form, "Choose…")) == [SF.site_choose_tip(len(core_sites))]
           and "the machine slurp runs on" in SF.BROWSE_TIP, (tips(button(form, "Browse…")), tips(button(form, "Test")), tips(button(form, "Add")), tips(button(form, "Choose…")), len(core_sites)))
@@ -227,7 +227,7 @@ def test_the_form_of_a_tabs_settings(check, core, monkeypatch, tmp_path):
     check("a tab's SSH settings: titled with its name; its destination; the name empty (the default: it follows the destination)",
           text_of(form).startswith("The SSH connection daint" + SF.NOTE) and field(form, "SSH destination").value == "daint" and field(form, "Name").value == "", text_of(form)[:80])
     check("…Save, with the terminal's tooltip; no From a site (editing keeps its own settings); the full settings collapsed",
-          labels(form) == ["Browse…", "Test", "Cancel", "Save"] and tips(button(form, "Save")) == [SF.SAVE_TIP] and by_testid(form, "ssh-site") is None
+          labels(form) == ["Browse…", "Cancel", "Test", "Save"] and tips(button(form, "Save")) == [SF.SAVE_TIP] and by_testid(form, "ssh-site") is None
           and full(form).value is False, labels(form))
     config = by_testid(form, "ssh-config")
     check("what applies, on the machine slurp runs on: the block of its ~/.ssh/config with file and line, and what ssh makes of it all",
@@ -351,12 +351,12 @@ def test_the_marks_of_an_identity_file(check, core, monkeypatch, tmp_path):
     click(button(form, "Add"))
     await until(core, lambda: result(form), 3)
     check("Add with a marked field: said, nothing added; Add and Test say \"… anyway\" (red): the marks are advice", result(form)
-          == "Add: ~/.ssh/keys is a directory, not a key (marked red). Add anyway: press it again" and labels(form)[-3:] == ["Test anyway", "Cancel", "Add anyway"]
+          == "Add: ~/.ssh/keys is a directory, not a key (marked red). Add anyway: click it again" and labels(form)[-3:] == ["Cancel", "Test anyway", "Add anyway"]
           and button(form, "Add anyway").props["color"] == "negative" and button(form, "Test anyway").props["color"] == "negative" and len(core.rows) == 3
           and full(form).value is True, (result(form), labels(form)))
     type_in(field(form, "Identity files"), "~/.ssh/id_ed25519")
     await until(core, lambda: button(form, "Add") is not None, 3)
-    check("the field put right: its mark goes, the buttons are as they were", mark(form, "Identity files") == ("", "") and labels(form)[-3:] == ["Test", "Cancel", "Add"]
+    check("the field put right: its mark goes, the buttons are as they were", mark(form, "Identity files") == ("", "") and labels(form)[-3:] == ["Cancel", "Test", "Add"]
           and button(form, "Add").props["color"] == "primary" and "outline" not in field(form, "Identity files").style and result(form) == "", labels(form))
     type_in(field(form, "Identity files"), "~/.ssh/nope")
     await until(core, lambda: mark(form, "Identity files")[0], 3)
@@ -374,7 +374,7 @@ def test_the_marks_of_an_identity_file(check, core, monkeypatch, tmp_path):
     check("a tab's settings with an identity file that is not there: red as the form opens", mark(form, "Identity files")[0] == "missing" and full(form).value is True)
     click(button(form, "Save"))
     await until(core, lambda: button(form, "Save anyway") is not None, 3)
-    check("…Save: \"Save anyway\" (the terminal says Add of it too)", result(form).startswith("Add: ~/.ssh/nope does not exist") and labels(form)[-3:] == ["Test anyway", "Cancel", "Save anyway"],
+    check("…Save: \"Save anyway\" (the terminal says Add of it too)", result(form).startswith("Add: ~/.ssh/nope does not exist") and labels(form)[-3:] == ["Cancel", "Test anyway", "Save anyway"],
           (result(form), labels(form)))
     click(button(form, "Cancel"))
     await task

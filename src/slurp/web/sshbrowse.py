@@ -64,6 +64,7 @@ class Browse:
       self.status = ui.label("").classes("text-grey-7").props('data-testid="ssh-browse-status"')
       with ui.row().classes("w-full justify-end gap-2"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
+        ui.space() # (Cancel at the left, the actions at the right)
         self.ok = ui.button("Choose", on_click=self.choose, color="primary").props("no-caps")
     self.table.add_slot("body-cell", CELL)
     self.table.on("rowClick", lambda e: self.clicked(e.args[1]["name"]) if len(e.args) > 1 and e.args[1] else None, [[], ["name"], None])

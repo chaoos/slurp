@@ -772,6 +772,7 @@ async def ask_where(title, nodes=None, node=None, missing="", panel=None):
     ui.label(LV.shell_choice_text(missing or None)).style("white-space: pre-wrap")
     with ui.row().classes("w-full justify-end"):
       ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
+      ui.space() # (Cancel at the left, the actions at the right)
       own = ui.button(OWN_TERMINAL, on_click=lambda: dialog.submit("own")).props("flat no-caps")
       if missing:
         own.disable()
