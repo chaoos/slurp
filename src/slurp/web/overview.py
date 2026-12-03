@@ -64,6 +64,9 @@ def status_style(row):
   return "bold red" if row.get("wanted") else "red"
 
 
+# the keys of the overview's facts (the terminal's overview has its lines without them: drafts, for Roman's OK)
+FACT_KEYS = {"about": "Cluster", "health": "Health", "ssh": "SSH", "transfers": "Transfers"}
+
 class OverviewView:
   """The overview of the panel's tab, made in its box (web/view.py's TabPanel, its fixed subtab "overview"): told
   shown_changed(shown) each time it is shown or hidden, ended() when its panel goes"""
@@ -90,9 +93,12 @@ class OverviewView:
             ui.space()
             ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props('no-caps dense flat data-testid="overview-reload"').tooltip(RELOAD_TIP)
             help_button("OverviewScreen")
-          self.lines = {}
-          for key, classes in (("about", "text-grey-7"), ("health", ""), ("ssh", ""), ("transfers", "cursor-pointer")):
-            self.lines[key] = ui.element("div").classes(f"text-center {classes}").props(f'data-testid="overview-{key}"')
+          self.lines, self.keys = {}, {}
+          # (its facts as a grid: a muted key, its value; a fact with nothing to say goes with its key)
+          with ui.grid(columns="max-content 1fr").classes("w-full gap-x-4 gap-y-1 q-mt-xs items-baseline q-px-sm"):
+            for key, classes in (("about", "text-grey-7"), ("health", ""), ("ssh", ""), ("transfers", "cursor-pointer")):
+              self.keys[key] = ui.label(FACT_KEYS[key]).classes("text-grey-7 text-weight-medium").style("font-size: 12.5px")
+              self.lines[key] = ui.element("div").classes(classes).props(f'data-testid="overview-{key}"')
           self.lines["transfers"].on("click", self.transfers_clicked)
           with ui.row().classes("justify-center items-center gap-2 q-mt-sm") as self.links:
             self.jobs = ui.button("Jobs", icon=theme.icon("jobs"), on_click=self.jobs_pressed).props('no-caps unelevated data-testid="overview-jobs"') \
@@ -224,7 +230,7 @@ class OverviewView:
              "ssh": self.ssh_parts(row, state, live) if destination else [],
              "transfers": [(snap["transfers"], "cyan")] if snap.get("transfers") else []}
     for key, parts in lines.items():
-      self.put(key, parts, lambda v, key=key: self.show_line(self.lines[key], v))
+      self.put(key, parts, lambda v, key=key: self.show_line(self.lines[key], v, self.keys[key]))
     self.put("site", list(snap.get("site") or []), lambda v: self.show_line(self.site, v))
     self.put("links", connected, lambda v: setattr(self.links, "visible", v))
     self.put("no_slurm", no_slurm, lambda v: (setattr(self.jobs, "visible", not v), setattr(self.no_slurm, "visible", v)))
@@ -241,9 +247,11 @@ class OverviewView:
       self.drawn[key] = value
       show(value)
 
-  def show_line(self, box, parts):
+  def show_line(self, box, parts, key=None):
     show_parts(box, parts)
     box.visible = any(text.strip() for text, _ in parts) # (no empty lines)
+    if key is not None:
+      key.visible = box.visible
 
   def label_disconnect(self, live):
     """Disconnect while the session answers; before: Abort (the login is given up)"""
