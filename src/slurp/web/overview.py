@@ -100,6 +100,10 @@ class OverviewView:
               self.keys[key] = ui.label(FACT_KEYS[key]).classes("text-grey-7 text-weight-medium").style("font-size: 12.5px")
               self.lines[key] = ui.element("div").classes(classes).props(f'data-testid="overview-{key}"')
           self.lines["transfers"].on("click", self.transfers_clicked)
+          # (until the app's first answer: the facts' places, as a skeleton)
+          with ui.column().classes("w-full gap-2 q-px-sm q-mt-xs").props('data-testid="overview-pending"') as self.pending:
+            for width in ("55%", "80%", "40%"):
+              ui.skeleton("text").style(f"width: {width}")
           with ui.row().classes("justify-center items-center gap-2 q-mt-sm") as self.links:
             self.jobs = ui.button("Jobs", icon=theme.icon("jobs"), on_click=self.jobs_pressed).props('no-caps unelevated data-testid="overview-jobs"') \
               .tooltip(OV.tip("jobs", web=True))
@@ -232,6 +236,7 @@ class OverviewView:
     for key, parts in lines.items():
       self.put(key, parts, lambda v, key=key: self.show_line(self.lines[key], v, self.keys[key]))
     self.put("site", list(snap.get("site") or []), lambda v: self.show_line(self.site, v))
+    self.put("pending", self.snap is None, lambda v: setattr(self.pending, "visible", v))
     self.put("links", connected, lambda v: setattr(self.links, "visible", v))
     self.put("no_slurm", no_slurm, lambda v: (setattr(self.jobs, "visible", not v), setattr(self.no_slurm, "visible", v)))
     self.put("jobs", snap.get('jobs') or 'Jobs', lambda v: setattr(self.jobs, "text", v))

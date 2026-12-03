@@ -37,7 +37,9 @@ JOBID_CELL = ('<q-td :props="props"><span :style="{paddingLeft: props.row.under 
               '{{ props.row.open ? \'▾\' : \'▸\' }}</span>'
               f'{PARTS}</span></q-td>')
 PROGRESS_CELL = ('<q-td :props="props"><q-spinner v-if="props.row.progress_spin" size="1em" color="grey-6"/>'
-                 '<q-linear-progress v-else-if="props.value !== null" :value="props.value" size="10px" style="width: 64px"/></q-td>')
+                 '<q-linear-progress v-else-if="props.value !== null" :value="props.value" size="10px" style="width: 64px"/>'
+                 # (running, its progress not known: a thin bar that moves, as the job runs)
+                 '<q-linear-progress v-else-if="props.row.progress_run" indeterminate size="3px" color="grey-5" style="width: 64px"/></q-td>')
 HEADER_CELL = ('<q-th :props="props" class="cursor-pointer" @click="$parent.$parent.$emit(\'sort\', props.col.name)">'
                '{{ props.col.label }}</q-th>')
 
@@ -96,6 +98,7 @@ def job_row(job, cluster, under=False):
           "user": rec["User"], "state": [state_part(joblist.state_label(job))],
           "progress": (progress.current / progress.total if progress.total else 0.0) if progress else None, "progress_spin": waiting and not progress,
           "eta_now": parts([joblist.eta_parts(job)]) if not waiting else [], "eta_now_spin": waiting,
+          "progress_run": job.running and not waiting and not progress,
           "nodes": rec["NNodes"], "time": f"{rec['Elapsed']} / {rec['Timelimit']}", "start": joblist.start_text(job),
           "end": fmt_time(rec["End"]),
           "checks": parts(joblist.checks_parts(checks)) if checks is not None else [],
@@ -113,7 +116,7 @@ def array_row(key, tasks, opened):
           "jobid": [{"t": f"{key}_[{joblist.array_ids(key, tasks)}] {len(tasks)} tasks", "c": STYLE_CLASS["bold"], "i": symbol("array")}],
           "name": tasks[0].rec["JobName"], "category": parts(cells["category"]), "user": cells["user"],
           "state": badges(joblist.mixed_state_parts(tasks)),
-          "progress": (progress[0] / progress[1] if progress[1] else 0.0) if progress else None, "progress_spin": False,
+          "progress": (progress[0] / progress[1] if progress[1] else 0.0) if progress else None, "progress_spin": False, "progress_run": False,
           "eta_now": [], "eta_now_spin": False, "nodes": cells["nodes"], "time": "", "start": cells["start"], "end": cells["end"],
           "checks": parts(joblist.checks_parts(checks)), "checks_spin": False,
           "err": parts([(f"! {cells['errors']}", "bold red")]) if cells["errors"] else [], "err_spin": False,

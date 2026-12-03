@@ -96,6 +96,7 @@ class HealthWindow:
     await self.ask(reload=True)
 
   def draw(self, snap):
+    from nicegui import ui
     self.snap = snap
     show_parts(self.title, [(f"Health of {snap['name']}", "bold"), *snap["title"]])
     level = snap["level"] if snap["level"] in BORDER else None
@@ -104,7 +105,7 @@ class HealthWindow:
       self.card.style(f"border-left: 4px solid {BORDER[level]}")
       self.card.props(f'data-level="{level or ""}"')
     body = (("not_connected", snap["not_connected"]) if snap["not_connected"] else ("failed", snap["failed"]) if snap["failed"]
-            else ("sections", snap["sections"]))
+            else ("pending", True) if not snap["sections"] and snap["fetching"] else ("sections", snap["sections"]))
     if body == self.shown_body:
       return
     self.shown_body = body
@@ -114,6 +115,10 @@ class HealthWindow:
         show_parts(self.line(), [(body[1], "bold yellow")])
       elif body[0] == "failed":
         show_parts(self.line(), body[1])
+      elif body[0] == "pending": # (no answer yet, one is asked: where it goes, as a skeleton)
+        with ui.column().classes("w-full gap-2 q-pt-sm").props('data-testid="health-pending"'):
+          for width in ("30%", "70%", "60%", "30%", "80%", "50%"):
+            ui.skeleton("text").style(f"width: {width}")
       elif body[1]:
         info_grid(body[1])
 

@@ -93,7 +93,9 @@ class GuidesView:
     with box:
       with ui.column().classes("w-full gap-1") as self.box:
         with ui.row().classes("items-center gap-2 w-full no-wrap"):
-          self.note = ui.label(ASKING).classes("text-grey-7")
+          with ui.row().classes("items-center gap-2 no-wrap") as self.asking:
+            ui.spinner(size="1.2em")
+            self.note = ui.label(ASKING).classes("text-grey-7")
           ui.space()
           help_button("GuidesScreen")
         with ui.row().classes("w-full no-wrap gap-4 items-start"):
@@ -102,6 +104,11 @@ class GuidesView:
           # (rendered in a thread: the HTML set as ui.markdown's own, still sanitized in the browser)
           self.doc = ui.markdown("").classes("grow min-w-0").style("max-height: 75vh; overflow: auto")
           self.doc.on("click", self.clicked, js_handler=LINK)
+          # (until the guides are rendered: their place, as a skeleton)
+          with ui.column().classes("grow gap-2").props('data-testid="guides-pending"') as self.pending:
+            ui.skeleton("text", height="1.6em").style("width: 40%")
+            for width in ("95%", "90%", "70%", "92%", "60%"):
+              ui.skeleton("text").style(f"width: {width}")
     background_tasks.create(self.load(), name="guides", context=panel.view.client)
 
   async def load(self):
@@ -120,7 +127,7 @@ class GuidesView:
 
   def show(self, html, headings):
     from nicegui import ui
-    self.note.visible = False
+    self.note.visible = self.asking.visible = self.pending.visible = False
     self.doc._props["innerHTML"] = html # (ui.markdown's prop of the rendered text: its content stays empty)
     self.doc.update()
     self.headings = headings

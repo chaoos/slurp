@@ -83,6 +83,10 @@ class H5View:
         with ui.row().classes("w-full no-wrap gap-4 items-start") as self.body:
           self.tree_box = ui.column().classes("shrink-0 gap-0") \
             .style("width: 24rem; max-width: 40%; max-height: 75vh; overflow: auto; border: 1px solid var(--s-line); border-radius: 4px")
+          with self.tree_box: # (until the file is open: the tree's place, as a skeleton; its tree replaces it)
+            with ui.column().classes("w-full gap-2 q-pa-sm").props('data-testid="h5-pending"'):
+              for width in ("50%", "70%", "65%", "80%", "45%"):
+                ui.skeleton("text").style(f"width: {width}")
           with ui.column().classes("grow min-w-0 gap-1"):
             self.info = ui.element("div").classes("w-full").style("max-height: 30vh; overflow: auto")
             self.doc = ui.markdown("").classes("w-full").style("max-height: 40vh; overflow: auto")
@@ -183,6 +187,7 @@ class H5View:
   def cannot_open(self, error):
     """(the terminal's words)"""
     self.set_status(f"{self.path} · cannot open", "red")
+    self.tree_box.clear() # (no tree: nor its skeleton)
     self.message([(f"cannot open {self.path}", "red")])
     if error:
       tell(error, "error", caption=self.caption())
@@ -424,7 +429,12 @@ class H5View:
     show_parts(self.page_status, [("reading …", "dim")])
     for button in self.paging_buttons.values():
       button.set_enabled(False)
-    page = await self.ask(lambda: self.core.h5_page(self.handle, item["path"], text, row0, col0), seq)
+    self.table_box.classes("slurp-busy") # (the page shown dims until the next one replaces it)
+    try:
+      page = await self.ask(lambda: self.core.h5_page(self.handle, item["path"], text, row0, col0), seq)
+    finally:
+      if not self.table_box.is_deleted:
+        self.table_box.classes(remove="slurp-busy")
     if page is None:
       return
     if failed(page) is not None:
