@@ -164,6 +164,17 @@ body .nicegui-markdown :is(h4, h5, h6) { font-size: 1em; line-height: 1.4; }
 body .nicegui-markdown h6 { color: var(--s-muted); }
 body .nicegui-markdown > :first-child { margin-top: 0; }
 
+/* a transfer's flow picture (web/flow.py: Mermaid, its light "neutral" theme, drawn once for both) in a dark page: the boxes and the
+   labels on the arrows in the panel's tones, the arrows muted; what runs the transfer keeps its cyan frame */
+body.body--dark .slurp-flow .node :is(rect, polygon, path, circle) { fill: var(--s-code) !important; }
+body.body--dark .slurp-flow .node:not(.mover) :is(rect, polygon, path, circle) { stroke: var(--s-muted) !important; stroke-opacity: .45; }
+body.body--dark .slurp-flow :is(.nodeLabel, .edgeLabel, .label) { color: var(--s-fg) !important; }
+body.body--dark .slurp-flow svg :is(span:not([class]), span.text-weight-bold, span.text-italic) { color: inherit !important; } /* (Mermaid's: black) */
+body.body--dark .slurp-flow :is(.edgeLabel, .edgeLabel p, .edgeLabel span, .labelBkg) { background-color: var(--s-panel) !important; }
+body.body--dark .slurp-flow .edgeLabel rect { fill: var(--s-panel) !important; }
+body.body--dark .slurp-flow :is(.flowchart-link, .edgePath path) { stroke: var(--s-muted) !important; }
+body.body--dark .slurp-flow :is(marker path, .arrowheadPath, .arrowMarkerPath) { fill: var(--s-muted) !important; stroke: var(--s-muted) !important; }
+
 /* a file's pager (pagertext.js): the panel's colour, its sticky line numbers on the same (light or dark) */
 .slurp-pager { background: var(--s-panel); --slurp-pager-bg: var(--s-panel); }
 

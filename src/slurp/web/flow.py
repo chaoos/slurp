@@ -62,7 +62,7 @@ class FlowPicture:
     from nicegui import ui
     self.picture = None # the ui.mermaid (made with the first flow: Mermaid draws an error for an empty one)
     self.content = ""   # its flowchart as sent last (sent only when it changed: Mermaid draws it anew)
-    with ui.column().classes("gap-1").style("max-width: 100%") as self.box:
+    with ui.column().classes("gap-1 slurp-flow").style("max-width: 100%") as self.box: # (its dark colours: theme.py)
       self.login = ui.row().classes("gap-0 items-baseline")
       self.estimate = ui.label("").classes("text-weight-bold")
     self.update(flow, **how)
