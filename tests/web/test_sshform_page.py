@@ -433,7 +433,7 @@ def test_browse(check, core, monkeypatch, tmp_path):
     await until(core, lambda: by_testid(browse, "ssh-browse-path").value == "~/.ssh", 3)
     row_click(table, "cscs-key")
     await until(core, lambda: button(browse, "Choose").enabled, 2)
-    check("a click on a file chooses it (marked); nothing is taken yet", button(browse, "Choose").enabled and {r["sel"] for r in table.rows} == {"cscs-key"}
+    check("a click on a file chooses it (marked); nothing is taken yet", button(browse, "Choose").enabled and {c["sel"] for c in table.columns} == {"cscs-key"}
           and top(user) is browse and field(form, "Identity files").value == "")
     click(button(browse, "Choose"))
     await closed(user, core, 1)
@@ -442,9 +442,9 @@ def test_browse(check, core, monkeypatch, tmp_path):
     browse = await opened(user, core, 2)
     table, shown = names(browse)
     check("Browse… again: in the directory of the field's file, that file chosen", by_testid(browse, "ssh-browse-path").value == "~/.ssh"
-          and {r["sel"] for r in table.rows} == {"cscs-key"} and button(browse, "Choose").enabled, {r["sel"] for r in table.rows})
+          and {c["sel"] for c in table.columns} == {"cscs-key"} and button(browse, "Choose").enabled, {c["sel"] for c in table.columns})
     row_click(table, "id_ed25519")
-    await until(core, lambda: {r["sel"] for r in table.rows} == {"id_ed25519"}, 2)
+    await until(core, lambda: {c["sel"] for c in table.columns} == {"id_ed25519"}, 2)
     click(button(browse, "Choose"))
     await closed(user, core, 1)
     check("…another file: added (the field's last one is there: more keys, commas)", field(form, "Identity files").value == "~/.ssh/cscs-key, ~/.ssh/id_ed25519",
@@ -453,9 +453,9 @@ def test_browse(check, core, monkeypatch, tmp_path):
     click(button(form, "Browse…"))
     browse = await opened(user, core, 2)
     table, shown = names(browse)
-    check("…the last one typed is not there: nothing chosen", not button(browse, "Choose").enabled and {r["sel"] for r in table.rows} == {""})
+    check("…the last one typed is not there: nothing chosen", not button(browse, "Choose").enabled and {c["sel"] for c in table.columns} == {""})
     row_click(table, "id_ed25519")
-    await until(core, lambda: {r["sel"] for r in table.rows} == {"id_ed25519"}, 2)
+    await until(core, lambda: {c["sel"] for c in table.columns} == {"id_ed25519"}, 2)
     click(button(browse, "Choose"))
     await closed(user, core, 1)
     check("…the file chosen replaces it", field(form, "Identity files").value == "~/.ssh/cscs-key, ~/.ssh/id_ed25519", field(form, "Identity files").value)
@@ -475,7 +475,7 @@ def test_browse(check, core, monkeypatch, tmp_path):
     await until(core, lambda: path.value == "~/.ssh" and button(browse, "Choose").enabled, 3)
     table = names(browse)[0]
     check("a file typed (relative: in the home of the machine slurp runs on): its directory, the file chosen", path.value == "~/.ssh"
-          and {r["sel"] for r in table.rows} == {"cscs-key"} and button(browse, "Choose").enabled, (path.value, {r["sel"] for r in table.rows}))
+          and {c["sel"] for c in table.columns} == {"cscs-key"} and button(browse, "Choose").enabled, (path.value, {c["sel"] for c in table.columns}))
     type_in(path, "~/nowhere")
     emit(path, "keydown.enter", {})
     await until(core, lambda: "nowhere" in status(browse), 3)
@@ -494,7 +494,7 @@ def test_browse(check, core, monkeypatch, tmp_path):
     click(button(browse, "Reload"))
     await until(core, lambda: "id_ed25519_new" in names(browse)[1], 3)
     check("Reload: the directory listed again, a new file there; the filter and the file chosen stay", names(browse)[1] == ["old/", "id_ed25519", "id_ed25519.pub", "id_ed25519_new"]
-          and {r["sel"] for r in names(browse)[0].rows} == {"id_ed25519"} and button(browse, "Choose").enabled and find.value == "ed25", names(browse)[1])
+          and {c["sel"] for c in names(browse)[0].columns} == {"id_ed25519"} and button(browse, "Choose").enabled and find.value == "ed25", names(browse)[1])
     (home / ".ssh" / "id_ed25519_new").unlink()
     click(button(browse, "Cancel"))
     await closed(user, core, 1)

@@ -190,3 +190,31 @@ def test_a_dialog_that_asks_first_opens_first(check, core):
       check("…the card closed: its dialog does not open", await asyncio.wait_for(waiting, 2) == (None, True) and not cards())
       gate.set()
   simulate(core, scenario)
+
+def test_a_grid_draws_again_only_the_rows_that_changed(check, core):
+  from test_pages import simulate
+  async def scenario(user, server):
+    from nicegui import ui
+
+    from slurp.web.grid import RowGrid
+    await user.open("/")
+    with user.client:
+      box = ui.grid(columns="auto 1fr")
+    grid, drawn = RowGrid(box), []
+    def draw(label, value):
+      drawn.append(label)
+      ui.label(label)
+      ui.label(value)
+    def texts():
+      return [e.text for e in box.default_slot.children]
+    grid.show([("a", "1"), ("b", "2"), ("c", "3")], draw)
+    first = list(box.default_slot.children)
+    check("drawn: label, value per row, in order", texts() == ["a", "1", "b", "2", "c", "3"] and drawn == ["a", "b", "c"], texts())
+    drawn.clear()
+    grid.show([("a", "1"), ("b", "two"), ("c", "3")], draw)
+    after = list(box.default_slot.children)
+    check("one row changed: only it is made again, in its place; the others stay as they are",
+          texts() == ["a", "1", "b", "two", "c", "3"] and drawn == ["b"] and after[0] is first[0] and after[4] is first[4], (texts(), drawn))
+    grid.show([("a", "1")], draw)
+    check("another number of rows: all drawn again", texts() == ["a", "1"])
+  simulate(core, scenario)

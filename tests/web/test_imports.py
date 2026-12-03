@@ -40,7 +40,7 @@ def test_web_imports_no_textual(check):
   modules += ["slurp.clusterinfo", "slurp.overviewview", "slurp.storageview", "slurp.h5view", "slurp.helptexts", "slurp.helptexts_web",
               "slurp.about", "slurp.update", "slurp.web.help", "slurp.web.update", "slurp.web.overview", "slurp.web.clusterinfo",
               "slurp.web.quota", "slurp.web.scratch", "slurp.web.h5view", "slurp.web.guides", "slurp.web.catalogue",
-              "slurp.web.about", "slurp.web.theme", "slurp.web.toast", "slurp.web.busy"] # (M5's stage 4: the overview, Health, Quota, scratch, HDF5, the documents, the help, updates; the look, toasts, busy controls)
+              "slurp.web.about", "slurp.web.theme", "slurp.web.toast", "slurp.web.busy", "slurp.web.grid"] # (M5's stage 4: the overview, Health, Quota, scratch, HDF5, the documents, the help, updates; the look, toasts, busy controls)
   import pathlib
   import slurp.web
   there = {f"slurp.web.{f.stem}" for f in pathlib.Path(slurp.web.__file__).parent.glob("*.py") if f.stem != "__init__"}

@@ -142,6 +142,8 @@ class JobList:
     self.shown_columns = None
     self.shown_at = time.time()
     self.on_open = None # fn(row) when a row is opened (the job, the array)
+    self.on_screen = True # its subtab and its tab are shown in this page (shown_changed)
+    self.dirty = False    # it changed while hidden: drawn when it is shown again
     with ui.column().classes("w-full gap-1") as self.box:
       with ui.column().classes("slurp-panel w-full gap-1"): # (its controls and its status, on a panel)
         with ui.row().classes("items-center gap-2 w-full"):
@@ -206,11 +208,22 @@ class JobList:
     return self.core.cluster(self.uid)
 
   # ---- the rows
+  def shown_changed(self, shown):
+    """Its subtab or its tab was shown or hidden in this page: what changed meanwhile is drawn now"""
+    self.on_screen = shown
+    if shown and self.dirty:
+      self.refresh()
+
   def refresh(self):
-    """The list drawn again from the tab's jobs (they changed, or this view's sort, filter, marks, arrays)"""
+    """The list drawn again from the tab's jobs (they changed, or this view's sort, filter, marks, arrays); while it is
+    hidden only marked, drawn when it is shown (shown_changed)"""
     cluster = self.cluster()
     if cluster is None:
       return
+    if not self.on_screen:
+      self.dirty = True
+      return
+    self.dirty = False
     all_jobs = list(cluster.jobs.values())
     store = cluster.categories
     columns = joblist.visible_columns(all_jobs, store, cluster.scope)

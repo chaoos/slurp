@@ -196,10 +196,17 @@ class DirView:
       return files.shown_results(self.results, self.show_hidden)
     return files.shown_entries(self.entries, self.show_hidden, self.search.value or "")
 
+  def put_rows(self, rows):
+    """The table's rows, sent to the browser only when they changed (a listing while following: mostly the same); the
+    rows of the directory before, dimmed while this one is listed, as they are now"""
+    self.table.classes(remove="slurp-busy")
+    if rows != getattr(self, "shown_rows", None):
+      self.table.rows = self.shown_rows = rows
+
   def populate(self):
     shown = files.sorted_entries(self.shown(), *self.sort) # (directories first)
     rows = ([UP_ROW] if self.path != "/" and self.results is None else []) + [row_of(e) for e in shown]
-    self.table.rows = rows
+    self.put_rows(rows)
     self.show_status(len(shown))
 
   def show_status(self, count=None):
@@ -258,7 +265,7 @@ class DirView:
       if view is self and tab.label != label_of(self.path, "dir"):
         tab.label = label_of(self.path, "dir")
         tab.update()
-    self.table.rows = []
+    self.table.classes("slurp-busy") # (the rows before stay, dimmed, until this one's are there: no empty table between)
     self.show_status_text("listing …")
     self.list_now()
     if state["recursive"] and state["search"].strip():
@@ -416,7 +423,7 @@ class DirView:
       self.results.append(e)
     self.searching = (done, left)
     shown = files.shown_results(self.results, self.show_hidden) # (in the order they came; sorted when the search is done)
-    self.table.rows = [row_of(e) for e in shown]
+    self.put_rows([row_of(e) for e in shown])
     self.show_status(len(shown))
 
   def search_done(self, gen):

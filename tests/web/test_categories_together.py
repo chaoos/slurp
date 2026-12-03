@@ -55,7 +55,11 @@ def test_two_pages(check, core):
       await press(core, two, two.hide)
       ok = await until(core, lambda: one.hide.text == "Show jobs in this category in the job list", 2)
       check("hidden in one: the other's button says Show", ok and changes(core)[-1] == ["hide", "proj X/production", True, True])
-      check("…the other page's job list leaves its jobs out", await until(core, lambda: "9001" not in [r["key"] for r in view.panels[11].jobs.table.rows], 2))
+      jobs = view.panels[11].jobs
+      check("…the other page's job list, hidden (its Categories shown): not drawn again meanwhile, only marked", await until(core, lambda: jobs.dirty, 2))
+      view.panels[11].subtabs.set_value("jobs")
+      view.panels[11].show_subtab("jobs")
+      check("…shown: it leaves its jobs out", await until(core, lambda: "9001" not in [r["key"] for r in jobs.table.rows], 2))
       mark(one, "9001")
       await press(core, one, one.take_out)
       ok = await until(core, lambda: "9001" not in keys(two), 2)

@@ -191,21 +191,23 @@ class JobView:
     store = cluster.categories if cluster is not None else None
     category = store.category_of(job.jid) if store else ""
     cancelled = store.cancel_reason_of(job.jid) if store else None
-    self.info.clear()
-    with self.info:
-      for key, value in jobview.details_rows(job, category, cancelled):
-        ui.label(key).classes("text-weight-bold")
-        if isinstance(value, list):
-          with ui.row().classes("gap-0 items-baseline"):
-            if key == "State" and value: # (a badge with its icon, as the job list's: the TUI's symbol in front)
-              badge(value[0][0]).classes("q-mr-sm")
-              value = value[1:]
-            for text, classes, target in parts_html(value):
-              label = ui.label(text).classes(classes).style("white-space: pre")
-              if target is not None:
-                label.on("click", lambda _, t=target: self.link(t))
-        else:
-          ui.label(value).style("white-space: pre-wrap")
+    def draw(key, value):
+      ui.label(key).classes("text-weight-bold")
+      if isinstance(value, list):
+        with ui.row().classes("gap-0 items-baseline"):
+          if key == "State" and value: # (a badge with its icon, as the job list's: the TUI's symbol in front)
+            badge(value[0][0]).classes("q-mr-sm")
+            value = value[1:]
+          for text, classes, target in parts_html(value):
+            label = ui.label(text).classes(classes).style("white-space: pre")
+            if target is not None:
+              label.on("click", lambda _, t=target: self.link(t))
+      else:
+        ui.label(value).style("white-space: pre-wrap")
+    if getattr(self, "info_grid", None) is None:
+      from .grid import RowGrid
+      self.info_grid = RowGrid(self.info)
+    self.info_grid.show(jobview.details_rows(job, category, cancelled), draw) # (only the rows that changed are made again)
     self.show_notes(store.job_notes_of(job.jid) if store else "")
     self.show_files()
     self.steps.rows = [dict(r, state_c=state_part(r["state"])["c"] if r.get("state") else "",

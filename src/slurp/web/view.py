@@ -209,6 +209,7 @@ class TabPanel(SubtabPanel):
       self.fixed["overview"] = overview_box
       self.fixed_views["overview"] = self.overview
       self.fixed["jobs"] = self.jobs.box
+      self.fixed_views["jobs"] = self.jobs # (told when it is shown: a hidden list is not drawn again)
       from .shells import panel_made
       panel_made(self) # (this browser's shells of the tab come into their subtabs: once its page knows its browser tab)
       self.show_subtab(first)

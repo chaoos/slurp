@@ -191,15 +191,17 @@ class ArrayView:
     except Exception as e:
       log.exception(f"array {self.array_id}: showing the information failed")
       rows = [(("error", "red"), f"showing the information failed: {type(e).__name__}: {e}")]
-    self.info.clear()
-    with self.info:
-      for label, value in rows:
-        text, style = label if isinstance(label, tuple) else (label, "")
-        ui.label(text).classes("text-weight-bold " + STYLE_CLASS.get(style, ""))
-        if isinstance(value, list):
-          parts_row(value, self.link)
-        else:
-          ui.label(value).style("white-space: pre-wrap")
+    def draw(label, value):
+      text, style = label if isinstance(label, tuple) else (label, "")
+      ui.label(text).classes("text-weight-bold " + STYLE_CLASS.get(style, ""))
+      if isinstance(value, list):
+        parts_row(value, self.link)
+      else:
+        ui.label(value).style("white-space: pre-wrap")
+    if getattr(self, "info_grid", None) is None:
+      from .grid import RowGrid
+      self.info_grid = RowGrid(self.info)
+    self.info_grid.show(rows, draw) # (only a row that changed: while asked, the seconds)
 
   def link(self, target):
     """A click on a link of the information: the job a kept reason names (its view; an array's: the array's), the

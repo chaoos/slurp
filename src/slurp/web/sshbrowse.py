@@ -11,7 +11,7 @@ from .. import files, sshform as SF
 from .help import help_corner
 
 CELL = ('<q-td :props="props" :class="[props.row.dir ? \'text-blue-8 text-weight-bold\' : \'\', '
-        'props.row.name === props.row.sel ? \'bg-blue-1\' : \'\']">{{ props.value }}</q-td>')
+        'props.row.name === props.col.sel ? \'bg-blue-1\' : \'\']">{{ props.value }}</q-td>')
 # where the TUI's texts name its keys, the web names its controls (drafts, for Roman's OK)
 HINT = "a click: into a directory, or on a file; Choose takes it" # (the TUI's: Enter or a click: into a directory, or choose the file)
 UP_TIP = "the directory above"                                    # (the TUI's: … (Backspace))
@@ -94,7 +94,8 @@ class Browse:
     shown = self.shown()
     if self.selected not in [name for name, is_dir in shown if not is_dir]:
       self.selected = ""
-    self.table.rows = [{"name": name, "shown": name + ("/" if is_dir else ""), "dir": is_dir, "sel": self.selected} for name, is_dir in shown]
+    self.mark_chosen()
+    self.table.rows = [{"name": name, "shown": name + ("/" if is_dir else ""), "dir": is_dir} for name, is_dir in shown]
     self.say("")
 
   def say(self, why):
@@ -158,8 +159,13 @@ class Browse:
       await self.go(os.path.join(self.listing["path"], name))
       return
     self.selected = name
-    self.table.rows = [dict(row, sel=name) for row in self.table.rows]
+    self.mark_chosen()
     self.say("")
+
+  def mark_chosen(self):
+    """The row chosen marked: the columns carry its name (a click sends the column, not every row again)"""
+    if any(c.get("sel") != self.selected for c in self.table.columns):
+      self.table.columns = [dict(c, sel=self.selected) for c in self.table.columns]
 
   async def choose(self):
     """Choose: the field with the file chosen (it replaces the field's last file if that is not there, else it is

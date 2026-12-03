@@ -24,7 +24,6 @@ async def t_web_overview(app, pilot):
   """M5 stage 4's overview, Health and Quota, as far as a browser's own part goes (the rest: tests/web/
   test_overview_page.py, test_health_page.py, test_quota_page.py with NiceGUI's simulated browser)"""
   from slurp import overviewview as OV
-  from slurp.resources.icons import ICONS
   failed_before = len(uis.CURRENT.failed)
   await until(pilot, lambda: app.cluster.loader is None and app.cluster.loaded, 30)
   lab = app.cluster

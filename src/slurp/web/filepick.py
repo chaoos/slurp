@@ -12,7 +12,7 @@ from .joblist import STYLE_CLASS
 from .help import help_corner
 
 STYLES = {**STYLE_CLASS, "bold blue": "text-blue-8 text-weight-bold"}
-CELL = ('<q-td :props="props" :class="[props.row[props.col.name + \'_c\'], props.row.key === props.row.sel ? \'bg-blue-1\' : \'\']">'
+CELL = ('<q-td :props="props" :class="[props.row[props.col.name + \'_c\'], props.row.key === props.col.sel ? \'bg-blue-1\' : \'\']">'
         '{{ props.value }}</q-td>')
 
 # where the TUI's texts name its keys, the web names its controls (drafts, for Roman's OK)
@@ -112,8 +112,7 @@ class FilePicker:
                    "size": "" if e["dir"] else humanize.naturalsize(e["size"] or 0), "mtime": files.pick_mtime(e)})
     if self.selected not in [e["name"] for e in shown if not e["dir"]]:
       self.selected = ""
-    for row in rows:
-      row["sel"] = self.selected
+    self.mark_chosen()
     self.table.rows = rows
     self.status.text = files.pick_status(self.path, shown, self.entries, text, hint=HINT)
     self.status.classes(replace="text-grey-7")
@@ -134,8 +133,13 @@ class FilePicker:
       self.go(os.path.join(self.path, name))
     else:
       self.selected = name
-      self.table.rows = [dict(row, sel=name) for row in self.table.rows]
+      self.mark_chosen()
       self.show_preview()
+
+  def mark_chosen(self):
+    """The row chosen marked: the columns carry its key (a click sends the few columns, not every row again)"""
+    if any(c.get("sel") != self.selected for c in self.table.columns):
+      self.table.columns = [dict(c, sel=self.selected) for c in self.table.columns]
 
   def show_preview(self):
     """The end of the file under the cursor (in the background), and what describe says of it"""
