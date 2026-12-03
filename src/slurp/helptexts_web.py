@@ -207,7 +207,7 @@ how likely it belongs to the job. **Open with GDB** suggests the command (editab
   "ScriptScreen": ("Batch script", """
 A batch script with the findings of the checks below it.
 
-- Every finding opens to show why it matters, how to fix it (with a snippet to **Copy**), the rule in the catalogue,
+- Every finding opens to show why it matters, how to fix it (with a snippet to copy: ⧉ beside it), the rule in the catalogue,
   **Go to line**, and Mute (**Mute … everywhere**, or **Mute … in this script** with a `# slurp: ignore` comment).
 - **Explain** writes after every `#SBATCH` line what Slurm makes of it: units, per node, the paths of the logs,
   IGNORED after the first command.
@@ -411,7 +411,7 @@ One Globus login for all collections. The first time, step 1: the Globus app slu
 log in only as a registered app): **Open the Globus developers page**, register "a thick client or script that will be
 installed and run by users on their devices" (redirect https://auth.globus.org/v2/web/auth-code), and paste its Client
 UUID (**Use it**; kept in slurp's settings; **Another app…** changes it). Then the login: **Open the login page** (or
-**Copy its link** into another browser), log in there with your institution, allow slurp, and paste the code Globus
+copy its link, ⧉ beside it, into another browser), log in there with your institution, allow slurp, and paste the code Globus
 shows into the field, then **Log in**. slurp keeps the login (a refresh token) only in the keyring of the machine
 slurp runs on. Collections that need a consent to their data (mapped collections of Globus Connect Server 5) are asked
 for in the same login.
@@ -442,7 +442,7 @@ runs on (its state; **Mount…**, **Unmount**, **Remount**, **Force unmount**). 
 A shell or drive of the cluster for your own terminal or file manager, through a relay: when it started and how long
 it is still valid (until when; its relay's end if that comes first, e.g. pinggy's hour), its state, logins, the
 password and slurp's host key, and the commands for your machine (Linux, macOS, Windows, PuTTY/WinSCP, ssh config),
-each with **Copy**. **New password** (the old one stops working), **Extend lifetime…** (how much longer: 1 hour, 2, 4, 8,
+each with ⧉ beside it to copy it. **New password** (the old one stops working), **Extend lifetime…** (how much longer: 1 hour, 2, 4, 8,
 12 hours, a day, two, a week; added to its end), **Revoke** (no more logins, sessions end).
 A web link through Cloudflare has only its https address (no password): Revoke ends the tunnel, the address with it.
 
@@ -733,8 +733,8 @@ apply on this tab's cluster (it has no modules, or no uenv) are greyed out, here
   "UpdateScreen": ("A newer slurp", """
 slurp asks PyPI (`slurp-ui`) at the start, at most once a day, whether there is a newer version (☰ Menu → **Check for
 updates** asks now); then the header has **⬆ slurp <version>**, which opens this. It says what changed (the
-changelog), how slurp is installed (pipx, uv tool, pip, or a git checkout) and the command that updates it (**Copy the
-command**), to run on the machine slurp runs on. Then start slurp again: quit it in slurp's terminal and run `slurp`
+changelog), how slurp is installed (pipx, uv tool, pip, or a git checkout) and the command that updates it (⧉ beside it
+copies it), to run on the machine slurp runs on. Then start slurp again: quit it in slurp's terminal and run `slurp`
 there; the running one stays as it is until then. **Skip this version**: no reminder until a newer one. No check at
 all: `"update_check": false` in the config.
 """),

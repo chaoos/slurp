@@ -292,7 +292,7 @@ class ScriptView:
 
   async def copy(self, f):
     from .clipboard import copy_text
-    await copy_text(f.snippet, f"the fix for {f.rule.id}", self.caption(), self.box)
+    return await copy_text(f.snippet, f"the fix for {f.rule.id}", self.caption(), self.box)
 
   async def mute(self, f):
     """Mute … everywhere: the rule into the config (the app's), then the script checked again"""

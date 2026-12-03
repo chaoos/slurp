@@ -4,7 +4,6 @@ how to update it: what changed, the command that updates it as it was installed 
 Copy, and that slurp must be started again there (a browser cannot quit slurp: decision R3), Skip this version. Check
 for updates (the ☰ menu) asks PyPI now (the app, in a thread). The words are update.py's (web=True)."""
 
-from . import theme
 from .. import update
 from .busy import busy_click
 
@@ -55,7 +54,7 @@ async def check_updates(view):
 async def open_update(view, version=None):
   """How to update to the newer slurp (version; None: the one the app knows): its dialog, which only shows"""
   from nicegui import ui
-  from .clipboard import copy_text
+  from .clipboard import copy_box, copy_text
   from .help import help_corner
   from .tabs import by, tell
   info = await view.core.update_info()
@@ -72,7 +71,7 @@ async def open_update(view, version=None):
         else:
           ui.label(text).style("white-space: pre-wrap")
     ui.label(update.installed(info["how"], web=True))
-    ui.code(info["command"], language="bash").classes("w-full").props('data-testid="update-command"')
+    copy_box(info["command"], lambda: copy_text(info["command"], "the update command"), "copy the command", testid="update-command")
     ui.label(update.restart(web=True))
     with ui.row().classes("w-full justify-end gap-2"):
       async def skip():
@@ -81,7 +80,6 @@ async def open_update(view, version=None):
         tell(update.skipped_text(version), timeout=5)
       ui.button(update.SKIP, on_click=busy_click(skip)).props("no-caps flat").tooltip(update.SKIP_TIP)
       ui.button("Close", on_click=dialog.close).props("no-caps flat")
-      ui.button(f"{update.COPY}", icon=theme.icon("copy"), on_click=lambda: copy_text(info["command"], "the update command")).props("no-caps")
   dialog.open()
   await dialog
   dialog.delete()

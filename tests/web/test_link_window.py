@@ -158,11 +158,11 @@ def test_a_shell_links_window_in_its_states(check, core, monkeypatch):
     await until(core, lambda: commands_of(dialog))
     state, commands = state_of(dialog), commands_of(dialog)
     check("its relay ready: said, in green", state["Relay"] == "ready, via ssh-j.com" and "text-green-8" in style_of(dialog, "Relay"), state["Relay"])
-    check("…the password first, as dots, then the command for the user's machine, each with Copy",
+    check("…the password first, as dots, then the command for the user's machine, each with its copy icon",
           list(commands) == ["link-password", "link-command-0", "link-command-1", "link-command-2"] and commands["link-password"] == ["Password", LV.MASK]
           and commands["link-command-0"][0] == "Linux, macOS, Windows (OpenSSH)" and commands["link-command-0"][1].startswith("ssh -J ")
           and commands["link-command-0"][2] == "works in a terminal, cmd or PowerShell; asks for the password"
-          and all(copy_of(dialog, name).text == "Copy" for name in commands), {k: v[0] for k, v in commands.items()})
+          and all((copy_of(dialog, name).text, copy_of(dialog, name).icon) == ("", "sym_o_content_copy") for name in commands), {k: v[0] for k, v in commands.items()})
     helper = by_testid(dialog, "link-helper")
     check("…the helper box: what it does for a shell, the web's own note (no terminal, no web view), its three buttons",
           helper is not None and text_of(helper).startswith(LV.HELPER_TITLE + "It opens a terminal window with the shell at once")

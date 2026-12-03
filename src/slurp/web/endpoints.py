@@ -11,6 +11,7 @@ connection window, its SSH settings) is not in the web UI yet: said so."""
 import time
 
 from . import theme
+from .clipboard import copy_button
 from .. import endpointview as EV, joblist
 from .joblist import PARTS_CELL, STYLE_CLASS, parts
 from .transferlist import NAME_CELL
@@ -313,7 +314,7 @@ class EndpointWindow:
             ui.label(head).classes("slurp-section")
             self.parts[part] = ui.element("div").classes("w-full q-mb-sm").props(f'data-testid="endpoint-{part}"')
         with ui.row().classes("w-full justify-end gap-2"):
-          ui.button("Copy address", on_click=busy_click(self.copy)).props("no-caps flat").tooltip(EV.TIPS["copy"])
+          copy_button(self.copy, EV.TIPS["copy"], "Copy address", "no-caps flat")
           ui.button("Test", icon=theme.icon("check"), on_click=busy_click(self.test), color="primary").props("no-caps").tooltip(EV.TIPS["test"])
           ui.button("Edit…", icon=theme.icon("edit"), on_click=busy_click(self.edit)).props("no-caps flat").tooltip(EV.TIPS["edit_window"])
           self.disconnect_button = ui.button("Disconnect", icon=theme.icon("disconnect"), on_click=busy_click(self.disconnect), color="negative").props("no-caps flat")
@@ -410,4 +411,4 @@ class EndpointWindow:
     e = self.endpoint()
     address = EV.address_of(EV.definition_of(e["definition"])) if e is not None else ""
     if address:
-      await copy_text(address, "the address")
+      return await copy_text(address, "the address")

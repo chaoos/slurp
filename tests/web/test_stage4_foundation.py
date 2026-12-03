@@ -99,7 +99,7 @@ def test_updates(check, core, monkeypatch):
     text = text_of(d) if ok else ""
     check("Check for updates: a newer one, its dialog: the terminal's, said for a browser", ok and update.title("99.0.0") in text
           and update.installed("pip", web=True).split(" To ")[1] in text and update.RESTART_WEB in text and "(q;" not in text, text)
-    check("…the command to copy, as it was installed", by_testid(user, "update-command") and update.how_to_update()[1] in by_testid(user, "update-command")[0].content)
+    check("…the command to copy, as it was installed", by_testid(user, "update-command") and update.how_to_update()[1] in by_testid(user, "update-command")[0].text)
     check("…the header's ⬆ in every page", await until(core, lambda: up.visible and up.text == "⬆ slurp 99.0.0", 2), up.text)
     check("…its ?", [e for e in d.descendants() if e.props.get("data-testid") == "help-UpdateScreen"])
     emit(button(d, update.SKIP), "click", {})

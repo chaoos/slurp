@@ -89,3 +89,56 @@ async def copy_secret(text, label, caption=None, parent=None):
   if parent is None or not parent.is_deleted:
     toast(f"{label}: not copied. {why}", type="warning", multi_line=True, timeout=12000, position=SAID)
   return False
+
+
+# ---- the copy buttons: an icon (with its tooltip) where what it copies is shown, a few words where it is not; each
+# says it copied with a check mark for a few seconds (copied by hand from a dialog: not)
+COPIED_SECONDS = 2.5
+COPIED_ICON = "sym_o_check"
+ICON_ONLY = "flat round dense size=sm" # (an icon beside the text it copies)
+
+
+def show_copied(button, seconds=COPIED_SECONDS):
+  """A copy button says that it copied: a green check mark for its icon, its own again after a few seconds"""
+  import asyncio
+  if button is None or button.is_deleted:
+    return
+  if not hasattr(button, "slurp_icon"):
+    button.slurp_icon = button.icon
+  button.icon = COPIED_ICON
+  button.classes(add="slurp-copied")
+  def back():
+    if not button.is_deleted:
+      button.icon = button.slurp_icon
+      button.classes(remove="slurp-copied")
+  if getattr(button, "slurp_back", None) is not None:
+    button.slurp_back.cancel()
+  button.slurp_back = asyncio.get_running_loop().call_later(seconds, back)
+
+
+def copy_button(work, tip, label="", props=None, testid=None):
+  """A copy button: work() (async) -> whether it was copied; label "": an icon alone (beside what it copies), its
+  tooltip tip; else the words with the icon"""
+  from nicegui import ui
+  from . import theme
+  from .busy import busy_click
+  async def clicked():
+    if await work():
+      show_copied(button)
+  button = ui.button(label, icon=theme.icon("copy"), on_click=busy_click(clicked))
+  button.props(props if props is not None else ICON_ONLY if not label else "no-caps dense outline")
+  if testid:
+    button.props(f'data-testid="{testid}"')
+  if tip:
+    button.tooltip(tip)
+  return button
+
+
+def copy_box(text, work, tip, testid=None):
+  """A command (or another text to copy) in a code box with its copy button at its right"""
+  from nicegui import ui
+  with ui.row().classes("w-full items-start no-wrap gap-1 bg-grey-2 rounded-borders q-pl-sm") as row:
+    ui.label(text).classes("grow q-py-xs").style("font-family: monospace; white-space: pre-wrap; word-break: break-all") \
+      .props(f'data-testid="{testid}"' if testid else "")
+    copy_button(work, tip).style("flex-shrink: 0")
+  return row

@@ -363,8 +363,8 @@ class TransferView:
     await self.core.transfer_verify(self.tid, self.panel.tell)
 
   async def copy_command(self):
-    """Copy as a command: the command of a run, to this browser's clipboard"""
-    from .clipboard import copy_text
+    """Copy as a command: the command of a run, to this browser's clipboard (its button's check mark)"""
+    from .clipboard import copy_text, show_copied
     t = self.transfer()
     if t is None:
       return
@@ -372,7 +372,8 @@ class TransferView:
     if text is None:
       self.tell(why, "error", t)
     elif not self.outer.is_deleted:
-      await copy_text(text, "the command", caption=t.name, parent=self.outer)
+      if await copy_text(text, "the command", caption=t.name, parent=self.outer):
+        show_copied(self.buttons.get("copy"))
 
   async def delete(self):
     from .scriptview import confirm

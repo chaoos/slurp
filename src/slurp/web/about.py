@@ -4,6 +4,7 @@ details (them as text, for a bug report), Guides and Rule catalogue (of the tab 
 (Close, Esc, a click beside it), one at a time in a page, without a ? (as the terminal's)."""
 
 from . import theme
+from .clipboard import copy_button
 from .. import about
 from ..state import log
 
@@ -44,7 +45,7 @@ async def open_about(view):
       doc = ui.markdown(text).classes("w-full").style("max-height: 65vh; overflow: auto")
       doc.on("click", lambda: None, js_handler=LINK) # (a web address in a new browser tab: the page stays)
       with ui.row().classes("w-full justify-end gap-2"):
-        ui.button("Copy details", icon=theme.icon("copy"), on_click=lambda: copy(details, dialog)).props("no-caps flat").tooltip(COPY_TIP)
+        copy_button(lambda: copy(details, dialog), COPY_TIP, "Copy details", "no-caps flat")
         shown = view.shown is not None # (Guides and the catalogue are a tab's: none without one)
         ui.button("Guides", icon=theme.icon("docs"), on_click=lambda: (dialog.close(), guides(view))).props("no-caps flat") \
           .set_enabled(shown)
@@ -62,4 +63,4 @@ async def open_about(view):
 async def copy(details, dialog):
   """Copy details: the facts as text, to this browser's clipboard (where it lets the page: else to copy by hand)"""
   from .clipboard import copy_text
-  await copy_text(details, COPIED, parent=dialog)
+  return await copy_text(details, COPIED, parent=dialog)

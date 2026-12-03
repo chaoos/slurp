@@ -10,6 +10,15 @@ import pytest
 
 from endpointkit import SRC, UUID, button, by_testid, choose, click, closed, field, globus_here, opened, rows_of, seen, text_of, to_endpoints, top, type_in
 from nicekit import emit
+
+
+def copy_icons(dialog):
+  """The tooltips of the copy buttons shown (an icon alone, beside what it copies)"""
+  from nicegui import ui
+  from slurp.web import theme
+  tips = {t.props.get("target"): t.text for t in dialog.descendants() if isinstance(t, ui.tooltip)}
+  return [tips.get(f"#{b.html_id}") for b in dialog.descendants()
+          if isinstance(b, ui.button) and b.icon == theme.icon("copy") and not b.text]
 from transferkit import texts, until, with_tabs
 
 pytest.importorskip("nicegui")
@@ -50,11 +59,11 @@ def test_the_login_its_two_steps_and_the_code(check, core, monkeypatch, caplog):
     first = links(dialog)
     check("…the Globus developers page: a link that opens in a new tab of this browser, which does not get at this page",
           [(l.text, l.props["href"], l.props["target"], l.props.get("rel")) for l in first] ==
-          [("Open the Globus developers page", "https://app.globus.org/settings/developers", "_blank", "noopener noreferrer")] and button(dialog, "Copy its link") is not None
+          [("Open the Globus developers page", "https://app.globus.org/settings/developers", "_blank", "noopener noreferrer")] and set(copy_icons(dialog)) == {"copy its link"}
           and button(dialog, "Log in") is None, [(l.text, dict(l.props)) for l in first])
     emit(first[0], "click", {})
     check("…opened: said (a new browser tab; the terminal's words of its own browser are not used)", status(dialog)[0] ==
-          "opened in a new browser tab (nothing opened? Copy its link: https://app.globus.org/settings/developers)", status(dialog))
+          "opened in a new browser tab (nothing opened? Copy its link with ⧉: https://app.globus.org/settings/developers)", status(dialog))
     client = field(dialog, "the Client UUID, e.g. 01234567-89ab-cdef-0123-456789abcdef")
     type_in(client, "slurp")
     click(button(dialog, "Use it"))
@@ -73,9 +82,9 @@ def test_the_login_its_two_steps_and_the_code(check, core, monkeypatch, caplog):
           [l.text for l in page] == [url, "Open the login page"] and url.startswith("https://auth.globus.org/") and UUID in url
           and all(l.props["href"] == url and l.props["target"] == "_blank" and l.props.get("rel") == "noopener noreferrer" for l in page), [(l.text, dict(l.props)) for l in page])
     check("…with the consent its collection needs; Copy its link and Another app… are there", status(dialog) == ("with the consent for 1 collection (their data)", "text-grey-6")
-          and button(dialog, "Copy its link") is not None and button(dialog, "Another app…") is not None and button(dialog, "Log in") is not None, status(dialog))
+          and set(copy_icons(dialog)) == {"copy its link"} and button(dialog, "Another app…") is not None and button(dialog, "Log in") is not None, status(dialog))
     emit(page[1], "click", {})
-    check("…opened: said", status(dialog)[0] == "opened in a new browser tab (nothing opened? Copy its link into a browser)", status(dialog))
+    check("…opened: said", status(dialog)[0] == "opened in a new browser tab (nothing opened? Copy its link with ⧉ into a browser)", status(dialog))
     code = field(dialog, "the code Globus shows after the login")
     check("the code's field: a password field, which no password manager is to fill", code.props.get("type") == "password" and code.props.get("autocomplete") == "off")
     sent = []

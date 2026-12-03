@@ -8,6 +8,7 @@ the rows in sight (virtual scroll), the ids of a state as one element."""
 import time
 
 from . import joblist as joblist_web
+from .clipboard import copy_button
 from . import theme
 from .help import help_button
 from .. import arrayview, joblist
@@ -81,7 +82,7 @@ class ArrayView:
             self.countdown = ui.button("", icon=theme.icon("reload"), on_click=self.panel.jobs.toggle_auto_refresh).props("flat dense no-caps").classes("slurp-countdown") \
               .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
             help_button("ArrayScreen") # (its help: helptexts_web, the web's wording of the terminal's)
-          ui.button("Copy all ids", icon=theme.icon("copy"), on_click=busy_click(self.copy_all)).props("no-caps dense outline")
+          copy_button(self.copy_all, "", "Copy all ids")
           ui.button("Cancel pending tasks", icon=theme.icon("cancel_job"), on_click=busy_click(lambda: cancel_array(self, True)), color="warning").props("no-caps dense") \
             .tooltip("scancel --state=PENDING: the tasks that have not started")
           ui.button("Cancel the whole array", icon=theme.icon("cancel_job"), on_click=busy_click(lambda: cancel_array(self, False)), color="negative").props("no-caps dense") \
@@ -235,8 +236,7 @@ class ArrayView:
             joblist_web.badge(group)
             ui.label(f"  {len(ids)} task{'s' if len(ids) != 1 else ''}").style("white-space: pre")
             ui.space()
-            ui.button("Copy ids", icon=theme.icon("copy"), on_click=lambda _, g=group: self.copy(self.groups.get(g, []), g)).props("flat dense no-caps") \
-              .tooltip("copy the ids of these tasks")
+            copy_button(lambda g=group: self.copy(self.groups.get(g, []), g), "copy the ids of these tasks", "Copy ids", "flat dense no-caps")
           # (one element for all its ids: digits only, links by the browser's click)
           ui.html(", ".join(f"<u>{int(i)}</u>" for i in ids), sanitize=False).classes("slurp-ids w-full") \
             .on("click", lambda e: self.open_task(e.args), js_handler=IDS_CLICK)
@@ -323,13 +323,13 @@ class ArrayView:
     from .clipboard import copy_text
     if ids:
       cluster = self.cluster()
-      await copy_text(",".join(map(str, ids)), f"{len(ids)} ids of array {self.array_id} ({what})",
+      return await copy_text(",".join(map(str, ids)), f"{len(ids)} ids of array {self.array_id} ({what})",
                       cluster.name if cluster is not None else None, self.box) # (not in the groups: a reload clears them)
 
   async def copy_all(self):
     """Copy all ids: every task id, sorted (nothing before the first load)"""
     if self.overview:
-      await self.copy(sorted(self.overview["tasks"]), "all")
+      return await self.copy(sorted(self.overview["tasks"]), "all")
 
 
 async def shown(dialog):

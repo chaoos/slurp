@@ -164,6 +164,9 @@ body .nicegui-markdown :is(h4, h5, h6) { font-size: 1em; line-height: 1.4; }
 body .nicegui-markdown h6 { color: var(--s-muted); }
 body .nicegui-markdown > :first-child { margin-top: 0; }
 
+/* a copy button that just copied: its check mark green */
+.q-btn.slurp-copied .q-icon { color: var(--s-ok); }
+
 /* the page's content: at most 1600px wide, centred, 16px from the edges */
 .nicegui-content { max-width: 1600px; margin: 0 auto; padding: 12px 16px; }
 

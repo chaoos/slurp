@@ -211,8 +211,11 @@ def test_findings_and_the_script(check, core, monkeypatch, tmp_path):
           and outlined[0]["line"] == 3 and 3 in [d["line"] for d in s.script.decorations if d.get("class")], (revealed, s.script.decorations))
     snippet = next(f for f in s.shown.findings if f.snippet)
     entry = next(e for k, e in s.entries if k == findings.finding_key(snippet))
-    emit(button_in(entry, "Copy"), "click", {})
+    copy = button_in(entry, "") # (the copy icon beside the snippet)
+    emit(copy, "click", {})
     await until(lambda: copied)
+    await until(lambda: copy.icon == "sym_o_check")
+    check("…its icon a check mark for a few seconds", copy.icon == "sym_o_check" and "slurp-copied" in copy.classes, copy.icon)
     check("Copy: the fix to this browser's clipboard, said so", copied == [snippet.snippet]
           and f"copied the fix for {snippet.rule.id} (the browser's clipboard)" in user.notify.messages, (copied, user.notify.messages))
     # Mute: in the config (the app's), then checked again

@@ -13,12 +13,13 @@ says that the keyring has it. A page that came through a Cloudflare web link say
 typed (the form of a kind with secrets, the Globus login)."""
 
 from .. import endpointview as EV
+from .clipboard import copy_button
 from .joblist import STYLE_CLASS
 from .help import help_corner
 
 # what the terminal says with its keys, or of its own medium, and the web says in its own way (drafts, for Roman's OK)
-DEVELOPERS_OPENED = f"opened in a new browser tab (nothing opened? Copy its link: {EV.DEVELOPERS})"
-LOGIN_OPENED = "opened in a new browser tab (nothing opened? Copy its link into a browser)"
+DEVELOPERS_OPENED = f"opened in a new browser tab (nothing opened? Copy its link with ⧉: {EV.DEVELOPERS})"
+LOGIN_OPENED = "opened in a new browser tab (nothing opened? Copy its link with ⧉ into a browser)"
 SECRET = 'dense outlined stack-label autocomplete="new-password"' # (a secret's field: no browser's password manager offers to keep it)
 FIELD = "dense outlined stack-label"
 WIDE = "width: min(100ch, 96vw); max-width: 96vw"
@@ -525,7 +526,7 @@ class GlobusLogin:
         show_parts(ui.element("div").classes("text-grey-8"), EV.STEP_CLIENT)
         with ui.row().classes("items-center gap-2"):
           self.link(ui, "Open the Globus developers page", EV.DEVELOPERS, button=True).on("click", lambda: self.status(DEVELOPERS_OPENED, "dim"))
-          ui.button("Copy its link", on_click=lambda: self.copy(EV.DEVELOPERS, "the link of the Globus developers page")).props("no-caps dense flat")
+          copy_button(lambda: self.copy(EV.DEVELOPERS, "the link of the Globus developers page"), "copy its link")
         with ui.row().classes("w-full items-center gap-2 no-wrap"):
           self.client = ui.input(placeholder=EV.CLIENT_HINT).props(FIELD).classes("col-grow").on("keydown.enter", self.use_client)
           ui.button("Use it", on_click=self.use_client, color="primary").props("no-caps dense")
@@ -535,7 +536,7 @@ class GlobusLogin:
         self.page = ui.element("div").props('data-testid="globus-login-page"').style("overflow-wrap: anywhere") # (its links: made anew for each login)
         with ui.row().classes("items-center gap-2"):
           self.open_box = ui.element("span")
-          ui.button("Copy its link", on_click=lambda: self.copy(self.url, "the login link")).props("no-caps dense flat")
+          copy_button(lambda: self.copy(self.url, "the login link"), "copy its link")
           ui.button("Another app…", on_click=self.other_app).props("no-caps dense flat").tooltip(EV.OTHER_APP_TIP)
         # (the code: a secret's field, built once, never updated)
         self.code = ui.input(placeholder=EV.CODE_HINT, password=True).props('dense outlined autocomplete="off"').classes("w-full") \
@@ -561,7 +562,7 @@ class GlobusLogin:
   async def copy(self, text, label):
     from .clipboard import copy_text
     if text:
-      await copy_text(text, label)
+      return await copy_text(text, label)
 
   async def prepare(self, change=False):
     """Step 1 while there is no client id (or change: another one), else step 2: the login page of that app"""

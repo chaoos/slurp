@@ -8,6 +8,7 @@ from ..checks import engine as checks
 from .joblist import STYLE_CLASS
 from .guides import keyless # noqa: F401 (the texts of the checks: the web's way to the guides; also the job's and the script's)
 from .help import help_corner
+from .clipboard import copy_button
 
 # the styles of the texts of the checks (Rich's names), as the page's classes: the job list's, and the colours of
 # Placement's tasks
@@ -89,7 +90,7 @@ class FindingsList:
       if f.snippet:
         with ui.row().classes("items-start gap-2 w-full no-wrap"):
           ui.label(f.snippet).classes("col q-px-sm bg-grey-2 rounded-borders").style(f"white-space: pre; {MONO}; overflow-x: auto")
-          ui.button("Copy", on_click=lambda: self.on_copy(f)).props("no-caps dense flat")
+          copy_button(lambda: self.on_copy(f), "copy the fix").style("flex-shrink: 0")
       with ui.row().classes("gap-2"):
         if f.line and lines:
           ui.button(f"Go to line {f.line}", on_click=lambda: self.on_line(f.line)).props("no-caps dense flat")

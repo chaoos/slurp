@@ -23,6 +23,7 @@ from ..shells import TERMINAL_HELP_KIND, Pty, node_shell, numbered, scrollback_l
 from .joblist import STYLE_CLASS
 from .help import help_corner
 from .toast import toast
+from .clipboard import show_copied
 
 
 REPLAY = 1 << 20          # bytes of a shell's latest output kept for a page that comes back (cut at a line start)
@@ -632,10 +633,12 @@ class ShellView:
     if result == "empty":
       toast("the screen is empty", type="warning")
       return
+    if result == "copied": # (the help stays: its button's check mark says it)
+      show_copied(e.sender)
+      toast("copied the screen of the terminal")
+      return
     failed = result == "failed" and isinstance(args.get("text"), str)
     dialog.submit(args["text"] if failed else None) # (help shows it, once its dialog is gone)
-    if result == "copied":
-      toast("copied the screen of the terminal")
 
 # (run in the page) the terminal fitted whenever its place changes size (its subtab or tab shown: after xterm.js
 # measured its font, which it does when it comes into view), focused when it comes into view; SIZE: its size now

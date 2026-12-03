@@ -24,6 +24,7 @@ from .joblist import STYLE_CLASS
 from .links import tell
 from .help import help_corner
 from .busy import busy_click
+from .clipboard import copy_button
 
 # where the TUI's texts name its keys or its windows, the web names its own (drafts, for Roman's OK); what a page says
 # of the terminal and of itself in the link's own texts is linkview's (web=True)
@@ -161,7 +162,7 @@ class LinkWindow:
           ui.label(LV.helper_note(link, web=True)).classes("text-grey-7")
           with ui.row().classes("gap-2"):
             ui.button("Open on my computer", on_click=busy_click(self.open_helper), color="primary").props("no-caps dense").classes("q-px-sm")
-            ui.button("Copy helper link", icon=theme.icon("copy"), on_click=lambda: self.copy("helper")).props("no-caps dense outline").classes("q-px-sm")
+            copy_button(lambda: self.copy("helper"), "", "Copy helper link").classes("q-px-sm")
             ui.button("Set up the helper…", on_click=busy_click(self.set_up_helper)).props("no-caps dense outline").classes("q-px-sm")
           # (what happens next is said here, not in a notification: it would lie over the window's buttons)
           self.helper_said = ui.label("").classes("text-green-8").props('data-testid="link-helper-said"')
@@ -171,13 +172,13 @@ class LinkWindow:
           ui.label(title).classes("text-weight-bold")
           with ui.row().classes("w-full items-start no-wrap gap-2"):
             ui.label(shown).classes("grow bg-grey-2 q-px-sm").style(COMMAND)
-            ui.button("Copy", icon=theme.icon("copy"), on_click=lambda what=what: self.copy(what)).props("no-caps dense outline no-wrap").classes("q-px-sm").style("flex-shrink: 0")
+            copy_button(lambda what=what: self.copy(what), f"copy {title[0].lower() + title[1:]}").style("flex-shrink: 0")
           if what != "password":
             ui.label(note).classes("text-grey-7")
 
   # ---- the buttons
   async def copy(self, what):
-    await links.copy(self.view, self.link_id, what, parent=self.dialog)
+    return await links.copy(self.view, self.link_id, what, parent=self.dialog)
 
   async def open_helper(self):
     """Open on my computer: the page opens the helper's link itself (decision 11); it is shown nowhere"""
@@ -315,7 +316,7 @@ async def helper_setup(view):
   if gone(view):
     return
   async def copy(setup):
-    await copy_text(setup["command"], setup["copied"], parent=dialog, position=links.SAID)
+    return await copy_text(setup["command"], setup["copied"], parent=dialog, position=links.SAID)
   async def download(system, setup):
     name, data = await core.helper_file(system)
     if gone(view) or dialog.is_deleted:
@@ -334,8 +335,7 @@ async def helper_setup(view):
           with ui.scroll_area().style("height: min(58vh, 40rem)"):
             ui.markdown(setup["text"]).classes("w-full")
           with ui.row().classes("w-full justify-end gap-2 q-mt-sm"):
-            ui.button("Copy the setup command", icon=theme.icon("copy"), on_click=lambda setup=setup: copy(setup)).props("no-caps outline") \
-              .tooltip(f"to paste into {setup['where']}")
+            copy_button(lambda setup=setup: copy(setup), f"to paste into {setup['where']}", "Copy the setup command", "no-caps outline")
             ui.button("Download the setup", on_click=lambda system=system, setup=setup: download(system, setup), color="primary").props("no-caps") \
               .tooltip(DOWNLOAD_TIP.format(name=setup["name"]))
     with ui.row().classes("w-full justify-end"):
