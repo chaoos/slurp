@@ -6,6 +6,7 @@ when the effect is visible, not when the server answered)."""
 
 import asyncio
 import contextlib
+import inspect
 
 SETTLE = 20.0 # (seconds: at most this long waiting for until() after the answer)
 LOOK = 0.2 # (how often until() is asked meanwhile)
@@ -94,18 +95,22 @@ def busy_click(work, *more, fade=(), until=None):
     controls = [c for c in (sender, *more) if c is not None]
     if any(is_busy(c) for c in controls):
       return None
-    result = work()
-    if not asyncio.iscoroutine(result):
+    # (an async function's coroutine is made once NiceGUI runs the click: one whose run is cancelled before it begins,
+    # e.g. as its page goes, leaves none that was never awaited)
+    result = None if inspect.iscoroutinefunction(work) else work()
+    if result is not None and not asyncio.iscoroutine(result) or result is None and not inspect.iscoroutinefunction(work):
       return result
     fades = [fade] if fade and not isinstance(fade, (list, tuple)) else list(fade or ())
     done = _start(controls, fades)
     async def waiting():
       try:
-        value = await result
+        value = await (work() if result is None else result)
         if until is not None:
           await settled(lambda: until(value))
         return value
       finally:
+        if result is not None and inspect.getcoroutinestate(result) == inspect.CORO_CREATED:
+          result.close()
         _end(done, fades)
     return waiting()
   return handler
