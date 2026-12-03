@@ -141,6 +141,8 @@ class JobList:
         self.stale = ui.label("").classes("text-amber-9 text-weight-bold")
         self.status = ui.label("").props('data-testid="status"')
         ui.space()
+        self.load_spin = ui.spinner(size="1em").props('data-testid="load-spin"') # (while the list loads)
+        self.load_spin.visible = False
         self.load = ui.label("").classes("text-amber-9")
       self.no_slurm = ui.markdown("").classes("q-pa-lg text-center text-grey-7 w-full")
       self.table = ui.table(columns=[], rows=[], row_key="key", selection="multiple", pagination={"rowsPerPage": 0},
@@ -247,6 +249,13 @@ class JobList:
     stale = joblist.stale_text(cluster, HINTS)
     self.stale.text = stale or ""
     self.load.text = joblist.load_text(cluster, "", HINTS)
+    loading = cluster.loader is not None
+    if self.load_spin.visible != loading: # (a load runs: a spinner, the table's bar; its rows stay)
+      self.load_spin.visible = loading
+      if loading:
+        self.table.props("loading")
+      else:
+        self.table.props(remove="loading")
     on, every = joblist.auto_refresh(), joblist.refresh_seconds()
     last = cluster.updated.timestamp() if cluster.updated else self.shown_at # (from the tab's last load, any view's)
     now = time.time()

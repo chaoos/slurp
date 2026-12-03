@@ -22,9 +22,9 @@ from .help import help_button
 # buttons' tooltips are the terminal's without their keys (transferview.tip); over the runs: no Enter
 RUNS_HINT = " · a click: the details of a run"
 SECTION = "text-subtitle1 text-primary text-weight-bold q-mt-sm" # (a section's title: as the job view's)
-SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏" # (what goes on: a frame each second, as the terminal's spinner)
-BORDER = {"green": "#2e7d32", "cyan": "#00838f", "yellow": "#ff8f00", "orange": "#ef6c00", "red": "#c62828", "grey": "#9e9e9e"}
-BOX = "border: 1px solid #bdbdbd; border-radius: 6px; padding: 2px 10px" # (the terminal's round border)
+SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏" # (the terminal's spinner: where its texts have a frame, the page has a spinner that turns)
+BORDER = {"green": "var(--s-ok)", "cyan": "var(--s-cyan)", "yellow": "var(--s-warn)", "orange": "var(--s-orange)", "red": "var(--s-err)", "grey": "var(--s-muted)"}
+BOX = "border: 1px solid var(--s-line); border-radius: 6px; padding: 2px 10px" # (the terminal's round border)
 LINK = "text-primary cursor-pointer"
 RATE_COLOR = "#2e7d32" # (the terminal's plot: green)
 # (a page of another site, in a new tab of this browser: it does not get at this page (window.opener), nor its address)
@@ -34,9 +34,6 @@ TEXT = "white-space: pre-wrap; font-family: monospace; margin: 0" # (lines as th
 
 def sym(name, text):
   return f"{symbol(name)} {text}"
-
-def spinner():
-  return SPINNER[int(time.time()) % len(SPINNER)]
 
 def rate_options(points):
   """An ECharts chart of the rate over time [(time, bytes per second)]: from zero, in the unit of the largest value,
@@ -78,7 +75,9 @@ class TransferView:
       self.box = ui.column().classes("w-full gap-2")
       runs_box = ui.column().classes("w-full gap-2")
     with self.box: # (the terminal's transfer window, in its order)
-      self.status = ui.element("div").classes("text-subtitle1 text-weight-bold").props('data-testid="transfer-status"')
+      with ui.row().classes("items-center gap-2 no-wrap"):
+        self.status_spin = ui.spinner(size="1.2em").props('data-testid="transfer-status-spin"') # (what goes on: turning, not a frame a second)
+        self.status = ui.element("div").classes("text-subtitle1 text-weight-bold").props('data-testid="transfer-status"')
       self.head = ui.element("div").props('data-testid="transfer-head"')
       with ui.row().classes("w-full gap-2 items-stretch"):
         for side in ("src", "dst"):
@@ -90,7 +89,9 @@ class TransferView:
           self.cards[side] = (text, paths, connect)
       self.flow = flow_picture(None)
       self.route = ui.element("div").props('data-testid="transfer-route"')
-      self.sync = ui.element("div").style(BOX).props('data-testid="transfer-sync"')
+      with ui.row().classes("items-center gap-2 no-wrap").style(BOX):
+        self.sync_spin = ui.spinner(size="1em").props('data-testid="transfer-sync-spin"')
+        self.sync = ui.element("div").props('data-testid="transfer-sync"')
       with ui.row().classes("items-center gap-2 w-full") as self.actions:
         button("pause", "Pause", "suspended", self.pause, "warning")
         button("resume", "Continue", "running", self.resume, "primary")
@@ -110,7 +111,9 @@ class TransferView:
       with ui.row().classes("items-center gap-3 w-full"):
         self.bar = ui.linear_progress(value=0, show_value=False, size="10px").style("width: 20rem")
         self.progress = ui.element("div").props('data-testid="transfer-progress"')
-      self.current = ui.element("div")
+      with ui.row().classes("items-center gap-2 no-wrap"):
+        self.current_spin = ui.spinner(size="1em")
+        self.current = ui.element("div")
       ui.label("Rate").classes(SECTION)
       self.rate = ui.echart(rate_options([])).classes("w-full").style("height: 10rem")
       self.rate_note = ui.label("").classes("text-grey-6")
@@ -124,7 +127,9 @@ class TransferView:
       ui.label("The check").classes(SECTION)
       with ui.row():
         button("recheck", "Check again", "reload", self.recheck)
-      self.check = ui.element("div").style(TEXT).props('data-testid="transfer-check"')
+      with ui.row().classes("items-start gap-2 no-wrap"):
+        self.check_spin = ui.spinner(size="1em").classes("q-mt-xs")
+        self.check = ui.element("div").style(TEXT).props('data-testid="transfer-check"')
       ui.label("Log").classes(SECTION)
       self.log = ui.label("").classes("text-grey-6").style(TEXT)
       self.timer = ui.timer(1.0, self.tick) # (in its box: it ends with the subtab; it works only while this is the one shown)
@@ -155,6 +160,12 @@ class TransferView:
       self.drawn[place.id] = parts
       show_parts(place, parts)
 
+  @staticmethod
+  def spinning(spin, on):
+    """A spinner beside a line, where the terminal's has its spinner's frame"""
+    if spin.visible != on:
+      spin.visible = on
+
   def say(self, label, text):
     if label.text != text:
       label.text = text
@@ -180,8 +191,8 @@ class TransferView:
       return
     t = entry["t"]
     details = self.details = entry["details"] or self.details
-    spin = spinner()
-    self.put(self.status, TV.with_icons(TV.status_parts(t, spin), lambda name: symbol(name) or "●"))
+    self.spinning(self.status_spin, TV.status_parts(t, SPINNER[0]) != TV.status_parts(t, ""))
+    self.put(self.status, TV.with_icons(TV.status_parts(t, ""), lambda name: symbol(name) or "●"))
     border = BORDER[TV.STATUS_BORDER.get(t.state, "grey")]
     if self.drawn.get("border") != border:
       self.drawn["border"] = border
@@ -193,7 +204,8 @@ class TransferView:
     self.flow.update(TV.flow_of(t, *entry["ends"], *kinds), moving=0 if t.state == "running" else None)
     self.put(self.route, [(("\n" if i else "") + words, style) for i, (words, style) in
                           enumerate([*TV.route_lines(t), *([login["line"]] if login["line"] else [])])])
-    self.put(self.sync, TV.sync_parts(t, entry["checking"], spin))
+    self.spinning(self.sync_spin, TV.sync_parts(t, entry["checking"], SPINNER[0]) != TV.sync_parts(t, entry["checking"], ""))
+    self.put(self.sync, TV.sync_parts(t, entry["checking"], ""))
     if details:
       for side, e in zip(("src", "dst"), details["endpoints"]):
         self.show_end(t, side, e)
@@ -213,7 +225,8 @@ class TransferView:
     if percent is not None and self.bar.value != percent / 100:
       self.bar.value = percent / 100
     self.put(self.progress, words)
-    self.put(self.current, TV.current_parts(t, spin))
+    self.spinning(self.current_spin, TV.current_parts(t, SPINNER[0], 0) != TV.current_parts(t, "", 0))
+    self.put(self.current, TV.current_parts(t, ""))
     points = TV.rates(t.progress.get("history") or [])
     if self.drawn.get("rate") != points:
       self.drawn["rate"] = points
@@ -228,7 +241,8 @@ class TransferView:
     errors = TV.errors_text(t)
     self.errors_title.visible = self.errors.visible = bool(errors)
     self.say(self.errors, errors)
-    self.put(self.check, TV.check_parts(t, entry["checking"], spin))
+    self.spinning(self.check_spin, TV.check_parts(t, entry["checking"], SPINNER[0]) != TV.check_parts(t, entry["checking"], ""))
+    self.put(self.check, TV.check_parts(t, entry["checking"], ""))
     self.say(self.log, TV.log_text(t))
     self.runs.refresh(t)
 
