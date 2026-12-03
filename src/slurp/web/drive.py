@@ -125,8 +125,9 @@ async def drive_window(view, uid):
   from .job_actions import answer_of, asking, show_parts, sym
   from .links import tell
   core, client = view.core, view.client
-  data = await core.drive_window(uid) # (the tab's sftp-server, folders and places: asked in a thread of the app's)
-  if client.is_deleted:
+  from .busy import opening
+  data, closed = await opening(view, core.drive_window(uid)) # (the tab's sftp-server, folders and places: asked in a thread of the app's)
+  if client.is_deleted or closed:
     return None
   if "error" in data:
     tell(data["error"], "warning")

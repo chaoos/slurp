@@ -45,7 +45,7 @@ def test_each_file_in_its_view(check, core, tmp_path, monkeypatch):
     for name in wanted:
       panel.open_path(str(tmp_path / name))
     def made():
-      return {name: type(panel.views[f"path {tmp_path / name}"][2]) for name in wanted if f"path {tmp_path / name}" in panel.views}
+      return {name: type(panel.views[f"path {tmp_path / name}"][2]) for name in wanted if panel.views.get(f"path {tmp_path / name}", (0, 0, None))[2] is not None}
     ok = await until(lambda: made() == wanted)
     check("each in its view: a directory, a log, Markdown, a job script, a core dump", ok, made())
     labels = {name: panel.views[f"path {tmp_path / name}"][0].label for name in ("run", "job.sh")}
@@ -55,7 +55,7 @@ def test_each_file_in_its_view(check, core, tmp_path, monkeypatch):
       panel.close_view(f"path {tmp_path / name}")
     panel.close_view(f"path {tmp_path / 'run/slurm-1.out'}")
     panel.open_path(str(tmp_path / "run"))
-    ok = await until(lambda: f"path {tmp_path / 'run'}" in panel.views)
+    ok = await until(lambda: panel.views.get(f"path {tmp_path / 'run'}", (0, 0, None))[2] is not None)
     dirview = panel.views[f"path {tmp_path / 'run'}"][2]
     ok = ok and await until(lambda: any(r.get("name") == "slurm-1.out" or "slurm-1.out" in str(r) for r in dirview_rows(dirview)))
     check("the directory lists its file", ok, dirview_rows(dirview))

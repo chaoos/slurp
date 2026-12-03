@@ -201,7 +201,7 @@ def test_an_external_link(check, core, monkeypatch, tmp_path, caplog):
     panel, h5v = await open_h5(core, view, path)
     emit(h5v.tree, "pick", {"key": "/other"})
     key = f"{files.key_of(other)} /x"
-    await until(core, lambda: key in panel.views and panel.views[key][2].tree is not None, 3)
+    await until(core, lambda: getattr(panel.views.get(key, (0, 0, None))[2], "tree", None) is not None, 3)
     check("an external link clicked: what it is ('a click opens it'), the app looks for its file", info(h5v) ==
           f"/other\nexternal link to /x in {other}\na click opens it" and calls(core, "h5_link") == [(11, path, "other.h5")], info(h5v))
     linked = panel.views[key][2] if key in panel.views else None
@@ -359,7 +359,7 @@ def test_opened_from_a_directory(check, core, tmp_path):
     with view.area:
       panel = view.show_cluster(10)
       panel.open_path(path) # (as a click in the directory's view)
-    await until(core, lambda: files.key_of(path) in panel.views and panel.views[files.key_of(path)][2].tree is not None, 3)
+    await until(core, lambda: getattr(panel.views.get(files.key_of(path), (0, 0, None))[2], "tree", None) is not None, 3)
     check("an HDF5 file of the local tab opened from the files: its view", isinstance(panel.views[files.key_of(path)][2], H5View)
           and calls(core, "h5_open") == [(10, path, (user.client.id, f"hdf5 {path} /"), "/")], calls(core, "h5_open"))
   try:

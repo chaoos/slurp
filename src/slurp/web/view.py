@@ -20,25 +20,68 @@ class SubtabPanel:
     self.fixed_views = {} # subtab name -> the view of a subtab that stays, if it has one (told when it is shown: tell_shown)
     self.views = {} # subtab name ("job <id>", "array <id>", "shell <n>", …) -> (its tab, its box, the view)
     self.told_shown = {} # subtab name -> what its view was told last (shown_changed)
+    self.pending = set() # subtab names opened first, their view not made yet (open_pending)
     self.history = [] # the subtabs shown, the last one most recently (one that closes: back to the one before, as the terminal)
 
   def home(self):
     """The subtab shown when the one shown closes: HOME"""
     return self.HOME
 
+  def new_subtab(self, name, label=None):
+    """A subtab of that name (with its ✕) and its box -> (its tab, its box)"""
+    from nicegui import ui
+    with self.subtabs:
+      with ui.tab(name=name, label=label or name) as tab:
+        ui.button(icon="close").props('flat dense round size=xs aria-label="close"').on("click.stop", lambda: self.close_view(name)) \
+          .tooltip(self.CLOSE_TIP) # (.stop: the click does not choose the tab it closes)
+    with self.area:
+      box = ui.column().classes("w-full")
+    return tab, box
+
   def open_view(self, name, make, label=None):
     """Show the subtab of that name (its label: the name, unless given), made the first time: make(box) -> its view"""
-    from nicegui import ui
     if name not in self.views:
-      with self.subtabs:
-        with ui.tab(name=name, label=label or name) as tab:
-          ui.button(icon="close").props('flat dense round size=xs aria-label="close"').on("click.stop", lambda: self.close_view(name)) \
-            .tooltip(self.CLOSE_TIP) # (.stop: the click does not choose the tab it closes)
-      with self.area:
-        box = ui.column().classes("w-full")
+      tab, box = self.new_subtab(name, label)
       self.views[name] = (tab, box, make(box))
     self.subtabs.set_value(name)
     self.show_subtab(name)
+
+  def open_pending(self, name, label=None):
+    """Open first, then fill: the subtab of that name shown at once, a spinner in it until fill_view() makes its view
+    (what it shows is still asked) -> whether it is new (False: open already, shown)"""
+    from nicegui import ui
+    new = name not in self.views
+    if new:
+      tab, box = self.new_subtab(name, label)
+      with box:
+        with ui.column().classes("w-full gap-2 q-pa-md").props('data-testid="subtab-pending"'):
+          ui.spinner(size="md")
+          for width in ("60%", "45%", "52%"):
+            ui.skeleton("text").style(f"width: {width}")
+      self.views[name] = (tab, box, None) # (no view yet)
+      self.pending.add(name)
+    self.subtabs.set_value(name)
+    self.show_subtab(name)
+    return new
+
+  def is_pending(self, name):
+    return name in self.pending and name in self.views
+
+  def fill_view(self, name, make, label=None):
+    """The view of a subtab opened by open_pending (its spinner goes): make(box) -> the view; its label as given ->
+    whether it was (the subtab was closed meanwhile: not opened again)"""
+    if not self.is_pending(name):
+      return False
+    tab, box, _ = self.views[name]
+    box.clear()
+    if label is not None and label != tab.label:
+      tab.label = label
+      tab.update()
+    self.pending.discard(name)
+    self.views[name] = (tab, box, make(box))
+    self.told_shown.pop(name, None)
+    self.show_subtab(self.subtabs.value)
+    return True
 
   def close_view(self, name, asked=False):
     """✕ of a subtab: it goes; a view with closing() (a coroutine -> whether it may go: unsaved changes) is asked first"""
@@ -51,6 +94,7 @@ class SubtabPanel:
       background_tasks.create(ask(), name="closing a subtab", context=self.view.client)
       return
     tab, box, view = self.views.pop(name, (None, None, None))
+    self.pending.discard(name)
     self.told_shown.pop(name, None)
     if tab is None:
       return

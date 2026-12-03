@@ -324,7 +324,7 @@ def test_notes_and_links(check, core, monkeypatch, tmp_path):
     from slurp.web.jobview import JobView
     view = of_page(JobView)
     emit(notes[0], "click", out) # (the browser sends a link that is not a web address)
-    ok = await until(lambda: f"path {out}" in view.panel.views)
+    ok = await until(lambda: f"path {out}" in view.panel.views and view.panel.views[f"path {out}"][2] is not None)
     check("…a click on it: opened in slurp, in a subtab", ok, list(view.panel.views))
     view.panel.subtabs.set_value("job 9001")
     view.panel.show_subtab("job 9001")

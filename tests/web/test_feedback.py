@@ -160,3 +160,33 @@ def test_a_busy_click(check, core):
       await asyncio.sleep(0.05)
     check("…shown: as before", "loading" not in slow.props and not busy.is_busy(slow))
   simulate(core, scenario)
+
+def test_a_dialog_that_asks_first_opens_first(check, core):
+  from test_pages import simulate
+  async def scenario(user, server):
+    from nicegui import ui
+    await user.open("/")
+    view = user.client.slurp_view
+    def cards():
+      return [e for e in user.client.elements.values() if "opening" in str(e.props.get("data-testid", ""))]
+    async def quick():
+      return "quick"
+    with user.client:
+      check("what answers at once: its dialog without a card in between", await busy.opening(view, quick()) == ("quick", False) and not cards())
+      gate = asyncio.Event()
+      async def slow():
+        await gate.wait()
+        return "slow"
+      waiting = asyncio.ensure_future(busy.opening(view, slow()))
+      await asyncio.sleep(0.4)
+      check("what takes long: a card with a spinner meanwhile", len(cards()) == 1)
+      gate.set()
+      check("…answered: its result, the card gone", await asyncio.wait_for(waiting, 2) == ("slow", False) and not cards())
+      gate = asyncio.Event()
+      waiting = asyncio.ensure_future(busy.opening(view, slow()))
+      await asyncio.sleep(0.4)
+      dialog = next(e for e in user.client.elements.values() if isinstance(e, ui.dialog) and e.value)
+      dialog.close() # (Esc, a click beside it)
+      check("…the card closed: its dialog does not open", await asyncio.wait_for(waiting, 2) == (None, True) and not cards())
+      gate.set()
+  simulate(core, scenario)

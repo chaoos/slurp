@@ -81,8 +81,9 @@ class LinkSetup:
     try:
       if web: # (the web view does not stop while its setup is open, as under the terminal's)
         await self.core.web_setup_open(client.id)
-      data = await self.core.link_setup(self.uid, self.kind, self.job, self.node)
-      if client.is_deleted:
+      from .busy import opening
+      data, closed = await opening(self.view, self.core.link_setup(self.uid, self.kind, self.job, self.node))
+      if client.is_deleted or closed:
         return None
       if "error" in data:
         tell(data["error"], "warning")

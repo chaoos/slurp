@@ -296,7 +296,10 @@ class EndpointWindow:
     from nicegui import background_tasks, ui
     from .job_actions import answer_of
     try:
-      await self.panel.need_endpoints(self.who) # (it opens: what the keyring has is read again)
+      from .busy import opening
+      _, closed = await opening(self.panel.view, self.panel.need_endpoints(self.who)) # (it opens: what the keyring has is read again)
+      if closed:
+        return
       e = self.endpoint()
       if e is None or e["definition"] is None:
         return

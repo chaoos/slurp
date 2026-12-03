@@ -109,3 +109,34 @@ def busy_click(work, *more, fade=(), until=None):
         _end(done, fades)
     return waiting()
   return handler
+
+OPENING_AFTER = 0.15 # (seconds: what answers sooner opens its dialog without the card in between)
+
+async def opening(view, work):
+  """Open first, then fill, for a dialog that asks something before it can be built: work (a coroutine) is awaited;
+  when it takes longer than OPENING_AFTER, a card with a spinner shows meanwhile in the page (view: the BrowserView),
+  closed by Esc or a click beside it -> (work's result, whether the card was closed: then the dialog does not open;
+  work still ends, its result dropped). work's exception is raised as it would be"""
+  from nicegui import ui
+  task = asyncio.ensure_future(work)
+  done, _ = await asyncio.wait({task}, timeout=OPENING_AFTER)
+  if done:
+    return task.result(), False
+  closed = asyncio.Event()
+  with view.area:
+    with ui.dialog() as card, ui.card().classes("items-center q-pa-lg").props('data-testid="opening"'):
+      ui.spinner(size="lg").props('aria-label="opening"')
+  card.on_value_change(lambda e: None if e.value else closed.set())
+  card.open()
+  waiting = asyncio.ensure_future(closed.wait())
+  try:
+    await asyncio.wait({task, waiting}, return_when=asyncio.FIRST_COMPLETED)
+  finally:
+    waiting.cancel()
+    if not card.is_deleted:
+      card.close()
+      card.delete()
+  if not task.done(): # (closed: it is not waited for)
+    task.add_done_callback(lambda t: t.cancelled() or t.exception())
+    return None, True
+  return task.result(), False

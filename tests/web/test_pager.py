@@ -58,7 +58,7 @@ async def opened(user, path, **how):
   panel = of_page(TabPanel)
   panel.open_path(path, **how)
   key = f"path {path}"
-  await until(lambda: key in panel.views)
+  await until(lambda: key in panel.views and panel.views[key][2] is not None)
   return panel, panel.views[key][2]
 
 
@@ -197,7 +197,7 @@ def test_a_path_in_it_and_the_browser_asking(check, core, tmp_path):
     emit(p.area, "word", {"row": 1, "col": 1}) # (on "wrote": no such file)
     emit(p.area, "word", {"row": 1, "col": 10}) # (in run/result.txt: relative to the file's directory)
     key = f"path {tmp_path}/run/result.txt"
-    ok = await until(lambda: key in panel.views)
+    ok = await until(lambda: key in panel.views and panel.views[key][2] is not None)
     check("a click on a path in it: opened (relative to the file's directory), in its own subtab; a word that is no "
           "path: nothing", ok and len(panel.views) == 2 and panel.views[key][2].lines[0] == "42", list(panel.views))
   from test_pages import simulate

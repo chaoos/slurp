@@ -242,6 +242,6 @@ def test_every_view_has_its_help(check):
   for path in web.glob("*.py"):
     text = path.read_text()
     if ("asking()" in text or "ui.dialog()" in text) and "ui.card()" in text and path.stem not in HELP_OF and path.stem not in (
-        "job_actions", "clipboard", "job_progress", "help", "about"):
+        "job_actions", "clipboard", "job_progress", "help", "about", "busy"): # (busy: the card while a dialog is prepared)
       dialogs_without.append(path.stem)
   check("every other module with a dialog is listed", dialogs_without == [], dialogs_without)

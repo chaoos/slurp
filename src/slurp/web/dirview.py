@@ -281,7 +281,10 @@ class DirView:
     """A path typed or a place: a directory goes here, anything else opens in its view (a subtab of its own)"""
     if not reachable(self.panel):
       return
+    self.table.props("loading") # (until it is known what it is)
     def found(isdir):
+      if not self.table.is_deleted:
+        self.table.props(remove="loading") # (a directory: entered, listing it sets it again)
       if isdir:
         self.go(path)
       elif isdir is not None:

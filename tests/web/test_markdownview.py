@@ -27,7 +27,7 @@ def test_markdown(check, core, tmp_path):
     check("its table of contents: its headings", toc == ["Runs", "Results & plots"], toc)
     emit(v.doc, "click", "docs/setup.txt")
     key = f"path {tmp_path}/docs/setup.txt"
-    ok = await until(lambda: key in panel.views)
+    ok = await until(lambda: key in panel.views and panel.views[key][2] is not None)
     check("a link to a relative path: opened in slurp (relative to the file's directory)", ok, list(panel.views))
     emit(v.doc, "click", "mailto:me@example.org")
     emit(v.doc, "click", "gone.txt")

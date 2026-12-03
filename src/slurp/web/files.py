@@ -85,13 +85,22 @@ def label_of(path, kind=None):
   return (os.path.basename(os.path.normpath(path)) or path)[:40]
 
 def open_path(panel, path, then=None, **how):
-  """Open the path in its view (a subtab of this browser's on the panel's tab; open already: shown), what it is found
-  out in a worker; missing or binary: said so. then(): after it opened, or said why not."""
+  """Open the path in its view (a subtab of this browser's on the panel's tab; open already: shown). Its subtab is
+  shown at once, a spinner in it while what the path is is found out in a worker (open first, then fill); missing or
+  binary: said so, the subtab goes. then(): after it opened, or said why not."""
   from ..cluster import remote
   if not reachable(panel):
     return
+  key = key_of(path)
+  if not panel.open_pending(key, label_of(path)): # (open already: shown)
+    if then is not None:
+      then()
+    return
   def opened(kind):
     try:
+      if kind in (None, "missing", "binary"):
+        if panel.is_pending(key):
+          panel.close_view(key)
       if kind is None: # (the worker failed: said so)
         return
       if kind == "missing":
@@ -107,17 +116,27 @@ def open_path(panel, path, then=None, **how):
                        connection=connection(panel))
 
 def show(panel, kind, path, **how):
-  """The view of that kind for the path, in its subtab (made the first time)"""
+  """The view of that kind for the path, in its subtab (made the first time; opened first: filled, unless it was
+  closed meanwhile)"""
   cls = view_class(kind)
-  panel.open_view(key_of(path), lambda box: cls(panel, box, path, **how), label=label_of(path, kind))
+  key, label = key_of(path), label_of(path, kind)
+  make = lambda box: cls(panel, box, path, **how)
+  if panel.is_pending(key):
+    panel.fill_view(key, make, label=label)
+  elif key not in panel.views:
+    panel.open_view(key, make, label=label)
 
 def open_transfer_path(panel, path, crumbs=()):
   """A path of a transfer in the panel's tab (the TUI's open_transfer_path; where: transferview.path_place): a folder
   in a directory view, a file in its view (one that cannot be shown: its folder, searched for it), a pattern (*.log)
-  as its folder searched for it, a path that is not there (yet: a destination) as the nearest folder that is: said so"""
+  as its folder searched for it, a path that is not there (yet: a destination) as the nearest folder that is: said so.
+  Its subtab is shown at once (open first, then fill); the place found elsewhere: that one's instead"""
   from .. import transferview as TV
   from ..cluster import remote
   if not reachable(panel):
+    return
+  first = key_of(path)
+  if not panel.open_pending(first, label_of(path)): # (open already: shown)
     return
   def work():
     kinds = {}
@@ -126,10 +145,17 @@ def open_transfer_path(panel, path, crumbs=()):
       return kinds[p] != "binary"
     return TV.path_place(path, shown), kinds.get(path, "dir")
   def found(result):
-    if result is None or panel.box.is_deleted:
+    if panel.box.is_deleted:
+      return
+    if not panel.is_pending(first): # (closed meanwhile)
+      return
+    if result is None:
+      panel.close_view(first)
       return
     (place, where, search), kind = result
     if place == "path":
+      if key_of(where) != first:
+        panel.close_view(first)
       show(panel, kind, where, crumbs=list(crumbs))
       return
     notice = TV.path_notice(path, where, search)
@@ -137,8 +163,13 @@ def open_transfer_path(panel, path, crumbs=()):
       cluster = panel.view.core.cluster(panel.uid)
       toast(notice, caption=cluster.name if cluster is not None else None, timeout=5000)
     cls = view_class("dir")
-    panel.open_view(key_of(where) + (f" {search}" if search else ""), lambda box: cls(panel, box, where, crumbs=list(crumbs), search=search),
-                    label=label_of(where, "dir"))
+    key = key_of(where) + (f" {search}" if search else "")
+    make = lambda box: cls(panel, box, where, crumbs=list(crumbs), search=search)
+    if key == first:
+      panel.fill_view(key, make, label=label_of(where, "dir"))
+      return
+    panel.close_view(first)
+    panel.open_view(key, make, label=label_of(where, "dir"))
   remote.in_background(scheduler(panel), work, found, group="open", name=f"opening {path}", connection=connection(panel))
 
 def open_text(panel, key, title, text, refresher=None, **how):

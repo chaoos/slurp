@@ -388,11 +388,12 @@ class SshForm:
 async def new_tab(view):
   """The form of a new tab, in a dialog, until it is closed -> the new tab's uid (Add: core.tab_add), None: cancelled"""
   from .tabs import tell
+  from .busy import opening
   try:
-    data = await view.core.ssh_form()
+    data, closed = await opening(view, view.core.ssh_form())
   except RuntimeError as e: # (slurp is ending)
-    data = {"error": str(e)}
-  if view.client.is_deleted:
+    data, closed = {"error": str(e)}, False
+  if view.client.is_deleted or closed:
     return None
   if "error" in data:
     tell(data["error"], "warning")
@@ -407,11 +408,12 @@ async def edit_settings(view, uid):
   if row is None:
     tell(GONE, "warning")
     return False
+  from .busy import opening
   try:
-    data = await view.core.ssh_form(uid)
+    data, closed = await opening(view, view.core.ssh_form(uid))
   except RuntimeError as e:
-    data = {"error": str(e)}
-  if view.client.is_deleted:
+    data, closed = {"error": str(e)}, False
+  if view.client.is_deleted or closed:
     return False
   if "error" in data: # (closed meanwhile; the local tab has no SSH settings)
     tell(data["error"], "warning", row["name"])

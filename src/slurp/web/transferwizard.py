@@ -1198,7 +1198,10 @@ async def open_wizard(view, source_uid=None, editing=None):
   panel = view.transfers()
   who = f"wizard {next(WIZARDS)}"
   try:
-    snapshot = await panel.need_endpoints(who) # (the endpoints follow the app; what the keyring has is read again)
+    from .busy import opening
+    snapshot, closed = await opening(view, panel.need_endpoints(who)) # (the endpoints follow the app; what the keyring has is read again)
+    if closed:
+      return None
     t = None
     if editing is not None:
       entry = panel.entry(editing)
