@@ -57,8 +57,8 @@ async def t_web_connection_window(app, pilot):
     check("a click on the header's words of the connection: the window of the lab's tab, healthy", await visible(browser, window)
           and await has(lambda: window().get_by_test_id("conn-title"), f"Connection of the tab {cluster.name} · ssh {cluster.destination} · ● healthy"),
           await text(lambda: window().get_by_test_id("conn-title")))
-    border = await browser.run(lambda: window().evaluate("e => getComputedStyle(e).borderTopColor + ' ' + getComputedStyle(e).borderTopWidth"))
-    check("…its border says it: good", await browser.run(lambda: window().get_attribute("data-level")) == "good" and border == "rgb(46, 125, 50) 3px", border)
+    border = await browser.run(lambda: window().evaluate("e => getComputedStyle(e).borderLeftColor + ' ' + getComputedStyle(e).borderLeftWidth"))
+    check("…its border says it: good", await browser.run(lambda: window().get_attribute("data-level")) == "good" and border == "rgb(29, 122, 62) 4px", border)
     ok = await has(rows, f"{cluster.destination} → ") and await has(rows, "(ESTAB)")
     shown = await text(rows)
     check("its rows are the real session's: who is logged in, what ssh makes of the destination (ssh -G, a moment later)", ok
