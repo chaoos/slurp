@@ -143,40 +143,42 @@ class JobList:
     self.shown_at = time.time()
     self.on_open = None # fn(row) when a row is opened (the job, the array)
     with ui.column().classes("w-full gap-1") as self.box:
-      with ui.row().classes("items-center gap-2 w-full"):
-        self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload_or_abort).props("no-caps dense").classes("q-px-sm")
-        ui.label("finished since")
-        self.since = ui.select({v: label for label, v in joblist.SINCE_CHOICES}, value="1d", on_change=self.since_chosen) \
-          .props("dense options-dense").classes("w-32").tooltip("also list the jobs that finished within this time")
-        self.since_custom = ui.input(placeholder="e.g. 3d12h").props("dense").classes("w-28") \
-          .tooltip("s, m, h, d, w, mo, y, combined (1d12h); Enter: load")
-        self.since_custom.on("keydown.enter", self.since_typed)
-        self.scope = ui.select({"me": "my jobs", "all": "all my accounts"}, value="me", on_change=self.scope_chosen) \
-          .props("dense options-dense").classes("w-44") \
-          .tooltip("whose jobs are listed: yours, or those of one or all of your Slurm accounts")
-        self.group = ui.checkbox("group arrays", value=self.collapse, on_change=self.group_changed) \
-          .tooltip("big arrays as one row (on) or every task individually (off)")
-        with ui.input(placeholder="filter jobs by name, command, ID, state, user, account, "
-                      "path, category… (cat:a/b: only that category)", on_change=self.filter_changed) \
-            .props("dense outlined clearable debounce=300").classes("w-96") as self.filter_input: # (the TUI's words; the list filtered once the typing paused)
-          with self.filter_input.add_slot("prepend"):
-            ui.icon(symbol("filter"), size="18px")
-        self.problems_box = ui.checkbox("Only problems", on_change=self.problems_changed) \
-          .tooltip("only the jobs whose checks found errors or warnings")
-        self.categorize_button = ui.button("Categorize…", on_click=self.categorize).props("no-caps dense flat")
-        ui.space()
-        ui.button("New job script…", icon=theme.icon("new_script"), on_click=self.new_script).props('no-caps dense flat data-testid="new-script"') \
-          .tooltip("a commented job script with the cluster's numbers, written to a file and opened in the script view")
-        self.countdown = ui.button("⟳", on_click=self.toggle_auto_refresh).props("flat dense no-caps") \
-          .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
-        help_button("MainScreen")
-      with ui.row().classes("items-center gap-2 w-full"):
-        self.stale = ui.label("").classes("text-amber-9 text-weight-bold")
-        self.status = ui.label("").props('data-testid="status"')
-        ui.space()
-        self.load_spin = ui.spinner(size="1em").props('data-testid="load-spin"') # (while the list loads)
-        self.load_spin.visible = False
-        self.load = ui.label("").classes("text-amber-9")
+      with ui.column().classes("slurp-panel w-full gap-1"): # (its controls and its status, on a panel)
+        with ui.row().classes("items-center gap-2 w-full"):
+          self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload_or_abort).props("no-caps dense").classes("q-px-sm")
+          ui.label("finished since")
+          self.since = ui.select({v: label for label, v in joblist.SINCE_CHOICES}, value="1d", on_change=self.since_chosen) \
+            .props("dense options-dense").classes("w-32").tooltip("also list the jobs that finished within this time")
+          self.since_custom = ui.input(placeholder="e.g. 3d12h").props("dense").classes("w-28") \
+            .tooltip("s, m, h, d, w, mo, y, combined (1d12h); Enter: load")
+          self.since_custom.on("keydown.enter", self.since_typed)
+          self.scope = ui.select({"me": "my jobs", "all": "all my accounts"}, value="me", on_change=self.scope_chosen) \
+            .props("dense options-dense").classes("w-44") \
+            .tooltip("whose jobs are listed: yours, or those of one or all of your Slurm accounts")
+          self.group = ui.switch("group arrays", value=self.collapse, on_change=self.group_changed).props("dense") \
+            .tooltip("big arrays as one row (on) or every task individually (off)")
+          with ui.input(placeholder="filter jobs by name, command, ID, state, user, account, "
+                        "path, category… (cat:a/b: only that category)", on_change=self.filter_changed) \
+              .props("dense outlined clearable debounce=300").classes("w-96") as self.filter_input: # (the TUI's words; the list filtered once the typing paused)
+            with self.filter_input.add_slot("prepend"):
+              ui.icon(symbol("filter"), size="18px")
+          self.problems_box = ui.chip("Only problems", icon=theme.icon("failed"), color=None, selectable=True,
+                                      on_selection_change=self.problems_changed).classes("slurp-chip").props("dense clickable") \
+            .tooltip("only the jobs whose checks found errors or warnings")
+          self.categorize_button = ui.button("Categorize…", on_click=self.categorize).props("no-caps dense flat")
+          ui.space()
+          ui.button("New job script…", icon=theme.icon("new_script"), on_click=self.new_script).props('no-caps dense flat data-testid="new-script"') \
+            .tooltip("a commented job script with the cluster's numbers, written to a file and opened in the script view")
+          self.countdown = ui.button("⟳", on_click=self.toggle_auto_refresh).props("flat dense no-caps") \
+            .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
+          help_button("MainScreen")
+        with ui.row().classes("items-center gap-2 w-full"):
+          self.stale = ui.label("").classes("text-amber-9 text-weight-bold")
+          self.status = ui.label("").props('data-testid="status"')
+          ui.space()
+          self.load_spin = ui.spinner(size="1em").props('data-testid="load-spin"') # (while the list loads)
+          self.load_spin.visible = False
+          self.load = ui.label("").classes("text-amber-9")
       self.no_slurm = ui.markdown("").classes("q-pa-lg text-center text-grey-7 w-full")
       with ui.column().classes("w-full gap-2 q-pa-sm").props('data-testid="jobs-skeleton"') as self.skeleton: # (the first load: rows to come)
         for width in (100, 92, 97, 85, 95, 88):

@@ -71,6 +71,7 @@ def build(server):
   async def index(client: Client, request: Request):
     server.page_opened(client, request)
     ui.add_head_html(theme.head())
+    theme.field_defaults()
     ui.colors(**theme.colors())
     ui.add_body_html(GONE_SCRIPT)
     BrowserView(server, client).build()

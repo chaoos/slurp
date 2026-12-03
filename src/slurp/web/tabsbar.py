@@ -18,6 +18,7 @@ from .help import help_corner
 # (the TUI's words; its + is above too: in the header)
 NO_TABS = "No tabs. The + button above adds a connection (blank for the machine slurp runs on, or an SSH destination)."
 ADD_TIP = "Add a local or SSH cluster" # (the TUI's)
+ADD_LABEL = "Add a cluster"            # (the button of the page without tabs: the +'s; draft, for Roman's OK)
 CLOSE_TIP = "close the tab"            # (the TUI's)
 ENDING = "slurp is ending"
 

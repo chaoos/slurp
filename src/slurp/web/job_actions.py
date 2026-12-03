@@ -114,7 +114,7 @@ def buttons(dialog, label, on_click):
   from nicegui import ui
   with ui.row().classes("w-full justify-end gap-2"):
     ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
-    return ui.button(label, on_click=on_click).props("no-caps")
+    return ui.button(label, on_click=on_click).props("no-caps unelevated")
 
 @contextlib.contextmanager
 def only_one(view, kind):

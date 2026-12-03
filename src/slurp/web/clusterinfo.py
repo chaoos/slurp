@@ -133,7 +133,7 @@ def info_grid(sections):
     for i, section in enumerate(sections):
       if section["title"]:
         ui.label(section["title"]).classes("text-weight-bold" + (" q-mt-md" if i else "")) \
-          .style("grid-column: 1 / -1; text-decoration: underline")
+          .classes("slurp-section").style("grid-column: 1 / -1")
       for row in section["rows"]:
         if row[0] == "row":
           show_parts(ui.element("div").classes("text-weight-bold").style("white-space: nowrap"), row[1])

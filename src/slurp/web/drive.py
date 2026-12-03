@@ -69,7 +69,7 @@ def drive_section(view, uid, box):
       await ask(view, core.drive_unmount, uid, links.teller(view), lazy=True)
 
   with box:
-    title = ui.label("").classes("text-weight-bold").style("text-decoration: underline").props('data-testid="drive-title"')
+    title = ui.label("").classes("slurp-section").props('data-testid="drive-title"')
     rows = ui.element("div").classes("w-full").props('data-testid="drive-rows"')
     with ui.row().classes("items-center gap-2"):
       flat = "no-caps dense"
@@ -198,7 +198,7 @@ async def drive_window(view, uid):
     with asking() as dialog, ui.card().style("width: min(96ch, 96vw); max-width: 96vw"):
       help_corner("DriveScreen")
       ui.label(LV.drive_title(data["name"])).classes("text-weight-bold").props('data-testid="drive-window-title"')
-      ui.label(LV.drive_here_title(data["host"])).classes("text-weight-bold").style("text-decoration: underline")
+      ui.label(LV.drive_here_title(data["host"])).classes("slurp-section")
       ui.label(here_text(reason)).style("white-space: pre-wrap")
       options = {**{p: label for label, p in places}, LV.OTHER_PLACE: LV.OTHER_PLACE}
       start = first["remote"] or home
@@ -221,7 +221,7 @@ async def drive_window(view, uid):
       if reason:
         read_only.disable()
         mount.disable()
-      ui.label(LV.DRIVE_OWN_TITLE).classes("text-weight-bold").style("text-decoration: underline")
+      ui.label(LV.DRIVE_OWN_TITLE).classes("slurp-section")
       ui.label(LV.DRIVE_OWN_TEXT).style("white-space: pre-wrap")
       with ui.row().classes("w-full justify-end gap-2"):
         ui.button("Close", on_click=lambda: dialog.submit(None)).props("flat no-caps")

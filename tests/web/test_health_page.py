@@ -64,8 +64,8 @@ def test_health(check, core, caplog):
           text[:300])
     grid = by_testid(d, "health-grid")
     labels = [e for e in grid.descendants() if "text-weight-bold" in e.classes]
-    check("…a grid, the labels and the tables' headers bold, the titles underlined", grid is not None and labels
-          and any("underline" in (e.props.get("style") or "") or "underline" in str(e.style) for e in grid.descendants()))
+    check("…a grid, the labels and the tables' headers bold, the titles as section titles", grid is not None and labels
+          and any("slurp-section" in e.classes for e in grid.descendants()))
     check("…the node topology, the guides as the web says where they are", "Node topology" in text
           and "NUMA placement: the guides (Guides in the ☰ menu)" in text and "(F1)" not in text, text[-300:])
     check("its border: the level's colour (degraded: the terminal's $warning)", card_of(d).props.get("data-level") == "warn"

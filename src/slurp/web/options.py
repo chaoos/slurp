@@ -59,7 +59,7 @@ class OptionsDialog:
     s, v = self.snapshot, self.shown
     self.fields, self.looks, self.rules = {}, {}, {}
     def section(i):
-      ui.label(OV.SECTIONS[i]).classes("text-weight-bold q-mt-md").style("text-decoration: underline")
+      ui.label(OV.SECTIONS[i]).classes("slurp-section q-mt-md")
     def note(text):
       ui.label(text).classes("text-grey-7 text-caption")
     def look(key):

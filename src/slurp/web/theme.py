@@ -123,6 +123,29 @@ body .bg-cyan-1 { background: var(--s-cyan-bg) !important; }
 .slurp-pi { font-size: 1.15em; margin-right: .3em; vertical-align: -.2em; }
 .slurp-badge .slurp-pi { margin-right: 0; font-size: 14px; vertical-align: 0; }
 
+/* a section's title (in place of an underlined heading): small, upper case, muted */
+.slurp-section { font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; color: var(--s-muted);
+  margin-top: 8px; }
+
+/* tables: a thin frame, rounded, no shadow; headers small and muted; numbers of one width */
+.q-table__card { box-shadow: none !important; border: 1px solid var(--s-line); border-radius: 8px; background: var(--s-panel); }
+.q-table th { font-size: 11.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .03em; color: var(--s-muted); }
+.q-table td { font-variant-numeric: tabular-nums; }
+.q-table tbody tr:hover > td { background: var(--s-code); }
+
+/* a panel: a part of the page on the panel's ground with a line around it */
+.slurp-panel { background: var(--s-panel); border: 1px solid var(--s-line); border-radius: 10px; padding: 10px 14px; }
+
+/* a toggle chip (Only problems): outlined, filled in the accent when on */
+.q-chip.slurp-chip { background: transparent; border: 1px solid var(--s-line); color: var(--s-fg); }
+.q-chip.slurp-chip.q-chip--selected { background: var(--s-accent); border-color: var(--s-accent); color: var(--s-accent-fg); }
+
+/* a dialog's title (its first bold line) a little larger */
+.q-dialog .q-card > .nicegui-label.text-weight-bold:first-of-type { font-size: 15px; font-weight: 650; }
+
+/* the page's content: at most 1600px wide, centred, 16px from the edges */
+.nicegui-content { max-width: 1600px; margin: 0 auto; padding: 12px 16px; }
+
 /* a part of the page that waits for what it asked */
 .slurp-busy { opacity: .55; cursor: progress !important; transition: opacity .15s; }
 .slurp-busy * { pointer-events: none; }
@@ -139,6 +162,13 @@ body.slurp-down #popup { display: none; } /* (NiceGUI's own "Connection lost": t
 @keyframes slurp-pulse { from { opacity: .4; } to { opacity: 1; } }
 """
 
+
+def field_defaults():
+  """The look of every field (NiceGUI's defaults of its classes, for the elements made afterwards): outlined, dense"""
+  from nicegui import ui
+  for kind in (ui.input, ui.select, ui.number):
+    kind.default_props("outlined dense")
+  ui.textarea.default_props("outlined")
 
 def dark(config):
   """The page's dark mode from the config's "web_theme": None follows the browser's system (Quasar's auto)"""

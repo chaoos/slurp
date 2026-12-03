@@ -237,9 +237,9 @@ def test_the_close_question(check, core, caplog):
     click(button(await question(user, core), "Close tab"))
     await until(core, lambda: not view.rows, 2)
     check("the last tab closed: the page says that there are none, and how one is added", not view.rows and view.no_tabs.visible and view.shown is None
-          and view.no_tabs.text == "No tabs. The + button above adds a connection (blank for the machine slurp runs on, or an SSH destination)."
+          and view.no_tabs_label.text == "No tabs. The + button above adds a connection (blank for the machine slurp runs on, or an SSH destination)."
           and tab_labels(user) == [] and len(tab_buttons(user, "+")) == 1 and tab_buttons(user, "✕") == [] and server.showing[user.client.id] is None,
-          (view.no_tabs.visible, view.no_tabs.text))
+          (view.no_tabs.visible, view.no_tabs_label.text))
     check("nothing raised", errors(caplog) == [], errors(caplog))
   simulate(core, scenario)
 

@@ -82,7 +82,7 @@ class OverviewView:
     flat = "no-caps dense outline"
     with box:
       with ui.column().classes("w-full items-center q-pa-md"):
-        with ui.card().classes("gap-1 items-center").style("width: min(72ch, 96vw)").props('data-testid="overview"') as self.card:
+        with ui.card().classes("gap-1 items-center").style("width: min(72ch, 96vw)").props('flat bordered data-testid="overview"') as self.card:
           with ui.row().classes("w-full items-center no-wrap gap-1"):
             ui.space()
             self.name_icon = ui.icon(theme.icon("cluster"), size="20px").classes("text-grey-7")
@@ -95,7 +95,7 @@ class OverviewView:
             self.lines[key] = ui.element("div").classes(f"text-center {classes}").props(f'data-testid="overview-{key}"')
           self.lines["transfers"].on("click", self.transfers_clicked)
           with ui.row().classes("justify-center items-center gap-2 q-mt-sm") as self.links:
-            self.jobs = ui.button("Jobs", icon=theme.icon("jobs"), on_click=self.jobs_pressed).props('no-caps data-testid="overview-jobs"') \
+            self.jobs = ui.button("Jobs", icon=theme.icon("jobs"), on_click=self.jobs_pressed).props('no-caps unelevated data-testid="overview-jobs"') \
               .tooltip(OV.tip("jobs", web=True))
             self.no_slurm = ui.label(OV.NO_SLURM).classes("text-amber-9").props('data-testid="overview-no-slurm"')
             ui.button("Quota", icon=theme.icon("quota"), on_click=busy_click(self.quota_pressed)).props(f'{flat} data-testid="overview-quota"') \
@@ -105,7 +105,7 @@ class OverviewView:
           self.connect = ui.button("Connect", icon=theme.icon("connect"), on_click=self.connect_pressed).props('no-caps data-testid="overview-connect"') \
             .classes("q-mt-sm").tooltip(OV.tip("connect", web=True))
           self.disconnect = ui.button("Disconnect", icon=theme.icon("disconnect"), on_click=busy_click(self.disconnect_pressed)) \
-            .props(f'{flat} color=negative data-testid="overview-disconnect"').classes("q-mt-sm")
+            .props('no-caps dense flat color=negative data-testid="overview-disconnect"').classes("q-mt-sm")
           with self.disconnect:
             self.disconnect_tip = ui.tooltip(OV.tip("disconnect", web=True))
           self.config = ui.button("SSH settings…", icon=theme.icon("options"), on_click=busy_click(self.config_pressed)) \

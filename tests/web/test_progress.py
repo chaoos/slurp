@@ -73,7 +73,7 @@ def test_the_progress(check, core, monkeypatch, tmp_path):
     press(user, "Use stdout")
     ok = await until(lambda: line().startswith("5/10"))
     check("Use stdout: the output again", ok and ("set_progress_file", 10, "9001", None) in core.calls and not shown(buttons(user, "Use stdout")[0]))
-    press(user, "?")
+    press(user, "help")
     help_text = [m.content for m in user.find(ui.markdown).elements if "# Progress of a job" in m.content]
     check("?: what the progress is, what it needs, how the estimates are made; the web's controls, no keys",
           help_text and "What it needs" in help_text[0] and "the last 64 KiB" in help_text[0] and "On current pace" in help_text[0]

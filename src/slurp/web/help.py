@@ -43,7 +43,7 @@ def help_button(key, corner=False):
   controls, which its tests read)"""
   from nicegui import background_tasks, context, ui
   client = context.client
-  button = ui.element("q-btn").props(f'label="?" flat dense round size=sm no-caps data-testid="help-{key}" title="{TIP}"')
+  button = ui.element("q-btn").props(f'icon=sym_o_help flat dense round size=sm no-caps aria-label="help" data-testid="help-{key}" title="{TIP}"')
   button.on("click", lambda: background_tasks.create(open_help(key, client), name="help", context=client))
   if corner:
     button.style("position: absolute; top: 4px; right: 4px; z-index: 1")

@@ -310,7 +310,7 @@ class EndpointWindow:
         with ui.scroll_area().style("height: min(60vh, 40rem)"):
           self.parts = {}
           for part, head in EV.WINDOW_PARTS:
-            ui.label(head).classes("text-weight-bold").style("text-decoration: underline")
+            ui.label(head).classes("slurp-section")
             self.parts[part] = ui.element("div").classes("w-full q-mb-sm").props(f'data-testid="endpoint-{part}"')
         with ui.row().classes("w-full justify-end gap-2"):
           ui.button("Copy address", on_click=busy_click(self.copy)).props("no-caps flat").tooltip(EV.TIPS["copy"])

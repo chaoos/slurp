@@ -64,9 +64,10 @@ async def t_web_connection_window(app, pilot):
     check("its rows are the real session's: who is logged in, what ssh makes of the destination (ssh -G, a moment later)", ok
           and f"{c.user} on {c.hostname}" in shown and "connected since " in shown and f"number {c.generation}" in shown, shown)
     check("…the ssh process of the machine slurp runs on, titled so: its pid, its control socket, its command line, its TCP connection",
-          "SSH process on the machine slurp runs on" in shown and f"pid {c.proc.pid}, running" in shown and c.control_path in shown
+          "ssh process on the machine slurp runs on" in shown.lower() and f"pid {c.proc.pid}, running" in shown and c.control_path in shown
           and "(the whole connection, shells included)" in shown, shown)
-    check("…the command channel and the events", "Command channel" in shown and "commands (all sessions)" in shown and "Events" in shown and "connected as" in shown, shown)
+    titles = shown.lower() # (the sections' titles: upper case, by the page's style)
+    check("…the command channel and the events", "command channel" in titles and "commands (all sessions)" in shown and "events" in titles and "connected as" in shown, shown)
     check("…whose ssh it is, under the title", await visible(browser, lambda: window().get_by_test_id("conn-note").get_by_text("those of the machine slurp runs on")))
     check("…with the terminal's buttons, and SSH settings… and Links…", all([await visible(browser, lambda name=name: window().get_by_role("button", name=name), 5000)
           for name in ("SSH settings…", "Links…", "Check…", "Reconnect", "Disconnect", "Close")]))

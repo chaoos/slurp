@@ -44,7 +44,7 @@ class ProgressSection:
         self.file_button = ui.button("Progress file…", on_click=busy_click(self.choose_file)).props("no-caps dense flat") \
           .tooltip("choose the (log) file checked for n/N or M% lines, for this job")
         self.stdout_button = ui.button("Use stdout", on_click=busy_click(self.use_stdout)).props("no-caps dense flat")
-        ui.button("?", on_click=self.help).props("no-caps dense flat") \
+        ui.button(icon="sym_o_help", on_click=self.help).props('flat dense round size=sm aria-label="help"') \
           .tooltip("what the progress is, what it needs (a file with progress lines), how the estimates are made")
       self.line = ui.label("").style("white-space: pre-wrap")
       self.age = ui.label("").classes("text-grey-6")

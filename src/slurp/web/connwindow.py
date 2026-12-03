@@ -198,7 +198,7 @@ class ConnectionWindow:
     with self.grid:
       for label, parts in rows[same:]:
         if parts is None: # (a section's title, with a gap above)
-          title = ui.label(SECTIONS.get(label, label)).classes("text-weight-bold q-mt-md").style("grid-column: 1 / -1; text-decoration: underline")
+          title = ui.label(SECTIONS.get(label, label)).classes("slurp-section q-mt-md").style("grid-column: 1 / -1")
           made = [title]
           if label == LOGIN_SECTION and self.cloudflare:
             made.append(ui.label(LOGIN_CLOUDFLARE).classes("text-amber-9").style("grid-column: 1 / -1").props('data-testid="cloudflare-note"'))

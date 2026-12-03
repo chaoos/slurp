@@ -420,7 +420,12 @@ class BrowserView:
       self.status_page.visible = False
     self.area = ui.column().classes("w-full")
     with self.area: # (the TUI's words)
-      self.no_tabs = ui.label(tabsbar.NO_TABS).classes("q-pa-lg text-grey-7")
+      with ui.column().classes("w-full items-center q-pa-xl gap-3 text-center").props('data-testid="no-tabs"') as self.no_tabs: # (an empty state)
+        ui.icon(theme.icon("cluster"), size="48px").classes("text-grey-6")
+        self.no_tabs_label = ui.label(tabsbar.NO_TABS).classes("text-grey-7").style("max-width: 60ch")
+        async def add():
+          await tabsbar.add_tab(self)
+        ui.button(tabsbar.ADD_LABEL, icon="add", on_click=add).props("no-caps unelevated color=primary")
     self.update(self.core.tabs())
     self.hub.subscribe(self.client, None, "tabs", self.update) # (the app pushes them when they change)
     self.hub.subscribe(self.client, None, "notice", self.notice, every_tab=True)

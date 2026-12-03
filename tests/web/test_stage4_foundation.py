@@ -187,7 +187,7 @@ def test_the_help_of_a_view(check, core, monkeypatch):
     view = await opened(user, server, core)
     panel = view.panels[view.shown]
     found = [e for e in panel.jobs.box.descendants() if e.props.get("data-testid") == "help-MainScreen"]
-    check("the job list's ?", found and found[0].props.get("label") == "?", found and found[0].props)
+    check("the job list's ?", found and found[0].props.get("icon") == "sym_o_help", found and found[0].props)
     emit(found[0], "click", {})
     ok = await until(core, lambda: dialogs(user), 2)
     d = top(user)

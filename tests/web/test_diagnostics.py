@@ -78,9 +78,9 @@ def shown(element):
   return element.visible and all(a.visible and not (isinstance(a, ui.dialog) and not a.value) for a in element.ancestors())
 
 def buttons(user, text):
-  """The buttons of that label, also those hidden"""
+  """The buttons of that label (an icon's button: its aria-label), also those hidden"""
   from nicegui import ui
-  return sorted((b for b in everything(user, ui.button) if b.text == text), key=lambda b: b.id)
+  return sorted((b for b in everything(user, ui.button) if b.text == text or b.props.get("aria-label") == text), key=lambda b: b.id)
 
 def press(user, text):
   """A click on the button of that label that is shown (the first one)"""
