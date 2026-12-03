@@ -146,6 +146,19 @@ body .bg-cyan-1 { background: var(--s-cyan-bg) !important; }
 /* the page's content: at most 1600px wide, centred, 16px from the edges */
 .nicegui-content { max-width: 1600px; margin: 0 auto; padding: 12px 16px; }
 
+/* a narrow screen (a phone): the grids of labels and values in one column, a label over its value; the page's
+   content closer to the edges */
+@media (max-width: 700px) {
+  .nicegui-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .nicegui-grid > .text-weight-bold { margin-top: 6px; }
+  .nicegui-content { padding: 8px 10px; }
+}
+
+/* the countdown to the next automatic refresh: a pill with the refresh icon, digits of one width */
+.q-btn.slurp-countdown { border-radius: 999px; background: var(--s-code); color: var(--s-muted); padding: 0 10px;
+  font-variant-numeric: tabular-nums; font-size: 12.5px; min-height: 26px; }
+.q-btn.slurp-countdown .q-icon { font-size: 16px; margin-right: 4px; }
+
 /* a part of the page that waits for what it asked */
 .slurp-busy { opacity: .55; cursor: progress !important; transition: opacity .15s; }
 .slurp-busy * { pointer-events: none; }
@@ -206,6 +219,10 @@ BADGE = {"green": "b-ok", "bold green": "b-ok", "red": "b-err", "bold red": "b-e
 
 def badge_class(style):
   return f"slurp-badge {BADGE.get(style, 'b-muted')}"
+
+def countdown(text):
+  """The words of the terminal's countdown (⟳ 0:42, ⟳ off, ⟳ <why it waits>) without its ⟳: the pill's icon says it"""
+  return text.removeprefix("⟳").strip()
 
 def icon(name):
   """A concept's icon, as Quasar names it ("" when it has none)"""

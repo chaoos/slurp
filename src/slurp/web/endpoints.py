@@ -73,7 +73,7 @@ class EndpointsView:
         ui.button("New endpoint…", icon=theme.icon("new_script"), on_click=busy_click(self.new), color="primary").props("no-caps dense").classes("q-px-sm")
         ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense outline").classes("q-px-sm").tooltip(EV.TIPS["reload"])
         ui.space()
-        self.countdown = ui.button("⟳", on_click=busy_click(self.toggle_auto_refresh)).props("flat dense no-caps") \
+        self.countdown = ui.button("", icon=theme.icon("reload"), on_click=busy_click(self.toggle_auto_refresh)).props("flat dense no-caps").classes("slurp-countdown") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
         help_button("EndpointsScreen")
       with ui.row().classes("items-center gap-2 w-full") as self.actions: # (what acts on the row chosen)
@@ -164,7 +164,7 @@ class EndpointsView:
         finally:
           self.reloading = False
       background_tasks.create(due(), name="endpoints reload")
-    self.countdown.text = joblist.countdown(on, every, last, now, None)
+    self.countdown.text = theme.countdown(joblist.countdown(on, every, last, now, None))
 
   async def reload(self):
     """Reload: the S3, SMB, WebDAV and Globus endpoints are tested again (and the transfers' runs looked at)"""

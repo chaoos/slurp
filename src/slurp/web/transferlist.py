@@ -61,7 +61,7 @@ class TransferList:
           .tooltip("ask again now: the runs on the clusters and at Globus, the endpoints")
         self.summary = ui.label("").classes("text-grey-7").props('data-testid="transfers-summary"')
         ui.space()
-        self.countdown = ui.button("⟳", on_click=busy_click(self.toggle_auto_refresh)).props("flat dense no-caps") \
+        self.countdown = ui.button("", icon=theme.icon("reload"), on_click=busy_click(self.toggle_auto_refresh)).props("flat dense no-caps").classes("slurp-countdown") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
         help_button("TransfersScreen")
       with ui.row().classes("items-center gap-2 w-full") as self.actions: # (what acts on the row chosen)
@@ -163,7 +163,7 @@ class TransferList:
         finally:
           self.reloading = False
       background_tasks.create(due(), name="transfers reload")
-    self.countdown.text = joblist.countdown(on, every, last, now, None)
+    self.countdown.text = theme.countdown(joblist.countdown(on, every, last, now, None))
 
   # ---- this browser's view of it
   def sort_by(self, key):

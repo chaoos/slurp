@@ -365,7 +365,7 @@ def test_reload_and_the_shared_automatic_reload(check, core):
     panel = await to_transfers(user, core)
     lst = panel.list
     lst.tick()
-    check("the countdown to the next automatic reload, while the list is shown", lst.timer.active and lst.countdown.text.startswith("⟳ ")
+    check("the countdown to the next automatic reload, while the list is shown", lst.timer.active and lst.countdown.props.get("icon") == "sym_o_refresh"
           and ":" in lst.countdown.text, lst.countdown.text)
     tips = [x.text for x in lst.box.descendants() if isinstance(x, ui.tooltip) and x.props.get("target") == f"#{lst.countdown.html_id}"]
     check("…its tooltip: the job list's words", tips == ["the next automatic refresh of this view (a click: automatic refreshing off, or on again)"], tips)
@@ -391,7 +391,7 @@ def test_reload_and_the_shared_automatic_reload(check, core):
     await until(core, lambda: core.transfers()["reloaded"] > 0)
     lst.tick()
     await until(core, lambda: False, 0.2)
-    left = lst.countdown.text[2:].split(":")
+    left = lst.countdown.text.split(":")
     check("another view reloaded: this list's countdown counts from that reload, and it does not ask again",
           asked == [] and len(left) == 2 and every - 3 <= int(left[0]) * 60 + int(left[1]) <= every, (lst.countdown.text, every, asked))
     del core.transfers_refresh_due

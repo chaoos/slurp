@@ -95,7 +95,7 @@ class JobView:
           .tooltip("the job's state, times, files and progress again")
         self.actions = ActionsBar(self) # (Cancel job, Restart job, Run array, Array, Shell…, Notes…, Categorize…)
         ui.space()
-        self.countdown = ui.button("⟳", on_click=self.panel.jobs.toggle_auto_refresh).props("flat dense no-caps") \
+        self.countdown = ui.button("", icon=theme.icon("reload"), on_click=self.panel.jobs.toggle_auto_refresh).props("flat dense no-caps").classes("slurp-countdown") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
         help_button("JobScreen")
       self.info = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline")
@@ -181,7 +181,7 @@ class JobView:
     if on and not self.loading and self.last_refresh + every - now <= 0:
       self.last_refresh = now
       self.load(refresh_job=True)
-    self.countdown.text = joblist.countdown(on, every, self.last_refresh, now, None)
+    self.countdown.text = theme.countdown(joblist.countdown(on, every, self.last_refresh, now, None))
 
   # ---- what it shows
   def show_job(self):

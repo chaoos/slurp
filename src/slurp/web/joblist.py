@@ -171,7 +171,7 @@ class JobList:
           ui.space()
           ui.button("New job script…", icon=theme.icon("new_script"), on_click=self.new_script).props('no-caps dense flat data-testid="new-script"') \
             .tooltip("a commented job script with the cluster's numbers, written to a file and opened in the script view")
-          self.countdown = ui.button("⟳", on_click=self.toggle_auto_refresh).props("flat dense no-caps") \
+          self.countdown = ui.button("", icon=theme.icon("reload"), on_click=self.toggle_auto_refresh).props("flat dense no-caps").classes("slurp-countdown") \
             .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
           help_button("MainScreen")
         with ui.row().classes("items-center gap-2 w-full"):
@@ -320,7 +320,7 @@ class JobList:
     if on and due and waits is None:
       from nicegui import background_tasks
       background_tasks.create(self.core.refresh_due(self.uid), name="job list refresh")
-    self.countdown.text = joblist.countdown(on, every, last, now, waits if due else None)
+    self.countdown.text = theme.countdown(joblist.countdown(on, every, last, now, waits if due else None))
 
   # ---- this browser's view of it
   def sort_by(self, key):

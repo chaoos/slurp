@@ -149,7 +149,7 @@ def test_a_transfer_as_the_terminal_shows_it(check, core):
     check("…its timer does nothing while it is not the one shown", view.drawn == {} and text_of(view.status) == before)
     panel.open_transfer(t.id)
     view.tick()
-    check("…shown again: drawn each second, the countdown to its automatic reload", view.drawn != {} and view.countdown.text.startswith("⟳"),
+    check("…shown again: drawn each second, the countdown to its automatic reload", view.drawn != {} and ":" in view.countdown.text,
           view.countdown.text)
   simulate(core, scenario)
 

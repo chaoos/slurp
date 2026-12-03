@@ -106,7 +106,7 @@ class TransferView:
         button("copy", "Copy as a command", "copy", self.copy_command)
         button("delete", "Delete", "cancel_job", self.delete, "negative")
         ui.space()
-        self.countdown = ui.button("⟳", on_click=panel.list.toggle_auto_refresh).props("flat dense no-caps") \
+        self.countdown = ui.button("", icon=theme.icon("reload"), on_click=panel.list.toggle_auto_refresh).props("flat dense no-caps").classes("slurp-countdown") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
         help_button("TransferScreen")
       with ui.row().classes("items-center gap-3 w-full"):
@@ -289,7 +289,7 @@ class TransferView:
         finally:
           self.reloading = False
       background_tasks.create(due(), name="transfer reload")
-    self.countdown.text = joblist.countdown(on, every, last, now, None)
+    self.countdown.text = theme.countdown(joblist.countdown(on, every, last, now, None))
 
   # ---- what acts on it (the terminal's questions and messages; the app's commands, by its id)
   def tell(self, message, severity="warning", t=None):
