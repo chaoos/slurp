@@ -65,10 +65,11 @@ PROGRESS_NOTE = ("How the progress of a job (n/N or M%) is read from its file: o
                  "and every 10 s in the job window, over SSH most of all.")
 COPY_NOTE = ("Copy sends the text to the active view (OSC 52); whether it arrives depends on that terminal or browser. "
              "\"It arrived, don't ask again\" in the copy window sets this for the kind of view that is active.")
-RELAY_NOTE = ("direct, ssh-j.com, serveo.net, pinggy, sshreach://user@server:port, or your own SSH server (user@host). A "
-              "link's setup panel lists them with what each one means (and keeps the host and port of direct for each "
-              "machine slurp runs on). Web links keep their own relay, which can also be cloudflare (a public https address, "
-              "no ssh).")
+RELAY_NOTE = ("direct, tailscale (your tailnet), ssh-j.com, serveo.net, pinggy, sshreach://user@server:port, or your own SSH "
+              "server (user@host). A link's setup panel lists them with what each one means (and keeps the host and port of "
+              "direct for each machine slurp runs on). Web links keep their own relay, which can also be cloudflare (a "
+              "public https address, no ssh), and through tailscale an address in your tailnet (tailscale://service/<name>, "
+              "tailscale://name, tailscale://address: one way).")
 WEB_THEME_NOTE = "Every browser's pages of the web UI, at once; slurp's terminal keeps its theme."
 TABS_NOTE = ("The open tabs are saved by themselves (+ and ✕ change them), with their subtabs: there at once, they open "
              "when a tab is connected (shells are not kept).")

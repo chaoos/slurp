@@ -328,18 +328,20 @@ class WebUI:
     return None, None # (no holder, or one that answers no token: the link keeps the web view's)
 
   def link_changed(self, link):
-    """(a worker) A web link's address (Cloudflare: new with each tunnel) or its end (Extend) changed: the holder
-    takes requests for the address, and ends the link at its end itself if the app does not"""
+    """(a worker) A web link's address (Cloudflare: new with each tunnel; Tailscale) or its end (Extend) changed: the
+    holder takes requests for the address, and ends the link at its end itself if the app does not"""
     kw = {"expires": link.expires}
-    if link.cloudflare and link.public_host:
+    if link.by_address and link.public_host:
       kw["host"] = link.public_host
+      if link.tailscale and not link.https:
+        kw["https"] = False # (plain HTTP: its tailnet address)
     if self.request("web_link", link=link.id, **kw) is not None:
       link.web_expires_sent, link.web_host_sent = link.expires, link.public_host
 
   def links_to_tell(self):
     """(on Textual's loop) The web links whose address or end the holder does not know yet"""
     return [l for l in self.app.web_links() if not l.web_ended and l.web_ending is None and getattr(l, "web_expires_sent", "never") != "never"
-            and (l.expires != l.web_expires_sent or l.cloudflare and l.public_host and l.public_host != getattr(l, "web_host_sent", ""))]
+            and (l.expires != l.web_expires_sent or l.by_address and l.public_host and l.public_host != getattr(l, "web_host_sent", ""))]
 
   async def end_link(self, link):
     """(ShareManager, on Textual's loop) A web link ended (revoked, expired): its pages say so and stop reconnecting,

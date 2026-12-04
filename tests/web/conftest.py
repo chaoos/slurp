@@ -23,6 +23,17 @@ def keep_modules():
       sys.modules[name] = module
 
 
+@pytest.fixture(autouse=True)
+def no_system_tailscale(monkeypatch):
+  """The machine's own Tailscale is not asked (what its links say does not depend on it): as if it were not
+  installed, unless a test sets "tailscale" in the config (tests/fake_tailscale.py)"""
+  import shutil
+  from slurp.links import tailscale
+  which = shutil.which
+  monkeypatch.setattr(shutil, "which", lambda name, *a, **k: None if name == "tailscale" else which(name, *a, **k))
+  monkeypatch.setattr(tailscale, "MAC_APP", "/nonexistent/Tailscale")
+
+
 @pytest.fixture
 def core():
   return FakeCore(TABS)

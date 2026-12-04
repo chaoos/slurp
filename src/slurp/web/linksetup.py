@@ -24,6 +24,11 @@ WEB_CLOUDFLARE = ("This slurp in your browser, from anywhere, through Cloudflare
                   "terminal: both work at the same time). With /terminal in place of / it shows slurp's terminal itself "
                   "instead: one view of that is active at a time, so while another one is, the browser shows a lock "
                   "screen with Take over.")
+WEB_TAILSCALE = ("This slurp in your browser, on your devices in your tailnet: once the link is made, its window has an "
+                 "address to copy; open it in a browser on such a device: slurp's web UI, as this page (beside slurp's "
+                 "terminal: both work at the same time). With /terminal in place of / it shows slurp's terminal itself "
+                 "instead: one view of that is active at a time, so while another one is, the browser shows a lock "
+                 "screen with Take over.")
 CREATING = "creating the link…"
 FIELD = "dense outlined stack-label"
 WIDE = "width: min(104ch, 96vw); max-width: 96vw"
@@ -33,7 +38,10 @@ BORDERS = {True: "1px solid var(--s-warn)", False: "1px solid var(--s-line)"} # 
 
 def web_intro(intro, cloudflare):
   """What the setup of a web link says about how it goes, in a browser: the terminal's (intro: core.link_setup's,
-  through a relay) with the web's own third step, or the web's text for Cloudflare"""
+  through a relay) with the web's own third step, or the web's text for Cloudflare (cloudflare True), for Tailscale
+  (cloudflare "tailscale")"""
+  if cloudflare == "tailscale":
+    return WEB_TAILSCALE
   if cloudflare:
     return WEB_CLOUDFLARE
   head, step, _ = intro.partition("  3. ")
@@ -72,6 +80,7 @@ class LinkSetup:
     self.view, self.core, self.kind, self.uid, self.job, self.node = view, view.core, kind, uid, job, node
     self.busy = False
     self.cloudflare = None # (a web link: what its box says of Cloudflare: looked up once, it has no fields)
+    self.tailscale = {}    # what its box says of Tailscale, for each way (a shell's, a drive's: ""): asked once
 
   async def ask(self):
     from .job_actions import answer_of
@@ -90,6 +99,11 @@ class LinkSetup:
         return None
       if any(rid == "cloudflare" for rid, _, _ in data["relays"]): # (it looks at files: not on this loop)
         self.cloudflare = await asyncio.to_thread(LV.setup_warning, self.kind, "cloudflare")
+        if client.is_deleted:
+          return None
+      if any(rid == "tailscale" for rid, _, _ in data["relays"]): # (it asks Tailscale: not on this loop)
+        ways = [v for v, _ in data.get("tailscale_ways") or [("", "")]] if web else [""]
+        self.tailscale = await asyncio.to_thread(lambda: {w: LV.setup_warning(self.kind, "tailscale", tailscale=w) for w in ways})
         if client.is_deleted:
           return None
       self.build(data)
@@ -122,7 +136,7 @@ class LinkSetup:
       with ui.column().classes("w-full gap-2").style("max-height: 72vh; overflow-y: auto; flex-wrap: nowrap"): # (the buttons stay in view)
         self.intro = None
         if kind == "web":
-          self.intro = ui.label(web_intro(data["intro"][0], chosen == "cloudflare")).style("white-space: pre-wrap") \
+          self.intro = ui.label(web_intro(data["intro"][0], self.address_kind(chosen))).style("white-space: pre-wrap") \
             .props('data-testid="link-setup-intro"')
         self.read_only = None
         if kind == "drive":
@@ -139,6 +153,9 @@ class LinkSetup:
           label, placeholder, tip = LV.FIELDS[name]
           self.fields[name] = ui.input(label, value=values[name], placeholder=self.fqdn if name == "host" else placeholder) \
             .props(FIELD).classes("w-full").tooltip(tip)
+        ways = dict(data.get("tailscale_ways") or [("", "automatic")])
+        self.way = ui.select(ways, label=LV.TAILSCALE_FIELD[0], value=values.get("tailscale") if values.get("tailscale") in ways else "",
+                             on_change=self.changed).props(FIELD).classes("w-full").tooltip(LV.TAILSCALE_FIELD[1]).mark("link-way")
         self.warning = ui.element("div").classes("w-full q-pa-sm").style("border-radius: 4px").props('data-testid="link-setup-warning"')
         self.uses = ui.select({uses: label for label, uses in LV.USES}, label="Logins", value=data["uses"]).props(FIELD).classes("w-full")
         self.expiry = ui.select({seconds: label for label, seconds in LV.expiry_choices()}, label="Expires after", value=data["expiry"]) \
@@ -163,14 +180,21 @@ class LinkSetup:
     return self.relays.value or "sshj"
 
   def texts(self):
-    """The texts of the relay choices' fields"""
-    return {name: field.value or "" for name, field in self.fields.items()}
+    """The texts of the relay choices' fields (Tailscale: the way of a web link)"""
+    return {**{name: field.value or "" for name, field in self.fields.items()},
+            "tailscale": (self.way.value or "") if self.kind == "web" else ""}
+
+  def address_kind(self, chosen):
+    """What the web intro is of: True (Cloudflare), "tailscale", False (an SSH relay)"""
+    return "tailscale" if chosen == "tailscale" else chosen == "cloudflare"
 
   def relay_warning(self):
     """(parts, public, the relay or "": not valid) of the relay chosen and its fields (linkview.setup_warning)"""
     chosen = self.chosen()
     if chosen == "cloudflare" and self.cloudflare is not None:
       return self.cloudflare
+    if chosen == "tailscale":
+      return self.tailscale.get(self.texts()["tailscale"]) or ([("Tailscale: not asked", "red")], False, "")
     return LV.setup_warning(self.kind, chosen, **self.texts(), fqdn=self.fqdn)
 
   def typed(self, event=None):
@@ -189,15 +213,16 @@ class LinkSetup:
     """The rows of the relay chosen, the web link's intro and the box that says what the relay means"""
     from .job_actions import show_parts
     chosen = self.chosen()
-    shown = LV.shown_fields(chosen)
+    shown = LV.shown_fields(chosen, self.kind)
+    self.way.visible = shown["tailscale"]
     self.fields["custom"].visible = shown["custom"]
     self.fields["sshreach"].visible = shown["sshreach"]
     self.fields["host"].visible = self.fields["port"].visible = shown["direct"]
-    for element in (self.uses, self.auth_label, self.auth): # (Cloudflare: no logins, no password; the address is the key)
+    for element in (self.uses, self.auth_label, self.auth): # (Cloudflare, Tailscale's web link: no logins, no password; the address is the key)
       element.visible = shown["ssh"]
     self.key.visible = shown["ssh"] and self.auth.value == "key"
     if self.intro is not None:
-      self.intro.text = web_intro(self.data["intro"][0], chosen == "cloudflare")
+      self.intro.text = web_intro(self.data["intro"][0], self.address_kind(chosen))
     parts, public, _relay = self.relay_warning()
     show_parts(self.warning, parts)
     self.warning.style(f"border: {BORDERS[bool(public)]}")
@@ -207,7 +232,7 @@ class LinkSetup:
 
   def options(self, download=False):
     """What Create link sends (the app checks all of it again)"""
-    by_key = self.auth.value == "key" and LV.shown_fields(self.chosen())["ssh"]
+    by_key = self.auth.value == "key" and LV.shown_fields(self.chosen(), self.kind)["ssh"]
     return {"chosen": self.chosen(), **self.texts(), "fqdn": self.fqdn, "uses": self.uses.value, "expiry": self.expiry.value,
             "by_key": by_key, "key": (self.key.value or "") if by_key else "",
             "read_only": bool(self.read_only is not None and self.read_only.value), "download": download}
@@ -217,7 +242,7 @@ class LinkSetup:
     parts, _public, relay = self.relay_warning()
     if not relay: # (what is wrong is the box's last text)
       return parts[-1][0] if parts else LV.NO_RELAY
-    if self.auth.value == "key" and LV.shown_fields(self.chosen())["ssh"]:
+    if self.auth.value == "key" and LV.shown_fields(self.chosen(), self.kind)["ssh"]:
       return LV.key_refusal((self.key.value or "").strip())
     return ""
 

@@ -1600,7 +1600,7 @@ class Slurp(TransfersTab, App):
         link.warned = True
       elif link.relay_state == "ready":
         link.warned = False
-        if link.cloudflare and link.kind == "web": # (its address, new with each tunnel: the holder takes it)
+        if link.by_address: # (its address, new with each tunnel (Cloudflare): the holder takes it)
           in_background(self, lambda: self.webui.link_changed(link), lambda _: None, group="web-link", connection=None)
     if said is not None and link.kind == "web": # (a web link is of no tab, the whole slurp's: to every browser)
       text, severity, seconds = said
@@ -1849,9 +1849,9 @@ class Slurp(TransfersTab, App):
     return bool(self.active_view_port) and self.active_view_port in getattr(session, "web_ports", ())
 
   def this_view_link(self, link):
-    """The browser this slurp is on now came through the link (an SSH web link: one of its sessions; Cloudflare: its
-    address)"""
-    if link.cloudflare:
+    """The browser this slurp is on now came through the link (an SSH web link: one of its sessions; Cloudflare,
+    Tailscale: its address)"""
+    if link.by_address:
       return bool(self.active_view_host) and self.active_view_host == link.public_host
     return any(self.this_view(s) for s in link.live_sessions)
 
@@ -1972,6 +1972,7 @@ class Slurp(TransfersTab, App):
     for l in self.web_links():
       if l.open() or l.live_sessions:
         lines.append((f"web link {l.id} via Cloudflare ({l.public_host or 'starting'})" if l.cloudflare else
+                      f"web link {l.id} via Tailscale ({l.public_host or 'starting'})" if l.by_address else
                       f"web link {l.id} via {l.relay_host}: {l.logins} logins, {len(l.live_sessions)} open")
                      + (f", until {datetime.fromtimestamp(l.expires):%H:%M}" if l.expires else ""))
     text = "\n".join(lines)

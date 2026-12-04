@@ -27,6 +27,8 @@ def available(link):
   """None if the helper can open the link, else why not"""
   if link.cloudflare:
     return "a Cloudflare link needs no helper: its address opens in any browser"
+  if link.by_address:
+    return "a Tailscale web link needs no helper: its address opens in a browser in your tailnet"
   if link.auth != "password":
     return "the helper logs in with a password: this link takes a key"
   if link.kind not in ("shell", "drive", "web"):

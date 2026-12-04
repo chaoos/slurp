@@ -90,7 +90,7 @@ def test_a_shells_setup(check, core, windows):
           and text_of(dialog).startswith("Shell from your own terminal: shell on user@daint"), dialog and text_of(dialog)[:80])
     choice = relays(dialog)
     check("the relays of a shell, as the terminal's (no Cloudflare: web links only), ssh-j.com chosen",
-          list(choice.options) == ["direct", "sshj", "serveo", "pinggy", "sshreach", "custom"] and choice.value == "sshj"
+          list(choice.options) == ["direct", "tailscale", "sshj", "serveo", "pinggy", "sshreach", "custom"] and choice.value == "sshj"
           and choice.options["direct"] == "direct: no relay: your machine reaches the machine slurp runs on", choice.options)
     words, classes, public = warning(dialog)
     check("ssh-j.com: no field of its own; Logins once (a shell), 1 hour, a password",
@@ -200,7 +200,8 @@ def test_a_shells_setup(check, core, windows):
           and link.uses is None and link.expiry == 900 and link.auth == "key" and link.public_key == public_key and link.argv() == ["argv", "daint"],
           link and (link.kind, link.tab, link.title, link.relay, link.uses, link.expiry, link.auth))
     check("…sent with the web link the page came through, the tab the page shows and never a command", asked[0][0][:2] == (11, "shell") and asked[0][1] == {"by": "weblink1", "job": None, "node": None}
-          and sorted(asked[0][0][2]) == ["by_key", "chosen", "custom", "download", "expiry", "fqdn", "host", "key", "port", "read_only", "sshreach", "uses"], asked[0])
+          and sorted(asked[0][0][2]) == ["by_key", "chosen", "custom", "download", "expiry", "fqdn", "host", "key", "port", "read_only", "sshreach",
+                                         "tailscale", "uses"], asked[0])
     await closed(user, core)
     check("…the setup closes and the link's window opens (part C's, with its id)", windows == [link.id] and dialogs(user) == [], (windows, dialogs(user)))
     await until(core, lambda: any("made from a browser" in m for m in notes(user)), 2)

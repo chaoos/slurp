@@ -1085,13 +1085,15 @@ class Holder:
       agent = request.headers.get("User-Agent", "")
       browser = next((b for b in ("Firefox", "Edg", "Chrome", "Safari") if b in agent), "a browser").replace("Edg", "Edge")
       remote = re.sub(r"[^0-9A-Fa-f.:]", "", request.headers.get("Cf-Connecting-Ip", ""))[:45] # (via Cloudflare: from where)
-      view = View(self, "web", f"{browser} (web" + (f", via Cloudflare from {remote})" if remote else ")"), send, close,
-                  width, height)
+      tailnet = request.host if not remote and self.link_host(request.host) else "" # (a Tailscale link's address)
+      who = re.sub(r"[^\w.@+-]", "", request.headers.get("Tailscale-User-Login", ""))[:80] # (its user, as Tailscale says: shown only)
+      via = f", via Cloudflare from {remote}" if remote else ", via Tailscale" + (f" from {who}" if who else "") if tailnet else ""
+      view = View(self, "web", f"{browser} (web{via})", send, close, width, height)
       view.send_text = send # (a str is sent as a text message: ["open_url", ...])
       view.link = link      # (the web link it came through: it ends with it)
       peer = request.transport.get_extra_info("peername") if request.transport else None
       view.port = peer[1] if peer else 0
-      view.host = request.host.split(":")[0] if remote else "" # (only through Cloudflare: it names the link)
+      view.host = host_name(request.host) if remote or tailnet else "" # (a web link's own address: it names the link)
       self.attach(view)
       try:
         async for message in ws:
@@ -1205,13 +1207,14 @@ class Holder:
         await self.web_ui_set(path)
         self.web_ui_version = str(request.get("version") or "") if path else ""
         return {"ok": True}
-      if cmd == "web_link": # a web link's own token (made the first time), its end, its address (Cloudflare)
-        link = str(request.get("link") or "")
+      if cmd == "web_link": # a web link's own token (made the first time), its end, its address (Cloudflare,
+        link = str(request.get("link") or "")                   # Tailscale; "https": false: one of plain HTTP)
         if not link:
           return {"error": "which link?"}
-        entry = self.web_links.setdefault(link, {"token": secrets.token_urlsafe(18), "host": "", "expires": None})
+        entry = self.web_links.setdefault(link, {"token": secrets.token_urlsafe(18), "host": "", "expires": None, "https": True})
         if request.get("host"):
           entry["host"] = host_name(str(request["host"]))
+          entry["https"] = request.get("https", True) is not False
         if "expires" in request:
           entry["expires"] = float(request["expires"]) if request["expires"] else None
         if self.web_base: # (from now on only the links' own tokens open the pages: what came with web_start's ends)
@@ -1296,14 +1299,20 @@ class Holder:
   def link_open(self, link):
     return link in self.web_links or link == "" and self.web_base
 
-  def cloudflare_host(self, host):
-    """The address a browser asked for is a Cloudflare link's (one of this slurp's: the app named it)"""
+  def link_host(self, host, https=None):
+    """The address a browser asked for is a web link's own (Cloudflare's, Tailscale's: one of this slurp's, the app
+    named it); https: True/False, only one of HTTPS / plain HTTP"""
     name = host_name(host)
-    return bool(name) and any(entry["host"] == name for entry in self.web_links.values())
+    return bool(name) and any(entry["host"] == name and (https is None or entry.get("https", True) == https)
+                              for entry in self.web_links.values())
+
+  def cloudflare_host(self, host):
+    """The address a browser asked for is an HTTPS address of a web link (Cloudflare's, Tailscale's)"""
+    return self.link_host(host, https=True)
 
   def allowed_host(self, host):
     """The address a browser asked for (its Host header) is one of this slurp's: localhost or an IP address (any
-    port: a tunnel's local end), or the address of one of its Cloudflare links"""
+    port: a tunnel's local end), or the address of one of its web links (Cloudflare's, Tailscale's)"""
     name = host_name(host)
     if name == "localhost":
       return True
@@ -1311,7 +1320,7 @@ class Holder:
       ipaddress.ip_address(name)
       return True
     except ValueError:
-      return self.cloudflare_host(host)
+      return self.link_host(host)
 
   def https(self, request):
     """The browser has HTTPS: through Cloudflare (one of its links' addresses, or as cloudflared says)"""

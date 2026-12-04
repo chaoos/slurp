@@ -54,6 +54,25 @@ HTTP/2 over TCP (port 7844), as QUIC (UDP) is often blocked: on Alps
 (daint) it is. The web links remember their relay apart from shells and
 drives (`link_relay_web`).
 
+**Through Tailscale** (the relay *Tailscale*), when the machine slurp runs on is in your tailnet (Tailscale installed
+and logged in there; you install it, slurp does not, and without it the setup panel says how): the link window shows an
+address in your tailnet with the token, to open in a browser on one of your devices in it. No ssh, no password, no
+helper; only devices of your tailnet reach it (and those its access rules let in), and no third party sees what
+passes. A web link takes one of three ways, the first that works unless you choose one (**Way** in the setup panel):
+
+- **a Tailscale Service** (`https://<service>.<tailnet>.ts.net/`): one the machine may host (your tailnet's admin
+  defined it and approved the machine) that has no configuration yet. slurp configures it for the link (`tailscale
+  serve --service=svc:<name>`) and clears it when the link ends; a slurp that crashed clears it at its next start. A
+  service with a configuration slurp did not make is never touched. Its address stays the same from link to link.
+- **this machine's name** (`https://<machine>.<tailnet>.ts.net:<port>/`): `tailscale serve` in the foreground, at a
+  free port, as long as the link lasts (Tailscale drops it when it ends, also if slurp is killed). It needs you to be
+  Tailscale's operator on that machine (`sudo tailscale set --operator=$USER`) and HTTPS certificates in your tailnet.
+- **this machine's tailnet address** (`http://<machine>.<tailnet>.ts.net:<port>/`): slurp listens on the machine's
+  tailnet address and passes what comes to the web view. Nothing else is needed; plain HTTP, inside WireGuard.
+
+The setup panel shows which ways work on the machine and why the others do not. As with Cloudflare, the address with
+its token is the key: whoever in your tailnet has it gets this slurp, until you revoke the link or it expires.
+
 The terminal page is another view of the same slurp (textual-serve's page, a
 terminal). **One view is active at a time**: its keys and mouse go to slurp,
 and the screen takes its size. The others show a lock screen: who is active
@@ -116,7 +135,7 @@ UI's own code, the same for everyone, to anyone who reaches the holder):
   fetched with the ticket too (GET only), by a key made for the page that asked: once, within a minute, through that
   page's web link. It is streamed from the cluster and kept nowhere on the way.
 - **Only this slurp's addresses**: `localhost` and IP addresses (any port: a tunnel's local end), and the address of
-  its Cloudflare links. A page of another site whose name was pointed at `127.0.0.1` after it loaded (DNS rebinding)
+  its Cloudflare and Tailscale links. A page of another site whose name was pointed at `127.0.0.1` after it loaded (DNS rebinding)
   does not reach a web link's tunnel in your browser. This holds for the terminal page too: a name of your own for
   `localhost` (an `/etc/hosts` alias) does not open it.
 - Which link a request came through only the holder says (a browser cannot say it instead), and the web UI gets no

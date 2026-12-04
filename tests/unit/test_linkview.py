@@ -21,7 +21,7 @@ def session(l, sid="s1", kind="shell", **kw):
 def test_setup_relay(check, monkeypatch, tmp_path):
   monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
   check("the relays a kind can take: Cloudflare for web links only", "cloudflare" not in [r[0] for r in LV.relay_choices("shell")]
-        and [r[0] for r in LV.relay_choices("web")][:2] == ["direct", "cloudflare"])
+        and [r[0] for r in LV.relay_choices("web")][:3] == ["direct", "tailscale", "cloudflare"])
   check("the choice of a setting", [LV.relay_choice(r) for r in ("ssh-j.com", "sshj://my.host", "direct://h:22", "me@relay", "sshreach://u@fw1.sshreach.me:1", "pinggy")]
         == [("sshj", ""), ("custom", "sshj://my.host"), ("direct", ""), ("custom", "me@relay"), ("sshreach", "u@fw1.sshreach.me:1"), ("pinggy", "")])
   check("the relay of a choice and its fields", LV.relay_from("sshj") == "ssh-j.com" and LV.relay_from("direct", host="login.example.org", port="2222") == "direct://login.example.org:2222"
@@ -36,7 +36,7 @@ def test_setup_relay(check, monkeypatch, tmp_path):
         and refused("direct", host="h", port="x") == "the port x is not a number" and "sshreach.me: give" in refused("sshreach", sshreach="nothing"))
   check("typed into the custom field: that choice (a direct one: its host and port)", LV.choice_typed("ssh-j.com") == ("sshj", None, None)
         and LV.choice_typed("direct://h.example.org:2200") == ("direct", "h.example.org", "2200") and LV.choice_typed("me@relay") == ("custom", None, None))
-  check("the rows a choice shows", LV.shown_fields("direct") == {"direct": True, "sshreach": False, "custom": False, "ssh": True}
+  check("the rows a choice shows", LV.shown_fields("direct") == {"direct": True, "sshreach": False, "custom": False, "tailscale": False, "ssh": True}
         and not LV.shown_fields("cloudflare")["ssh"])
   parts, public, relay = LV.setup_warning("shell", "sshj")
   check("the warning of a public relay: yellow, with what it gives", public and relay == "ssh-j.com" and parts[0][1] == "yellow"

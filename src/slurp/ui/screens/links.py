@@ -284,6 +284,13 @@ class LinkSetupScreen(ModalScreen):
           yield Label(LV.FIELDS["sshreach"][0])
           yield Input(text if chosen == "sshreach" else str(stored.get("link_sshreach") or ""), id="setup-sshreach",
                       placeholder=LV.FIELDS["sshreach"][1], tooltip=LV.FIELDS["sshreach"][2])
+        if self.kind == "web": # (Tailscale: the way of a web link)
+          with Horizontal(classes="setup-row setup-for-tailscale"):
+            yield Label(LV.TAILSCALE_FIELD[0])
+            ways = LV.tailscale_ways()
+            way = text if chosen == "tailscale" and text in [v for v, _ in ways] else ""
+            yield Select([(label, value) for value, label in ways], value=way, allow_blank=False, id="setup-tailscale",
+                         tooltip=LV.TAILSCALE_FIELD[1])
         host, port = direct_setting()
         with Horizontal(classes="setup-row setup-for-direct"):
           yield Label(LV.FIELDS["host"][0])
@@ -319,8 +326,10 @@ class LinkSetupScreen(ModalScreen):
 
   def fields(self):
     """The texts of the relay choices' fields"""
+    way = self.query("#setup-tailscale")
     return {"custom": self.query_one("#setup-relay", Input).value, "sshreach": self.query_one("#setup-sshreach", Input).value,
-            "host": self.query_one("#setup-direct-host", Input).value, "port": self.query_one("#setup-direct-port", Input).value}
+            "host": self.query_one("#setup-direct-host", Input).value, "port": self.query_one("#setup-direct-port", Input).value,
+            "tailscale": way.first(Select).value if way else ""}
 
   def relay(self):
     """The relay setting of the link to make (direct: with the host and port of the fields); ValueError if not valid"""
@@ -331,6 +340,7 @@ class LinkSetupScreen(ModalScreen):
   @on(Input.Changed, "#setup-sshreach")
   @on(Input.Changed, "#setup-direct-host")
   @on(Input.Changed, "#setup-direct-port")
+  @on(Select.Changed, "#setup-tailscale")
   def show_warning(self, event=None):
     if isinstance(event, Input.Changed) and event.input.id == "setup-relay" and event.input.has_focus and event.value.strip():
       # (typing ssh-j.com, direct://host:port ... into the custom field: that choice)
@@ -341,15 +351,15 @@ class LinkSetupScreen(ModalScreen):
       if not button.value:
         button.value = True
     chosen = self.chosen()
-    shown = LV.shown_fields(chosen)
-    for rid in ("direct", "sshreach", "custom"):
+    shown = LV.shown_fields(chosen, self.kind)
+    for rid in ("direct", "sshreach", "custom", "tailscale"):
       for row in self.query(f".setup-for-{rid}"):
         row.display = shown[rid]
     for row in self.query(".setup-ssh-only"): # (Cloudflare: no logins, no password; the address is the key)
       row.display = shown["ssh"]
-    self.query_one("#setup-key", TextArea).display = chosen != "cloudflare" and self.query_one("#setup-auth-key", RadioButton).value
+    self.query_one("#setup-key", TextArea).display = shown["ssh"] and self.query_one("#setup-auth-key", RadioButton).value
     if self.kind == "web":
-      self.query_one("#setup-web-intro", Static).update(web_intro(chosen == "cloudflare", web_ui_on(self.app)))
+      self.query_one("#setup-web-intro", Static).update(web_intro("tailscale" if chosen == "tailscale" else chosen == "cloudflare", web_ui_on(self.app)))
     widget = self.query_one("#setup-warning", Static)
     parts, public, _relay = LV.setup_warning(self.kind, chosen, **self.fields()) # (not valid: what the choice is, then what is wrong)
     widget.update(rich(parts))

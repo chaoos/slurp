@@ -81,6 +81,14 @@ one chosen; the choice is a setting (`"link_relay"` in the settings):
   reaches the port can try the password (5 wrong ones lock the link). The
   commands, the drive window and the Windows helper then connect directly, with
   no tunnel step.
+- **Tailscale**: when the machine slurp runs on is in your
+  [tailnet](https://tailscale.com) (Tailscale installed and logged in there:
+  you install it, slurp does not), the link listens on that machine's tailnet
+  address only (a free port) and your ssh connects to its name in the tailnet
+  (`<machine>.<tailnet>.ts.net`). Only your own devices reach it (and those the
+  tailnet's access rules let in); WireGuard carries it, no third party. Without
+  Tailscale there, the setup panel says so (and how to install it) and makes no
+  link. Web links through Tailscale: [One slurp, several views](web-access.md).
 
 The **setup panel** of a link: the relay (with its warning), **Logins** (once,
 the default for shells; any number until it expires, the default for drives,
@@ -89,7 +97,7 @@ since mounts reconnect), **Expires after** (15 minutes, 1 hour (default),
 or **your public key**, and for a drive **Read only**. A link stops taking
 logins when it is used, expires, is revoked, or after 5 wrong passwords; open
 sessions of a shell or a drive go on. A web link ends when it expires, with its
-browsers (through Cloudflare too: its tunnel lets go of them at once). The **link window** shows the commands for each kind of
+browsers (through Cloudflare and Tailscale too: their tunnels let go of them at once). The **link window** shows the commands for each kind of
 client with copy buttons (and a `~/.ssh/config` entry), the password, the host
 key and the state; **New password**, **Extend lifetime…** (how much longer: 1 hour up to a week, added to its end), **Revoke**.
 

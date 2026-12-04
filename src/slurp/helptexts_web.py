@@ -444,7 +444,7 @@ it is still valid (until when; its relay's end if that comes first, e.g. pinggy'
 password and slurp's host key, and the commands for your machine (Linux, macOS, Windows, PuTTY/WinSCP, ssh config),
 each with ⧉ beside it to copy it. **New password** (the old one stops working), **Extend lifetime…** (how much longer: 1 hour, 2, 4, 8,
 12 hours, a day, two, a week; added to its end), **Revoke** (no more logins, sessions end).
-A web link through Cloudflare has only its https address (no password): Revoke ends the tunnel, the address with it.
+A web link through Cloudflare or Tailscale has only its address (no password): Revoke ends the tunnel, the address with it.
 
 **On your Windows computer** (password links): the slurp helper opens the link with one click. **Open on my
 computer** hands it to this browser, which starts the helper; **Copy helper link** for Win+R (from a terminal). The
@@ -480,7 +480,9 @@ How a link for your own terminal works: the relay (public ssh-j.com, or your own
 allows and how long, password or your public key, and for drives read only. A public relay sees only encrypted
 traffic, but anyone who has the command and the password can log in until the link expires. Web links can also
 go through **Cloudflare**: a public https address that opens in any browser, nothing to install, no password (the
-address is the key; Cloudflare can read what passes). **Create link** makes it and opens its window.
+address is the key; Cloudflare can read what passes). Through **Tailscale** a link stays in your tailnet: a shell or
+a drive listens on the machine's tailnet address; a web link gets an address there (a Tailscale Service, the machine's
+name, or its tailnet address: **Way**). Tailscale must be installed and logged in on the machine slurp runs on. **Create link** makes it and opens its window.
 """),
   "DriveScreen": ("Map a directory", """
 A directory of the cluster as a drive (**Map a directory…**): **on the machine slurp runs on** (sshfs through the

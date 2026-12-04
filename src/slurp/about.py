@@ -63,6 +63,9 @@ def about_facts(view="", cluster=None, is_web=False):
   f["libraries"] = ", ".join(libs)
   path = cloudflare.binary()
   f["cloudflared"] = f"{cloudflare.version(path) or '?'} ({path})" if path else "not installed (downloaded when a web link through Cloudflare is made)"
+  from .links import tailscale
+  path = tailscale.binary()
+  f["tailscale"] = f"{tailscale.version() or '?'} ({path})" if path else "not installed (links through Tailscale need it: you install it)"
   from .sites import packs_line, pack_text, site_pack
   f["packs"] = packs_line()
   # the machine
@@ -121,7 +124,7 @@ def about_facts(view="", cluster=None, is_web=False):
   return f
 
 FACTS = [("Version", [("slurp", "version"), ("from", "commit"), ("installed in", "package"), ("Python", "python"),
-                      ("libraries", "libraries"), ("cloudflared", "cloudflared"),
+                      ("libraries", "libraries"), ("cloudflared", "cloudflared"), ("tailscale", "tailscale"),
                       ("site packs", "packs")]),
          ("The machine slurp runs on", [("host", "host"), ("hostname", "hostname"), ("system", "os"), ("CPUs", "cpus"),
                                              ("memory", "memory"), ("load", "load"), ("up for", "uptime"), ("user", "user")]),

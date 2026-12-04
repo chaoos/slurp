@@ -33,6 +33,10 @@ The session stays SSH encrypted from the client to slurp; the relay only passes 
 - "cloudflare" (web links only, no SSH at all): a Cloudflare quick tunnel (cloudflared, see cloudflare.py) gives the
   web view a random public HTTPS address; the browser opens it with the web view's token, nothing on the user's side.
   Cloudflare ends the HTTPS there: it sees what passes, unlike the SSH relays.
+- "tailscale" (or tailscale://service/<name>, tailscale://name, tailscale://address: one way of a web link; see
+  tailscale.py): the user's tailnet, to their own devices only, no third party. A web link: the browser opens an
+  address in the tailnet (a Tailscale Service, the machine's name or its tailnet address) with the web view's token;
+  a shell or a drive: slurp's SSH server listens on the machine's tailnet address, the client connects to its name.
 
 Everything here runs on the event loop of the app; the app gets events (logins, failures, ...) by a callback."""
 
@@ -67,7 +71,8 @@ PINGGY = "free.pinggy.io"
 RELAY_LIMITS = {"pinggy": 60 * 60} # seconds a relay keeps a tunnel (pinggy's free one: an hour, then a new address)
 DIRECT = "direct" # (a "relay" setting: no relay, the client connects to this machine itself)
 CLOUDFLARE = "cloudflare" # (web links only: a Cloudflare quick tunnel to the web view, an HTTPS address; see cloudflare.py)
-STRAIGHT = ("direct", "pinggy", "sshreach", "cloudflare") # (relay types the client connects to without a jump: a host and a port)
+TAILSCALE = "tailscale" # (the user's tailnet: a web link's address in it, or a shell's and a drive's; see tailscale.py)
+STRAIGHT = ("direct", "pinggy", "sshreach", "cloudflare", "tailscale") # (relay types the client connects to without a jump: a host and a port)
 DEFAULT_RELAY = PUBLIC_RELAY
 MAX_FAILURES = 5          # wrong passwords (or keys) until a link is locked
 LINK_USER = "slurp"       # the user name in the commands (any name is accepted)
@@ -126,6 +131,8 @@ def parse_relay(relay):
     return DIRECT, relay.removeprefix(DIRECT).removeprefix("://").strip("/")
   if relay in (CLOUDFLARE, "trycloudflare.com"):
     return CLOUDFLARE, "trycloudflare.com"
+  if relay == TAILSCALE or relay.startswith(TAILSCALE + "://"):
+    return TAILSCALE, relay.removeprefix(TAILSCALE).removeprefix("://").strip("/")
   if relay in ("serveo", SERVEO):
     return "serveo", SERVEO
   if relay in ("pinggy", "pinggy.io", PINGGY):
@@ -167,12 +174,22 @@ def check_relay(relay):
   kind, rest = parse_relay(relay)
   if kind == DIRECT:
     direct_address(relay)
+  elif kind == TAILSCALE:
+    way, _, service = rest.partition("/")
+    if way and (way not in ("service", "name", "address") or "/" in rest and (way != "service" or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", service))):
+      raise ValueError(f"tailscale://{rest}: give a way: tailscale://service/<name>, tailscale://name or tailscale://address")
   elif kind == "sshreach":
     sshreach_address(relay)
   elif kind == "openssh" and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*(@[A-Za-z0-9][A-Za-z0-9.-]*)?", rest):
     raise ValueError(f"{rest}: give the relay as host or user@host (an SSH server you log in to with a key)")
   elif kind == "ssh-j" and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", rest):
     raise ValueError(f"sshj://{rest}: not a host name")
+
+def tailscale_relay(way=""):
+  """The relay setting of a link through Tailscale ("": the way that works; "service/<name>", "name", "address")"""
+  relay = f"{TAILSCALE}://{way}" if way else TAILSCALE
+  check_relay(relay)
+  return relay
 
 def direct_relay(host, port=0):
   """The relay setting of a direct link to host (the name the client knows this machine by) and port (0: a free one);
@@ -285,9 +302,13 @@ class Link:
   locked: bool = False
   port: int = 0                  # of slurp's server for it, on 127.0.0.1
   relay_port: int = 0            # openssh relay: the port at the relay; pinggy: the public port
-  public_host: str = ""          # pinggy, cloudflare: the public host it gave
+  public_host: str = ""          # pinggy, cloudflare: the public host it gave; tailscale: the name (or address) in the tailnet
+  way: str = ""                  # tailscale, a web link: the way it took (service, name, address; tailscale.py)
+  service: str = ""              # tailscale, the way "service": the service slurp configured for it
+  https: bool = False            # tailscale, a web link: its address is https://
   relay_until: float = 0.0       # (epoch) the relay ends its tunnel then (pinggy's free hour; 0: no end), a new address after
   relay_note: str = ""           # what happens while it starts (cloudflare: downloading cloudflared)
+  pipes: set = field(default_factory=set) # tailscale, the way "address": the connections passed to the web view (their writers)
   relay_state: str = "starting"  # starting, (cloudflare: downloading, installing,) connecting, ready, broken, closed
   relay_losses: list = field(default_factory=list) # (monotonic) when the relay tunnel was lost (then it reconnects)
   relay_error: str = ""
@@ -332,6 +353,8 @@ class Link:
     kind = self.relay_type
     if kind == DIRECT:
       return direct_address(self.relay)[0]
+    if kind == TAILSCALE:
+      return self.public_host
     if kind == "sshreach":
       return sshreach_address(self.relay)[1]
     return parse_relay(self.relay)[1]
@@ -342,6 +365,16 @@ class Link:
     return self.relay_type == DIRECT
 
   @property
+  def tailscale(self):
+    """Through the user's tailnet (a web link: an address in it; a shell, a drive: the machine's tailnet address)"""
+    return self.relay_type == TAILSCALE
+
+  @property
+  def listens(self):
+    """slurp's SSH server is what the client connects to, on this machine (direct; Tailscale: its tailnet address)"""
+    return self.direct or self.tailscale and self.kind != "web"
+
+  @property
   def straight(self):
     """The client connects to a host and port without a jump (direct, or a public TCP port of pinggy, sshreach)"""
     return self.relay_type in STRAIGHT
@@ -350,7 +383,7 @@ class Link:
   def client_kind(self):
     """What the client does, for the Windows helper and the drive window: "ssh-j", "serveo", "openssh" (a jump to
     the target), "direct" (to slurp's machine), "tcp" (to a public TCP port of a relay)"""
-    return {"pinggy": "tcp", "sshreach": "tcp"}.get(self.relay_type, self.relay_type)
+    return {"pinggy": "tcp", "sshreach": "tcp", TAILSCALE: DIRECT}.get(self.relay_type, self.relay_type)
 
   def jump(self):
     """The -J argument of the client ("" without a jump)"""
@@ -361,9 +394,9 @@ class Link:
   def target(self):
     """(host, port) the client connects to (behind the relay)"""
     kind = self.relay_type
-    if kind == DIRECT:
+    if kind == DIRECT or kind == TAILSCALE and self.kind != "web":
       return self.relay_host, self.port
-    if kind in ("pinggy", CLOUDFLARE):
+    if kind in ("pinggy", CLOUDFLARE, TAILSCALE):
       return self.public_host, self.relay_port
     if kind == "sshreach":
       return self.relay_host, sshreach_address(self.relay)[2]
@@ -377,10 +410,24 @@ class Link:
     """A web link through a Cloudflare quick tunnel: no SSH at all, the browser opens url()"""
     return self.relay_type == CLOUDFLARE
 
+  @property
+  def by_address(self):
+    """A web link that the browser opens at an address of its own (url()), no SSH: Cloudflare's, Tailscale's; its
+    token is the key"""
+    return self.relay_type == CLOUDFLARE or self.relay_type == TAILSCALE and self.kind == "web"
+
+  def address(self):
+    """A web link's own address (by_address): scheme, host and port"""
+    if self.cloudflare:
+      return f"https://{self.public_host}"
+    port = self.relay_port
+    scheme = "https" if self.https else "http"
+    return f"{scheme}://{self.public_host}" + ("" if port == (443 if self.https else 80) else f":{port}")
+
   def url(self, path="/"):
     """The address to open in the browser (a web link); path /terminal: the terminal page"""
-    if self.cloudflare:
-      return f"https://{self.public_host}{path}?token={self.web_token}"
+    if self.by_address:
+      return f"{self.address()}{path}?token={self.web_token}"
     return f"http://localhost:8000{path}?token={self.web_token}"
 
 UNSTABLE = 600 # seconds: reconnects within this long make a link (or a drive) unstable
@@ -412,7 +459,7 @@ def link_health(link):
     return ("bad", "relay lost, reconnecting") if recent else ("warn", "connecting")
   if recent:
     return "warn", f"unstable: relay reconnected {len(recent)}× in {UNSTABLE // 60} min"
-  return "good", "listening" if link.direct else "healthy"
+  return "good", "listening" if link.listens or link.tailscale and link.way == "address" else "healthy"
 
 def drive_path(data, home):
   """The folder an SFTP client works in, from the start of what it sends (None: not named yet): the path of its first
@@ -445,11 +492,16 @@ def client_commands(link, web_ui=True):
   p = [] if port == 22 else ["-p", str(port)]
   ssh_opts = [*([] if link.straight else ["-J", link.jump()]), *p, "-o", f"HostKeyAlias={alias}"]
   out = []
+  beside = "; it opens slurp's web UI, beside this terminal (both work at the same time)" if web_ui else ""
   if link.cloudflare:
     return [("Open in your browser (anywhere: nothing to install, no password)", link.url(),
              "the address is the key: whoever has it gets this slurp, until you revoke the link or it expires. Each "
-             "new tunnel (also after a lost one) has a new address: copy it again then"
-             + ("; it opens slurp's web UI, beside this terminal (both work at the same time)" if web_ui else "")),
+             "new tunnel (also after a lost one) has a new address: copy it again then" + beside),
+            *([(TERMINAL_PAGE[0], link.url("/terminal"), TERMINAL_PAGE[1])] if web_ui else [])]
+  if link.by_address: # (Tailscale)
+    return [("Open in your browser (on a device in your tailnet: no password)", link.url(),
+             "the address with its token is the key: whoever in your tailnet has it gets this slurp, until you revoke "
+             "the link or it expires" + beside),
             *([(TERMINAL_PAGE[0], link.url("/terminal"), TERMINAL_PAGE[1])] if web_ui else [])]
   if link.kind == "web":
     local = 8000
@@ -535,6 +587,10 @@ class ShareManager:
     self.links = []
     self.events = events
     self.end_web = end_web
+    from . import tailscale
+    if tailscale.records(): # (Tailscale Services a slurp that is gone configured: cleared, in the background)
+      import threading
+      threading.Thread(target=tailscale.clear_stale, name="tailscale services", daemon=True).start()
 
   # ---- links
   def changed(self, kind, link, by):
@@ -547,9 +603,9 @@ class ShareManager:
 
   def create(self, link, by=None):
     """Start a link: its server and its relay tunnel (in the background)"""
-    if link.cloudflare:
-      if link.kind != "web":
-        raise ValueError("Cloudflare carries the web view only (shells and drives need an SSH relay)")
+    if link.cloudflare and link.kind != "web":
+      raise ValueError("Cloudflare carries the web view only (shells and drives need an SSH relay)")
+    if link.by_address:
       link.uses, link.auth = None, "token" # (no logins to count: the address with its token opens it)
     elif asyncssh is None:
       raise RuntimeError(available())
@@ -568,9 +624,21 @@ class ShareManager:
     if link.cloudflare:
       await self._cloudflare(link)
       return
+    if link.by_address:
+      await self._tailscale_web(link)
+      return
     try:
       where, port = ("127.0.0.1", 0)
-      if link.direct: # (every interface; only that one if the setting names an address: direct://192.168.1.5)
+      if link.tailscale: # (the machine's tailnet address only; the client connects to its name)
+        from . import tailscale
+        try:
+          found = await asyncio.to_thread(tailscale.state)
+        except tailscale.Unavailable as e:
+          link.relay_state, link.relay_error = "broken", str(e)
+          self.events("relay", link, None, link.relay_error)
+          return
+        where, link.public_host = found["ip"], tailscale.host_of(found)
+      elif link.direct: # (every interface; only that one if the setting names an address: direct://192.168.1.5)
         import ipaddress
         host, port = direct_address(link.relay)
         try:
@@ -587,7 +655,7 @@ class ShareManager:
       log.exception("starting the server of a link failed")
       self.events("relay", link, None, link.relay_error)
       return
-    if link.direct:
+    if link.listens:
       await self._direct(link)
     else:
       await self._tunnel(link)
@@ -777,6 +845,177 @@ class ShareManager:
     link.relay_state = "closed"
     self.events("relay", link, None, "")
 
+  # ---- Tailscale's web links (tailscale.py: the three ways)
+  def web_done(self, link):
+    """A web link's way in may go: nothing is left of it, and its pages were told (they hear it through it)"""
+    return link.finished and (link.web_ended or self.end_web is None)
+
+  def relay_broken(self, link, error):
+    link.relay_state, link.relay_error = "broken", error
+    log.warning(f"tailscale of link {link.id}: {error}")
+    self.events("relay", link, None, error)
+
+  def relay_ready(self, link):
+    link.relay_state, link.relay_error, link.relay_note = "ready", "", ""
+    audit(f"link {link.id}: Tailscale ({link.way}" + (f" {link.service}" if link.service else "") + f") ready at {link.address()}")
+    self.events("relay", link, None, "")
+
+  async def _tailscale_web(self, link):
+    """A web link through Tailscale: the way of its setting, or the first that works here"""
+    from . import tailscale
+    link.relay_state = "connecting"
+    self.events("relay", link, None, "")
+    try:
+      found = await asyncio.to_thread(tailscale.state)
+      try:
+        config = await asyncio.to_thread(tailscale.serve_config)
+      except tailscale.Unavailable:
+        config = {}
+      link.way, link.service = tailscale.choose(parse_relay(link.relay)[1], found, config)
+    except tailscale.Unavailable as e:
+      self.relay_broken(link, str(e))
+      return
+    try:
+      if link.way == "address":
+        await self._tailscale_address(link, found)
+      elif link.way == "name":
+        await self._tailscale_name(link, found, config)
+      else:
+        await self._tailscale_service(link, found)
+    finally:
+      if link.relay_state != "broken":
+        link.relay_state = "closed"
+        self.events("relay", link, None, "")
+
+  async def _tailscale_address(self, link, found):
+    """The way "address": slurp listens on the machine's tailnet address and passes what comes to the web view"""
+    from . import tailscale
+    async def passed(reader, writer):
+      if not link.open():
+        writer.close()
+        return
+      try:
+        up_reader, up_writer = await asyncio.open_connection("127.0.0.1", link.web_port)
+      except OSError:
+        writer.close()
+        return
+      link.pipes |= {writer, up_writer}
+      async def pipe(source, sink):
+        try:
+          while data := await source.read(65536):
+            sink.write(data)
+            await sink.drain()
+        except (ConnectionError, OSError):
+          pass
+        finally:
+          sink.close()
+      try:
+        await asyncio.gather(pipe(reader, up_writer), pipe(up_reader, writer))
+      finally:
+        link.pipes -= {writer, up_writer}
+    try:
+      link.server = await asyncio.start_server(passed, found["ip"], 0)
+    except OSError as e:
+      self.relay_broken(link, f"cannot listen on the tailnet address {found['ip']}: {e}")
+      return
+    link.public_host, link.relay_port, link.https = tailscale.host_of(found), link.server.sockets[0].getsockname()[1], False
+    self.relay_ready(link)
+    while not self.web_done(link):
+      await asyncio.sleep(1)
+    if link.server is not None:
+      link.server.close()
+      link.server = None
+    for writer in list(link.pipes):
+      writer.close()
+
+  async def _tailscale_name(self, link, found, config):
+    """The way "name": tailscale serve in the foreground (a process of slurp's: Tailscale drops its configuration when
+    it ends) at a free HTTPS port of the machine's name; a new one when it ends before the link"""
+    from . import tailscale
+    taken = tailscale.used_ports(config) | {l.relay_port for l in self.links if l is not link and l.tailscale and l.way == "name" and not l.finished}
+    port = next((p for p in tailscale.NAME_PORTS if p not in taken), None)
+    if port is None:
+      self.relay_broken(link, "no free HTTPS port at the machine's name in Tailscale's serve configuration")
+      return
+    delay = 2
+    while not self.web_done(link):
+      argv = tailscale.name_argv(port, link.web_port)
+      log.debug(f"tailscale serve of link {link.id}: {shlex.join(argv)}")
+      started = time.monotonic()
+      try:
+        proc = link.tunnel = await asyncio.create_subprocess_exec(*argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                                                  stderr=subprocess.PIPE, start_new_session=True,
+                                                                  preexec_fn=die_with_parent if sys.platform.startswith("linux") else None)
+      except OSError as e:
+        self.relay_broken(link, f"cannot run tailscale: {e}")
+        return
+      errors = []
+      async def said():
+        while line := await proc.stderr.readline():
+          text = line.decode(errors="replace").strip()
+          if text:
+            errors[:] = (errors + [text])[-2:]
+      reading = asyncio.ensure_future(said())
+      while line := await proc.stdout.readline():
+        if line.decode(errors="replace").strip().startswith("https://") and link.relay_state != "ready":
+          link.public_host, link.relay_port, link.https = found["dns"], port, True
+          delay = 2
+          self.relay_ready(link)
+      await proc.wait()
+      await reading
+      link.tunnel = None
+      if self.web_done(link):
+        break
+      link.relay_state = "broken"
+      link.relay_losses = [t for t in link.relay_losses if time.monotonic() - t < UNSTABLE] + [time.monotonic()]
+      self.relay_broken(link, " | ".join(errors) or f"tailscale serve ended with {proc.returncode}")
+      if time.monotonic() - started > 60:
+        delay = 2
+      await asyncio.sleep(delay)
+      delay = min(delay * 2, 60)
+      link.relay_state = "connecting"
+      self.events("relay", link, None, "")
+
+  WATCH = 30 # seconds between looks at a service slurp configured (cleared by someone: again; changed: left alone)
+
+  async def _tailscale_service(self, link, found):
+    """The way "service": slurp configures a Tailscale Service that had none, watches it while the link lasts, and
+    clears it at the end; one that someone else changed meanwhile is left alone"""
+    from . import tailscale
+    service = link.service
+    why = await asyncio.to_thread(tailscale.serve_service, service, link.web_port)
+    if why:
+      self.relay_broken(link, why)
+      return
+    tailscale.record(service, link.web_port, link.id)
+    link.public_host, link.relay_port, link.https = f"{service}.{found['suffix']}", tailscale.SERVICE_PORT, True
+    self.relay_ready(link)
+    mine, looked = True, time.monotonic()
+    while not self.web_done(link):
+      await asyncio.sleep(1)
+      if time.monotonic() - looked < self.WATCH:
+        continue
+      looked = time.monotonic()
+      try:
+        now = tailscale.proxy_of(await asyncio.to_thread(tailscale.serve_config), service)
+      except tailscale.Unavailable:
+        continue
+      if now == "": # (cleared by someone: it is free, slurp's again)
+        why = await asyncio.to_thread(tailscale.serve_service, service, link.web_port)
+        if why:
+          self.relay_broken(link, why)
+        elif link.relay_state != "ready":
+          self.relay_ready(link)
+      elif now != tailscale.target(link.web_port):
+        mine = False
+        tailscale.forget(service)
+        self.relay_broken(link, f"the service {service} was configured anew outside slurp: slurp leaves it alone")
+        break
+    if mine:
+      await asyncio.to_thread(tailscale.clear_service, service, link.web_port)
+      tailscale.forget(service)
+      audit(f"link {link.id}: Tailscale service {service} cleared")
+
   def tick(self):
     """Every second or so: close links that expired, were used up or have nothing left; heartbeats"""
     self.heartbeat()
@@ -884,6 +1123,12 @@ class ShareManager:
 
   def shutdown(self):
     for link in self.links:
+      if link.service and link.relay_state not in ("closed", "broken"): # (a Tailscale Service slurp configured: cleared
+        from . import tailscale                                          # now, its watch does not run any more)
+        tailscale.clear_service(link.service, link.web_port)
+        tailscale.forget(link.service)
+      for writer in list(link.pipes):
+        writer.close()
       link.revoked = True
       for s in link.live_sessions:
         s.close()

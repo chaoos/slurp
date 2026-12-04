@@ -155,7 +155,7 @@ class LinkCommands:
       _, link, what = deadline
       deadline = {"link": link.id, "what": what, "when": link.expires if what == "expiry" else link.relay_until}
     host_key = None
-    if any(not l.cloudflare for l in links): # (made when its first link was: read here, never made here)
+    if any(not l.by_address for l in links): # (made when its first link was: read here, never made here)
       host_key = (share.host_fingerprint(), share.host_alias())
     can_link = share.available() or ""
     can_web = self.web_refusal(can_link)
@@ -273,7 +273,8 @@ class LinkCommands:
     """What the setup of a link shows before anything is typed: {"kind", "what", "title" (linkview.setup_title),
     "values" (linkview.setup_values: the relay chosen last, its fields, "fqdn"), "relays" (linkview.relay_choices),
     "uses" (the default), "expiry" (the default), a drive: "path" (its start directory), "read_only" (possible: the
-    cluster's sftp-server was found), a web link: "intro" (linkview.web_intro's two texts: (relay, Cloudflare))}, or
+    cluster's sftp-server was found), a web link: "intro" (linkview.web_intro's two texts: (relay, Cloudflare)),
+    "tailscale_ways" (linkview.tailscale_ways: the ways through Tailscale)}, or
     {"error": why not} (log in first, no asyncssh, no session holder, …). uid: the tab the page shows (a web link:
     the tab it is listed with; None: none). job, node: a shell on a node of a running job"""
     if kind not in KINDS:
@@ -298,6 +299,7 @@ class LinkCommands:
       data.update(path=subject["home"], read_only=bool(path))
     if kind == "web":
       data["intro"] = (LV.web_intro(False, True), LV.web_intro(True, True))
+      data["tailscale_ways"] = await asyncio.to_thread(LV.tailscale_ways) # (Tailscale is asked)
     data["values"] = await asyncio.to_thread(LV.setup_values, kind) # (the config, the resolver)
     return data
 
@@ -324,7 +326,7 @@ class LinkCommands:
     public key, "read_only": bool (a drive), "download": bool}; what a page sends is checked here"""
     if kind not in KINDS or not isinstance(options, dict):
       return {"error": "no such link"}
-    text = {name: options.get(name) if isinstance(options.get(name), str) else "" for name in ("chosen", "custom", "sshreach", "host", "port", "fqdn", "key")}
+    text = {name: options.get(name) if isinstance(options.get(name), str) else "" for name in ("chosen", "custom", "sshreach", "host", "port", "fqdn", "key", "tailscale")}
     if any(has_control(value) for name, value in text.items() if name != "key") or len(text["key"]) > 20000:
       return {"error": "a field has a character that is not text"}
     uses, expiry = options.get("uses"), options.get("expiry")
@@ -336,8 +338,9 @@ class LinkCommands:
     subject = self.link_subject(cluster, kind, job, node)
     if "error" in subject:
       return subject
-    def relay(): # (a thread: the resolver, cloudflared's file)
-      found = LV.relay_from(text["chosen"], text["custom"], text["sshreach"], text["host"], text["port"], text["fqdn"] or None)
+    def relay(): # (a thread: the resolver, cloudflared's file, Tailscale)
+      found = LV.relay_from(text["chosen"], text["custom"], text["sshreach"], text["host"], text["port"], text["fqdn"] or None,
+                            text["tailscale"] if kind == "web" else "")
       return found, LV.needs_download(found)
     try:
       relay, download = await asyncio.to_thread(relay)
@@ -346,7 +349,7 @@ class LinkCommands:
     if download and options.get("download") is not True:
       return {"ask": "download", "question": await asyncio.to_thread(LV.download_question)}
     by_key = options.get("by_key") is True
-    if by_key and relay != share.CLOUDFLARE and LV.key_refusal(text["key"].strip()):
+    if by_key and relay != share.CLOUDFLARE and not (kind == "web" and share.parse_relay(relay)[0] == share.TAILSCALE) and LV.key_refusal(text["key"].strip()):
       return {"error": LV.KEY_REFUSAL}
     read_only = kind == "drive" and options.get("read_only") is True
     server, dirs = "", []
