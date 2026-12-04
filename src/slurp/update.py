@@ -78,10 +78,18 @@ def current():
   return __version__
 
 
-def checkout():
-  """The git checkout slurp runs from (pip install -e), or None"""
-  import slurp
-  here = os.path.dirname(os.path.dirname(os.path.abspath(slurp.__file__))) # (src/)
+INSTALLED = ("site-packages", "dist-packages") # (where pip, pipx and uv tool put slurp: an installed copy, not a checkout)
+
+def checkout(package=None):
+  """The git checkout slurp runs from (pip install -e, or its src/ on the path), or None; package: slurp's directory
+  (the one imported). A slurp in site-packages is installed (pip, pipx, uv tool), even in a venv inside a checkout or
+  with a .git near it: updated with pip"""
+  if package is None:
+    import slurp
+    package = os.path.dirname(os.path.abspath(slurp.__file__))
+  if any(part in INSTALLED for part in package.replace(os.sep, "/").split("/")):
+    return None
+  here = os.path.dirname(package) # (src/)
   for candidate in (os.path.dirname(here), here):
     if os.path.isdir(os.path.join(candidate, ".git")) and os.path.exists(os.path.join(candidate, "pyproject.toml")):
       return candidate
