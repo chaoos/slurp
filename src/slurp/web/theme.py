@@ -178,6 +178,10 @@ body.body--dark .slurp-flow :is(marker path, .arrowheadPath, .arrowMarkerPath) {
 /* a file's pager (pagertext.js): the panel's colour, its sticky line numbers on the same (light or dark) */
 .slurp-pager { background: var(--s-panel); --slurp-pager-bg: var(--s-panel); }
 
+/* code in a text (an option, a variable, a command: codetext.py), as Markdown's inline code */
+.nicegui-markdown :not(pre) > code, .slurp-code { font-family: monospace; font-size: .92em; background: var(--s-code); border-radius: 3px; padding: 0 .15em;
+  display: inline-block; max-width: 100%; vertical-align: bottom; } /* (one piece: not broken after an option's dashes) */
+
 /* a copy button that just copied: its check mark green */
 .q-btn.slurp-copied .q-icon { color: var(--s-ok); }
 

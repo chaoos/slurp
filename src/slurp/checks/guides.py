@@ -4,6 +4,7 @@ name its keys or its job window (WEB_WORDS)."""
 
 
 from . import engine as checks
+from ..codetext import code_markdown
 
 def topology_table(facts):
   if not facts or not facts.partitions:
@@ -17,7 +18,7 @@ def topology_table(facts):
   return "\n".join(rows) + "\n"
 
 def rule_list(prefix):
-  return "\n".join(f"- [{r.id}](rule:{r.id}) **{r.title}.** {r.implies}" for r in checks.RULES.values() if r.id.startswith(prefix))
+  return "\n".join(f"- [{r.id}](rule:{r.id}) **{r.title}.** {code_markdown(r.implies)}" for r in checks.RULES.values() if r.id.startswith(prefix))
 
 # the guides' words that name the terminal's keys or windows, and the web's
 WEB_WORDS = [("(or *Interactive job*, `i` in the job list)", "(or ☰ Menu → *Interactive job*)"),
@@ -185,8 +186,8 @@ spread over domains, unbound tasks, GPUs used from the wrong domain ([N03](rule:
 
 ## When a job fails
 
-1. The **state** says a lot ([U03](rule:U03)): OUT_OF_MEMORY (more `--mem`), TIMEOUT (more `--time` or checkpoints,
-   [U06](rule:U06)), NODE_FAIL (resubmit), FAILED (the program's exit code).
+1. The **state** says a lot ([U03](rule:U03)): `OUT_OF_MEMORY` (more `--mem`), `TIMEOUT` (more `--time` or checkpoints,
+   [U06](rule:U06)), `NODE_FAIL` (resubmit), `FAILED` (the program's exit code).
 2. The **end of the logs**: the job window looks for known errors in them ([U05](rule:U05)): missing modules and
    libraries, quota, crashes, MPI.
 3. **No log at all**: the log directory did not exist ([P01](rule:P01)), or the script was rejected.

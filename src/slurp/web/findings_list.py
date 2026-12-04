@@ -4,6 +4,7 @@ how to fix it with Copy, the rule in the catalogue, Go to line, Mute), the lines
 and the dialog of a Fixed copy. slurp/findings.py says what they say."""
 
 from .. import findings
+from ..codetext import code_pieces
 from ..checks import engine as checks
 from .joblist import STYLE_CLASS
 from .guides import keyless # noqa: F401 (the texts of the checks: the web's way to the guides; also the job's and the script's)
@@ -28,6 +29,17 @@ def style_class(style):
   """The page's classes of a style name ("bold red", "dim", a colour)"""
   return STYLES[style] if style in STYLES else " ".join(STYLES.get(word, "") for word in style.split())
 
+def coded(parts):
+  """Parts with their code (options, variables, commands, paths: codetext) as parts of the style "code" """
+  out = []
+  for part in parts:
+    if len(part) == 2 and not part[1]:
+      out += [(text, "code" if code else "") for text, code in code_pieces(part[0])]
+    else:
+      out.append(part)
+  return out
+
+
 def show_parts(parts, on_link=None, mono=False):
   """Parts (text, style; a link (text, "link", target)) as one text that flows, in the current container"""
   from nicegui import ui
@@ -38,7 +50,7 @@ def show_parts(parts, on_link=None, mono=False):
       if on_link is not None:
         label.on("click", lambda _, target=part[2]: on_link(target))
     else:
-      label.classes(style_class(part[1]))
+      label.classes("slurp-code" if part[1] == "code" else style_class(part[1]))
 
 
 class FindingsList:
@@ -86,7 +98,7 @@ class FindingsList:
     with ui.column().classes("w-full gap-1 q-pl-lg q-pb-sm"):
       for line in findings.finding_parts(f):
         with ui.element("div").classes("w-full"):
-          show_parts([(keyless(p[0]), *p[1:]) for p in line], lambda target: self.on_catalogue(target.partition(":")[2]))
+          show_parts(coded([(keyless(p[0]), *p[1:]) for p in line]), lambda target: self.on_catalogue(target.partition(":")[2]))
       if f.snippet:
         with ui.row().classes("items-start gap-2 w-full no-wrap"):
           ui.label(f.snippet).classes("col q-px-sm bg-grey-2 rounded-borders").style(f"white-space: pre; {MONO}; overflow-x: auto")

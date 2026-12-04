@@ -19,6 +19,8 @@ import time
 import urllib.parse
 from dataclasses import dataclass, field
 
+from ..codetext import code_markdown
+
 ERROR, WARNING, INFO = "error", "warning", "info"
 SEVERITY_ORDER = {ERROR: 0, WARNING: 1, INFO: 2}
 SEVERITY_ICON = {ERROR: "✖", WARNING: "⚠", INFO: "ℹ"}
@@ -1453,10 +1455,10 @@ def rules_markdown(facts=None, where="", query="", window=True):
               f"{SEVERITY_ICON[r.severity]} {r.severity} · checks: {NEEDS_TEXT.get(r.needs, r.needs)}{applies}", ""]
       if inactive:
         out += [f"*Not active on {where or 'this cluster'}: it has no {r.stack}.*", ""]
-      out += [
-              f"**What:** {link(r.what)}", "",
-              f"**Why it matters:** {link(r.implies)}", "",
-              f"**How to fix:** {link(r.fix)}", ""]
+      out += [ # (their options, variables, commands and paths as inline code: Markdown would take OMP_PLACES's _ for emphasis)
+              f"**What:** {code_markdown(r.what, link)}", "",
+              f"**Why it matters:** {code_markdown(r.implies, link)}", "",
+              f"**How to fix:** {code_markdown(r.fix, link)}", ""]
       if r.example:
         out += ["```bash", r.example.strip("\n"), "```", ""]
   return "\n".join(out)
