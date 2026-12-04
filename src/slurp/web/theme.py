@@ -283,7 +283,7 @@ document.addEventListener("wheel", (e) => {
 # sizes (12 KiB, 1.5 GB), durations (1-02:03:04, 5:00), percentages, else words with their numbers as numbers
 # (node9 < node10); a cell made of parts (a list) by its words; empty cells last. A row's _first stays at the top (..),
 # its _group goes before its order (directories before files)
-SORT_JS = """<script>
+SORT_JS = r"""<script>
 window.slurpSort = (() => {
   const words = new Intl.Collator(undefined, {numeric: true, sensitivity: "base"});
   const UNITS = {b: 1, k: 1e3, kb: 1e3, kib: 1024, m: 1e6, mb: 1e6, mib: 1024 ** 2, g: 1e9, gb: 1e9, gib: 1024 ** 3,
