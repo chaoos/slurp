@@ -171,7 +171,7 @@ async def drive_window(view, uid):
     ours = LV.drive_ours(d)
     if unmount.visible != ours:
       unmount.visible, mount.visible = ours, not ours
-    for field in (place, remote, path): # (what is mounted: changed after Unmount)
+    for field in (place, remote, path, keep): # (what is mounted: changed after Unmount)
       if field.enabled != (not ours and not reason):
         field.set_enabled(not ours and not reason)
 
@@ -182,7 +182,8 @@ async def drive_window(view, uid):
       return
     mount.disable() # (the cluster is asked whether it is a directory: a moment)
     try:
-      await ask(view, core.drive_mount, uid, where, bool(read_only.value), remote.value or "~", links.teller(view))
+      await ask(view, core.drive_mount, uid, where, bool(read_only.value), remote.value or "~", links.teller(view),
+                keep=bool(keep.value))
     finally:
       if not dialog.is_deleted:
         mount.enable()
@@ -213,6 +214,10 @@ async def drive_window(view, uid):
         path = ui.input(value=first["path"]).props('dense outlined data-testid="drive-path"').classes("w-full").tooltip(LV.DRIVE_FIELD_TIPS["path"])
         ui.label("Read only")
         read_only = ui.switch(value=bool(first["read_only"]))
+        ui.label("")
+        with ui.column().classes("gap-0"):
+          keep = ui.checkbox(LV.DRIVE_KEEP_LABEL, value=first.get("keep", True) is not False).props('dense data-testid="drive-keep"')
+          ui.label(LV.DRIVE_KEEP_TEXT).classes("text-caption").style("opacity: 0.75; padding-left: 1.75rem")
       state = ui.element("div").props('data-testid="drive-state"')
       with ui.row().classes("w-full justify-end gap-2"):
         unmount = ui.button("Unmount", on_click=busy_click(unmount_it), color="negative").props("no-caps")
@@ -220,6 +225,7 @@ async def drive_window(view, uid):
       unmount.visible = False
       if reason:
         read_only.disable()
+        keep.disable()
         mount.disable()
       ui.label(LV.DRIVE_OWN_TITLE).classes("slurp-section")
       ui.label(LV.DRIVE_OWN_TEXT).style("white-space: pre-wrap")

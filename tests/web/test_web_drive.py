@@ -198,16 +198,20 @@ def test_the_window_map_a_directory(check, core, monkeypatch):
     type_in(remote, "~/../../scratch/me")
     type_in(remote, "/scratch/me")
     type_in(read_only, True)
+    keep = by_testid(window, "drive-keep")
+    check("Keep mapped: checked at first, with what it means", keep.value is True and keep.enabled and LV.DRIVE_KEEP_LABEL == keep.text
+          and LV.DRIVE_KEEP_TEXT in text_of(window), (keep.value, keep.text))
     click(button(window, "Mount here"))
     drive = core.xfer.drives[11]
     await until(core, lambda: "drive mounted at /home/me/mnt/x" in notes(user), 2)
     check("Mount here: the app mounts that directory there, read only; how it went is told to this browser, and to the terminal",
           drive.calls == [("mount", "/home/me/mnt/x", True, "/usr/lib/ssh/sftp-server", "/scratch/me")] and "drive mounted at /home/me/mnt/x" in notes(user)
           and any(n[0] == "drive mounted at /home/me/mnt/x" for n in core.xfer.notes), (drive.calls, notes(user)))
+    check("…kept mapped, as checked", drive.keep is True, drive.keep)
     await until(core, lambda: shown_buttons(window, ("Unmount", "Mount here")) == ["Unmount"], 2)
     check("mounted: Unmount in place of Mount here, the fields not to change, its state",
           shown_buttons(window, ("Unmount", "Mount here")) == ["Unmount"] and not place.enabled and not remote.enabled and not path.enabled
-          and text_of(by_testid(window, "drive-state")).startswith("mounted at /home/me/mnt/x since ") and window.value, text_of(by_testid(window, "drive-state")))
+          and not keep.enabled and text_of(by_testid(window, "drive-state")).startswith("mounted at /home/me/mnt/x since ") and window.value, text_of(by_testid(window, "drive-state")))
     drive.fail = "target is busy"
     click(button(window, "Unmount"))
     await until(core, lambda: "drive of daint: target is busy" in notes(user), 2)
@@ -217,9 +221,11 @@ def test_the_window_map_a_directory(check, core, monkeypatch):
     check("Unmount: unmounted, said; Mount here and the fields again", "drive at /home/me/mnt/x unmounted" in notes(user) and place.enabled and remote.enabled and path.enabled
           and shown_buttons(window, ("Unmount", "Mount here")) == ["Mount here"], notes(user)[-1:])
     drive.fail = "sshfs: the mount point is not empty"
+    type_in(keep, False)
     click(button(window, "Mount here"))
     await until(core, lambda: "drive of daint: sshfs: the mount point is not empty" in notes(user), 2)
     check("a mount that fails later: its error comes to this browser too", "drive of daint: sshfs: the mount point is not empty" in notes(user), notes(user)[-1:])
+    check("…Keep mapped unchecked: not kept", drive.keep is False, drive.keep)
     check("Make a link… can be clicked (asyncssh is there)", button(window, "Make a link…").enabled)
     click(button(window, "Make a link…"))
     await until(core, lambda: bool(setups), 2)
@@ -263,7 +269,7 @@ def test_the_window_map_a_directory(check, core, monkeypatch):
       window = await window_of(user, core)
       place, remote, path, read_only = fields(window)
       check("the local tab: not possible on the machine slurp runs on (its files are there already); a link for your own machine is",
-            f"Not possible: {LV.LOCAL_TAB}" in text_of(window) and not any(f.enabled for f in (place, remote, path, read_only)) and not button(window, "Mount here").enabled
+            f"Not possible: {LV.LOCAL_TAB}" in text_of(window) and not any(f.enabled for f in (place, remote, path, read_only, by_testid(window, "drive-keep"))) and not button(window, "Mount here").enabled
             and button(window, "Make a link…").enabled and by_testid(window, "drive-window-title").text == "Map a directory: Local", text_of(window)[:300])
       click(button(window, "Make a link…"))
       await until(core, lambda: task.done(), 2)

@@ -278,6 +278,7 @@ class Slurp(TransfersTab, App):
     icons.set_style(None) # (the set of icons stored in the config, read again)
     self.main = None # the job list (MainScreen sets it when it is mounted; the timer of tick() may run before)
     self.link_manager = ShareManager(self.link_event) # shells and drives for the user's own terminal
+    self.drives_restored = set() # destinations whose drive kept mapped was mounted again as slurp started (restore_drives)
     from .webui import WebUI
     self.webui = WebUI(self) # slurp in a browser as a web page (slurp.web), with the web view
     self.link_manager.end_web = self.webui.end_link # (a web link that ends: its pages say so first)
@@ -1000,6 +1001,8 @@ class Slurp(TransfersTab, App):
 
   def close_cluster(self, cluster, by=None):
     if cluster.drive is not None:
+      if cluster.drive.wanted and cluster in self.clusters:
+        self.drive_unmapped(cluster) # (closed: not mounted again as slurp starts)
       cluster.drive.stop() # (its session ends)
     """Close a tab: its loads, shells and SSH session end"""
     if cluster not in self.clusters:
@@ -1224,6 +1227,7 @@ class Slurp(TransfersTab, App):
     if self.spinner_frame % 4 == 0: # (each second) the transfers: their schedules, the runs on clusters
       self.transfers.tick()
     if self.spinner_frame % 4 == 0: # (each second) the drives on this machine
+      self.restore_drives()
       for c in self.clusters:
         if c.drive is not None:
           old = c.drive.state
@@ -1662,19 +1666,48 @@ class Slurp(TransfersTab, App):
       drive.asked_by = None
     return tell
 
-  def mount_drive(self, cluster, path, read_only, remote=None, tell=None):
+  def mount_drive(self, cluster, path, read_only, remote=None, tell=None, keep=None):
     """remote: the directory of the cluster (None: as before; "": the login directory); tell: of the browser that
-    asked (how it went is said there too). A tab that is closed mounts nothing (its drive ended with it)"""
+    asked (how it went is said there too); keep: Keep mapped (None: as before). A tab that is closed mounts nothing
+    (its drive ended with it)"""
     if cluster not in self.clusters:
       return
     drive = self.drive_of(cluster)
     self.drive_asked(drive, tell, "mounted")
-    self.drive_task(cluster, drive.mount(path, read_only, getattr(cluster, "sftp_server", ""), remote), tell=tell)
+    self.drive_task(cluster, drive.mount(path, read_only, getattr(cluster, "sftp_server", ""), remote, keep=keep), tell=tell)
+
+  def restore_drives(self):
+    """(each second) A drive kept mapped that was mounted when slurp ended (mounts.kept): mounted again once its tab
+    is connected, once per destination while slurp runs (a drive lost later comes back by itself: LocalDrive.poll)"""
+    restored = self.drives_restored
+    for c in self.clusters:
+      dest, conn = c.destination, c.connection
+      if not dest or dest in restored or conn is None or not conn.ready:
+        continue
+      restored.add(dest)
+      try:
+        entry = mounts.kept(c)
+      except Exception:
+        log.exception(f"drive of {c.name}: reading the config failed")
+        continue
+      if entry is None or (c.drive is not None and c.drive.state not in ("unmounted", "failed")):
+        continue
+      path, read_only, remote = entry
+      log.debug(f"drive of {c.name}: kept mapped, mounting it again at {path}")
+      self.mount_drive(c, path, read_only, remote)
 
   def unmount_drive(self, cluster, lazy=False, tell=None):
+    self.drive_unmapped(cluster)
     drive = self.drive_of(cluster)
     self.drive_asked(drive, tell, "ended")
     self.drive_task(cluster, drive.unmount(lazy), tell=tell)
+
+  def drive_unmapped(self, cluster):
+    """The user unmounted the tab's drive (Unmount, or its tab closed): slurp does not mount it again as it starts"""
+    try:
+      mounts.set_mounted(cluster, False)
+    except Exception:
+      log.exception(f"drive of {cluster.name}: writing the config failed")
 
   def remount_drive(self, cluster, tell=None):
     if cluster not in self.clusters:
@@ -1695,7 +1728,12 @@ class Slurp(TransfersTab, App):
       self.drive_asker(drive, kind, failed=True)
       self.notice(drive.cluster, f"drive at {drive.path} lost its connection: it is mounted again when the session of the "
                   "tab is back", severity="warning", timeout=8)
-    elif kind == "mounted" and message:
+    if kind == "mounted":
+      try:
+        mounts.set_mounted(drive.cluster, True) # (kept mapped: mounted again as slurp starts)
+      except Exception:
+        log.exception(f"drive of {drive.cluster.name}: writing the config failed")
+    if kind == "mounted" and message:
       self.notice(drive.cluster, f"drive mounted again at {drive.path}", timeout=5)
     elif kind == "mounted":
       self.drive_said(drive.cluster, f"drive mounted at {drive.path}", "information", 5, self.drive_asker(drive, kind))

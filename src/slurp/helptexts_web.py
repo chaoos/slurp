@@ -492,7 +492,9 @@ link…**: a link with commands for sshfs, SSHFS-Win, WinSCP).
 On the machine slurp runs on, **Directory** is the one of the cluster: choose it in the list (your home, scratch,
 project, …: `$SCRATCH`, `$PROJECT`, `$STORE`, `$WORK`, those set on the cluster), or type a path next to it (`~/…` and
 relative paths: in your home; the list then says Other). **Mount at** is an empty or new directory there. Both are
-remembered for the tab; while it is mounted they stay as they are (**Unmount** first). **Mount here** mounts it.
+remembered for the tab; while it is mounted they stay as they are (**Unmount** first). **Keep mapped** (checked at
+first): slurp mounts it again whenever it starts and the tab is connected, until you unmount it or close the tab; while
+slurp does not run it is not there (it goes through slurp's session). **Mount here** mounts it.
 """),
   # ---- tabs, their connections, the SSH form
   "ConnectionScreen": ("Connection window", """

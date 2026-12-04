@@ -961,7 +961,7 @@ def drive_data(drive):
           "messages": tuple(drive.messages[-3:]), "started": drive.started, "mounted_at": drive.mounted_at,
           "source": drive.source, "server": drive.server, "foreign": tuple(drive.foreign) if drive.foreign else None,
           "attempts": drive.attempts, "retry_at": drive.retry_at, "pid": drive.proc.pid if drive.proc is not None else None,
-          "tab_ready": c is not None and bool(c.ready)}
+          "tab_ready": c is not None and bool(c.ready), "keep": getattr(drive, "keep", True)}
 
 def drive_state_text(d, now=None):
   """The state of a drive on the machine slurp runs on in words, as parts (d: drive_data)"""
@@ -1024,6 +1024,9 @@ DRIVE_OWN_TEXT = ("A link: sshfs on Linux and macOS, SSHFS-Win on Windows, WinSC
 DRIVE_FIELD_TIPS = {"place": "the directory of the cluster: home, scratch, project, …",
                     "remote": "the directory of the cluster to map (~ and relative paths: in your home); remembered for this tab",
                     "path": "an empty or new directory on the machine slurp runs on; remembered for this tab"}
+DRIVE_KEEP_LABEL = "Keep mapped"
+DRIVE_KEEP_TEXT = ("mounted again whenever slurp starts and this tab is connected, until you unmount it or close the "
+                   "tab (it goes through slurp's session: while slurp does not run, it is not there)")
 LOCAL_TAB = "this is the local tab: its files are already on the machine slurp runs on"
 NO_PATH = "give a path"
 NO_SFTP = "no sftp-server on the machine slurp runs on: a drive is not possible" # (a drive link of the local tab)

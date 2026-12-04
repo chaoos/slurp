@@ -556,9 +556,10 @@ class LinkCommands:
               "host": socket.gethostname(), "local_reason": reason, "drive": LV.drive_data(drive), "can_link": share.available() or ""}
     return await self.call(data)
 
-  async def drive_mount(self, uid, path, read_only, remote_dir, tell):
+  async def drive_mount(self, uid, path, read_only, remote_dir, tell, keep=None):
     """Mount here: the directory of the tab's cluster (remote_dir: ~ and relative paths in the home) at path on the
-    machine slurp runs on -> "" (it is being mounted: how it went is told, to the terminal too) or why not"""
+    machine slurp runs on (keep: Keep mapped, True: mounted again as slurp starts; None: as before) -> "" (it is being
+    mounted: how it went is told, to the terminal too) or why not"""
     cluster = self.cluster(uid)
     why = self.tab_ready(cluster)
     if why:
@@ -579,7 +580,7 @@ class LinkCommands:
       there = self.cluster(uid)
       if there is None:
         return "its tab is closed"
-      self.app.mount_drive(there, path, read_only is True, where, tell=tell)
+      self.app.mount_drive(there, path, read_only is True, where, tell=tell, keep=None if keep is None else keep is True)
       return ""
     return await self.call(mount)
 

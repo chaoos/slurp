@@ -14,7 +14,7 @@ PROC = types.SimpleNamespace(pid=4711, returncode=None) # (an sshfs that runs)
 
 class LikeSshfs(Drive):
   """A drive whose mount and unmount end later, as sshfs's: the event comes after the call returned"""
-  async def mount(self, path, read_only, sftp_server="", remote=None):
+  async def mount(self, path, read_only, sftp_server="", remote=None, keep=None):
     self.calls.append(("mount", path))
     self.path, self.proc, self.state = path, PROC, "mounting"
     return ""

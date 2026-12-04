@@ -612,7 +612,8 @@ the list's section (*Drive of daint · On the machine slurp runs on (host)*) and
 say so. The section shows its state, where its files come from and sshfs's messages, with the buttons that fit:
 **Mount…** (the window), **Unmount**, **Remount**, **Force unmount** (asked first). The window: **Directory** (the
 tab's places, or a path of the cluster typed in), **Mount at** (a path on the machine slurp runs on), **Read only**,
-**Mount here** or **Unmount**; while it is mounted the fields cannot be changed, and on the local tab it is not
+**Keep mapped** (checked at first: mounted again whenever slurp starts and the tab is connected, until you unmount it or
+close the tab), **Mount here** or **Unmount**; while it is mounted the fields cannot be changed, and on the local tab it is not
 possible (its files are there already). How a mount went is told to the browser that asked, and to the terminal.
 
 What a page is told of links and drives is shown at its bottom left, clear of the buttons of their dialogs.

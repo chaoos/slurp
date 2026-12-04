@@ -10,7 +10,7 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import Button, Input, Label, Markdown, RadioButton, RadioSet, Select, Static, Switch, TabbedContent, TabPane, TextArea
+from textual.widgets import Button, Checkbox, Input, Label, Markdown, RadioButton, RadioSet, Select, Static, Switch, TabbedContent, TabPane, TextArea
 from ...resources import icons
 
 from ...links import share
@@ -674,6 +674,8 @@ class DriveScreen(ModalScreen):
   .drive-row Input { width: 1fr; }
   #drive-place { width: 24; margin-right: 1; }
   #drive-state { height: auto; margin-bottom: 1; }
+  #drive-keep { margin-left: 12; }
+  #drive-keep-text { height: auto; margin: 0 0 1 16; color: $text-muted; }
   .drive-buttons { height: auto; align-horizontal: right; margin-bottom: 1; }
   .drive-buttons Button { margin-left: 1; }
   """
@@ -702,6 +704,8 @@ class DriveScreen(ModalScreen):
       with Horizontal(classes="drive-row"):
         yield Label("Read only")
         yield Switch(value=drive.read_only, id="drive-ro", disabled=bool(self.local_reason))
+      yield Checkbox(LV.DRIVE_KEEP_LABEL, value=drive.keep, id="drive-keep", disabled=bool(self.local_reason), compact=True)
+      yield Static(LV.DRIVE_KEEP_TEXT, id="drive-keep-text", markup=False)
       yield Static(id="drive-state")
       with Horizontal(classes="drive-buttons"):
         yield Button("Unmount", id="drive-unmount", variant="error", compact=True)
@@ -757,7 +761,7 @@ class DriveScreen(ModalScreen):
     ours = LV.drive_ours(LV.drive_data(drive))
     self.query_one("#drive-unmount", Button).display = ours
     self.query_one("#drive-mount", Button).display = not ours
-    for widget in self.query("#drive-place, #drive-remote, #drive-path"): # (what is mounted: changed after Unmount)
+    for widget in self.query("#drive-place, #drive-remote, #drive-path, #drive-keep"): # (what is mounted: changed after Unmount)
       widget.disabled = ours or bool(self.local_reason)
 
   @on(Button.Pressed, "#drive-mount")
@@ -771,9 +775,10 @@ class DriveScreen(ModalScreen):
     from ...cluster.remote import fs_isdir, in_background
     remote = expand_path(self.query_one("#drive-remote", Input).value or "~", self.home)
     read_only, cluster = self.query_one("#drive-ro", Switch).value, self.cluster
+    keep = self.query_one("#drive-keep", Checkbox).value
     def checked(isdir):
       if isdir:
-        self.app.mount_drive(cluster, path, read_only, remote)
+        self.app.mount_drive(cluster, path, read_only, remote, keep=keep)
       elif isdir is not None:
         self.notify(LV.no_directory(remote, cluster.name), severity="error")
     in_background(self, lambda: fs_isdir(remote), checked, group="drive-check",

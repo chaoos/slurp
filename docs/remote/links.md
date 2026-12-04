@@ -20,7 +20,11 @@ PuTTY, …). **Map a directory…** (in the menu, `F`) asks where your login dir
   Mount…, Unmount, Remount and Force unmount. When the session of the tab
   breaks, the drive stops answering and comes back with the session; if sshfs
   gives up or dies, slurp mounts it again when the session is there. Quitting
-  slurp (or closing the tab) unmounts it. Needs `sshfs` on the machine slurp runs on.
+  slurp (or closing the tab) unmounts it. **Keep mapped** (checked at first)
+  makes the mapping last over a restart: when slurp starts again and the tab is
+  connected, it mounts the drive again by itself, until you unmount it or close
+  the tab (the drive goes through slurp's session, so it is not there while
+  slurp does not run). Needs `sshfs` on the machine slurp runs on.
 - **On your own machine**: a link (below): `sshfs` on Linux and macOS,
   SSHFS-Win on Windows, or WinSCP, Cyberduck and file managers.
 

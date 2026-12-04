@@ -70,7 +70,7 @@ class Drive:
     self.source = self.server = ""
     self.attempts, self.retry_at, self.fail, self.calls = 0, 0.0, "", []
 
-  async def mount(self, path, read_only, sftp_server="", remote=None):
+  async def mount(self, path, read_only, sftp_server="", remote=None, keep=None):
     self.calls.append(("mount", path, read_only, sftp_server, remote))
     if self.fail:
       return self.fail

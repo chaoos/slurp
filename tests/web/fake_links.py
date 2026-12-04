@@ -42,9 +42,12 @@ class FakeDrive:
     self.foreign, self.attempts, self.retry_at, self.proc = None, 0, 0.0, None
     self.fail = "" # the error of the next mount or unmount
     self.calls = []
+    self.keep = True # Keep mapped
 
-  async def mount(self, path, read_only, sftp_server="", remote=None):
+  async def mount(self, path, read_only, sftp_server="", remote=None, keep=None):
     self.calls.append(("mount", path, read_only, sftp_server, remote))
+    if keep is not None:
+      self.keep = keep
     if self.fail:
       err, self.fail = self.fail, ""
       return err
@@ -154,10 +157,10 @@ class LinkApp:
     if tell is not None:
       tell(message, severity, title, seconds)
 
-  def mount_drive(self, cluster, path, read_only, remote=None, tell=None):
+  def mount_drive(self, cluster, path, read_only, remote=None, tell=None, keep=None):
     drive = self.drive_of(cluster)
     drive.tell = tell
-    self.drive_task(cluster, drive.mount(path, read_only, getattr(cluster, "sftp_server", ""), remote), tell)
+    self.drive_task(cluster, drive.mount(path, read_only, getattr(cluster, "sftp_server", ""), remote, keep=keep), tell)
 
   def unmount_drive(self, cluster, lazy=False, tell=None):
     drive = self.drive_of(cluster)
