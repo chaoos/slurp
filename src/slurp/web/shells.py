@@ -662,20 +662,9 @@ WATCH = """(() => {
     });
     watch.observe(c.$el);
     shells[ID] = {terminal: c.terminal, watch: watch};
-    if (!window.slurpShellTheme) { // (the dark page's shells: a background of their own, the light page's: xterm's)
-      window.slurpShellTheme = () => {
-        const theme = document.body.classList.contains("body--dark") ? {background: "DARK_BG"} : {};
-        for (const s of Object.values(window.slurpShells || {})) { try { s.terminal.options.theme = theme; } catch (e) {} }
-      };
-      new MutationObserver(window.slurpShellTheme).observe(document.body, {attributes: true, attributeFilter: ["class"]});
-    }
-    window.slurpShellTheme();
   }
   SIZE
 })()"""
-# (a shell's background on a dark page: darker than the page's (theme --s-bg #161618), not black, easier on the eye)
-SHELL_DARK_BG = "#0e0e10"
-WATCH = WATCH.replace("DARK_BG", SHELL_DARK_BG)
 SIZE = "try { c.fit(); } catch (e) {} return [c.terminal.cols, c.terminal.rows]; /* slurp: the size of a shell */"
 GONE = """(() => {
   const s = (window.slurpShells || {})[ID];

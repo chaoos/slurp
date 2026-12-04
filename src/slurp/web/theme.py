@@ -333,11 +333,36 @@ def sortable(table, skip=()):
   table.props(':sort-method="(rows, by, descending) => window.slurpSort(rows, by, descending)"')
   return table
 
+# every terminal of the page (a shell, a tab's login, a transfer's login, the SSH check: xterm.js) on a dark page: a
+# background of its own, darker than the page's (--s-bg #161618) but not black, easier on the eye; on a light page
+# xterm's own. Set as xterm's theme whenever the page turns dark or light, or a terminal comes
+TERMINAL_DARK_BG = "#0e0e10"
+TERMINAL_JS = """<script>
+(() => {
+  const DARK = {background: "DARK_BG"};
+  function apply() {
+    const dark = document.body.classList.contains("body--dark");
+    for (const el of document.querySelectorAll(".xterm")) {
+      const host = el.parentElement, m = host && /^ng-(\\d+)$/.exec(host.id);
+      const c = m && getElement(Number(m[1]));
+      if (!c || !c.terminal || c.terminal.slurpDark === dark) continue;
+      c.terminal.slurpDark = dark;
+      try { c.terminal.options.theme = dark ? DARK : {}; } catch (e) {}
+    }
+  }
+  let queued = false;
+  const later = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; apply(); }); } };
+  window.slurpTerminalTheme = apply;
+  const start = () => { new MutationObserver(later).observe(document.body, {attributes: true, attributeFilter: ["class"], childList: true, subtree: true}); later(); };
+  if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
+})();
+</script>""".replace("DARK_BG", TERMINAL_DARK_BG)
+
 def head():
   """What the page's head gets: the tokens and the shared classes, the countdowns', the editors', the tab rows' (the
   wheel, a tab moved: web/tabmove.py) and the tables' scripts"""
   from . import tabmove
-  return f"<style>{CSS}{tabmove.CSS}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}{tabmove.MOVE_JS}{SORT_JS}"
+  return f"<style>{CSS}{tabmove.CSS}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}{tabmove.MOVE_JS}{SORT_JS}{TERMINAL_JS}"
 
 def colors():
   """Quasar's brand colours as the page's: the accent as primary, the grounds of dark mode as the tokens'"""

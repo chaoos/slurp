@@ -1,6 +1,7 @@
-"""A shell's background in a real browser (Playwright): on a dark page darker than the page, not black
-(web/shells.py's SHELL_DARK_BG, set as xterm.js's theme); on a light page xterm's own; it follows the page as it
-turns dark or light. On a page of its own (shell_bg_page.py)."""
+"""The background of a page's terminals (a shell's, a login's) in a real browser (Playwright): on a dark page darker
+than the page, not black (web/theme.py's TERMINAL_DARK_BG, set as xterm.js's theme, also for a terminal that comes
+later); on a light page xterm's own; it follows the page as it turns dark or light. On a page of its own
+(shell_bg_page.py)."""
 import os
 import subprocess
 import sys
@@ -37,9 +38,9 @@ def served():
     proc.wait(10)
 
 
-# (what is seen in the middle of the terminal: the first background that is not transparent, from the element on top)
-BACKGROUND = """() => {
-  const r = document.querySelector('#term').getBoundingClientRect();
+# (what is seen in the middle of a terminal: the first background that is not transparent, from the element on top)
+BACKGROUND = """(which) => {
+  const r = document.querySelector('.' + which).getBoundingClientRect();
   for (let e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); e; e = e.parentElement) {
     const bg = getComputedStyle(e).backgroundColor;
     if (bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') return bg;
@@ -47,24 +48,23 @@ BACKGROUND = """() => {
   return null;
 }"""
 
-def test_the_shell_background(served, page, check):
-  from slurp.web.shells import SHELL_DARK_BG
+def seen(page, which, want):
+  try:
+    page.wait_for_function(f"(want) => ({BACKGROUND})({which!r}) === want", arg=want, timeout=3000)
+  except Exception:
+    pass
+  return page.evaluate(f"() => ({BACKGROUND})({which!r})")
+
+def test_the_terminals_background(served, page, check):
+  from slurp.web.theme import TERMINAL_DARK_BG
   page.goto(served)
-  page.wait_for_function("() => window.slurpShellTheme !== undefined", timeout=10000)
-  light = page.evaluate(BACKGROUND)
-  check("light: xterm's own (black)", light == "rgb(0, 0, 0)", light)
+  page.wait_for_selector(".login .xterm", timeout=10000)
+  black = "rgb(0, 0, 0)"
+  r, g, b = (int(TERMINAL_DARK_BG[i:i + 2], 16) for i in (1, 3, 5))
+  dark = f"rgb({r}, {g}, {b})"
+  check("light: xterm's own (black), a shell's and a login's", seen(page, "shell", black) == black and seen(page, "login", black) == black)
   page.get_by_text("Dark").click()
-  r, g, b = (int(SHELL_DARK_BG[i:i + 2], 16) for i in (1, 3, 5))
-  want = f"rgb({r}, {g}, {b})"
-  try:
-    page.wait_for_function(f"() => ({BACKGROUND})() === {want!r}", timeout=3000)
-  except Exception:
-    pass
-  dark = page.evaluate(BACKGROUND)
-  check("dark: its own, darker than the page, not black", dark == want, dark)
+  check("dark: their own, darker than the page, not black: the shell's", seen(page, "shell", dark) == dark, seen(page, "shell", dark))
+  check("…and the login's", seen(page, "login", dark) == dark, seen(page, "login", dark))
   page.get_by_text("Light").click()
-  try:
-    page.wait_for_function(f"() => ({BACKGROUND})() === 'rgb(0, 0, 0)'", timeout=3000)
-  except Exception:
-    pass
-  check("light again: xterm's", page.evaluate(BACKGROUND) == "rgb(0, 0, 0)", page.evaluate(BACKGROUND))
+  check("light again: xterm's", seen(page, "shell", black) == black and seen(page, "login", black) == black)
