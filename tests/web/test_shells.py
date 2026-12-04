@@ -168,10 +168,10 @@ def test_the_tabs_shell(check, core, daint, written):
     ok = await until(lambda: "second-2" in text_of(written, second))
     check("…its own process and output", ok and "second-2" not in text_of(written, first)
           and shells_of(server)[0].pty.proc.pid != shells_of(server)[1].pty.proc.pid)
-    emit(second, "data", "exit 3\r")
+    emit(second, "data", "exit 255\r") # (as ssh when it lost the connection)
     ok = await until(lambda: shells_of(server)[1].done)
-    await user.should_see("ended (exit code 3)", retries=SEE)
-    check("exit: it ended, its subtab and its status say so (the exit code), its screen stays",
+    await user.should_see("ended (exit code 255)", retries=SEE)
+    check("ssh lost the connection (255): it ended, its subtab stays and says so (the exit code), its screen stays",
           ok and subtab_labels(user)[-1] == "shell on me@daint (2) (ended)" and "second-2" in text_of(written, second), subtab_labels(user))
     from nicegui import ui
     again = [b for b in user.find(kind=ui.button, content="Start again").elements if b.visible]
@@ -213,12 +213,15 @@ def test_the_tabs_shell(check, core, daint, written):
     ok = await until(lambda: proc.poll() is not None)
     check("✕ of its subtab: the shell ends (no question), its subtab goes", ok and subtab_labels(user) == ["Jobs", "shell on me@daint (2)"],
           subtab_labels(user))
+    emit(second, "data", "exit\r")
+    ok = await until(lambda: not shells_of(server))
+    check("exit (or Ctrl-D): the shell ends, its subtab goes by itself", ok and subtab_labels(user) == ["Jobs"], subtab_labels(user))
     daint.connection.ready = False
     click(user, "Shell on the cluster")
     await user.should_see("In slurp", retries=SEE)
     click(user, "In slurp")
     ok = await until(lambda: "log in first" in user.notify.messages)
-    check("the tab not logged in: log in first (as the TUI)", ok and len(shells_of(server)) == 1, user.notify.messages)
+    check("the tab not logged in: log in first (as the TUI)", ok and len(shells_of(server)) == 0, user.notify.messages)
   simulate(core, scenario)
 
 

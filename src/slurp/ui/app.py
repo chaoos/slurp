@@ -1475,6 +1475,21 @@ class Slurp(TransfersTab, App):
   def shell_changed(self):
     self.shell_version += 1
 
+  def shell_ended(self, session):
+    """A subtab's shell ended by itself (exit, Ctrl-D): its subtab goes (shells.closes_when_ended: not when ssh lost
+    the connection or it failed at once; then it stays, with its last words and Enter to start again) -> whether it went"""
+    from ..shells import closes_when_ended
+    seconds = None if session.started is None else time.monotonic() - session.started
+    if not closes_when_ended(session.code, seconds):
+      return False
+    for cluster in self.clusters:
+      view = next((v for v in cluster.view.views if v.session is session), None)
+      if view is not None:
+        self.close_view(view, cluster)
+        self.shell_changed()
+        return True
+    return False
+
   def refresh_terminal(self):
     for view in self.screen.query(TerminalView):
       view.refresh()

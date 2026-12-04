@@ -12,6 +12,7 @@ import struct
 import subprocess
 import sys
 import termios
+import time
 
 from .cluster.ctty import CTTY
 from .state import STEP_NAME, log
@@ -93,6 +94,16 @@ def numbered(title, titles):
   same = sum(t.split(" (")[0] == title for t in titles)
   return f"{title} ({same + 1})" if same else title
 
+FAILED_START = 3 # seconds: a shell that ends with an error sooner did not get going (its subtab stays to read why)
+
+def closes_when_ended(code, seconds):
+  """Whether a shell's subtab goes by itself when its command ends (exit, Ctrl-D): yes, unless ssh lost the
+  connection (255) or it failed at once (an error within FAILED_START seconds): then it stays, its last words to read,
+  with Start again"""
+  if code == 255:
+    return False
+  return not (code and seconds is not None and seconds < FAILED_START)
+
 def shell_argv(connection, args):
   """The command of a shell: args on the cluster, as a new channel of the tab's connection (no args: the login shell
   there), or as they are on this machine (no connection)"""
@@ -111,6 +122,7 @@ class Pty:
     self.proc = self.fd = self.loop = None
     self.size = (80, 24)
     self.done, self.code = False, None
+    self.started = None # (time.monotonic() at its start)
     self.paused = False
     self.pending = bytearray() # input not written yet (the command does not read it as fast)
 
@@ -130,6 +142,7 @@ class Pty:
     """Start the command at that size, read on the running loop. The pseudo terminal becomes its controlling terminal
     (CTTY, a new session): Ctrl-C, job control and the hangup at its end work as in a terminal."""
     self.loop = asyncio.get_running_loop()
+    self.started = time.monotonic()
     self.size = self.bounded(cols, rows) or self.size
     log.debug(f"running command: {shlex.join(self.argv)}")
     slave = None

@@ -16,10 +16,11 @@ import asyncio
 import codecs
 import itertools
 import re
+import time
 
 from . import theme
 from ..config import web_shell_seconds
-from ..shells import TERMINAL_HELP_KIND, Pty, node_shell, numbered, scrollback_lines, shell_argv, shell_kind, shell_place, tab_shell
+from ..shells import TERMINAL_HELP_KIND, Pty, closes_when_ended, node_shell, numbered, scrollback_lines, shell_argv, shell_kind, shell_place, tab_shell
 from .joblist import STYLE_CLASS
 from .help import help_corner
 from .toast import toast
@@ -126,7 +127,12 @@ class Shell:
 
   def ended(self, pty, code):
     self.owner.registry.ptys.discard(pty)
-    if pty is self.pty and self.view is not None:
+    if pty is not self.pty:
+      return
+    started = getattr(pty, "started", None)
+    if closes_when_ended(code, None if started is None else time.monotonic() - started): # (exit, Ctrl-D: its subtab goes)
+      self.owner.close(self)
+    elif self.view is not None:
       self.view.show_state()
 
   def resize(self, cols, rows):
@@ -709,7 +715,7 @@ full-screen programs (less, vim, htop) the wheel sends arrow keys to them instea
 |---|---|
 | All keys | go to the program in the terminal, including `Ctrl+C`, `Ctrl+D`, `Ctrl+Z`, `Ctrl+P`, `Esc`; not those your browser keeps for itself: `Ctrl+W` closes the browser tab, `Ctrl+T` opens one |
 | `Shift+PgUp` / `Shift+PgDn` | scroll the history (not sent to the program) |
-| `Ctrl+D` or `exit` | ends the shell; then **Start again** starts a new one (the old one's state is gone) |
+| `Ctrl+D` or `exit` | ends the shell and closes its subtab; one whose ssh lost the connection, or that failed at once, stays to read why, and **Start again** starts a new one |
 """
 
 HELP_CLOSE = """

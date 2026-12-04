@@ -61,7 +61,7 @@ full-screen programs (less, vim, htop) the wheel sends arrow keys to them instea
 | All keys | go to the program in the terminal, including `Ctrl+C`, `Ctrl+D`, `Ctrl+Z`, `Ctrl+Q`, `Ctrl+P`, `Ctrl+W`, `Esc` |
 | `Ctrl+]` | the one key slurp keeps: {switch} |{extra}
 | `Shift+PgUp` / `Shift+PgDn` | scroll the history (not sent to the program) |
-| `Ctrl+D` or `exit` | ends the shell; then `Enter` starts a new one (the old one's state is gone) |
+| `Ctrl+D` or `exit` | ends the shell and closes its subtab; one whose ssh lost the connection, or that failed at once, stays to read why, and `Enter` starts a new one |
 """
 
 from ...shells import TERMINAL_HELP_KIND # noqa: E402 (what each kind of terminal is: also the web UI's help)

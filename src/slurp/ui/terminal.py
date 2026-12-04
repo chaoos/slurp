@@ -10,6 +10,7 @@ import shlex
 import struct
 import subprocess
 import sys
+import time
 import termios
 
 from rich.color import Color
@@ -129,6 +130,7 @@ class TerminalSession:
     self.login = login # RemoteSSH: args are the ssh login (control master) of this connection
     self.vt = self.stream = self.proc = self.fd = None
     self.size = None
+    self.started = None # (time.monotonic() at its start)
     self.done, self.code, self.error = False, None, ""
     self.taps = [] # fn(kind, data), on Textual's loop: ("data", bytes) its output, ("size", (cols, rows)), ("ended",
                    # code): other views of it (a browser shows the tab's login: web/login.py)
@@ -184,6 +186,7 @@ class TerminalSession:
       self.app.shell_changed()
       return
     self.stream = pyte.ByteStream(self.vt)
+    self.started = time.monotonic()
     master, slave = os.openpty()
     self.fd = master
     self.set_winsize(cols, rows)
@@ -250,6 +253,8 @@ class TerminalSession:
     self.tap("ended", self.code)
     if self.proc and self.app.shell is self and not self.login: # a login stays, so that its errors can be read
       self.app.close_shell()
+    elif self.proc and not self.login and self.app.shell_ended(self): # (a subtab's: exit, Ctrl-D close it)
+      pass
     else:
       self.app.shell_changed()
 
