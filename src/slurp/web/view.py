@@ -2,7 +2,7 @@
 its panel: the state of its connection, Connect, its login when this browser is to see it, its job list and the
 subtabs this browser opened on it. First in the header, always: the Transfers tab (web/transfers.py: its panel).
 The tabs themselves, their connections and logins, and the transfers are the app's, shared by every view."""
-from . import theme
+from . import tabmove, theme
 from .toast import toast
 
 TRANSFERS = "transfers" # (the name of the Transfers tab in the header; a cluster tab's: its id)
@@ -184,6 +184,7 @@ class TabPanel(SubtabPanel):
       with ui.row().classes("slurp-subnav items-center w-full no-wrap gap-2"):
         self.subtabs = ui.tabs(value=first, on_change=lambda e: self.show_subtab(e.value)).props("dense inline-label no-caps align=left") \
           .classes("min-w-0")
+        tabmove.movable(self.subtabs) # (moved with the mouse: this page's order)
         ui.space()
         SIDE = "no-caps dense outline color=grey-8"
         ui.button("Shell on the cluster", icon="terminal", on_click=self.open_shell).props(SIDE).classes("q-px-sm") \
@@ -193,7 +194,7 @@ class TabPanel(SubtabPanel):
         ui.button("Map a directory…", icon="storage", on_click=self.map_directory).props(SIDE).classes("q-px-sm") \
           .tooltip("a directory of the cluster as a drive: on the machine slurp runs on, or on your own (a link)")
       with self.subtabs: # (the overview, the first, always there; Jobs with ✕: the menu and the overview open it again)
-        with ui.tab(name="overview", label="Overview").props('data-testid="subtab-overview"'):
+        with tabmove.pinned(ui.tab(name="overview", label="Overview").props('data-testid="subtab-overview"')):
           ui.tooltip(OVERVIEW_TIP)
         with ui.tab(name="jobs", label="Jobs").props('data-testid="subtab-jobs"') as self.jobs_tab:
           ui.button(icon="close").props('flat dense round size=xs aria-label="close" data-testid="close-jobs"').on("click.stop", self.close_jobs).tooltip(JOBS_CLOSE_TIP)
@@ -402,8 +403,10 @@ class BrowserView:
       from .update import add_update_button
       add_update_button(self) # (⬆ slurp <version>: while a newer one is known, as the terminal's title bar)
       self.tabs = ui.tabs(on_change=lambda e: self.show(e.value)).props("dense inline-label no-caps").classes("slurp-nav q-ml-sm")
+      tabmove.movable(self.tabs) # (moved with the mouse: this page's order, the app's stays)
+      tabmove.listen(self.client)
       with self.tabs: # (always there, first, as the terminal's: New transfer and the endpoints are in it)
-        with ui.tab(name=TRANSFERS, label=self.transfers_label(), icon=theme.icon("transfer")).classes("q-mr-md") as self.transfers_tab:
+        with ui.tab(name=TRANSFERS, label=self.transfers_label(), icon=theme.icon("transfer")).classes("q-mr-md " + tabmove.PINNED) as self.transfers_tab:
           ui.tooltip("the transfers of data between the tabs") # (in the tab: beside it, it would be a child of the tabs)
       from . import tabsbar
       tabsbar.add_button(self) # (+: a new tab, as the terminal's)
@@ -553,9 +556,14 @@ class BrowserView:
     self.show(str(uid))
     return self.panels.get(uid)
 
+  def tab_order(self):
+    """The cluster tabs' uids in the order this page shows them (moved with the mouse: its own)"""
+    at = {id(item): uid for uid, item in self.tab_items.items()}
+    return [at[id(c)] for c in self.tabs.default_slot.children if id(c) in at]
+
   def update(self, rows):
     from nicegui import ui
-    order = list(self.rows) # (where the tabs were: one closed that this page never left goes to the one in its place)
+    order = self.tab_order() # (where the tabs were: one closed that this page never left goes to the one in its place)
     self.rows = {r["id"]: r for r in rows}
     self.history = [uid for uid in self.history if uid in self.rows]
     for uid in [u for u in self.tab_items if u not in self.rows]: # (a tab closed in the TUI)

@@ -9,7 +9,7 @@ browser shows Transfers: its details; the endpoints while their subtab or a wiza
 
 import asyncio
 
-from . import theme
+from . import tabmove, theme
 from .view import SubtabPanel, end_view
 
 LIST, ENDPOINTS = "list", "endpoints"
@@ -47,10 +47,11 @@ class TransfersPanel(SubtabPanel):
     with ui.column().classes("w-full gap-2") as self.box:
       self.subtabs = ui.tabs(value=LIST, on_change=lambda e: self.show_subtab(e.value)).props("dense inline-label no-caps align=left") \
         .classes("min-w-0 slurp-subnav w-full")
+      tabmove.movable(self.subtabs) # (a transfer's subtab moved with the mouse; these two stay first)
       with self.subtabs:
-        with ui.tab(name=LIST, label="All transfers", icon=theme.icon("jobs")):
+        with tabmove.pinned(ui.tab(name=LIST, label="All transfers", icon=theme.icon("jobs"))):
           ui.tooltip("the list of transfers: the first subtab of the Transfers tab")
-        with ui.tab(name=ENDPOINTS, label="Endpoints", icon=theme.icon("connect")):
+        with tabmove.pinned(ui.tab(name=ENDPOINTS, label="Endpoints", icon=theme.icon("connect"))):
           ui.tooltip("the endpoints: the machine slurp runs on, the cluster tabs, S3, Globus, …")
       self.area = ui.column().classes("w-full")
       with self.area:

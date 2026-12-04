@@ -32,7 +32,7 @@ def test_web_imports_no_textual(check):
               "slurp.web.transfer_runs", "slurp.web.transferwizard", "slurp.web.pathpick", "slurp.web.endpoints", "slurp.web.endpoint_forms"] # (the Transfers tab)
   modules += ["slurp.web.jobview", "slurp.web.clipboard"] # (a job's view, the browser's clipboard)
   modules += ["slurp.linkview", "slurp.web.links", "slurp.web.linksetup", "slurp.web.linkwindow", "slurp.web.linklist", "slurp.web.drive"] # (links, drives)
-  modules += ["slurp.sshform", "slurp.connview", "slurp.web.tabs", "slurp.web.sshform", "slurp.web.tabsbar", "slurp.web.connwindow"] # (the tabs themselves)
+  modules += ["slurp.sshform", "slurp.connview", "slurp.web.tabs", "slurp.web.sshform", "slurp.web.tabsbar", "slurp.web.tabmove", "slurp.web.connwindow"] # (the tabs themselves)
   modules += ["slurp.web.sitepick", "slurp.web.sshbrowse", "slurp.web.sshcheck"] # (the SSH form's chooser of a site's cluster, Browse…, the check)
   modules += ["slurp.web.menu", "slurp.categoryview", "slurp.web.categories", "slurp.web.category_rules", "slurp.optionsview",
               "slurp.web.options"] # (the ☰ menu, the categories window and its rules, Options)

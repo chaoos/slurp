@@ -328,9 +328,10 @@ def sortable(table, skip=()):
   return table
 
 def head():
-  """What the page's head gets: the tokens and the shared classes, the countdowns', the editors', the tab rows' and the
-  tables' scripts"""
-  return f"<style>{CSS}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}{SORT_JS}"
+  """What the page's head gets: the tokens and the shared classes, the countdowns', the editors', the tab rows' (the
+  wheel, a tab moved: web/tabmove.py) and the tables' scripts"""
+  from . import tabmove
+  return f"<style>{CSS}{tabmove.CSS}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}{tabmove.MOVE_JS}{SORT_JS}"
 
 def colors():
   """Quasar's brand colours as the page's: the accent as primary, the grounds of dark mode as the tokens'"""
