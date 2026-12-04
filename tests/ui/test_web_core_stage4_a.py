@@ -46,8 +46,8 @@ def test_quota_stop_ends_its_command(check, monkeypatch, tmp_path):
 
 
 def test_the_overviews_reload_without_slurm(check, monkeypatch):
-  """A browser's Reload of the overview on a tab without Slurm asks nothing, as the terminal's r there; Health's
-  Reload still asks (as the terminal's Health)"""
+  """A browser's Reload of the overview on a tab without Slurm asks the machine only (hostinfo: its health is the
+  tab's), as the terminal's r there; Health's Reload joins it"""
   import threading
   from slurp import clusterinfo, overviewview as OV
   async def main():
@@ -58,16 +58,15 @@ def test_the_overviews_reload_without_slurm(check, monkeypatch):
       local = app.clusters[0]
       local.no_slurm = True
       calls, gate = [], threading.Event()
-      def stand_in():
-        calls.append(1)
+      def stand_in(slurm=True):
+        calls.append(slurm)
         gate.wait(5)
         return None
       monkeypatch.setattr(clusterinfo, "cluster_info", stand_in)
-      check("the overview's Reload without Slurm: none runs", await core.overview_reload(local.uid) is False)
-      await pilot.pause(0.3)
-      check("…nothing asked of the cluster", calls == [], calls)
+      check("the overview's Reload without Slurm: one runs", await core.overview_reload(local.uid) is True)
+      check("…asking the machine only, not Slurm", await until(pilot, lambda: calls == [False]), calls)
       health = await core.health(local.uid, reload=True)
-      check("Health's Reload asks, as the terminal's", health["fetching"] and await until(pilot, lambda: calls == [1]), calls)
+      check("Health's Reload joins it", health["fetching"] and calls == [False], calls)
       gate.set()
       await until(pilot, lambda: not OV.data(local).get("loading"))
   asyncio.run(main())

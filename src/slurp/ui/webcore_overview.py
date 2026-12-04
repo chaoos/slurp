@@ -52,7 +52,7 @@ class OverviewCommands:
   async def overview(self, uid, ask=True):
     """A page shows the tab's overview (call it when it is shown, and every few seconds while it is): its snapshot
     (overview_snapshot), None: the tab is closed; ask: the tab's load starts when it is due (as the terminal's overview
-    asks when it is shown: the cluster can be asked, Slurm is there, the last answer is older than STALE)"""
+    asks when it is shown: the cluster can be asked, the last answer is older than STALE)"""
     def look(cluster):
       if ask:
         self.app.load_overview(cluster)
@@ -60,9 +60,9 @@ class OverviewCommands:
     return await self.call(self.on_tab, uid, look)
 
   async def overview_reload(self, uid):
-    """Reload of the overview: the tab's load now (one that runs is joined; without Slurm none, as the terminal's r)
+    """Reload of the overview: the tab's load now (one that runs is joined, as the terminal's r; without Slurm: the machine only)
     -> whether one runs"""
-    return await self.call(self.on_tab, uid, lambda cluster: not cluster.no_slurm and self.app.load_overview(cluster, force=True))
+    return await self.call(self.on_tab, uid, lambda cluster: self.app.load_overview(cluster, force=True))
 
   async def health(self, uid, reload=False):
     """Health of the tab (as the terminal's window: the overview's last answer at once; reload: asked again, the tab's

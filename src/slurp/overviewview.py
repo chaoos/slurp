@@ -81,12 +81,12 @@ def about(cluster, info, pack=None):
 
 def health(cluster, d, info, spinner="", web=False):
   """The health line (parts): asking, no answer, Slurm's error, or the level and why"""
-  if cluster.no_slurm:
-    return []
   if info is None:
     if d.get("loading") or "info" not in d:
       return [(f"{spinner} asking the cluster …" if spinner else "asking the cluster …", "yellow")]
     return [("the cluster did not answer (Reload asks again)" if web else "the cluster did not answer (r asks again)", "red")]
+  if info.get("failed") and info.get("no_slurm"):
+    return [("the machine did not answer: " + "; ".join(info["errors"])[:120], "red")]
   if info.get("failed"):
     return [("Slurm did not answer: " + "; ".join(info["errors"])[:120], "red")]
   return health_parts(info)

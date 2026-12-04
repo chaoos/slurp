@@ -690,7 +690,10 @@ job list instead.
 The state of the cluster (a window; **Close** or a click beside it closes it): health (nodes down, drained, in
 maintenance, not responding, with the reasons), reservations, occupancy (busy and idle nodes, running and pending jobs
 and why they wait), the partitions, and the node topology of every partition (CPUs, sockets × cores × threads, NUMA
-domains, GPUs, memory). The title says healthy, degraded or unhealthy and why. **Reload** asks again.
+domains, GPUs, memory), and **This login node**: the machine you are logged in to (its load, CPU use, memory,
+pressure, your limits, how many users, the busiest processes, how full / and /tmp are). Without Slurm only **This
+machine**: its health is then the overview's. The title says healthy, degraded or unhealthy and why. **Reload** asks
+again.
 """),
   "QuotaScreen": ("Quota", """
 Your quotas (and those of your groups where they use space or have a limit) on every filesystem: space and files,

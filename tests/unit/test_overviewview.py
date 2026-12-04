@@ -26,7 +26,10 @@ def test_about_and_health(check):
   d = {"info": None, "info_at": 1}
   check("…no answer: the terminal's key, the web's button", plain(OV.health(cluster(), d, None)) == "the cluster did not answer (r asks again)"
         and plain(OV.health(cluster(), d, None, web=True)) == "the cluster did not answer (Reload asks again)")
-  check("…no Slurm: nothing", OV.health(cluster(no_slurm=True), d, None) == [])
+  from slurp import clusterinfo as CI, hostinfo as H
+  machine = CI.no_slurm_info(H.parse("OS Linux\nNCPU 4\nLOAD 0.40 0.30 0.20 1/100 1\nUSERS 2\n"))
+  check("…no Slurm: the machine's health (hostinfo)", OV.health(cluster(no_slurm=True), {"info": machine}, machine)
+        == [("● healthy: load 0.10 per CPU, 2 users", "bold green")], OV.health(cluster(no_slurm=True), {"info": machine}, machine))
   check("…healthy", OV.health(cluster(), {"info": info}, info) == [("● healthy: all 20 nodes usable", "bold green")])
   check("level", OV.level(info) == ("good", "all 20 nodes usable") and OV.level(None) == (None, ""))
 

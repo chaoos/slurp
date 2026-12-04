@@ -613,8 +613,8 @@ class Slurp(TransfersTab, App):
   def load_overview(self, cluster, force=False, done=None):
     """What the overview of a tab shows of its cluster (cluster_info, kept in cluster.overview): ONE load per tab,
     whoever asks (the terminal's overview and Health, a browser's), in a worker bound to the tab's connection; it
-    starts when the cluster can be asked and none runs, and (without force) Slurm is there and the last answer is
-    older than overviewview.STALE; done(info) when it ends (None: it failed, or none started) -> whether one runs"""
+    starts when the cluster can be asked and none runs, and (without force) the last answer is older than
+    overviewview.STALE (a tab without Slurm: the state of the machine only, hostinfo); done(info) when it ends (None: it failed, or none started) -> whether one runs"""
     from .. import overviewview as OV
     from ..clusterinfo import cluster_info
     d = OV.data(cluster)
@@ -623,7 +623,7 @@ class Slurp(TransfersTab, App):
       self.overview_waiters.setdefault(cluster.uid, []).append(done)
     if d.get("loading"):
       return True
-    if not OV.reachable(cluster) or not force and (cluster.no_slurm or not OV.due(d)):
+    if not OV.reachable(cluster) or not force and not OV.due(d):
       for waiter in (self.overview_waiters or {}).pop(cluster.uid, []):
         waiter(None)
       return False
@@ -637,7 +637,8 @@ class Slurp(TransfersTab, App):
         except Exception:
           log.exception("showing the overview's answer")
       self.overview_changed(cluster)
-    in_background(self, cluster_info, loaded, group=f"overview-{cluster.uid}", name="the overview of the cluster",
+    slurm = not cluster.no_slurm # (without Slurm: the machine only, hostinfo)
+    in_background(self, lambda: cluster_info(slurm), loaded, group=f"overview-{cluster.uid}", name="the overview of the cluster",
                   connection=cluster.connection if cluster.destination else None)
     self.overview_changed(cluster)
     return True

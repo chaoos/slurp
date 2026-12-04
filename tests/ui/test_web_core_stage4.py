@@ -43,7 +43,7 @@ def test_one_overview_load_per_tab(check, monkeypatch):
       gate, calls = threading.Event(), []
       sentinel = object()
       monkeypatch.setattr(remote, "ssh_connection", sentinel) # (the terminal's active tab's: never this one)
-      def stand_in():
+      def stand_in(slurm=True):
         calls.append(remote.conn())
         gate.wait(5)
         return info()

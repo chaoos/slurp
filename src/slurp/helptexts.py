@@ -387,8 +387,10 @@ open the job list instead.
   "ClusterInfoScreen": ("Health", """
 The state of the cluster (a window; `Esc` closes it): health (nodes down, drained, in maintenance, not responding, with the reasons),
 reservations, occupancy (busy and idle nodes, running and pending jobs and why they wait), the partitions, and the
-node topology of every partition (CPUs, sockets × cores × threads, NUMA domains, GPUs, memory). The title says
-healthy, degraded or unhealthy and why. `r` (Reload) asks again.
+node topology of every partition (CPUs, sockets × cores × threads, NUMA domains, GPUs, memory), and **This login
+node**: the machine you are logged in to (its load, CPU use, memory, pressure, your limits, how many users, the
+busiest processes, how full / and /tmp are). Without Slurm only **This machine**: its health is then the overview's.
+The title says healthy, degraded or unhealthy and why. `r` (Reload) asks again.
 """),
   "ConnectionScreen": ("Connection window", """
 The SSH session of the tab: its state and the course of a (re)connect, the logged-in user and login node, the

@@ -88,7 +88,7 @@ class OverviewScreen(SplitScreen):
       return
     cluster = self.cluster
     d = self.data(cluster)
-    if OV.reachable(cluster) and not cluster.no_slurm and not d.get("loading") and (force or OV.due(d)):
+    if OV.reachable(cluster) and not d.get("loading") and (force or OV.due(d)):
       self.load(cluster)
     self.show()
 

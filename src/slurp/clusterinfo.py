@@ -15,15 +15,32 @@ from .checks.engine import mem_text
 NODE_FLAGS = {"*": "not responding", "~": "powered off", "#": "powering up", "!": "powering down", "%": "powering down",
               "$": "maintenance", "@": "pending reboot", "^": "rebooting", "-": "planned"}
 
-def cluster_info():
-  """Nodes, partitions, reasons, reservations and the queue of the cluster (one round trip on a remote cluster)"""
+def no_slurm_info(host, errors=()):
+  """cluster_info() of a machine without Slurm: only the machine (hostinfo)"""
+  C = collections.Counter
+  return {"facts": None, "errors": list(errors), "time": datetime.now(), "failed": host is None, "slurm": "", "no_slurm": True,
+          "host": host, "nodes": 0, "states": C(), "flags": C(), "partitions": [], "reasons": [], "jobs": C(), "job_nodes": C(),
+          "pending_reasons": C(), "reservations": []}
+
+def cluster_info(slurm=True):
+  """Nodes, partitions, reasons, reservations and the queue of the cluster, and the state of the machine it is logged
+  in to (hostinfo; one round trip on a remote cluster). slurm=False, or no Slurm found there: the machine only"""
+  from . import hostinfo
+  if not slurm:
+    r = run_many([hostinfo.command()])[0]
+    host = hostinfo.parse(r.stdout)
+    return no_slurm_info(host, [] if host is not None else [(r.stderr or "").strip()[:200] or f"exit {r.returncode}"])
   cmds = [["sinfo", "-h", "-N", "-o", "%N|%T"],
           ["sinfo", "-h", "-o", "%P|%a|%F|%l|%D"],
           ["sinfo", "-h", "-R", "-o", "%E|%T|%D|%N|%H"],
           ["squeue", "-h", "-a", "-r", "--format=%T|%D|%r"],
           ["scontrol", "show", "reservation", "-o"],
-          ["sinfo", "--version"]]
+          ["sinfo", "--version"],
+          hostinfo.command()]
   res = run_many(cmds)
+  host = hostinfo.parse(res[6].stdout) if len(res) > 6 else None
+  if all(r.returncode and re.search(r"not found|No such file or directory", r.stderr or "") for r in res[:4]): # (no Slurm there)
+    return no_slurm_info(host)
   try:
     from .checks.engine import gather_facts
     facts = gather_facts()
@@ -33,7 +50,7 @@ def cluster_info():
   info = {"facts": facts, "errors": [f"{shlex.join(c[:3])}: {(r.stderr or '').strip()[:200]}" for c, r in zip(cmds[:5], res[:5]) if r.returncode
                      and "No reservations" not in (r.stdout + r.stderr)],
           "time": datetime.now(), "failed": all(r.returncode for r in res[:4]),
-          "slurm": res[5].stdout.strip().removeprefix("slurm ") if len(res) > 5 and not res[5].returncode else ""}
+          "slurm": res[5].stdout.strip().removeprefix("slurm ") if len(res) > 5 and not res[5].returncode else "", "host": host}
   nodes = {}
   for line in res[0].stdout.splitlines():
     name, _, state = line.partition("|")
@@ -77,7 +94,10 @@ def cluster_info():
 HEALTH_STYLES = {"good": "bold green", "warn": "bold yellow", "bad": "bold red"}
 
 def cluster_health(info):
-  """("good" | "warn" | "bad", why) of the cluster from cluster_info()"""
+  """("good" | "warn" | "bad", why) of the cluster from cluster_info() (a machine without Slurm: of the machine)"""
+  if info is not None and info.get("no_slurm"):
+    from .hostinfo import host_health
+    return host_health(info.get("host"))
   if info is None or info.get("failed"):
     return "bad", "no answer from Slurm"
   states, total = info["states"], info["nodes"] or 0
@@ -105,7 +125,7 @@ def cluster_health(info):
 def nodes_text(n):
   return f"{n} node" if n == 1 else f"{n} nodes"
 
-SECTIONS = ("health", "reservations", "occupancy", "partitions", "topology")
+SECTIONS = ("health", "reservations", "occupancy", "partitions", "topology", "host")
 LEVEL_WORDS = {"good": "healthy", "warn": "degraded", "bad": "unhealthy"}
 GUIDES = "NUMA placement: the guides (F1)"
 GUIDES_WEB = "NUMA placement: the guides (☰ Menu → Guides)"
@@ -119,6 +139,9 @@ def info_sections(info, parts=SECTIONS, web=False):
   """The sections of cluster_info() asked for: [{"title": its title ("": none), "rows": [("row", label parts, value
   parts) | ("table", [(column, "left" | "right")], [[parts of each cell]])]}]; the errors are rows of the last one"""
   out = []
+  if info.get("no_slurm"): # (a machine without Slurm: the machine only)
+    from . import hostinfo
+    return hostinfo.sections(info.get("host"), hostinfo.HOST_TITLE) if "host" in parts else []
   def section(title):
     out.append({"title": title, "rows": []})
     return out[-1]["rows"]
@@ -185,6 +208,9 @@ def info_sections(info, parts=SECTIONS, web=False):
     rows = out[-1]["rows"] if out else section("")
     for err in info["errors"]:
       row(rows, [("error", "red")], err)
+  if "host" in parts and info.get("host") is not None: # (the login node the tab is logged in to)
+    from . import hostinfo
+    out += hostinfo.sections(info["host"], hostinfo.LOGIN_TITLE)
   return out
 
 def title_parts(info, fetching):
