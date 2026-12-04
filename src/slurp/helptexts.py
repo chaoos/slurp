@@ -177,8 +177,10 @@ rule catalogue; the contents on the left jump to a section.
 """),
   "QuotaScreen": ("Quota", """
 Your quotas (and those of your groups where they use space or have a limit) on every filesystem: space and files,
-used, soft limit, limit, and a bar coloured by how full it is; also what the site's own quota command says. A full
-quota (space *or* files) makes writes fail. `r` asks again, `Esc` closes the window.
+used, soft limit, limit, and a bar coloured by how full it is (lfs quota, quota, mmlsquota, beegfs-ctl, zfs, ceph:
+those that are there); also what the site's own quota commands say (its site pack's), and under it the space of
+the filesystems your directories are on (df: the whole filesystem, not your quota). A full quota (space *or* files)
+makes writes fail. `r` asks again, `Esc` closes the window.
 """),
   "ScratchScreen": ("Old files in scratch", """
 Your files in `$SCRATCH` with the oldest access (or modification) time: the ones a purge deletes first. Older than the

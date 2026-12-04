@@ -4,11 +4,12 @@
 # submitted only from the cluster's own nodes. Shared filesystems on all clusters. Data transfer: dataport1/2
 # (scp, rsync, sftp only, SSH key only) and the dt* commands (Datamover batch jobs).
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "NHR@TU Dresden (ZIH)"
 scheduler = "slurm"
 match = ["*.hpc.tu-dresden.de", "barnard", "capella"]
 docs = "https://compendium.hpc.tu-dresden.de/"
+quota = ["show_resources"] # (Quota: the site's own quota commands, from its docs)
 # /data/horse, /data/walrus: Lustre (global); /data/cat: WEKAio (Capella only); /data/quokka: Quobyte (Alpha Centauri, Romeo)
 parallel_fs = ["/data/horse", "/data/walrus", "/data/cat", "/data/quokka"]
 transfer_hosts = ["dataport1.hpc.tu-dresden.de", "dataport2.hpc.tu-dresden.de"]

@@ -2,11 +2,12 @@
 # (1 AMD EPYC Trento, 64 cores, 4 AMD MI250X = 8 logical GPUs). Logins: setonix.pawsey.org.au (setonix-01..06);
 # workflow nodes: setonix-workflow.pawsey.org.au (setonix-07, -08); data movers: data-mover.pawsey.org.au.
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "Pawsey Setonix"
 scheduler = "slurm"
 match = ["setonix*", "*.pawsey.org.au"]
 docs = "https://pawsey.atlassian.net/wiki/spaces/US/pages/51925434/Setonix+User+Guide"
+quota = ["pawseyAccountBalance -s"] # (Quota: the site's own quota commands, from its docs)
 status = "https://status.pawsey.org.au/"
 scratch_purge_days = 21 # (/scratch: files not accessed, read or modified, for 21 days are deleted automatically)
 parallel_fs = ["/scratch"]

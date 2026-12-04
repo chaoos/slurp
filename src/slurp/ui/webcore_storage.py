@@ -32,7 +32,8 @@ class StorageCommands:
   # ---- Quota (a page's own)
   async def quota(self, uid, viewer):
     """Quota of the tab for a page's dialog (viewer: (its client id, a name)) -> {"title", "columns": SV.QUOTA_COLUMNS,
-    "rows": SV.quota_rows, "notes": SV.quota_notes, "time": "HH:MM:SS"}, {"not_connected": why}, {"aborted": True} (a newer
+    "rows": SV.quota_rows, "notes": SV.quota_notes, "space_columns": SV.SPACE_COLUMNS, "space": SV.space_rows (df),
+    "time": "HH:MM:SS"}, {"not_connected": why}, {"aborted": True} (a newer
     ask of the viewer, quota_stop), {"error": what failed}; None: the tab is closed"""
     from .webcore_actions import ChangeFor
     from ..cluster.storage import quota_info
@@ -59,7 +60,8 @@ class StorageCommands:
       return {"error": answer["notices"][0][0]} if answer["notices"] else {"aborted": True}
     name, info = answer["result"]
     return {"title": SV.quota_title(name, False, info), "columns": SV.QUOTA_COLUMNS, "rows": SV.quota_rows(info),
-            "notes": SV.quota_notes(info), "time": f"{info['time']:%H:%M:%S}"}
+            "notes": SV.quota_notes(info), "space_columns": SV.SPACE_COLUMNS, "space": SV.space_rows(info),
+            "time": f"{info['time']:%H:%M:%S}"}
 
   async def quota_stop(self, viewer):
     """The page's Quota closed (or the page gone): its ask is aborted"""

@@ -102,6 +102,16 @@ class QuotaScreen(ModalScreen):
                     row["files_used"], row["files_limit"], files_bar, files_pct)
     parts = [table] if info["entries"] else []
     parts += [Text.assemble(*note) for note in SV.quota_notes(info)]
+    space = SV.space_rows(info)
+    if space: # (the space of the storage directories' filesystems: always, also where a quota was found)
+      parts += [Text.assemble(("\n" + SV.SPACE_TITLE, "bold"), (f"  {SV.SPACE_NOTE}", "dim"))]
+      table = Table(box=None, padding=(0, 1), header_style="bold", expand=False)
+      for col, justify in SV.SPACE_COLUMNS:
+        table.add_column(col, justify=justify)
+      for row in space:
+        bar, pct = usage_bar(*row["kb"])
+        table.add_row(row["filesystem"], row["of"], row["size"], row["used"], row["free"], bar, pct)
+      parts.append(table)
     from rich.console import Group
     self.shown = Group(*parts)
     self.query_one("#quota-info", Static).update(self.shown)

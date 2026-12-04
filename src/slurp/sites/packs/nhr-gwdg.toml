@@ -4,11 +4,12 @@
 # gwdg-storage.hpc.gwdg.de. Use the login node of the island whose compute nodes you use: other islands see other
 # Lustre filesystems.
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "NHR@Göttingen Emmy and Grete"
 scheduler = "slurm"
 match = ["*.hpc.gwdg.de", "glogin-p2*", "glogin-p3*", "glogin-gpu*", "gwdg-storage*"]
 docs = "https://docs.hpc.gwdg.de/"
+quota = ["show-quota"] # (Quota: the site's own quota commands, from its docs)
 status = "https://status.gwdg.de/"
 # Lustre RZG (Grete, Emmy Phase 3) and Lustre MDC (Emmy Phase 2); /scratch links to the island's own one
 parallel_fs = ["/mnt/lustre-grete", "/scratch-grete", "/mnt/lustre-mdc", "/scratch"]

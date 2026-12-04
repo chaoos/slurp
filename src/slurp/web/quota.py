@@ -129,7 +129,12 @@ class QuotaWindow:
             .classes("w-full").props('data-testid="quota-output"')
         else:
           show_parts(ui.element("div").classes("w-full").style("overflow-wrap: anywhere"), parts)
-        after_output = parts == [(SV.SITE_OUTPUT, "bold")]
+        after_output = SV.is_output_title(parts)
+      if answer is not None and answer.get("space"): # (the space of the storage directories' filesystems: always)
+        with ui.row().classes("items-baseline gap-2 q-mt-md"):
+          ui.label(SV.SPACE_TITLE).classes("text-weight-bold")
+          ui.label(SV.SPACE_NOTE).classes("text-caption").style("opacity: 0.75")
+        space_table(answer["space_columns"], answer["space"])
 
 
 def quota_table(columns, rows):
@@ -156,3 +161,22 @@ def quota_table(columns, rows):
         else:
           wrap = "overflow-wrap: anywhere" if isinstance(cell, list) else "white-space: nowrap" # (the filesystem: parts)
           show_parts(ui.element("div").classes("text-right" if r else "").style(wrap), cell if isinstance(cell, list) else [(cell, "")])
+
+
+def space_table(columns, rows):
+  """The rows of storageview.space_rows (df) in a grid of its columns: how full as a bar, then its share"""
+  from nicegui import ui
+  right = [justify == "right" for _, justify in columns]
+  with ui.element("div").style(f"display: grid; grid-template-columns: minmax(10ch, 36ch) repeat({len(columns) - 1}, max-content); column-gap: 1.5ch; "
+                               "align-items: center; overflow-x: auto").props('data-testid="quota-space"'):
+    for (column, _), r in zip(columns, right):
+      ui.label(column).classes("text-weight-bold" + (" text-right" if r else ""))
+    for row in rows:
+      for cell, r in zip([row["filesystem"], row["of"], row["size"], row["used"], row["free"]], right):
+        ui.label(cell).classes("text-right" if r else "").style("overflow-wrap: anywhere" if not r else "white-space: nowrap")
+      box = ui.element("div").style("width: 16ch")
+      if row["space"] is not None:
+        with box:
+          ui.linear_progress(min(row["space"][0], 1.0), show_value=False, size="10px", color=BAR.get(row["space"][1], "primary")) \
+            .props(f'data-testid="quota-bar" data-level="{row["space"][1]}"')
+      show_parts(ui.element("div").classes("text-right"), SV.usage_parts(row["space"]))

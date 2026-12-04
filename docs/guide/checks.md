@@ -119,7 +119,8 @@ MareNostrum 5, Jean Zay, NERSC, OLCF, ALCF, TACC, Fugaku and Setonix;
 `~/.config/slurp/rules/`; it applies when one of its `match` patterns matches
 the tab, its SSH destination or the login node's host name. It can also name
 the site's documentation (`docs`, for the guides) and its status page
-(`status`, shown when the login fails). See `src/slurp/sites/__init__.py` for the keys.
+(`status`, shown when the login fails), and the site's own quota commands (`quota`, shown in
+[Quota](storage.md)). See `src/slurp/sites/__init__.py` for the keys.
 
 Each pack has a `schema` (the version of its format: slurp leaves out a pack
 of a newer schema than it reads; without one: 1) and a `version` (the date

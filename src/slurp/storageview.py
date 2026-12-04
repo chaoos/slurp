@@ -69,6 +69,27 @@ def usage_parts(used):
   return [(f"{used[0]:.0%}", used[1])]
 
 SITE_OUTPUT = "\nOutput of the site's quota command:\n"
+NO_QUOTA = ("No quota found: none is set, or this machine has none of the programs that tell it (lfs quota, quota, "
+            "mmlsquota, beegfs-ctl, zfs, ceph); the space of the filesystems is below.")
+SPACE_TITLE = "Space of the filesystems"
+SPACE_NOTE = "the whole filesystem, shared with everyone on it: not your quota"
+SPACE_COLUMNS = [("filesystem", "left"), ("of", "left"), ("size", "right"), ("used", "right"), ("free", "right"), ("", "left"), ("", "right")]
+
+def output_title(cmd):
+  """The title over a quota command's output, as it printed it"""
+  return f"\nOutput of {cmd}:\n"
+
+def is_output_title(parts):
+  """A note that is the title of a command's output (the next note is that output: shown as code)"""
+  return len(parts) == 1 and parts[0][1] == "bold" and parts[0][0].startswith("\nOutput of ")
+
+def space_rows(info):
+  """The rows of the space of the storage directories' filesystems (df): [{"filesystem", "of", "size", "used", "free",
+  "space": usage()}]"""
+  return [{"filesystem": s["mount"] + (f" ({s['filesystem']})" if s["filesystem"] != s["mount"] else ""),
+           "of": ", ".join(s["of"]), "size": gb(s["kb_size"]), "used": gb(s["kb_used"]), "free": gb(s["kb_free"]),
+           "space": usage(s["kb_used"], s["kb_used"] + s["kb_free"]), "kb": (s["kb_used"], s["kb_used"] + s["kb_free"])}
+          for s in info.get("space") or []]
 
 def quota_notes(info):
   """What Quota shows under its table: the storage directories, the site's own quota command's output, the errors
@@ -76,9 +97,14 @@ def quota_notes(info):
   out = []
   if info["dirs"]:
     out.append([("\n" + "  ".join(f"${k} = {v}" for k, v in info["dirs"].items()), "dim")])
+  for cmd, text in info.get("outputs") or []: # (the site's own commands, of its pack)
+    out.append([(output_title(cmd), "bold")])
+    out.append([(text, "")])
   if info["site"]:
     out.append([(SITE_OUTPUT, "bold")])
     out.append([(info["site"], "")])
+  if info.get("no_quota"):
+    out.append([(NO_QUOTA, "yellow")])
   for err in info["errors"]:
     out.append([(err, "red")])
   return out

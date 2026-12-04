@@ -1,11 +1,12 @@
 # TACC Stampede3 (Austin): SPR (Sapphire Rapids HBM, 112 cores), ICX (80 cores), SKX (48 cores) nodes, GPU nodes in the
 # h100 (4 NVIDIA H100) and pvc (4 Intel Max 1550) queues. Logins: stampede3.tacc.utexas.edu (login1, login2, ...).
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "TACC Stampede3"
 scheduler = "slurm"
 match = ["stampede3*", "*.stampede3.tacc.utexas.edu", "stampede3.tacc.utexas.edu", "login*.stampede3"]
 docs = "https://docs.tacc.utexas.edu/hpc/stampede3/"
+quota = ["/usr/local/etc/taccinfo"] # (Quota: the site's own quota commands, from its docs)
 status = "https://tacc.utexas.edu/news/user-updates/"
 scratch_purge_days = 10 # ($SCRATCH: files not accessed for 10 days are subject to purge)
 parallel_fs = ["/work"]

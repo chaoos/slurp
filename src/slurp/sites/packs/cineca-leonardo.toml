@@ -1,11 +1,12 @@
 # CINECA Leonardo (Bologna, EuroHPC): Booster (4 NVIDIA A100 64 GB, 32 Ice Lake cores per node), DCGP (112 Sapphire
 # Rapids cores per node). Logins: login.leonardo.cineca.it (login01-ext, 02, 05, 07); data movers: data.leonardo.cineca.it.
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "CINECA Leonardo"
 scheduler = "slurm"
 match = ["leonardo*", "*.leonardo.cineca.it"]
 docs = "https://docs.hpc.cineca.it/hpc/leonardo.html"
+quota = ["cindata"] # (Quota: the site's own quota commands, from its docs)
 status = "https://www.hpc.cineca.it/user-support/"
 scratch_purge_days = 40 # ($CINECA_SCRATCH: files not accessed for 40 days are deleted, daily; a log in $HOME)
 parallel_fs = ["/leonardo", "/leonardo_work", "/leonardo_scratch"]
