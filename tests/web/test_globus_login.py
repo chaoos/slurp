@@ -10,6 +10,7 @@ import pytest
 
 from endpointkit import SRC, UUID, button, by_testid, choose, click, closed, field, globus_here, opened, rows_of, seen, text_of, to_endpoints, top, type_in
 from nicekit import emit
+from transferkit import texts, until, with_tabs
 
 
 def copy_icons(dialog):
@@ -19,7 +20,7 @@ def copy_icons(dialog):
   tips = {t.props.get("target"): t.text for t in dialog.descendants() if isinstance(t, ui.tooltip)}
   return [tips.get(f"#{b.html_id}") for b in dialog.descendants()
           if isinstance(b, ui.button) and b.icon == theme.icon("copy") and not b.text]
-from transferkit import texts, until, with_tabs
+
 
 pytest.importorskip("nicegui")
 
