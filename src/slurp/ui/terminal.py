@@ -281,7 +281,8 @@ class TerminalView(Widget, can_focus=True):
   """Shows a shell (its own, in a shell subtab, else the login of the pane); while it has the focus all keys go to
   the shell (in the pane all but Ctrl-] and Ctrl-X). The mouse wheel (and Shift+PgUp/PgDn) scrolls through the
   history, dragging selects text, a right-click on the selection copies it."""
-  DEFAULT_CSS = "TerminalView { height: 1fr; }"
+  # (dark: a background of its own, darker than the screen's, not black, easier on the eye)
+  DEFAULT_CSS = "TerminalView { height: 1fr; } TerminalView:dark { background: black 35%; }"
   ALLOW_SELECT = False # (its own selection, over the history too)
   WHEEL_LINES = 3
 
