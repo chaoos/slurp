@@ -84,8 +84,11 @@ def test_quota(check, core, caplog):
     check("…its share: 50%, 60%, 95%; no limit said", all(t in text for t in ("50%", "60%", "95%", "no limit")))
     over = [e for e in by_testid(d, "quota-table").descendants() if getattr(e, "text", "") == "/project"]
     check("…a quota exceeded: its filesystem in bold red", over and "text-red-8" in over[0].classes and "text-weight-bold" in over[0].classes)
+    output = by_testid(d, "quota-output")
     check("…the notes: the directories, the site's command, the errors", all(t in text for t in ("$SCRATCH = /scratch/me", "Output of the site's quota command",
-          "your project quota: fine", "quota: not on /store")))
+          "quota: not on /store")))
+    check("…the site's command's output as code, as it printed it", output is not None and output.content == "<pre class='slurp-output'>your project quota: fine</pre>",
+          output.content if output is not None else None)
     core.quota_hold.clear()
     emit(button(d, "Reload"), "click", {})
     await until(core, lambda: len(asks(core)) == 2, 2)

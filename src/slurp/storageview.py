@@ -68,6 +68,8 @@ def usage_parts(used):
     return [("no limit", "dim")]
   return [(f"{used[0]:.0%}", used[1])]
 
+SITE_OUTPUT = "\nOutput of the site's quota command:\n"
+
 def quota_notes(info):
   """What Quota shows under its table: the storage directories, the site's own quota command's output, the errors
   ([parts], one per block)"""
@@ -75,7 +77,7 @@ def quota_notes(info):
   if info["dirs"]:
     out.append([("\n" + "  ".join(f"${k} = {v}" for k, v in info["dirs"].items()), "dim")])
   if info["site"]:
-    out.append([("\nOutput of the site's quota command:\n", "bold")])
+    out.append([(SITE_OUTPUT, "bold")])
     out.append([(info["site"], "")])
   for err in info["errors"]:
     out.append([(err, "red")])

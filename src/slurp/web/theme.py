@@ -182,6 +182,10 @@ body.body--dark .slurp-flow :is(marker path, .arrowheadPath, .arrowMarkerPath) {
 .nicegui-markdown :not(pre) > code, .slurp-code { font-family: monospace; font-size: .92em; background: var(--s-code); border-radius: 3px; padding: 0 .15em;
   display: inline-block; max-width: 100%; vertical-align: bottom; } /* (one piece: not broken after an option's dashes) */
 
+/* a command's output as it printed it (the site's quota command) */
+.slurp-output { font-family: monospace; font-size: 12.5px; background: var(--s-code); border-radius: 6px; padding: 8px 10px;
+  margin: 4px 0 0; white-space: pre; overflow-x: auto; max-height: 40vh; }
+
 /* a copy button that just copied: its check mark green */
 .q-btn.slurp-copied .q-icon { color: var(--s-ok); }
 

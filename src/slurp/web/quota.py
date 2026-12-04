@@ -6,6 +6,8 @@ It is the page's own ask (core.quota: in a worker bound to the tab's connection)
 aborted when it closes or its page goes (core.quota_stop). It only shows: Close, Esc and a click beside it close it;
 it goes when another view closes its tab."""
 
+import html
+
 from . import theme
 from .. import storageview as SV
 from . import tabs as T
@@ -120,8 +122,14 @@ class QuotaWindow:
     with self.body:
       if answer is not None and answer["rows"]:
         quota_table(answer["columns"], answer["rows"])
+      after_output = False
       for parts in notes:
-        show_parts(ui.element("div").classes("w-full").style("overflow-wrap: anywhere"), parts)
+        if after_output and len(parts) == 1: # (the site's command's output, as it printed it: its columns line up)
+          ui.html(f"<pre class='slurp-output'>{html.escape(parts[0][0].rstrip())}</pre>", sanitize=False) \
+            .classes("w-full").props('data-testid="quota-output"')
+        else:
+          show_parts(ui.element("div").classes("w-full").style("overflow-wrap: anywhere"), parts)
+        after_output = parts == [(SV.SITE_OUTPUT, "bold")]
 
 
 def quota_table(columns, rows):
