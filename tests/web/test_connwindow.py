@@ -57,8 +57,11 @@ async def open_window(user, core, view, uid=None):
   return await window(user, core)
 
 def rows_of(win):
-  """The rows as the page shows them: [(label, its text)], a section's title: (title, None)"""
-  return [(elements[0].text, None if box is None else text_of(box)) for _label, _parts, elements, box in win.drawn]
+  """The rows as the page shows them: [(label, its text)], a section's title: (title, None); a line of the login's
+  output has no label"""
+  from slurp.web import connwindow
+  return [("" if label == connwindow.LOGIN_LINE else elements[0].text, None if box is None else text_of(box))
+          for label, _parts, elements, box in win.drawn]
 
 def row(win, label):
   return dict(rows_of(win)).get(label)
@@ -175,6 +178,10 @@ def test_it_follows_the_tab_through_its_states(check, core, monkeypatch):
     labels = [label for label, _ in rows_of(win)]
     check("…the login's last output, as the terminal shows it", labels[labels.index("Login output"):labels.index("Events")] == ["Login output", ""]
           and ("", "me@jureca's password:") in rows_of(win), rows_of(win))
+    from slurp.web import connwindow, theme
+    lines = [box for label, _parts, _elements, box in win.drawn if label == connwindow.LOGIN_LINE]
+    check("…as code: one block across the window, in a font of equal widths (theme: slurp-login-line)", len(lines) == 1
+          and "slurp-login-line" in lines[0].classes and ".slurp-login-line { grid-column: 1 / -1; font-family: monospace" in theme.CSS, [b.classes for b in lines])
     jureca.attempts = 2
     await until(core, lambda: "status page" in (row(win, "Status") or ""), 3)
     links = [e for e in win.drawn[0][3].descendants() if isinstance(e, ui.link)]

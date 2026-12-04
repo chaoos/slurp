@@ -38,6 +38,7 @@ LOGIN_CLOUDFLARE = ("This page came through a Cloudflare web link: Cloudflare ca
                     "read it (it ends the HTTPS). An SSH web link, or slurp's terminal, passes it only between this browser "
                     "and slurp.")
 LOGIN_SECTION = "Login output" # (connview's title of that section)
+LOGIN_LINE = "\0login" # (the label of a row of that section here: a line of code, as the cluster printed it)
 ENDING = "slurp is ending"
 
 BORDER = {"good": "var(--s-ok)", "warn": "var(--s-warn)", "bad": "var(--s-err)"} # (the TUI's $success, $warning, $error border)
@@ -180,6 +181,12 @@ class ConnectionWindow:
     """The rows: one that is the same row as before (its place and label) keeps its elements, its value drawn again
     when it differs; from the first that is another one (an event came: they grow at the top) they are made anew"""
     from nicegui import ui
+    rows, login = list(rows), False
+    for i, (label, parts) in enumerate(rows): # (the login's lines: code, in a font of equal widths, as the terminal's)
+      if parts is None:
+        login = label == LOGIN_SECTION
+      elif login:
+        rows[i] = (LOGIN_LINE, parts)
     same = 0
     for (label, parts), old in zip(rows, self.drawn):
       if label != old[0] or (parts is None) != (old[1] is None):
@@ -203,6 +210,11 @@ class ConnectionWindow:
           if label == LOGIN_SECTION and self.cloudflare:
             made.append(ui.label(LOGIN_CLOUDFLARE).classes("text-amber-9").style("grid-column: 1 / -1").props('data-testid="cloudflare-note"'))
           self.drawn.append((label, None, made, None))
+          continue
+        if label == LOGIN_LINE:
+          box = ui.element("div").classes("slurp-login-line").props('data-testid="login-line"')
+          show_value(box, label, parts)
+          self.drawn.append((label, parts, [box], box))
           continue
         name = ui.label(label).classes("text-weight-bold").style("white-space: nowrap")
         box = ui.element("div").style("min-width: 0; overflow-wrap: anywhere")

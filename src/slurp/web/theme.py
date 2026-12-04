@@ -186,6 +186,12 @@ body.body--dark .slurp-flow :is(marker path, .arrowheadPath, .arrowMarkerPath) {
 .slurp-output { font-family: monospace; font-size: 12.5px; background: var(--s-code); border-radius: 6px; padding: 8px 10px;
   margin: 4px 0 0; white-space: pre; overflow-x: auto; max-height: 40vh; }
 
+/* the login's output in the connection window, a line per row: one block of code */
+.slurp-login-line { grid-column: 1 / -1; font-family: monospace; font-size: 12.5px; background: var(--s-code); padding: 0 10px;
+  white-space: pre-wrap; overflow-wrap: anywhere; }
+:not(.slurp-login-line) + .slurp-login-line { border-radius: 6px 6px 0 0; padding-top: 6px; margin-top: 2px; }
+.slurp-login-line:not(:has(+ .slurp-login-line)) { border-bottom-left-radius: 6px; border-bottom-right-radius: 6px; padding-bottom: 6px; margin-bottom: 2px; }
+
 /* a copy button that just copied: its check mark green */
 .q-btn.slurp-copied .q-icon { color: var(--s-ok); }
 
