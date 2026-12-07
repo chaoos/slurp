@@ -169,6 +169,7 @@ class TabPanel(SubtabPanel):
     self.login_shown_for = None # the login this browser shows (it connected, or the login waited for input): it stays
                                 # shown until the tab is ready (a failed one: its messages can be read)
     self.asked = False          # this browser clicked Connect: the next login is shown at once
+    self.asked_over = None      # …the login there was then (one before: not the next, it stays hidden)
     self.init_subtabs()
     with ui.column().classes("w-full gap-2") as self.box:
       with ui.row().classes("items-center gap-3") as self.connect_bar:
@@ -231,8 +232,10 @@ class TabPanel(SubtabPanel):
     # the login: shown when this browser asked for it, or it waits for input (sticky for that login); ended: only
     # where it was shown; the tab ready: hidden (as the TUI's login_visible, per browser)
     session = login["session"] if login else None
-    if login and (self.asked or login["may_need_user"]) and not row.get("ready"):
+    if login and (self.asked and session != self.asked_over or login["may_need_user"]) and not row.get("ready"):
       self.login_shown_for, self.asked = session, False
+    if row.get("ready") or not row.get("wanted") and not self.asked: # (its login did its part, or Disconnect ended it: it
+      self.login_shown_for = None                                     # does not come back, ended, as the TUI's show_login)
     shown = bool(login) and not row.get("ready") and self.login_shown_for == session and (connecting or login["done"])
     if shown and self.login.session != session:
       from nicegui import background_tasks
@@ -258,7 +261,7 @@ class TabPanel(SubtabPanel):
     async with busy(getattr(event, "sender", None), until=lambda: not self.connect_button.visible or not self.asked) as first:
       if not first:
         return
-      self.asked = True
+      self.asked, self.asked_over = True, (self.row.get("login") or {}).get("session")
       if not await self.view.core.connect(self.uid):
         self.asked = False
 

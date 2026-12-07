@@ -84,6 +84,13 @@ async def t_web_login_and_views(app, pilot):
     ok = await until(pilot, lambda: app.clusters[0].load_started != started and app.clusters[0].loader is None, 30)
     check("…one in the second browser loads its tab (Local)", ok and tui_tab.load_started == lab_loads)
     check("…the TUI still shows its own tab", app.cluster is tui_tab)
+    # Disconnect: the login this browser showed (it logged in there) does not come back, ended
+    app.disconnect(lab2, tell=True)
+    await until(pilot, lambda: lab2.login_terminal is None or lab2.login_terminal.done, 10)
+    await asyncio.sleep(2.5) # (the pages' rows: each second)
+    async def login_card_shown():
+      return await page.locator(".xterm").filter(visible=True).count() > 0
+    check("Disconnect: the browser that logged in does not show the ended login again", not await browser.run(login_card_shown))
   finally:
     await to_job_list(app, pilot)
     await browser.finish(keep=len(uis.CURRENT.failed) > failed_before, label="web_login")
