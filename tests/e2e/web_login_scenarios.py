@@ -50,8 +50,9 @@ async def t_web_login_and_views(app, pilot):
     check("Connect in the browser: the tab's login shows in the browser's terminal, asking for the lab's passphrase", asked)
     check("…the TUI keeps showing its own tab, not this login (a browser's Connect does not take its pane)",
           app.cluster is tui_tab and app.shell is not lab2.login_terminal, (app.cluster.name, app.shell))
+    focused = await browser.run(lambda: page.evaluate("() => !!document.activeElement && !!document.activeElement.closest('.xterm')"))
+    check("…its terminal has the focus at once: the passphrase is typed without a click into it", focused)
     async def type_passphrase():
-      await page.locator(".xterm").filter(visible=True).first.click()
       await page.keyboard.type("pw123")
       await page.keyboard.press("Enter")
     await asyncio.sleep(0.8) # (after the prompt: ssh flushes what was typed before it)

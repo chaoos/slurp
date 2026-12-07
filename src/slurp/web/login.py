@@ -11,6 +11,17 @@ from .busy import busy_click
 # xterm.js's answers: device attributes (\e[?…c, \e[>…c), the cursor position (\e[r;cR), colours (OSC 10/11 rgb:…)
 ANSWERS = re.compile(r"\x1b\[[?>][\d;]*c|\x1b\[\d+;\d+R|\x1b\]\d+;rgb:[0-9a-fA-F/]+(?:\x07|\x1b\\)")
 
+# (focused once it is shown: its card may become visible in the same update; a few frames, until xterm.js is there)
+FOCUS = """(() => {
+  let tries = 0;
+  const go = () => {
+    const c = getElement(ID), t = c && c.terminal, el = document.getElementById("ng-ID");
+    if (t && el && el.offsetParent !== null) { t.focus(); return; }
+    if (++tries < 60) requestAnimationFrame(go);
+  };
+  go();
+})()"""
+
 
 class LoginView:
   """One browser's view of a tab's login (core: the app's WebCore, hub: the pages' subscriptions)"""
@@ -118,6 +129,13 @@ class LoginView:
     self.term.run_terminal_method("resize", cols, rows)
     self.term.write(got["snapshot"].decode(errors="replace"))
     self.ended() if self.done else self.running()
+    if not self.done:
+      self.focus()
+
+  def focus(self):
+    """The keys go to the login at once (its passphrase, its code), without a click into it: once the browser shows it
+    (its card was just made visible)"""
+    self.client.run_javascript(FOCUS.replace("ID", str(self.term.id)))
     if self.on_change is not None:
       self.on_change()
 
