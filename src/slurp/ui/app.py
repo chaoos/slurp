@@ -631,6 +631,13 @@ class Slurp(TransfersTab, App):
     def loaded(info):
       d["loading"] = False
       d["info"], d["info_at"] = info, time.time()
+      if info and info.get("no_slurm") and not cluster.slurm_found and not cluster.no_slurm:
+        # (found no Slurm before a load of the jobs did: a tab whose jobs were not loaded yet, e.g. Local shown only in a
+        # browser, says so as every other tab, not Jobs; as load_worker, a Reload looks again)
+        cluster.no_slurm = True
+        self.jobs_changed(cluster)
+        if cluster is self.cluster:
+          self.show_no_slurm(cluster)
       for waiter in (self.overview_waiters or {}).pop(cluster.uid, []):
         try:
           waiter(info)
