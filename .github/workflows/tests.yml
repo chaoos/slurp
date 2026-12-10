@@ -40,7 +40,7 @@ jobs:
   unit:
     name: unit and ui (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40 # (the web UI's tests too: about 20 min on a runner, 15 cancelled them at three quarters)
     strategy:
       fail-fast: false
       matrix:
