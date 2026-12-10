@@ -14,7 +14,7 @@ from ui_scenarios import check, slurm_calls, until
 from browserkit import BrowserThread, HolderThread
 from web_cancel_scenarios import visible
 from web_endpoints_scenarios import absent
-from web_scenarios import open_page, row, to_job_list
+from web_scenarios import table_filled, open_page, row, to_job_list
 from web_shells_scenarios import web_link
 
 BROWSER = "chromium"
@@ -104,6 +104,8 @@ async def t_web_overview(app, pilot):
     await browser.run(lambda: card().get_by_test_id("overview-jobs").click())
     check("…the overview's Jobs opens it again", await visible(browser, lambda: page.get_by_test_id("subtab-jobs"))
           and await visible(browser, lambda: page.get_by_role("row").filter(has_text="run10").first))
+    got = await table_filled(browser, page)
+    check("…its rows fill the table to its bottom (not a dozen and a scrollbar for all of them)", got["filled"], got)
   finally:
     await to_job_list(app, pilot)
     await browser.finish(keep=len(uis.CURRENT.failed) > failed_before, label="web_overview")

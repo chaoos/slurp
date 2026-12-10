@@ -325,3 +325,27 @@ exec sleep 300
     holder.detach_app()
     holder.stop()
     update_config(cloudflared=None, link_relay_web=None)
+
+
+FILLED = """() => {
+  const m = [...document.querySelectorAll('.q-table__middle')].find(e => e.offsetParent !== null);
+  if (!m) return null;
+  const r = m.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, Math.min(r.bottom, window.innerHeight) - 8);
+  const tbody = at && at.closest('tbody'); // (a job's row: not in the virtual scroll's spacers around them, tbodys of their own)
+  return {rows: m.querySelectorAll('tbody.q-virtual-scroll__content tr').length, scroll: m.scrollHeight, client: m.clientHeight,
+          row_at_bottom: !!(tbody && tbody.classList.contains('q-virtual-scroll__content') && at.closest('tr'))};
+}"""
+
+async def table_filled(browser, page, seconds=3):
+  """The job table shown fills its height with rows (its virtual scroll measured where it is), or has fewer than
+  that -> {"filled", "rows": rendered, "scroll", "client", "row_at_bottom"}; it waits up to seconds for it"""
+  import asyncio
+  async def look():
+    got = None
+    for _ in range(int(seconds / 0.1)):
+      got = await page.evaluate(FILLED)
+      if got and (got["row_at_bottom"] or got["scroll"] <= got["client"]):
+        return dict(got, filled=True)
+      await asyncio.sleep(0.1)
+    return dict(got or {}, filled=False)
+  return await browser.run(look)

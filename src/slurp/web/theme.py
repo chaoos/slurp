@@ -358,11 +358,42 @@ TERMINAL_JS = """<script>
 })();
 </script>""".replace("DARK_BG", TERMINAL_DARK_BG)
 
+# (a table with virtual scroll renders only the rows that fit where it is, measured when its rows come: rows that came
+# while it was hidden (its subtab or tab not shown, a list behind Connect) were measured in no room, a dozen drawn under
+# a scrollbar for all of them until a scroll. Each such table of the page: measured again when it comes into view, its
+# height from none to some)
+VIRTUAL_JS = """<script>
+(() => {
+  const watched = new WeakSet(), heights = new WeakMap();
+  const seen = new ResizeObserver(entries => {
+    for (const e of entries) {
+      const el = e.target, h = el.clientHeight, before = heights.get(el) || 0;
+      heights.set(el, h);
+      if (before > 0 || h === 0) continue;
+      const m = /^ng-(\\d+)$/.exec(el.id), c = m && getElement(Number(m[1])), q = c && c.$refs && c.$refs.qRef;
+      if (q && q.resetVirtualScroll) q.resetVirtualScroll();
+    }
+  });
+  function watch() {
+    for (const el of document.querySelectorAll(".q-table__container[id^='ng-']")) {
+      if (watched.has(el) || !el.querySelector(".q-virtual-scroll__content")) continue;
+      watched.add(el);
+      heights.set(el, el.clientHeight);
+      seen.observe(el);
+    }
+  }
+  let queued = false;
+  const later = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; watch(); }); } };
+  const start = () => { new MutationObserver(later).observe(document.body, {childList: true, subtree: true}); later(); };
+  if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
+})();
+</script>"""
+
 def head():
   """What the page's head gets: the tokens and the shared classes, the countdowns', the editors', the tab rows' (the
-  wheel, a tab moved: web/tabmove.py) and the tables' scripts"""
+  wheel, a tab moved: web/tabmove.py), the tables' and terminals' scripts"""
   from . import tabmove
-  return f"<style>{CSS}{tabmove.CSS}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}{tabmove.MOVE_JS}{SORT_JS}{TERMINAL_JS}"
+  return f"<style>{CSS}{tabmove.CSS}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}{tabmove.MOVE_JS}{SORT_JS}{TERMINAL_JS}{VIRTUAL_JS}"
 
 def colors():
   """Quasar's brand colours as the page's: the accent as primary, the grounds of dark mode as the tokens'"""
