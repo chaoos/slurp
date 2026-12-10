@@ -14,8 +14,9 @@ def test_the_machine_slurp_runs_on_in_the_terminals_words(check, monkeypatch):
     async with app.run_test(size=(160, 45)) as pilot:
       await pilot.pause(0.5)
       app.action_cluster_drive()
-      for _ in range(100):
-        if isinstance(app.screen, DriveScreen):
+      for _ in range(100): # (mounted, not only pushed: closed before its Select had mounted, Textual raised NoMatches as
+        # the Select's mount came after it was taken apart, at the test's end; CI)
+        if isinstance(app.screen, DriveScreen) and any(s.is_mounted for s in app.screen.query("#drive-place")):
           break
         await pilot.pause(0.05)
       shown = isinstance(app.screen, DriveScreen)
