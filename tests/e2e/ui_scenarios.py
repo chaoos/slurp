@@ -3210,8 +3210,8 @@ async def t_links(app, pilot):
   warning = str(scr.query_one("#setup-warning").render()) if isinstance(scr, LinkSetupScreen) else ""
   check("From your own terminal: the setup panel, with the public relay and its warning", isinstance(scr, LinkSetupScreen)
         and scr.chosen() == "sshj" and scr.query_one("#setup-relay-sshj").value and "PUBLIC relay" in warning and "third party" in warning, warning[:120])
-  check("the relays to choose from: direct, ssh-j.com, serveo.net, pinggy.io, sshreach.me, custom; each with a line on what it is",
-        [b.id for b in scr.query("#setup-relays RadioButton")] == [f"setup-relay-{r}" for r in ("direct", "sshj", "serveo", "pinggy", "sshreach", "custom")]
+  check("the relays to choose from: direct, Tailscale, ssh-j.com, serveo.net, pinggy.io, sshreach.me, custom; each with a line on what it is",
+        [b.id for b in scr.query("#setup-relays RadioButton")] == [f"setup-relay-{r}" for r in ("direct", "tailscale", "sshj", "serveo", "pinggy", "sshreach", "custom")]
         and all(len(str(b.label)) > 30 for b in scr.query("#setup-relays RadioButton")))
   shown = lambda: [r.display for r in scr.query(".setup-for-direct, .setup-for-sshreach, .setup-for-custom")]
   check("ssh-j.com: no fields of the others", shown() == [False] * 4, shown())
@@ -3383,7 +3383,9 @@ async def t_drive(app, pilot):
   listing = await asyncio.get_running_loop().run_in_executor(None, lambda: sorted(os.listdir(mnt)) if ok else [])
   check("Mount here: sshfs through the tab's session, the login directory at the path", ok and listing == sorted(os.listdir(home)),
         (drive.state if drive else None, drive.error if drive else None, drive.messages if drive else None))
-  check("the path and read only are remembered for the tab", (load_config().get("drive_mounts") or {}).get("lab") == {"path": mnt, "read_only": True})
+  remembered = dict((load_config().get("drive_mounts") or {}).get("lab") or {})
+  check("the path and read only are remembered for the tab (with Keep mapped and whether it is mapped)",
+        {k: v for k, v in remembered.items() if k not in ("keep", "mounted")} == {"path": mnt, "read_only": True}, remembered)
   await until(pilot, lambda: "mounted at" in str(scr.query_one("#drive-state").render()), 5) # (the dialog refreshes on a timer)
   state = str(scr.query_one("#drive-state").render())
   check("the dialog shows the state, Unmount instead of Mount", "mounted at" in state and scr.query_one("#drive-unmount").display
