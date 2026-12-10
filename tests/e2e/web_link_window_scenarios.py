@@ -102,7 +102,8 @@ async def t_web_link_window(app, pilot):
     end = link.expires
     await browser.run(lambda: window().get_by_role("button", name="Extend lifetime…").click())
     ask = lambda: dialog(f"Extend the lifetime of link {link.id}")
-    check("Extend lifetime…: its dialog, with until when", await visible(browser, ask) and await visible(browser, lambda: ask().get_by_text(re.compile(r"now until \d\d:\d\d"))))
+    # (with the day when it ends after midnight: a run after 23:00)
+    check("Extend lifetime…: its dialog, with until when", await visible(browser, ask) and await visible(browser, lambda: ask().get_by_text(re.compile(r"now until (?:\w{3} \d\d \w{3} )?\d\d:\d\d"))))
     await browser.run(lambda: ask().get_by_role("button", name="Extend").click())
     ok = await until(pilot, lambda: link.expires != end, 20)
     check("Extend: the link lives an hour longer", ok and abs(link.expires - (end + 3600)) < 2, link.expires - end)
