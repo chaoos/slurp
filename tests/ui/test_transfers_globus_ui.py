@@ -173,8 +173,9 @@ def test_globus_wizard_and_run(check, monkeypatch, tmp_path):
       check("its details", isinstance(app.screen, TransferScreen))
       run = app.screen.query_one("#xd-run")
       check("Run now ready (no tab needed)", await until(pilot, lambda: not run.disabled), run.tooltip)
-      card = str(app.screen.query_one("#xd-src-end").render())
-      check("the source card: Globus, connected", "CSCS scratch" in card and "Globus" in card and "connected" in card, card)
+      card = lambda: str(app.screen.query_one("#xd-src-end").render()) # (drawn once the details are: empty before)
+      check("the source card: Globus, connected", await until(pilot, lambda: all(w in card() for w in ("CSCS scratch", "Globus", "connected"))),
+            card())
       run.press()
       check("submitted to Globus", await until(pilot, lambda: t.run.get("task") == "task-1"), (t.state, t.message))
       check("its item", fake.submitted and fake.submitted[0]["DATA"][0]["destination_path"] == "/in/run1", fake.submitted)
