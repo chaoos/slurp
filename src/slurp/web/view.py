@@ -170,6 +170,7 @@ class TabPanel(SubtabPanel):
                                 # shown until the tab is ready (a failed one: its messages can be read)
     self.asked = False          # this browser clicked Connect: the next login is shown at once
     self.asked_over = None      # …the login there was then (one before: not the next, it stays hidden)
+    self.attached_for = None    # the login of the row the login view was last asked to show (asked once)
     self.init_subtabs()
     with ui.column().classes("w-full gap-2") as self.box:
       with ui.row().classes("items-center gap-3") as self.connect_bar:
@@ -234,11 +235,17 @@ class TabPanel(SubtabPanel):
     session = login["session"] if login else None
     if login and (self.asked and session != self.asked_over or login["may_need_user"]) and not row.get("ready"):
       self.login_shown_for, self.asked = session, False
+    if login and self.login_shown_for not in (None, session) and row.get("wanted") and not row.get("ready"):
+      self.login_shown_for = session # (the app's next login of the tab while this browser shows one: the one with the
+                                     # command before the login after one without it failed, …: it shows that, at once)
     if row.get("ready") or not row.get("wanted") and not self.asked: # (its login did its part, or Disconnect ended it: it
       self.login_shown_for = None                                     # does not come back, ended, as the TUI's show_login)
     shown = bool(login) and not row.get("ready") and self.login_shown_for == session and (connecting or login["done"])
-    if shown and self.login.session != session:
+    if shown and self.login.session != session and self.attached_for != session:
+      # (once per login of the row: the app may have a newer one already, which attach draws, and the row names it with
+      # its next update; asking again on each redraw (its on_change) drew the login anew hundreds of times a second)
       from nicegui import background_tasks
+      self.attached_for = session
       background_tasks.create(self.login.attach(), name="login view")
     self.login.card.visible = shown
     # the note (the TUI's connect panel): not connected, with Connect (in place of the list when it has no jobs, else a
