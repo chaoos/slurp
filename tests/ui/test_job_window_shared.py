@@ -1,6 +1,6 @@
 """The TUI's job window follows what other views change of the job (a browser's): its notes, category and why it was
 cancelled show at once (not with its next reload), and the memory watch's interval, which every view of the job
-shares, shows the one set now"""
+shares, shows the one set now (and one chosen in it is not put back while its Changed is on the way)"""
 import asyncio
 import shutil
 
@@ -69,5 +69,15 @@ def test_the_job_window_follows_other_views(check, home, monkeypatch):
       screen.memory["every"] = other # (as the browser's set_memory_every changes the shared watch)
       ok = await until(pilot, lambda: every.value == other, t=3)
       check("the memory watch's interval: the one set now", ok and screen.memory["every"] == other, (every.value, other))
+      chosen = next(v for _, v in job_screen.MEMORY_EVERY if v and v != other)
+      every.value = chosen # (chosen here: its Changed comes later; the second's refresh before it does not put it back)
+      screen.show_memory_watch()
+      await pilot.pause(0.3)
+      dues = []
+      for _ in range(5):
+        dues.append(screen.memory["due"])
+        await pilot.pause(0.2)
+      check("chosen here, the refresh before its Changed: the choice stays, no query again and again",
+            every.value == chosen and screen.memory["every"] == chosen and len(set(dues)) == 1, (every.value, screen.memory["every"], dues))
       await pilot.press("q")
   asyncio.run(main())

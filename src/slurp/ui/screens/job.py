@@ -177,7 +177,7 @@ class JobScreen(SplitScreen):
     self.run_checks()
     self.set_interval(self.PROGRESS_EVERY, self.refresh_progress)
     self.show_last_memory()
-    self.query_one("#memory-every", Select).value = self.memory["every"]
+    self.query_one("#memory-every", Select).value = self.every_known = self.memory["every"]
     self.set_interval(1, self.show_memory_watch)
     self.show_memory_watch()
     self.set_interval(1, self.show_progress_age)
@@ -530,21 +530,25 @@ class JobScreen(SplitScreen):
     self.show_memory_row(*memory_row(last, last_measured(last)))
 
   shown_samples = -1
+  every_known = 0 # (the watch's interval as this window last showed or chose it)
 
   @on(Select.Changed, "#memory-every")
   def memory_every_changed(self, event):
     if event.value is Select.NULL or event.value == self.memory["every"]:
       return
     self.memory["every"], self.memory["misses"] = event.value, 0
+    self.every_known = event.value
     self.memory["due"] = time.monotonic() # the first query now
     self.show_memory_watch()
 
   def show_memory_watch(self):
     """Status of the watch (samples, next query, the file) and the plots of CPU and GPU memory over time"""
     w = self.memory
-    every = self.query_one("#memory-every", Select)
-    if every.value != w["every"]: # (the watch is shared: a browser changed it, or it stopped; its Changed returns at once)
-      every.value = w["every"]
+    if w["every"] != self.every_known: # (the watch is shared: a browser changed it, or it stopped; its Changed returns at
+      # once. Not whenever the menu differs: a choice whose Changed has not come yet was put back, whose Changed then
+      # put the choice back, and so on, each a query at once)
+      self.every_known = w["every"]
+      self.query_one("#memory-every", Select).value = w["every"]
     self.query_one("#memory-watch").display = self.job.running or bool(w["samples"])
     self.show_diagnostics_title()
     samples = w["samples"]
