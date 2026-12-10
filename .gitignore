@@ -229,3 +229,5 @@ __marimo__/
 # NiceGUI's storage (slurp keeps none; set elsewhere) and Playwright's output of failed browser tests
 .nicegui/
 test-results/
+# Claude Code's local state (its settings, the agents' worktrees): not the project's
+.claude/
