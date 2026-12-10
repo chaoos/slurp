@@ -45,8 +45,9 @@ def went(monkeypatch):
   return out
 
 async def drawn(core, rules, n=1):
-  """Until the catalogue was drawn n times (and is not drawing)"""
-  return await until(core, lambda: rules.drawn >= n and rules.parts, 3)
+  """Until the catalogue's draw n (or a later one) ended: shown, at its rule (drawn counts a draw as it begins, before
+  its rules are rendered, in a thread)"""
+  return await until(core, lambda: rules.shown >= n and rules.parts, 3)
 
 
 def test_from_the_menu_greyed_by_the_tabs_facts(check, core, monkeypatch, caplog):

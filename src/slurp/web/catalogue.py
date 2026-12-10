@@ -64,6 +64,7 @@ class CatalogueView:
     self.anchor = self.rule_id # (the rule to show once drawn)
     self.parts = {} # a part's id (a rule's, a category's, "" the top) -> its ui.markdown
     self.drawn = 0 # (the draw shown: a newer one replaces one that is still rendered)
+    self.shown = 0 # (the last draw that ended: its number, as drawn counted it when it began)
     with box:
       with ui.column().classes("w-full gap-1") as self.box:
         with ui.row().classes("items-center gap-2 w-full no-wrap"):
@@ -128,6 +129,7 @@ class CatalogueView:
     anchor, self.anchor = self.anchor, ""
     if anchor:
       self.go(anchor)
+    self.shown = seq
 
   def go(self, rule_id):
     part = self.parts.get(rule_id)
