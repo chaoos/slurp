@@ -944,7 +944,12 @@ class FileScreen(SplitScreen):
   def read_before(self):
     end, path = self.start_pos, self.path
     def got(result):
-      self.reading = False
+      try:
+        shown(result)
+      finally: # (only now: what the insert moves would read the same part again, its answer then dropped as late)
+        self.reading = False
+      self.update_status()
+    def shown(result):
       if result is None or end != self.start_pos:
         return
       start, _end, data = result
@@ -964,7 +969,6 @@ class FileScreen(SplitScreen):
       area.move_cursor((row + added, col))
       area.scroll_to(y=y + added, animate=False)
       self.show_line_numbers()
-      self.update_status()
     self.reading = True
     # (up to the part shown, whole: not cut at its last line end, which a line longer than a part has not)
     in_background(self, lambda: read_part(path, max(0, end - CHUNK), end, end), got, group="read-on")
@@ -974,7 +978,12 @@ class FileScreen(SplitScreen):
     start, path, size = self.file_pos, self.path, self.file_size
     partial = self.area.document.get_line(self.area.document.line_count - 1) != "" # (the last line is not whole)
     def got(result):
-      self.reading = False
+      try:
+        shown(result)
+      finally: # (only now: the insert moves the cursor, which would read the same part again, its answer then dropped as
+        self.reading = False # late, and the view stuck at the end shown: nothing moves any more there to read on)
+      self.update_status()
+    def shown(result):
       if result is None or start != self.file_pos:
         return
       _start, end, data = result
@@ -983,7 +992,6 @@ class FileScreen(SplitScreen):
       area.history.clear()
       self.chunks.append([start, end, data.count(b"\n")])
       self.trim(keep="bottom")
-      self.update_status()
     self.reading = True
     in_background(self, lambda: read_part(path, start, min(size, start + CHUNK), size, align=not partial), got,
                   group="read-on")
