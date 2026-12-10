@@ -46,6 +46,13 @@ const f = document.createElement("iframe"); f.id = "slurp-helper-frame"; f.style
 f.setAttribute("aria-hidden", "true"); document.body.appendChild(f);
 try { f.contentWindow.location.href = %s; return true; } catch (e) { return false; }"""
 
+# Open of a web link on the same machine: its address in a new tab of this browser (no opener: the tab cannot reach
+# this page); the address is in no attribute of the page
+OPEN_TAB = """const w = window.open(%s, "_blank"); if (!w) return false; try { w.opener = null; } catch (e) {} return true;"""
+TAB_NOT_OPENED = ("This browser did not open a tab ({why}). Copy copies the address, to open by hand in a browser on "
+                  "the machine slurp runs on.")
+OPEN_TAB_TIP = "open it in a new tab of this browser (a browser on the machine slurp runs on)"
+
 WIDE = "width: min(110ch, 96vw); max-width: 96vw; max-height: 92vh"
 COMMAND = "white-space: pre-wrap; overflow-wrap: anywhere; font-family: monospace; min-width: 0"
 windows = itertools.count(1) # (a window's name as a viewer of the links: one page may show a link twice)
@@ -172,6 +179,9 @@ class LinkWindow:
           ui.label(title).classes("text-weight-bold")
           with ui.row().classes("w-full items-start no-wrap gap-2"):
             ui.label(shown).classes("grow bg-grey-2 q-px-sm").style(COMMAND)
+            if link.local and what.startswith("command "):
+              ui.button("Open", on_click=busy_click(lambda what=what: self.open_tab(what))).props(f'no-caps dense outline data-testid="link-open-{what.split()[-1]}"') \
+                .classes("q-px-sm").style("flex-shrink: 0").tooltip(OPEN_TAB_TIP)
             copy_button(lambda what=what: self.copy(what), f"copy {title[0].lower() + title[1:]}").style("flex-shrink: 0")
           if what != "password":
             ui.label(note).classes("text-grey-7")
@@ -197,6 +207,24 @@ class LinkWindow:
     if not self.closed and not self.helper_said.is_deleted: # (not opened: said, with what to do, as the terminal does)
       self.helper_said.text, self.helper_said.visible = HELPER_NOT_OPENED.format(why=why) if why else LV.HELPER_OPENED, True
       self.helper_said.classes(add="text-amber-9" if why else "text-green-8", remove="text-green-8" if why else "text-amber-9")
+
+  async def open_tab(self, what):
+    """Open of a web link on the same machine: the app's real address (with its token) in a new tab of this browser;
+    shown nowhere. Not opened (a blocker of popups): said here, with what to do"""
+    from .clipboard import NotConnected, run_secret
+    found = await self.view.core.link_copy(self.link_id, what)
+    if self.closed:
+      return
+    if found is None or found[0] is None: # (gone, or its address not there any more: the app says why)
+      tell(found[1] if found is not None else links.GONE if self.link() is None else NOT_THERE, "warning")
+      return
+    try:
+      answer = await run_secret(OPEN_TAB % json.dumps(found[0]))
+      why = "" if answer else NO_ANSWER if answer is None else "a blocker of popups, perhaps"
+    except NotConnected:
+      why = NOT_CONNECTED
+    if why and not self.closed:
+      tell(TAB_NOT_OPENED.format(why=why), "warning")
 
   async def set_up_helper(self):
     with self.dialog: # (not where its button is: the commands are drawn anew when the relay changes, and what was opened there goes with them)

@@ -431,7 +431,7 @@ A shell or drive of the cluster for your own terminal or file manager, through a
 it is still valid (until when; its relay's end if that comes first, e.g. pinggy's hour), its state, logins, the
 password and slurp's host key, and the commands for your machine (Linux, macOS, Windows, PuTTY/WinSCP, ssh config),
 each with Copy. **New password** (the old one stops working), **Extend lifetime…** (how much longer: 1 hour, 2, 4, 8, 12 hours, a day, two, a week; added to its end), **Revoke** (no more logins, sessions end).
-A web link through Cloudflare or Tailscale has only its address (no password): Revoke ends the tunnel, the address with it.
+A web link through Cloudflare or Tailscale, or on the same machine, has only its address (no password): Revoke ends the tunnel, the address with it.
 
 **On your Windows computer** (password links): the slurp helper opens the link with one click. **Open on my
 computer** (slurp in your browser) hands it to the browser, which starts the helper; **Copy helper link** for Win+R
@@ -555,7 +555,9 @@ traffic, but anyone who has the command and the password can log in until the li
 go through **Cloudflare**: a public https address that opens in any browser, nothing to install, no password (the
 address is the key; Cloudflare can read what passes). Through **Tailscale** a link stays in your tailnet: a shell or
 a drive listens on the machine's tailnet address; a web link gets an address there (a Tailscale Service, the machine's
-name, or its tailnet address: **Way**). Tailscale must be installed and logged in on the machine slurp runs on.
+name, or its tailnet address: **Way**). Tailscale must be installed and logged in on the machine slurp runs on. On the **same
+machine** (a browser on the machine slurp runs on) a web link is its address at localhost: no ssh, no password, no relay;
+the link window's **Open** opens it in a browser there (made in the terminal: at once).
 """),
   "DriveScreen": ("Map a directory", """
 A directory of the cluster as a drive (Map a directory…, `F`): **on the machine slurp runs on** (sshfs through the tab's session,

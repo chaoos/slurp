@@ -2033,6 +2033,7 @@ class Slurp(TransfersTab, App):
     for l in self.web_links():
       if l.open() or l.live_sessions:
         lines.append((f"web link {l.id} via Cloudflare ({l.public_host or 'starting'})" if l.cloudflare else
+                      f"web link {l.id} on this machine ({l.address()})" if l.local else
                       f"web link {l.id} via Tailscale ({l.public_host or 'starting'})" if l.by_address else
                       f"web link {l.id} via {l.relay_host}: {l.logins} logins, {len(l.live_sessions)} open")
                      + (f", until {datetime.fromtimestamp(l.expires):%H:%M}" if l.expires else ""))

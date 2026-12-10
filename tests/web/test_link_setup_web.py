@@ -59,7 +59,7 @@ def test_a_web_links_setup(check, core, windows, cloudflared):  # noqa: F811
           intro(dialog).startswith("This slurp in your browser, from anywhere: an ssh tunnel through the relay") and "  2. It says that the tunnel is open" in intro(dialog)
           and "  3. Open the URL in your browser: slurp's web UI, as this page (beside slurp's terminal" in intro(dialog)
           and "this terminal" not in words and "this very screen" not in words and "while this one is" not in words, intro(dialog))
-    check("…its relays: Tailscale and Cloudflare too; any number of logins; what a web link gives", list(relays(dialog).options)[:4] == ["direct", "tailscale", "cloudflare", "sshj"]
+    check("…its relays: the same machine, Tailscale and Cloudflare too; any number of logins; what a web link gives", list(relays(dialog).options)[:5] == ["local", "direct", "tailscale", "cloudflare", "sshj"]
           and relays(dialog).value == "sshj" and field(dialog, "Logins").value == 0
           and "gets this slurp itself, with all its tabs, shells and drives as you on the cluster" in warning(dialog)[0], (relays(dialog).options, warning(dialog)[0]))
     # ---- Cloudflare

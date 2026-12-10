@@ -349,7 +349,7 @@ class LinkCommands:
     if download and options.get("download") is not True:
       return {"ask": "download", "question": await asyncio.to_thread(LV.download_question)}
     by_key = options.get("by_key") is True
-    if by_key and relay != share.CLOUDFLARE and not (kind == "web" and share.parse_relay(relay)[0] == share.TAILSCALE) and LV.key_refusal(text["key"].strip()):
+    if by_key and relay not in (share.CLOUDFLARE, share.LOCAL) and not (kind == "web" and share.parse_relay(relay)[0] == share.TAILSCALE) and LV.key_refusal(text["key"].strip()):
       return {"error": LV.KEY_REFUSAL}
     read_only = kind == "drive" and options.get("read_only") is True
     server, dirs = "", []

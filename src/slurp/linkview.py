@@ -29,6 +29,7 @@ def plain(parts):
 # ---- the setup
 # the relay choices of the setup panel: (id, label, what it is in short); the details below when chosen
 RELAYS = [
+  ("local", "same machine", "the browser runs on the machine slurp runs on: localhost, nothing between"), # (web links only)
   ("direct", "direct", "no relay: your machine reaches the machine slurp runs on"),
   ("tailscale", "Tailscale", "your tailnet: only your own devices, no third party"),
   ("cloudflare", "Cloudflare", "an HTTPS address, nothing on your side, no account"), # (web links only)
@@ -85,6 +86,13 @@ CLOUDFLARE_NOTE = (
   "~/.local/share/slurp/bin, unless one is on PATH or set in the config (\"cloudflared\").\n"
   "• Your site's rules may not allow access through third-party services.")
 
+LOCAL_NOTE = (
+  "Same machine: the browser runs on the machine slurp runs on ({host}). It opens this slurp's web view at "
+  "localhost (http://localhost:<its port>/?token=…) itself: no ssh, no password, no relay, nothing else listens.\n"
+  "• The address with its token is the key: whoever on this machine has it (another user too: localhost is the "
+  "machine's) gets this slurp itself, with all its tabs, shells and drives. Revoke the link when done.\n"
+  "• Elsewhere (your own computer, while slurp runs on a cluster) this address leads nowhere: take direct or a relay.")
+
 WEB_INTRO = ("This slurp in your browser, from anywhere: an ssh tunnel through the relay (only to the web view, nothing "
              "else), then a URL. How it goes, once the link is made:\n"
              "  1. On your machine, paste the ssh command of the link into a terminal (cmd or PowerShell on Windows) and "
@@ -114,9 +122,19 @@ WEB_UI_INTRO_TAILSCALE = ("This slurp in your browser, on your devices in your t
                           "at the same time). With /terminal in place of / it shows this very screen instead: one view is "
                           "active at a time, so while this one is, the browser shows a lock screen with Take over.")
 
+WEB_INTRO_LOCAL = ("This slurp in a browser on this very machine: once the link is made, it shows an address at "
+                   "localhost; open it in a browser here (Open does). It shows this same slurp: one view is active at a "
+                   "time, so while this one is, the browser shows a lock screen with Take over.")
+WEB_UI_INTRO_LOCAL = ("This slurp in a browser on this very machine: once the link is made, it shows an address at "
+                      "localhost; open it in a browser here (Open does): slurp's web UI, beside this terminal (both work "
+                      "at the same time). With /terminal in place of / it shows this very screen instead: one view is "
+                      "active at a time, so while this one is, the browser shows a lock screen with Take over.")
+
 def web_intro(cloudflare, web_ui):
   """What the Web dialog says about how it goes (web_ui: the URL opens the web UI); cloudflare: True (through
-  Cloudflare), "tailscale" (through Tailscale), False (through an SSH relay)"""
+  Cloudflare), "tailscale" (through Tailscale), "local" (on the same machine), False (through an SSH relay)"""
+  if cloudflare == "local":
+    return WEB_UI_INTRO_LOCAL if web_ui else WEB_INTRO_LOCAL
   if cloudflare == "tailscale":
     return WEB_UI_INTRO_TAILSCALE if web_ui else WEB_INTRO_TAILSCALE
   if web_ui:
@@ -191,7 +209,7 @@ def relay_choice(relay):
     return ("sshj", "") if rest == share.PUBLIC_RELAY else ("custom", f"sshj://{rest}")
   if kind == "sshreach":
     return "sshreach", rest
-  if kind in ("serveo", "pinggy", share.CLOUDFLARE):
+  if kind in ("serveo", "pinggy", share.CLOUDFLARE, share.LOCAL):
     return kind, ""
   if kind == share.TAILSCALE:
     return "tailscale", rest
@@ -201,7 +219,7 @@ def relay_setting(kind=None):
   """The relay last used (web links: their own, as only they can go through Cloudflare)"""
   config = load_config()
   relay = (config.get("link_relay_web") if kind == "web" else None) or config.get("link_relay") or share.DEFAULT_RELAY
-  if kind != "web" and share.parse_relay(relay)[0] == share.CLOUDFLARE:
+  if kind != "web" and share.parse_relay(relay)[0] in (share.CLOUDFLARE, share.LOCAL):
     return share.DEFAULT_RELAY
   if kind != "web" and share.parse_relay(relay)[0] == share.TAILSCALE: # (a way: web links only)
     return share.TAILSCALE
@@ -361,8 +379,8 @@ def setup_values(kind):
           "host": host, "port": port, "fqdn": socket.getfqdn()}
 
 def relay_choices(kind):
-  """The relays a link of that kind can take (Cloudflare: web links only)"""
-  return [r for r in RELAYS if r[0] != "cloudflare" or kind == "web"]
+  """The relays a link of that kind can take (Cloudflare, the same machine: web links only)"""
+  return [r for r in RELAYS if r[0] not in ("cloudflare", "local") or kind == "web"]
 
 def relay_from(chosen, custom="", sshreach="", host="", port="", fqdn=None, tailscale=""):
   """The relay setting of the link to make, from the choice (an id of RELAYS) and its fields (direct: host and port;
@@ -376,6 +394,8 @@ def relay_from(chosen, custom="", sshreach="", host="", port="", fqdn=None, tail
     if not works:
       raise ValueError(plain(parts).rsplit("\n", 1)[-1])
     return relay
+  if chosen == "local":
+    return share.LOCAL
   if chosen == "cloudflare":
     from .links import cloudflare
     if cloudflare.available():
@@ -408,7 +428,7 @@ def shown_fields(chosen, kind=None):
   """Which rows a setup shows for the relay chosen: {"direct", "sshreach", "custom", "tailscale" (a web link's way):
   its fields; "ssh": Logins and Login with (Cloudflare, Tailscale's web links: no logins, no password; the address is
   the key)}"""
-  address = chosen == "cloudflare" or chosen == "tailscale" and kind == "web"
+  address = chosen in ("cloudflare", "local") or chosen == "tailscale" and kind == "web"
   return {"direct": chosen == "direct", "sshreach": chosen == "sshreach", "custom": chosen == "custom",
           "tailscale": chosen == "tailscale" and kind == "web", "ssh": not address}
 
@@ -423,6 +443,8 @@ def warning_text(relay, kind):
   rtype, rest = share.parse_relay(relay)
   if rtype == share.CLOUDFLARE:
     return one(CLOUDFLARE_NOTE, "yellow")
+  if rtype == share.LOCAL:
+    return one(LOCAL_NOTE.format(host=socket.gethostname()), "dim")
   if share.is_public(relay):
     return one(PUBLIC_INTRO[rtype].format(relay=rest) + "\n" + PUBLIC_POINTS.format(what=what), "yellow")
   if rtype == share.DIRECT:
@@ -477,7 +499,7 @@ def new_link(kind, what, tab, argv, read_only_argv=None, relay=share.DEFAULT_REL
   """The link of a setup (not started: ShareManager.create does that). uses: 1, or 0: any number; expiry: seconds, -1:
   until slurp quits; by_key: it logs in with the public key (not through Cloudflare); web: (port, token) of the web
   view. ValueError: the key is none"""
-  by_key = bool(by_key) and relay != share.CLOUDFLARE and not (kind == "web" and share.parse_relay(relay)[0] == share.TAILSCALE)
+  by_key = bool(by_key) and relay not in (share.CLOUDFLARE, share.LOCAL) and not (kind == "web" and share.parse_relay(relay)[0] == share.TAILSCALE)
   key = (key or "").strip()
   if by_key and key_refusal(key):
     raise ValueError(KEY_REFUSAL)
@@ -505,6 +527,44 @@ def keep_relay(kind, chosen, relay):
     update_config(**{key: relay}, link_relay_custom=relay)
   elif relay != relay_setting(kind):
     update_config(**{key: relay})
+
+OPEN_TIP = "open it in a browser on the machine slurp runs on"
+OPENED = "opened in a browser on this machine"
+NOT_OPENED = "not opened in a browser here ({why}): copy the address from the link's window into a browser on this machine"
+
+def open_here(url):
+  """Open a URL in a desktop browser on the machine slurp runs on (a web link on the same machine) -> None, or why
+  not. Only a desktop's opener (xdg-open, gio, open, the shell of Windows): never a browser of the terminal (no
+  display: none), which would take slurp's own screen. Waits for the opener a moment: not on an event loop"""
+  import os
+  import shutil
+  import subprocess
+  import sys
+  if sys.platform.startswith("win"):
+    try:
+      os.startfile(url)
+    except OSError as e:
+      return str(e)
+    return None
+  if sys.platform == "darwin":
+    argv = ["open", url]
+  else:
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+      return "no desktop on this machine: no display"
+    opener = shutil.which("xdg-open")
+    argv = [opener, url] if opener else ["gio", "open", url] if shutil.which("gio") else None
+    if argv is None:
+      return "neither xdg-open nor gio is installed"
+  try:
+    proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            start_new_session=True)
+  except OSError as e:
+    return f"cannot run {argv[0]}: {e}"
+  try:
+    code = proc.wait(timeout=10)
+  except subprocess.TimeoutExpired: # (still at it: the browser comes)
+    return None
+  return None if code == 0 else f"{os.path.basename(argv[0])} failed (exit {code})"
 
 def no_link(why):
   return f"cannot create the link: {why}"
@@ -603,6 +663,7 @@ def link_state(link, now=None):
   # (the way it went: "ready, via ssh-j.com" while it is up, "closed, was via ssh-j.com" after)
   route = (f"at https://{link.public_host} (Cloudflare)" if link.cloudflare and link.public_host else
            "through Cloudflare" if link.cloudflare else
+           f"at {link.address()} (this machine)" if link.local else
            f"at {link.address()} (Tailscale: {TAILSCALE_WAYS.get(link.way, link.way)})" if link.by_address and link.public_host else
            f"at {link.relay_host} port {link.port} (Tailscale)" if link.tailscale and link.public_host else
            "through Tailscale" if link.tailscale else

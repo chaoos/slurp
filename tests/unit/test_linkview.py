@@ -20,8 +20,8 @@ def session(l, sid="s1", kind="shell", **kw):
 
 def test_setup_relay(check, monkeypatch, tmp_path):
   monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-  check("the relays a kind can take: Cloudflare for web links only", "cloudflare" not in [r[0] for r in LV.relay_choices("shell")]
-        and [r[0] for r in LV.relay_choices("web")][:3] == ["direct", "tailscale", "cloudflare"])
+  check("the relays a kind can take: Cloudflare and the same machine for web links only", not {"cloudflare", "local"} & {r[0] for r in LV.relay_choices("shell")}
+        and [r[0] for r in LV.relay_choices("web")][:4] == ["local", "direct", "tailscale", "cloudflare"])
   check("the choice of a setting", [LV.relay_choice(r) for r in ("ssh-j.com", "sshj://my.host", "direct://h:22", "me@relay", "sshreach://u@fw1.sshreach.me:1", "pinggy")]
         == [("sshj", ""), ("custom", "sshj://my.host"), ("direct", ""), ("custom", "me@relay"), ("sshreach", "u@fw1.sshreach.me:1"), ("pinggy", "")])
   check("the relay of a choice and its fields", LV.relay_from("sshj") == "ssh-j.com" and LV.relay_from("direct", host="login.example.org", port="2222") == "direct://login.example.org:2222"

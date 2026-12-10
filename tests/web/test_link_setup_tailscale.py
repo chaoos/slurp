@@ -61,7 +61,7 @@ def test_a_web_link_through_tailscale(check, core, windows, fake):  # noqa: F811
     came_through(user, server, "weblink1")
     click(control_of(user).web) # (This slurp in your browser…)
     dialog = await opened(user, core)
-    check("Tailscale among the relays, after direct; the way not shown for another relay", list(relays(dialog).options)[:2] == ["direct", "tailscale"]
+    check("Tailscale among the relays, after direct; the way not shown for another relay", list(relays(dialog).options)[:3] == ["local", "direct", "tailscale"]
           and "Way" not in fields_shown(dialog), (relays(dialog).options, fields_shown(dialog)))
     relays(dialog).value = "tailscale"
     text, classes, public = warning(dialog)

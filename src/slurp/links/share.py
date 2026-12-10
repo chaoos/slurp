@@ -37,6 +37,8 @@ The session stays SSH encrypted from the client to slurp; the relay only passes 
   tailscale.py): the user's tailnet, to their own devices only, no third party. A web link: the browser opens an
   address in the tailnet (a Tailscale Service, the machine's name or its tailnet address) with the web view's token;
   a shell or a drive: slurp's SSH server listens on the machine's tailnet address, the client connects to its name.
+- "local" (web links only, the same machine): the browser runs on the machine slurp runs on: it opens the web view at
+  http://localhost:<its port> with the link's token itself, no SSH, no tunnel, nothing else listens.
 
 Everything here runs on the event loop of the app; the app gets events (logins, failures, ...) by a callback."""
 
@@ -71,8 +73,9 @@ PINGGY = "free.pinggy.io"
 RELAY_LIMITS = {"pinggy": 60 * 60} # seconds a relay keeps a tunnel (pinggy's free one: an hour, then a new address)
 DIRECT = "direct" # (a "relay" setting: no relay, the client connects to this machine itself)
 CLOUDFLARE = "cloudflare" # (web links only: a Cloudflare quick tunnel to the web view, an HTTPS address; see cloudflare.py)
+LOCAL = "local" # (web links only: a browser on this very machine opens the web view at http://localhost:<its port>)
 TAILSCALE = "tailscale" # (the user's tailnet: a web link's address in it, or a shell's and a drive's; see tailscale.py)
-STRAIGHT = ("direct", "pinggy", "sshreach", "cloudflare", "tailscale") # (relay types the client connects to without a jump: a host and a port)
+STRAIGHT = ("direct", "pinggy", "sshreach", "cloudflare", "tailscale", "local") # (relay types the client connects to without a jump: a host and a port)
 DEFAULT_RELAY = PUBLIC_RELAY
 MAX_FAILURES = 5          # wrong passwords (or keys) until a link is locked
 LINK_USER = "slurp"       # the user name in the commands (any name is accepted)
@@ -125,12 +128,15 @@ def host_alias():
 def parse_relay(relay):
   """("ssh-j", host), ("serveo", host), ("pinggy", host), ("sshreach", "user@server:port"), ("openssh", destination)
   or ("direct", "host[:port]" or "") for a relay setting ("ssh-j.com", "sshj://host", "serveo.net", "pinggy",
-  "sshreach://user@server:port", "user@host", "direct", "direct://host:port" ...)"""
+  "sshreach://user@server:port", "user@host", "direct", "direct://host:port" ...); ("local", "localhost") for
+  "local" (a web link on this very machine)"""
   relay = (relay or DEFAULT_RELAY).strip()
   if relay == DIRECT or relay.startswith(DIRECT + "://"):
     return DIRECT, relay.removeprefix(DIRECT).removeprefix("://").strip("/")
   if relay in (CLOUDFLARE, "trycloudflare.com"):
     return CLOUDFLARE, "trycloudflare.com"
+  if relay in (LOCAL, "localhost"):
+    return LOCAL, "localhost"
   if relay == TAILSCALE or relay.startswith(TAILSCALE + "://"):
     return TAILSCALE, relay.removeprefix(TAILSCALE).removeprefix("://").strip("/")
   if relay in ("serveo", SERVEO):
@@ -396,6 +402,8 @@ class Link:
     kind = self.relay_type
     if kind == DIRECT or kind == TAILSCALE and self.kind != "web":
       return self.relay_host, self.port
+    if kind == LOCAL:
+      return "localhost", self.web_port
     if kind in ("pinggy", CLOUDFLARE, TAILSCALE):
       return self.public_host, self.relay_port
     if kind == "sshreach":
@@ -411,13 +419,20 @@ class Link:
     return self.relay_type == CLOUDFLARE
 
   @property
+  def local(self):
+    """A web link on this very machine: the browser opens the web view at localhost itself (url()), nothing between"""
+    return self.relay_type == LOCAL
+
+  @property
   def by_address(self):
-    """A web link that the browser opens at an address of its own (url()), no SSH: Cloudflare's, Tailscale's; its
-    token is the key"""
-    return self.relay_type == CLOUDFLARE or self.relay_type == TAILSCALE and self.kind == "web"
+    """A web link that the browser opens at an address of its own (url()), no SSH: Cloudflare's, Tailscale's, the web
+    view's own on localhost (local); its token is the key"""
+    return self.relay_type in (CLOUDFLARE, LOCAL) or self.relay_type == TAILSCALE and self.kind == "web"
 
   def address(self):
     """A web link's own address (by_address): scheme, host and port"""
+    if self.local:
+      return f"http://localhost:{self.web_port}"
     if self.cloudflare:
       return f"https://{self.public_host}"
     port = self.relay_port
@@ -497,6 +512,11 @@ def client_commands(link, web_ui=True):
     return [("Open in your browser (anywhere: nothing to install, no password)", link.url(),
              "the address is the key: whoever has it gets this slurp, until you revoke the link or it expires. Each "
              "new tunnel (also after a lost one) has a new address: copy it again then" + beside),
+            *([(TERMINAL_PAGE[0], link.url("/terminal"), TERMINAL_PAGE[1])] if web_ui else [])]
+  if link.local:
+    return [("Open in your browser (on the machine slurp runs on: no password)", link.url(),
+             "the address with its token is the key: whoever on this machine has it gets this slurp, until you revoke "
+             "the link or it expires" + beside),
             *([(TERMINAL_PAGE[0], link.url("/terminal"), TERMINAL_PAGE[1])] if web_ui else [])]
   if link.by_address: # (Tailscale)
     return [("Open in your browser (on a device in your tailnet: no password)", link.url(),
@@ -605,6 +625,8 @@ class ShareManager:
     """Start a link: its server and its relay tunnel (in the background)"""
     if link.cloudflare and link.kind != "web":
       raise ValueError("Cloudflare carries the web view only (shells and drives need an SSH relay)")
+    if link.local and link.kind != "web":
+      raise ValueError("the same machine is a way of a web link only (shells and drives need ssh: direct or a relay)")
     if link.by_address:
       link.uses, link.auth = None, "token" # (no logins to count: the address with its token opens it)
     elif asyncssh is None:
@@ -623,6 +645,9 @@ class ShareManager:
   async def _run(self, link):
     if link.cloudflare:
       await self._cloudflare(link)
+      return
+    if link.local:
+      await self._local_web(link)
       return
     if link.by_address:
       await self._tailscale_web(link)
@@ -849,6 +874,17 @@ class ShareManager:
   def web_done(self, link):
     """A web link's way in may go: nothing is left of it, and its pages were told (they hear it through it)"""
     return link.finished and (link.web_ended or self.end_web is None)
+
+  async def _local_web(self, link):
+    """A web link on this very machine: its address is the web view's own on localhost, ready at once; nothing to
+    start or keep up (its token, which the holder ends with it, is the key)"""
+    link.relay_state, link.relay_error = "ready", ""
+    audit(f"link {link.id}: on this machine, at {link.address()}")
+    self.events("relay", link, None, "")
+    while not self.web_done(link):
+      await asyncio.sleep(1)
+    link.relay_state = "closed"
+    self.events("relay", link, None, "")
 
   def relay_broken(self, link, error):
     link.relay_state, link.relay_error = "broken", error

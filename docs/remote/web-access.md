@@ -54,6 +54,15 @@ HTTP/2 over TCP (port 7844), as QUIC (UDP) is often blocked: on Alps
 (daint) it is. The web links remember their relay apart from shells and
 drives (`link_relay_web`).
 
+**On the same machine** (the relay *same machine*, for web links only), when the browser runs on the machine slurp
+runs on (your desktop or laptop): the link is the web view's own address, `http://localhost:<port>/?token=…`. No ssh,
+no password, no relay, and nothing else listens. Made in the terminal, slurp opens it at once in a browser of the
+desktop there (`xdg-open`, `open` on macOS; never a browser in the terminal: without a display it says so, and the
+address is in the link window to copy); the link window's **Open** opens it again (in the web UI: in a new tab of that
+browser). The address with its token is the key: whoever on that machine has it gets this slurp (localhost is the
+whole machine's, other users' too), until you revoke the link or it expires. Elsewhere, such as your own computer
+while slurp runs on a cluster, the address leads nowhere: take *direct* or a relay.
+
 **Through Tailscale** (the relay *Tailscale*), when the machine slurp runs on is in your tailnet (Tailscale installed
 and logged in there; you install it, slurp does not, and without it the setup panel says how): the link window shows an
 address in your tailnet with the token, to open in a browser on one of your devices in it. No ssh, no password, no

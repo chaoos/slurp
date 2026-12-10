@@ -359,7 +359,7 @@ class LinkSetupScreen(ModalScreen):
       row.display = shown["ssh"]
     self.query_one("#setup-key", TextArea).display = shown["ssh"] and self.query_one("#setup-auth-key", RadioButton).value
     if self.kind == "web":
-      self.query_one("#setup-web-intro", Static).update(web_intro("tailscale" if chosen == "tailscale" else chosen == "cloudflare", web_ui_on(self.app)))
+      self.query_one("#setup-web-intro", Static).update(web_intro(chosen if chosen in ("tailscale", "local") else chosen == "cloudflare", web_ui_on(self.app)))
     widget = self.query_one("#setup-warning", Static)
     parts, public, _relay = LV.setup_warning(self.kind, chosen, **self.fields()) # (not valid: what the choice is, then what is wrong)
     widget.update(rich(parts))
@@ -422,6 +422,8 @@ class LinkSetupScreen(ModalScreen):
     except Exception as e:
       self.notify(LV.no_link(e), severity="error")
       return
+    if link.local: # (the same machine: opened in a browser here at once; its window has it too)
+      open_here(self.app, link)
     self.dismiss(link)
 
   @on(Button.Pressed, "#setup-cancel")
@@ -429,6 +431,15 @@ class LinkSetupScreen(ModalScreen):
     if event is not None:
       event.stop()
     self.dismiss(None)
+
+def open_here(app, link):
+  """A web link on the same machine, opened in a desktop browser on this machine (linkview.open_here): said when not"""
+  from ...cluster.remote import in_background
+  url = link.url()
+  def done(why):
+    if why:
+      app.notify(LV.NOT_OPENED.format(why=why), severity="warning", timeout=10)
+  in_background(app, lambda: LV.open_here(url), done, group="web-link", connection=None)
 
 def link_times(link, now=None):
   """(started, valid) of a link in words (linkview.link_times), as Texts"""
@@ -528,6 +539,8 @@ class LinkScreen(ModalScreen):
     for what, title, shown, note in LV.link_commands(link, web_ui_on(self.app)):
       widgets.append(Vertical(Static(title, classes="lv-command-title", markup=False),
                               Horizontal(Static(shown, classes="lv-command-text", markup=False),
+                                         *([Button("Open", classes="lv-open", name=what, compact=True, tooltip=LV.OPEN_TIP)]
+                                           if link.local and what.startswith("command ") else []),
                                          Button(icons.label("copy", "Copy"), classes="lv-copy", name=what, compact=True)),
                               *([] if what == "password" else [Static(note, classes="lv-command-note", markup=False)]), classes="lv-command"))
     box.mount_all(widgets)
@@ -538,6 +551,17 @@ class LinkScreen(ModalScreen):
     found = LV.copy_text(self.link, event.button.name, web_ui_on(self.app))
     if found is not None:
       copy_text(self.app, *found)
+
+  @on(Button.Pressed, ".lv-open")
+  def open_pressed(self, event):
+    """Open of a web link on the same machine: its address in a browser on this machine"""
+    event.stop()
+    found = LV.copy_text(self.link, event.button.name, web_ui_on(self.app))
+    if found is not None:
+      from ...cluster.remote import in_background
+      def done(why):
+        self.app.notify(LV.NOT_OPENED.format(why=why) if why else LV.OPENED, severity="warning" if why else "information", timeout=10)
+      in_background(self.app, lambda: LV.open_here(found[0]), done, group="web-link", connection=None)
 
   @on(Button.Pressed, "#lv-helper-open")
   def helper_open(self, event):

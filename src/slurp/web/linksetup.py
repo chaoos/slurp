@@ -29,6 +29,11 @@ WEB_TAILSCALE = ("This slurp in your browser, on your devices in your tailnet: o
                  "terminal: both work at the same time). With /terminal in place of / it shows slurp's terminal itself "
                  "instead: one view of that is active at a time, so while another one is, the browser shows a lock "
                  "screen with Take over.")
+WEB_LOCAL = ("This slurp in a browser on this very machine (the one slurp runs on): once the link is made, its window "
+             "has an address at localhost: Open opens it in this browser, or copy it into another one on this machine: "
+             "slurp's web UI, as this page (beside slurp's terminal: both work at the same time). With /terminal in "
+             "place of / it shows slurp's terminal itself instead: one view of that is active at a time, so while "
+             "another one is, the browser shows a lock screen with Take over.")
 CREATING = "creating the link…"
 FIELD = "dense outlined stack-label"
 WIDE = "width: min(104ch, 96vw); max-width: 96vw"
@@ -39,7 +44,9 @@ BORDERS = {True: "1px solid var(--s-warn)", False: "1px solid var(--s-line)"} # 
 def web_intro(intro, cloudflare):
   """What the setup of a web link says about how it goes, in a browser: the terminal's (intro: core.link_setup's,
   through a relay) with the web's own third step, or the web's text for Cloudflare (cloudflare True), for Tailscale
-  (cloudflare "tailscale")"""
+  (cloudflare "tailscale"), for the same machine ("local")"""
+  if cloudflare == "local":
+    return WEB_LOCAL
   if cloudflare == "tailscale":
     return WEB_TAILSCALE
   if cloudflare:
@@ -185,8 +192,8 @@ class LinkSetup:
             "tailscale": (self.way.value or "") if self.kind == "web" else ""}
 
   def address_kind(self, chosen):
-    """What the web intro is of: True (Cloudflare), "tailscale", False (an SSH relay)"""
-    return "tailscale" if chosen == "tailscale" else chosen == "cloudflare"
+    """What the web intro is of: True (Cloudflare), "tailscale", "local" (the same machine), False (an SSH relay)"""
+    return chosen if chosen in ("tailscale", "local") else chosen == "cloudflare"
 
   def relay_warning(self):
     """(parts, public, the relay or "": not valid) of the relay chosen and its fields (linkview.setup_warning)"""
@@ -218,7 +225,7 @@ class LinkSetup:
     self.fields["custom"].visible = shown["custom"]
     self.fields["sshreach"].visible = shown["sshreach"]
     self.fields["host"].visible = self.fields["port"].visible = shown["direct"]
-    for element in (self.uses, self.auth_label, self.auth): # (Cloudflare, Tailscale's web link: no logins, no password; the address is the key)
+    for element in (self.uses, self.auth_label, self.auth): # (Cloudflare, Tailscale's web link, the same machine: no logins, no password; the address is the key)
       element.visible = shown["ssh"]
     self.key.visible = shown["ssh"] and self.auth.value == "key"
     if self.intro is not None:
