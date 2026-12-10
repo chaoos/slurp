@@ -12,6 +12,7 @@ from rich.text import Text
 from textual import on
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.css.query import NoMatches
 from textual.widgets import Button, DataTable, Input, Label, Markdown, OptionList, ProgressBar, Select, Static
 from textual.widgets.option_list import Option
 from textual.worker import get_current_worker
@@ -71,8 +72,11 @@ def categories_changed(cluster):
   show them at once, not with their next reload"""
   for screen in list(OPEN):
     if screen.checks_tab is cluster and screen.is_attached:
-      screen.show_job()
-      screen.show_notes()
+      try:
+        screen.show_job()
+        screen.show_notes()
+      except NoMatches: # (closed, Textual takes it apart: still attached, its widgets already gone)
+        pass
 
 
 class JobScreen(SplitScreen):

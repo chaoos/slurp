@@ -79,5 +79,18 @@ def test_the_job_window_follows_other_views(check, home, monkeypatch):
         await pilot.pause(0.2)
       check("chosen here, the refresh before its Changed: the choice stays, no query again and again",
             every.value == chosen and screen.memory["every"] == chosen and len(set(dues)) == 1, (every.value, screen.memory["every"], dues))
+      # closed: while Textual takes the window apart (still attached, its widgets going), a change of the tab's jobs (a
+      # reload) does not draw it (it raised NoMatches, CI's e2e test_array_window)
+      app.close_view(next(v for v in cluster.view.views if v.key == f"job {job.jid}"))
+      errors = []
+      for _ in range(200):
+        try:
+          app.jobs_changed(cluster)
+        except Exception as e:
+          errors.append(repr(e))
+        if not screen.is_attached:
+          break
+        await asyncio.sleep(0.001)
+      check("closing: a change of the tab's jobs leaves the window alone", not errors and not screen.is_attached, errors[:2])
       await pilot.press("q")
   asyncio.run(main())
