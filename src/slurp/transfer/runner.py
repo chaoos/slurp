@@ -64,9 +64,9 @@ function write(phase) {
 }
 /^Number of files:/ { stats = 1 }
 stats || /^total size is / { print >> "log"; next }
-/^ *[0-9][0-9,.]* +[0-9]+% / {
+/^ *[0-9][0-9,.]*B? +[0-9]+% / {
   split($0, f, " ")
-  bytes = f[1]; gsub(/[,.]/, "", bytes); pct = f[2]; sub(/%/, "", pct); rate = f[3]; eta = f[4]
+  bytes = f[1]; gsub(/[^0-9]/, "", bytes); pct = f[2]; sub(/%/, "", pct); rate = f[3]; eta = f[4]
   if (match($0, /xfr#[0-9]+/)) xfr = substr($0, RSTART + 4, RLENGTH - 4)
   if (match($0, /-chk=[0-9]+\/[0-9]+/)) { s = substr($0, RSTART + 5, RLENGTH - 5); split(s, c, "/"); left = c[1]; checked = c[2] }
   write("copying")
