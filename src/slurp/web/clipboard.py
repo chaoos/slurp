@@ -131,6 +131,8 @@ def copy_button(work, tip, label="", props=None, testid=None):
     button.props(f'data-testid="{testid}"')
   if tip:
     button.tooltip(tip)
+  if not label: # (an icon alone has no name for a screen reader, nor for a test: its tooltip's words)
+    button._props["aria-label"] = tip or "copy"
   return button
 
 
