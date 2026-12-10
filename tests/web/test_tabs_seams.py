@@ -284,7 +284,7 @@ def test_no_typed_secret_anywhere(check, core, monkeypatch, tmp_path, written, c
     # ---- the tab's login, in this browser (it asked)
     core.login = {"session": 7, "snapshot": b"\x1b[2J(eiger) Enter passphrase: ", "size": (80, 24), "done": False, "code": None, "title": "SSH login: eiger"}
     at = next(i for i, r in enumerate(core.rows) if r["id"] == uid)
-    core.rows[at] = dict(core.rows[at], state="connecting", needs_login=False, login={"session": 7, "done": False, "code": None, "may_need_user": False})
+    core.rows[at] = dict(core.rows[at], state="connecting", wanted=True, needs_login=False, login={"session": 7, "done": False, "code": None, "may_need_user": False})
     server.push(None, "tabs", core.tabs())
     await until(core, lambda: any(isinstance(e, ui.xterm) for e in view.panels[uid].box.descendants()) and "(eiger) Enter passphrase: " in typed(written), 3)
     login = next(e for e in view.panels[uid].box.descendants() if isinstance(e, ui.xterm))

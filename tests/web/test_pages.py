@@ -108,7 +108,7 @@ def test_connect_and_the_login(check, core, monkeypatch):
     check("Connect: the app connects the tab", ok, core.calls)
     core.login = {"session": 7, "snapshot": b"\x1b[2J(jureca) Password: ", "size": (80, 24), "done": False, "code": None,
                   "title": "SSH login: jureca"}
-    core.rows[2] = dict(core.rows[2], state="connecting", needs_login=False,
+    core.rows[2] = dict(core.rows[2], state="connecting", wanted=True, needs_login=False,
                         login={"session": 7, "done": False, "code": None, "may_need_user": False})
     server.push(None, "tabs", core.tabs())
     await user.should_see("SSH login: jureca")
@@ -125,7 +125,7 @@ def test_connect_and_the_login(check, core, monkeypatch):
     check("the login's output as it comes", ok, written[-3:])
     core.sinks[0]("ended", 255)
     await user.should_see("ended (exit code 255)")
-    core.rows[2] = dict(core.rows[2], state="broken", needs_login=True, login={"session": 7, "done": True, "code": 255, "may_need_user": False})
+    core.rows[2] = dict(core.rows[2], state="broken", wanted=True, needs_login=True, login={"session": 7, "done": True, "code": 255, "may_need_user": False})
     server.push(None, "tabs", core.tabs())
     await user.should_see("Log in again")
     user.find("Log in again").click()
