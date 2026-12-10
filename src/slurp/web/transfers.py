@@ -206,4 +206,3 @@ class TransfersPanel(SubtabPanel):
       background_tasks.create(gone(), name="transfers no longer shown")
     except Exception:
       pass
-

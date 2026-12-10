@@ -246,4 +246,3 @@ def test_the_page_gone_while_it_asks(check, core, monkeypatch, caplog):
     check("…nothing logged as an error", not errors(caplog), errors(caplog))
   core.start = "overview"
   simulate(core, scenario)
-

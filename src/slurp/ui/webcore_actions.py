@@ -184,4 +184,3 @@ def category_facts(app, cluster):
 def category_group(viewer):
   """The workers' group of a page's ask for a category's jobs"""
   return f"category-jobs {tuple(viewer) if isinstance(viewer, (tuple, list)) else viewer!r}"
-

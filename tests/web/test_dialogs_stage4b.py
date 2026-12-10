@@ -30,4 +30,3 @@ def test_touchs_question_asks(check, core):
     await until(core, lambda: False, 0.2)
     check("Esc: as No, nothing touched", ok and not [c for c in core.calls if c[0] == "scratch_touch"])
   simulate(core, scenario)
-
