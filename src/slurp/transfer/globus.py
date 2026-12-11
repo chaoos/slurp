@@ -56,8 +56,11 @@ def available():
     return False, "needs the Python package globus-sdk (pip install \"slurp[transfers]\")"
   return S.available()
 
+_kept = {}
+
 def logged_in():
-  return S.get(TOKEN) is not None
+  """Is there a Globus login (its token in the keyring)? Asked every second by the views: kept (secrets.kept)"""
+  return S.kept(_kept, "logged in", lambda: S.get(TOKEN) is not None)
 
 def consented():
   """The collections whose consent (data_access) the login has asked for"""

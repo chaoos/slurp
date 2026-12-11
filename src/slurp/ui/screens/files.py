@@ -3,7 +3,6 @@
 import codecs
 import os
 from dataclasses import dataclass
-from datetime import datetime
 
 import humanize
 from rich.text import Text
@@ -20,12 +19,18 @@ from textual.widgets.text_area import Selection
 
 from ...state import TAIL_BYTES
 from ...cluster.remote import (
-  cluster_work, fs_getsize, fs_isdir, fs_isfile, fs_read, in_background, run_cmd, start_worker, tab_name
+  cluster_work, fs_getsize, fs_isdir, fs_isfile, fs_read, in_background, start_worker, tab_name
 )
 from ...cluster.paths import is_binary, resolve_path
 from ...cluster.storage import drive_dirs
-from ...cluster.listing import can_read, can_write, listing, local_listing, matches_name, mode_text, search, short_acl
+from ...cluster.listing import can_read, listing, local_listing, mode_text, search, short_acl
 from ...resources import icons
+from ...files import ( # noqa: F401 (also the TUI's names: neutral, the web UI's too)
+  CHUNK, DIR_COLUMNS, DIR_LIMIT, PLACE_LABELS, PREVIEW_BYTES, SEARCH_LIMIT, WINDOW, access_marks, dir_status, entry_name,
+  entry_style, expand_path, find_in, grep_offset, home_of, is_markdown, lines_before, mtime_text, next_sort,
+  offset_of_line, pager_status, part_at, pick_mtime, pick_shown, pick_status, preview_lines, read_part, search_status,
+  shell_in, shown_entries, shown_results, size_text, sorted_entries
+)
 from ..widgets import clean, ClickTable, crumb_title, PathArea
 from .base import SplitScreen
 
@@ -82,9 +87,6 @@ def open_resolved(screen, word, crumbs, bases, env, quiet=True):
       screen.notify(f"no existing file or directory named {word}", severity="warning")
   in_background(screen, lambda: resolve_path(word, bases, env) or "", opened, group="resolve")
 
-def is_markdown(path):
-  return os.path.splitext(path)[1].lower() in {".md", ".markdown", ".mdown", ".mdx"}
-
 def open_markdown(app, crumbs, path, bases=(), env=None):
   """(runs in a worker)"""
   try:
@@ -133,14 +135,6 @@ class MarkdownScreen(SplitScreen):
   def action_back(self):
     self.pop_back()
 
-PLACE_LABELS = {"HOME": "Home", "SCRATCH": "Scratch", "PROJECT": "Project", "STORE": "Store", "WORK": "Work"}
-
-def home_of(cluster):
-  """The login directory of a tab ("" while its session is not ready)"""
-  if cluster.destination:
-    return cluster.connection.home if cluster.connection and cluster.connection.ready else ""
-  return os.path.expanduser("~")
-
 def with_places(node, cluster, then):
   """then(places) with the places of a tab: [(label, path)] of its home, $SCRATCH, $PROJECT, $STORE and $WORK (those
   set on the cluster), looked up in the background the first time (then kept with the tab)"""
@@ -154,15 +148,6 @@ def with_places(node, cluster, then):
     then(cluster.places or [("Home", home)])
   in_background(node, lambda: drive_dirs(home), found, group="places", name="looking up the directories",
                 connection=cluster.connection if cluster.destination else None)
-
-def expand_path(text, home):
-  """A path typed in: ~ and ~/… are in home, a relative path is relative to home"""
-  text = text.strip()
-  if text == "~" or text.startswith("~/"):
-    text = home + text[1:]
-  elif not text.startswith("/"):
-    text = os.path.join(home, text)
-  return os.path.normpath(text)
 
 class OpenDirScreen(ModalScreen[str | None]):
   """Which directory to open (dismissed with its path, or None): the places of the tab (home first, the default) or
@@ -235,9 +220,6 @@ class OpenDirScreen(ModalScreen[str | None]):
   def action_cancel(self):
     self.dismiss(None)
 
-DIR_COLUMNS = [("name", "Name"), ("size", "Size"), ("mtime", "Modified"), ("mode", "Permissions"), ("owner", "Owner"),
-               ("you", "You"), ("acl", "ACL")]
-
 class FilePickScreen(ModalScreen[str | None]):
   """A window to choose a file of the cluster: a directory listing (Enter or a click: into a directory, or the file),
   the path to type, a filter, and for the file under the cursor its end (and what describe(path, tail) says of it);
@@ -260,7 +242,7 @@ class FilePickScreen(ModalScreen[str | None]):
   """
   BINDINGS = [Binding("escape", "cancel", "Cancel"), Binding("backspace", "up", "Up", show=False),
               Binding("r", "reload", "Reload")]
-  PREVIEW_BYTES = 4096
+  PREVIEW_BYTES = PREVIEW_BYTES
 
   def __init__(self, title, start, describe=None, chosen="", local=False, preview=True):
     super().__init__()
@@ -324,17 +306,12 @@ class FilePickScreen(ModalScreen[str | None]):
     if self.path != "/":
       table.add_row(Text("..", style="bold"), "", "", key="..")
     # (the filter is for files: a part of the name, or a pattern, run_12*.log, step_??.out; directories stay, to go on)
-    shown = [e for e in self.entries if not text or e["dir"] or matches_name(e["name"], text)]
-    shown.sort(key=lambda e: (not e["dir"], e["name"].lower()))
+    shown = pick_shown(self.entries, text)
     for e in shown:
       name = Text(e["name"] + ("/" if e["dir"] else ""), style="bold blue" if e["dir"] else "" if can_read(e) else "dim")
       size = "" if e["dir"] else humanize.naturalsize(e["size"] or 0)
-      table.add_row(name, size, datetime.fromtimestamp(e["mtime"]).strftime("%Y-%m-%d %H:%M"), key=e["name"])
-    files = sum(not e["dir"] for e in shown)
-    all_files = sum(not e["dir"] for e in self.entries)
-    self.query_one("#fp-status", Static).update(Text(
-      f"{self.path}: {files} of {all_files} files" + (f" match {text}" if text else "")
-      + " · Enter or a click: into a directory, or choose the file", style="dim"))
+      table.add_row(name, size, pick_mtime(e), key=e["name"])
+    self.query_one("#fp-status", Static).update(Text(pick_status(self.path, shown, self.entries, text), style="dim"))
     if select and select in [e["name"] for e in shown]:
       table.move_cursor(row=table.get_row_index(select))
     elif shown and self.path != "/":
@@ -388,12 +365,12 @@ class FilePickScreen(ModalScreen[str | None]):
       if tail is None:
         box.update(said)
         return
-      lines = [line for line in clean(tail).splitlines() if line.strip()][-6:]
+      lines = preview_lines(tail)
       out = Text()
       if said is not None:
         out.append_text(said if isinstance(said, Text) else Text(str(said)))
         out.append("\n")
-      out.append("\n".join(line[:200] for line in lines) or "(empty)", style="dim")
+      out.append("\n".join(lines) or "(empty)", style="dim")
       box.update(out)
     in_background(self, work, got, group="fp-preview")
 
@@ -462,19 +439,7 @@ class FilePickScreen(ModalScreen[str | None]):
 
 def access_text(entry):
   """What the user cannot do with an entry: "no read" (red), "no write" (yellow); empty if both"""
-  marks = []
-  if not can_read(entry):
-    marks.append(("no read", "bold red"))
-  if not can_write(entry):
-    marks.append(("no write", "yellow"))
-  return Text(" ").join(Text(text, style=style) for text, style in marks)
-DIR_LIMIT = 20000 # entries listed at most
-SEARCH_LIMIT = 5000 # matches of a search in the subdirectories at most
-
-def shell_in(path):
-  """The command of a shell that starts in a directory: there, then the user's login shell (its $SHELL)"""
-  return ["sh", "-c", 'cd -- "$1" || exit 1; exec "${SHELL:-/bin/sh}" -l', "sh", path]
-
+  return Text(" ").join(Text(text, style=style) for text, style in access_marks(entry))
 class DirScreen(SplitScreen):
   """Directory browser: click (or Enter) a subdirectory to enter it, a file to open it"""
   SHOW_BACK = True
@@ -552,7 +517,7 @@ class DirScreen(SplitScreen):
     """A shell in this directory, in a subtab: the login shell of the tab's cluster (or this machine's), started there"""
     cluster = self.app.cluster
     name = os.path.basename(self.path.rstrip("/")) or self.path
-    where = (cluster.name if cluster is not None and cluster.destination else "this machine")
+    where = (cluster.name if cluster is not None and cluster.destination else "the machine slurp runs on")
     self.app.open_shell(shell_in(self.path), f"shell in {name} on {where}", focus=True)
 
   @on(Button.Pressed, "#dplaces Button")
@@ -607,12 +572,7 @@ class DirScreen(SplitScreen):
     table.clear()
     if self.path != "/" and self.results is None:
       table.add_row(Text(icons.label("folder", "../"), style="bold"), "", "", "", "", "", "", key="..")
-    keys = {"name": lambda e: e["name"].lower(), "size": lambda e: e["size"] or 0, "mtime": lambda e: e["mtime"],
-            "mode": mode_text, "owner": lambda e: (e["owner"], e["group"]),
-            "you": lambda e: (can_read(e), can_write(e)), "acl": lambda e: short_acl(e["acl"])}
-    shown = self.shown()
-    shown.sort(key=keys[self.sort_column], reverse=self.sort_reverse)
-    shown.sort(key=lambda e: not e["dir"]) # directories first
+    shown = sorted_entries(self.shown(), self.sort_column, self.sort_reverse) # (directories first)
     for e in shown:
       self.add_entry(table, e)
     if current is not None:
@@ -625,19 +585,13 @@ class DirScreen(SplitScreen):
   def shown(self):
     """The entries shown: the search's matches in the subdirectories, or the listing (filtered by the search)"""
     if self.results is not None:
-      return [e for e in self.results if self.show_hidden or not os.path.basename(e["name"]).startswith(".")]
+      return shown_results(self.results, self.show_hidden)
     text = self.query_one("#dfilter", Input).value if self.query_one("#dsearch").has_class("visible") else ""
-    return [e for e in self.entries if (self.show_hidden or not e["name"].startswith(".")) and (not text.strip() or matches_name(e["name"], text))]
+    return shown_entries(self.entries, self.show_hidden, text)
 
   def add_entry(self, table, e):
-    style = "bold blue" if e["dir"] else ""
-    if os.path.basename(e["name"]).startswith(".") or not can_read(e):
-      style += " dim"
-    name = Text(icons.label(icons.file_kind(os.path.basename(e["name"]), e["dir"]), e["name"] + ("/" if e["dir"] else "") + (" @" if e["link"] else "")),
-                style=style.strip())
-    size = humanize.naturalsize(e["size"]) if e["size"] is not None else ""
-    mtime = datetime.fromtimestamp(e["mtime"]).strftime("%Y-%m-%d %H:%M:%S") if e["mtime"] else ""
-    table.add_row(name, size, mtime, Text(mode_text(e), style="bold" if e["acl"] else ""),
+    name = Text(icons.label(icons.file_kind(os.path.basename(e["name"]), e["dir"]), entry_name(e)), style=entry_style(e))
+    table.add_row(name, size_text(e), mtime_text(e), Text(mode_text(e), style="bold" if e["acl"] else ""),
                   f"{e['owner']}:{e['group']}", access_text(e), Text(short_acl(e["acl"]), style="cyan"), key=e["name"])
 
   def show_status(self, count=None):
@@ -645,29 +599,9 @@ class DirScreen(SplitScreen):
       count = len(self.shown())
     text = self.query_one("#dfilter", Input).value.strip()
     if self.results is not None:
-      status = Text(f"{count} found for '{text}' here and in the subdirectories")
-      if self.searching is not None:
-        done, left = self.searching
-        status.append(f" · searching: {done} directories looked at, {left} to go (Esc stops)", style="bold yellow")
-      elif len(self.results) >= SEARCH_LIMIT:
-        status.append(f" · stopped at {SEARCH_LIMIT}: say more precisely what you look for", style="yellow")
-      self.query_one("#dstatus", Static).update(status)
+      self.query_one("#dstatus", Static).update(Text.assemble(*search_status(count, text, self.searching, self.results)))
       return
-    status = Text(f"{count} of {len(self.entries)} entries")
-    if self.this is not None:
-      status.append(f" · {mode_text(self.this)} {self.this['owner']}:{self.this['group']}")
-      if self.this["acl"]:
-        status.append(f" · ACL {short_acl(self.this['acl'])}", style="cyan")
-      if not can_read(self.this):
-        status.append(" · you cannot list this directory", style="bold red")
-      elif not can_write(self.this):
-        status.append(" · read-only for you", style="yellow")
-    if len(self.entries) >= DIR_LIMIT:
-      status += f" (only the first {DIR_LIMIT} are listed)"
-    if text:
-      status += f" · search '{text}'"
-    status += " · following (f)" if self.following else ""
-    self.query_one("#dstatus", Static).update(status)
+    self.query_one("#dstatus", Static).update(Text.assemble(*dir_status(count, self.entries, self.this, text, self.following)))
 
   def open(self, name):
     path = os.path.dirname(self.path) if name == ".." else os.path.join(self.path, name)
@@ -683,11 +617,7 @@ class DirScreen(SplitScreen):
   @on(DataTable.HeaderSelected, "#dir")
   def sort_by(self, event):
     event.stop()
-    col = event.column_key.value
-    if col == self.sort_column:
-      self.sort_reverse = not self.sort_reverse
-    else:
-      self.sort_column, self.sort_reverse = col, col != "name"
+    self.sort_column, self.sort_reverse = next_sort(event.column_key.value, self.sort_column, self.sort_reverse)
     self.populate()
 
   def action_back(self):
@@ -811,53 +741,6 @@ class DirScreen(SplitScreen):
     self.show_hidden = not self.show_hidden
     self.populate()
 
-CHUNK = TAIL_BYTES       # a large file is read in parts of this size …
-WINDOW = 4 * TAIL_BYTES  # … and this much of it is shown at most (scrolling past its ends reads on, like less)
-
-def read_part(path, start, end, size, align=True):
-  """The bytes [start, end) of a file as whole lines (worker): from the first line start at or after start (align;
-  0: the file's start), to the last line end before end (the file's end: up to it); (start, end, data). A line longer
-  than the part is kept as it is."""
-  if start > 0 and align: # (one byte before: is start a line start already?)
-    data = fs_read(path, start - 1, end - start + 1)
-    i = data.find(b"\n")
-    if 0 <= i < len(data) - 1:
-      data, start = data[i + 1:], start + i
-    else:
-      data = data[1:]
-  else:
-    data = fs_read(path, start, end - start)
-  end = start + len(data)
-  if end < size:
-    i = data.rfind(b"\n")
-    if i >= 0:
-      data = data[:i + 1]
-      end = start + len(data)
-  return start, end, data
-
-def lines_before(path, offset):
-  """How many lines the file has before a byte offset (worker; on the cluster, without reading it here)"""
-  if offset <= 0:
-    return 0
-  res = run_cmd(["sh", "-c", 'head -c "$2" -- "$1" | wc -l', "sh", path, str(offset)], timeout=300)
-  return int(res.stdout.strip()) if res.returncode == 0 and res.stdout.strip().isdigit() else None
-
-def offset_of_line(path, line):
-  """The byte offset where a line (1: the first) starts (worker)"""
-  res = run_cmd(["sh", "-c", 'head -n "$2" -- "$1" | wc -c', "sh", path, str(max(0, line - 1))], timeout=300)
-  return int(res.stdout.strip()) if res.returncode == 0 and res.stdout.strip().isdigit() else None
-
-def grep_offset(path, term, offset, forward):
-  """The byte offset of the line start of the next match of term (case-insensitive) after offset (forward), or of the
-  last one before it; None: none (worker)"""
-  script = ('tail -c +"$(($2 + 1))" -- "$1" | grep -b -m1 -i -F -e "$3"' if forward else
-            'head -c "$2" -- "$1" | grep -b -i -F -e "$3" | tail -n 1')
-  res = run_cmd(["sh", "-c", script, "sh", path, str(offset), term], timeout=600)
-  first = res.stdout.split(":", 1)[0].strip() if res.returncode == 0 else ""
-  if not first.isdigit():
-    return None
-  return offset + int(first) if forward else int(first)
-
 class FileScreen(SplitScreen):
   """Read-only viewer for a file (with tail -f style following) or for text (optionally re-run by a refresher). A
   large file is never read as a whole: a window of it (WINDOW at most) is shown, read on in parts while scrolling past
@@ -952,23 +835,9 @@ class FileScreen(SplitScreen):
 
   def update_status(self):
     """Two lines: the file (its path and size; a long path wraps), then what is shown of it and whether it is followed"""
-    parts, head = [], ""
-    if self.path:
-      if self.file_size is None:
-        head = f"{self.path}  (not readable)" if self.decoder else f"{self.path} · loading …"
-      else:
-        head = f"{self.path}  {humanize.naturalsize(self.file_size)}"
-      if self.file_size and not self.whole:
-        share = lambda pos: f"{100 * pos / self.file_size:.0f}%"
-        where = (f"lines {self.first_line:,}–{self.first_line + max(0, self.area.document.line_count - 2):,}, "
-                 if self.first_line is not None else "")
-        parts.append(f"showing {where}{share(self.start_pos)}–{share(self.file_pos)} of it (scrolling reads on; "
-                     "g / G: start / end, :: a line or %)")
-      if self.reading:
-        parts.append("reading …")
-      parts.append("following" if self.following else "not following (f)")
-    if self.refresher:
-      parts.append("watching every 5 s" if self.watching else "w: watch, r: run again")
+    head, parts = pager_status(self.path, self.file_size, bool(self.decoder), self.first_line, self.area.document.line_count,
+                               self.start_pos, self.file_pos, self.whole, self.reading, self.following, self.refresher,
+                               self.watching)
     status = Text(head, style="bold") if head else Text()
     if parts:
       status.append(("\n" if head else "") + " · ".join(parts))
@@ -984,7 +853,11 @@ class FileScreen(SplitScreen):
     """The number of the first line shown, counted on the cluster (in the background) when it is not known"""
     start, path = self.start_pos, self.path
     def counted(n):
-      if n is None or start != self.start_pos:
+      if n is None:
+        return
+      if start != self.start_pos: # (read on meanwhile: counted again for the start now, unless it is known by then)
+        if self.first_line is None and self.start_pos > 0:
+          self.count_lines()
         return
       self.first_line = n + 1
       self.show_line_numbers()
@@ -1005,26 +878,7 @@ class FileScreen(SplitScreen):
     path = self.path
     def read():
       try:
-        size = fs_getsize(path)
-        at = None
-        if where == "line":
-          at = offset_of_line(path, value)
-          if at is None:
-            raise OSError(f"cannot find line {value}")
-          at = min(at, size)
-        elif where == "percent":
-          at = int(size * min(max(value, 0), 100) / 100)
-        elif where == "offset":
-          at = min(value, size)
-        if where == "top":
-          start, end = 0, min(size, CHUNK)
-        elif where == "end" or (at is not None and at >= size - CHUNK // 2):
-          start, end = max(0, size - CHUNK), size
-        else:
-          start = max(0, at - CHUNK // 2)
-          end = min(size, start + CHUNK)
-        start, end, data = read_part(path, start, end, size)
-        return size, start, end, data, at
+        return part_at(path, where, value)
       except OSError as e:
         return None, 0, 0, f"cannot read {path}: {e}\n".encode(), None
     def got(result):
@@ -1088,9 +942,14 @@ class FileScreen(SplitScreen):
     self.read_on()
 
   def read_before(self):
-    end, path, size = self.start_pos, self.path, self.file_size
+    end, path = self.start_pos, self.path
     def got(result):
-      self.reading = False
+      try:
+        shown(result)
+      finally: # (only now: what the insert moves would read the same part again, its answer then dropped as late)
+        self.reading = False
+      self.update_status()
+    def shown(result):
       if result is None or end != self.start_pos:
         return
       start, _end, data = result
@@ -1110,16 +969,21 @@ class FileScreen(SplitScreen):
       area.move_cursor((row + added, col))
       area.scroll_to(y=y + added, animate=False)
       self.show_line_numbers()
-      self.update_status()
     self.reading = True
-    in_background(self, lambda: read_part(path, max(0, end - CHUNK), end, size), got, group="read-on")
+    # (up to the part shown, whole: not cut at its last line end, which a line longer than a part has not)
+    in_background(self, lambda: read_part(path, max(0, end - CHUNK), end, end), got, group="read-on")
     self.update_status()
 
   def read_after(self):
     start, path, size = self.file_pos, self.path, self.file_size
     partial = self.area.document.get_line(self.area.document.line_count - 1) != "" # (the last line is not whole)
     def got(result):
-      self.reading = False
+      try:
+        shown(result)
+      finally: # (only now: the insert moves the cursor, which would read the same part again, its answer then dropped as
+        self.reading = False # late, and the view stuck at the end shown: nothing moves any more there to read on)
+      self.update_status()
+    def shown(result):
       if result is None or start != self.file_pos:
         return
       _start, end, data = result
@@ -1128,7 +992,6 @@ class FileScreen(SplitScreen):
       area.history.clear()
       self.chunks.append([start, end, data.count(b"\n")])
       self.trim(keep="bottom")
-      self.update_status()
     self.reading = True
     in_background(self, lambda: read_part(path, start, min(size, start + CHUNK), size, align=not partial), got,
                   group="read-on")
@@ -1340,20 +1203,12 @@ class FileScreen(SplitScreen):
     sel = area.selection
     row, col = (max(sel.start, sel.end) if forward else min(sel.start, sel.end))
     around = self.path is None or self.whole
-    for i in range(n + 1):
-      r = (row + i) % n if forward else (row - i) % n
-      if not around and i and (r < row if forward else r > row): # (past the end of what is shown)
-        break
-      line = doc.get_line(r).lower()
-      if forward:
-        c = line.find(term, col if i == 0 else 0)
-      else:
-        c = line.rfind(term, 0, col if i == 0 else len(line))
-        c = -1 if (i == 0 and c >= col) else c
-      if c >= 0:
-        area.selection = Selection((r, c), (r, c + len(term)))
-        area.scroll_cursor_visible(center=True)
-        return
+    found = find_in(doc.get_line, n, row, col, term, forward, around)
+    if found is not None:
+      r, c = found
+      area.selection = Selection((r, c), (r, c + len(term)))
+      area.scroll_cursor_visible(center=True)
+      return
     if around or (forward and not self.head_only) or (not forward and not self.truncated):
       self.notify(f"'{self.term}' not found" + ("" if around else " " + ("below" if forward else "above")), severity="warning")
       return

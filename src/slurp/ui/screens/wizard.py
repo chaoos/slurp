@@ -1,6 +1,5 @@
-"""New job script: pick a kind of job, get a commented script with the cluster's real numbers, checked"""
-
-import os
+"""New job script: pick a kind of job, get a commented script with the cluster's real numbers, checked (what it
+shows, fills in, writes: slurp/newscript.py, also the web UI's)"""
 
 from rich.text import Text
 from textual import on
@@ -9,8 +8,8 @@ from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Input, Label, Select, Static, TextArea
 
-from ...checks import engine as checks, templates
-from ...cluster.remote import cluster_work, fs_exists, fs_write, run_cmd
+from ... import newscript as NS
+from ...cluster.remote import cluster_work
 
 class NewScriptScreen(ModalScreen):
   """Dismisses with the path of the new script (or None)"""
@@ -40,19 +39,18 @@ class NewScriptScreen(ModalScreen):
 
   def compose(self):
     with Vertical(id="ns-dialog"):
-      yield Static("New job script", id="ns-title")
-      yield Static(Text("Pick what kind of job; the numbers come from the cluster (change them as you need). The script "
-                        "is commented line by line and checked when it opens.", style="dim"))
+      yield Static(NS.title(), id="ns-title")
+      yield Static(Text(NS.INTRO, style="dim"))
       with Horizontal(classes="ns-row"):
         yield Label("kind")
-        yield Select([(text, key) for key, text in templates.KINDS], value="hybrid", allow_blank=False, id="ns-kind")
+        yield Select(NS.kinds(), value=NS.KIND, allow_blank=False, id="ns-kind")
       with Horizontal(classes="ns-row"):
         yield Label("account")
         yield Select([], prompt="default", id="ns-account")
         yield Label("partition")
         yield Select([], prompt="default", id="ns-partition")
         yield Label("time")
-        yield Input("01:00:00", id="ns-time")
+        yield Input(NS.TIME, id="ns-time")
       with Horizontal(classes="ns-row"):
         yield Label("nodes")
         yield Input("1", id="ns-nodes", type="integer")
@@ -64,10 +62,10 @@ class NewScriptScreen(ModalScreen):
         yield Input("0", id="ns-gpn", type="integer")
       with Horizontal(classes="ns-row"):
         yield Label("name")
-        yield Input("myjob", id="ns-name")
+        yield Input(NS.NAME, id="ns-name")
         yield Label("file")
-        yield Input(os.path.join(self.directory, "myjob.sh"), id="ns-path")
-      yield Static(Text("asking the cluster for its partitions …", style="dim"), id="ns-note")
+        yield Input(NS.first_path(self.directory), id="ns-path")
+      yield Static(Text(NS.ASKING, style="dim"), id="ns-note")
       yield TextArea(id="ns-preview", read_only=True, show_line_numbers=True, soft_wrap=False)
       with Horizontal(id="ns-buttons"):
         yield Button("Cancel", id="ns-cancel", compact=True)
@@ -79,39 +77,32 @@ class NewScriptScreen(ModalScreen):
 
   @cluster_work("facts")
   def load_facts(self):
-    facts = checks.gather_facts()
+    facts = NS.load_facts()
     self.app.call_from_thread(self.facts_loaded, facts)
 
   def facts_loaded(self, facts):
+    if self not in self.app.screen_stack: # (closed before they came)
+      return
     self.facts = facts
-    self.query_one("#ns-account", Select).set_options([(a, a) for a in facts.accounts])
-    if facts.accounts:
-      self.query_one("#ns-account", Select).value = facts.accounts[0]
-    parts = sorted(facts.partitions.values(), key=lambda p: (not p.default, p.name))
-    self.query_one("#ns-partition", Select).set_options(
-      [(f"{p.name} ({p.cpus} CPUs{f', {p.gpus} GPUs' if p.gpus else ''}, max {checks.time_text(p.max_minutes)})", p.name) for p in parts])
+    accounts = NS.account_choices(facts)
+    self.query_one("#ns-account", Select).set_options(accounts)
+    if accounts:
+      self.query_one("#ns-account", Select).value = accounts[0][1]
+    parts = NS.partition_choices(facts)
+    self.query_one("#ns-partition", Select).set_options(parts)
     if parts:
-      self.query_one("#ns-partition", Select).value = parts[0].name
+      self.query_one("#ns-partition", Select).value = parts[0][1]
     self.apply_defaults()
 
   def partition(self):
-    value = self.query_one("#ns-partition", Select).value
-    if self.facts is None:
-      return None
-    return self.facts.partition(value if isinstance(value, str) else None)
+    return NS.partition(self.facts, self.query_one("#ns-partition", Select).value)
 
   def apply_defaults(self):
-    kind = self.query_one("#ns-kind", Select).value
-    p = self.partition()
-    d = templates.defaults(kind, p, (self.facts.site.get("numa_domains") if self.facts else 0) or 0)
+    values, note = NS.defaults(self.query_one("#ns-kind", Select).value, self.facts, self.query_one("#ns-partition", Select).value)
     for wid, key in (("#ns-nodes", "nodes"), ("#ns-tpn", "ntasks_per_node"), ("#ns-cpt", "cpus_per_task"), ("#ns-gpn", "gpus_per_node")):
-      self.query_one(wid, Input).value = str(d[key])
-    self.query_one("#ns-time", Input).value = d["time"]
-    note = Text()
-    if p:
-      note.append(f"{p.name}: {p.cpus} CPUs ({p.sockets or '?'} sockets × {p.cores or '?'} cores × {p.threads} threads), "
-                  f"{p.gpus} GPUs, {checks.mem_text(p.mem_mb)} per node, at most {checks.time_text(p.max_minutes)}", style="dim")
-    self.query_one("#ns-note", Static).update(note)
+      self.query_one(wid, Input).value = values[key]
+    self.query_one("#ns-time", Input).value = values["time"]
+    self.query_one("#ns-note", Static).update(Text.assemble(*note))
     self.refresh_preview()
 
   @on(Select.Changed, "#ns-kind")
@@ -124,24 +115,13 @@ class NewScriptScreen(ModalScreen):
   def changed(self, event):
     if getattr(event, "input", None) is not None and event.input.id == "ns-name":
       path = self.query_one("#ns-path", Input)
-      directory = os.path.dirname(path.value) or self.directory
-      path.value = os.path.join(directory, f"{event.value or 'job'}.sh")
+      path.value = NS.named_path(path.value, event.value, self.directory)
     self.refresh_preview()
 
   def text(self):
-    def num(wid, default):
-      try:
-        return int(self.query_one(wid, Input).value)
-      except ValueError:
-        return default
-    account = self.query_one("#ns-account", Select).value
-    partition = self.query_one("#ns-partition", Select).value
-    return templates.make_script(
-      self.query_one("#ns-kind", Select).value, self.query_one("#ns-name", Input).value or "myjob",
-      account if isinstance(account, str) else "", partition if isinstance(partition, str) else "",
-      num("#ns-nodes", 1), num("#ns-tpn", 1), num("#ns-cpt", 1), num("#ns-gpn", 0),
-      self.query_one("#ns-time", Input).value or "01:00:00", site=self.facts.site if self.facts else {},
-      directory=os.path.dirname(self.query_one("#ns-path", Input).value) or self.directory)
+    value = lambda wid: self.query_one(wid).value
+    return NS.script(self.facts, value("#ns-kind"), value("#ns-name"), value("#ns-account"), value("#ns-partition"), value("#ns-nodes"),
+                     value("#ns-tpn"), value("#ns-cpt"), value("#ns-gpn"), value("#ns-time"), value("#ns-path"), self.directory)
 
   def refresh_preview(self):
     try:
@@ -152,15 +132,12 @@ class NewScriptScreen(ModalScreen):
   @on(Button.Pressed, "#ns-create")
   def create_pressed(self, event):
     event.stop()
-    self.create(self.query_one("#ns-path", Input).value, self.text())
+    self.create(NS.full_path(self.query_one("#ns-path", Input).value, self.directory), self.text()) # (typed relative: in the home)
 
   @cluster_work("create")
   def create(self, path, text):
     try:
-      if fs_exists(path):
-        raise OSError(f"{path} exists already: pick another name")
-      fs_write(path, text, exclusive=True)
-      run_cmd(["mkdir", "-p", os.path.join(os.path.dirname(path), "logs")], retry=False)
+      NS.create(path, text)
     except OSError as e:
       self.app.call_from_thread(self.notify, str(e), severity="error")
       return

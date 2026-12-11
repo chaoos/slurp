@@ -19,6 +19,7 @@ import json
 import os
 import shlex
 import time
+import unicodedata
 
 from . import rsync as R
 
@@ -63,9 +64,9 @@ function write(phase) {
 }
 /^Number of files:/ { stats = 1 }
 stats || /^total size is / { print >> "log"; next }
-/^ *[0-9][0-9,.]* +[0-9]+% / {
+/^ *[0-9][0-9,.]*B? +[0-9]+% / {
   split($0, f, " ")
-  bytes = f[1]; gsub(/[,.]/, "", bytes); pct = f[2]; sub(/%/, "", pct); rate = f[3]; eta = f[4]
+  bytes = f[1]; gsub(/[^0-9]/, "", bytes); pct = f[2]; sub(/%/, "", pct); rate = f[3]; eta = f[4]
   if (match($0, /xfr#[0-9]+/)) xfr = substr($0, RSTART + 4, RLENGTH - 4)
   if (match($0, /-chk=[0-9]+\/[0-9]+/)) { s = substr($0, RSTART + 5, RLENGTH - 5); split(s, c, "/"); left = c[1]; checked = c[2] }
   write("copying")
@@ -211,7 +212,9 @@ def close_login(host, transfer, target, folder):
   host.sh(EXIT_SCRIPT, transfer.id, *ssh_options(target, folder), target["host"], retry=False)
 
 def job_script(transfer, folder):
-  """The batch script of a transfer job"""
+  """The batch script of a transfer job. ValueError: a value of its #SBATCH lines (its time limit, partition, account,
+  the transfer's id, the folder) has a line break or a control character in it: what followed it would be a line of
+  the script"""
   o = transfer.options
   lines = ["#!/bin/sh", f"#SBATCH --job-name={job_name(transfer)}", f"#SBATCH --output={folder}/job-%j.out",
            "#SBATCH --ntasks=1", f"#SBATCH --time={o.get('time') or '24:00:00'}"]
@@ -219,6 +222,9 @@ def job_script(transfer, folder):
     lines.append(f"#SBATCH --partition={o['partition']}")
   if o.get("account"):
     lines.append(f"#SBATCH --account={o['account']}")
+  for line in lines:
+    if any(unicodedata.category(ch) in ("Cc", "Cs", "Zl", "Zp") for ch in line):
+      raise ValueError(f"the transfer job's script cannot have {line.split('--', 1)[-1]!r} in it (a line break or a control character)")
   lines += [f"# a run of the slurp transfer {transfer.name!r} ({transfer.id})", f"exec sh {shlex.quote(folder)}/run.sh {shlex.quote(folder)}", ""]
   return "\n".join(lines)
 

@@ -72,9 +72,10 @@ PROGRESS = {} # (tab, job id) -> {"file": progress file chosen for the job or No
 
 _saved_progress_files = None # from the config: "tab|job id" -> file
 
-def progress_state(jid):
+def progress_state(jid, tab=None):
+  """What is kept of the progress of a job of the current tab (or of the tab of that name): its file, the values seen"""
   global _saved_progress_files
-  key = (tab_name(), jid)
+  key = (tab or tab_name(), jid)
   if key not in PROGRESS:
     if _saved_progress_files is None:
       from ..config import load_config
@@ -82,23 +83,26 @@ def progress_state(jid):
     PROGRESS[key] = {"file": _saved_progress_files.get(f"{key[0]}|{jid}"), "points": []}
   return PROGRESS[key]
 
-def set_progress_file(jid, path):
-  """Choose the progress file of a job (None: its output); kept in the config"""
-  global _saved_progress_files
-  from ..config import load_config, update_config
-  state = progress_state(jid)
+def set_progress_file(jid, path, tab=None):
+  """Choose the progress file of a job (None: its output) of the current tab (or of the tab of that name); kept in
+  the config (as it is then: a browser's Forget in a thread meanwhile stays)"""
+  from ..config import modify_config
+  tab = tab or tab_name()
+  state = progress_state(jid, tab)
   state["file"] = path
   state["points"].clear() # another file, other points …
   state.pop("shape", None) # … and other lines
   state.pop("total", None)
-  files = dict(load_config().get("progress_files") or {})
-  key = f"{tab_name()}|{jid}"
-  if path:
-    files[key] = path
-  else:
-    files.pop(key, None)
-  _saved_progress_files = files
-  update_config(progress_files=files)
+  key = f"{tab}|{jid}"
+  def change(data):
+    global _saved_progress_files
+    files = dict(data.get("progress_files") or {})
+    if path:
+      files[key] = path
+    else:
+      files.pop(key, None)
+    data["progress_files"] = _saved_progress_files = files
+  modify_config(change)
 
 def progress_path(job):
   """The file checked for n/N lines: the one chosen for the job, else its output file"""
@@ -166,14 +170,16 @@ def array_pattern(array_id):
       ARRAY_PATTERNS[key] = saved
   return ARRAY_PATTERNS.get(key)
 
-def set_array_pattern(array_id, pattern):
-  global _saved_array_patterns
-  from ..config import load_config, update_config
-  ARRAY_PATTERNS[(tab_name(), array_id)] = pattern
-  saved = dict(load_config().get("array_progress_patterns") or {})
-  saved[f"{tab_name()}|{array_id}"] = pattern
-  _saved_array_patterns = saved
-  update_config(array_progress_patterns=saved)
+def set_array_pattern(array_id, pattern, tab=None):
+  """The pattern of the progress files of an array of the current tab (or of the tab of that name); kept in the
+  config (as it is then: a browser's Forget in a thread meanwhile stays)"""
+  from ..config import modify_config
+  tab = tab or tab_name()
+  ARRAY_PATTERNS[(tab, array_id)] = pattern
+  def change(data):
+    global _saved_array_patterns
+    data["array_progress_patterns"] = _saved_array_patterns = {**(data.get("array_progress_patterns") or {}), f"{tab}|{array_id}": pattern}
+  modify_config(change)
 
 def guess_array_progress(jobs, only_missing=True):
   """Progress files for the running tasks of arrays that have a pattern, without a file of their own: the newest file
@@ -343,12 +349,12 @@ class Job:
     return is_time(self.rec["Start"]) and self.rec["Start"] <= datetime.now().isoformat()
 
   def stdout_path(self):
-    pat = self.rec["StdOut"]
+    pat = self.rec.get("StdOut") # (a record without it: none)
     return sl.expand_filename(pat, self.rec) if pat and pat != "(null)" else None
 
   def stderr_path(self):
     """Path of the error file, None if there is none or it is the output file"""
-    pat = self.rec["StdErr"]
+    pat = self.rec.get("StdErr")
     if not pat or pat == "(null)":
       return None
     path = sl.expand_filename(pat, self.rec)
@@ -736,7 +742,7 @@ def array_task_states(parent_id):
 
 def err_status(job, sizes=None):
   """("file", size) of the error file, or why there is none; sizes: known sizes by path (None: missing)"""
-  if not (job.rec["StdOut"] or job.rec["StdErr"]) or not job.started:
+  if not (job.rec.get("StdOut") or job.rec.get("StdErr")) or not job.started:
     return (None, 0)
   if job.merged():
     return ("merged", 0)

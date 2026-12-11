@@ -4,28 +4,27 @@ import os
 import shlex
 import subprocess
 import time
-from datetime import datetime
+import weakref
 
-import humanize
 from rich.style import Style
 from rich.table import Table
 from rich.text import Text
 from textual import on
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.css.query import NoMatches
 from textual.widgets import Button, DataTable, Input, Label, Markdown, OptionList, ProgressBar, Select, Static
 from textual.widgets.option_list import Option
 from textual.worker import get_current_worker
 
-from ...cluster import slurm as sl
 
-from ...state import PRESETS, STEP_NAME
+from ...state import PRESETS
 from ...cluster.remote import cluster_work, in_background, run, run_cmd, SLURM_ENV, start_worker, tab_name
 from ...cluster.jobs import (
-  annotate, array_ids_not_running_or_completed, array_task_id, array_task_states, compress_array_ids, eta_text, expand_array_spec, FAILED_JOB_STATES, guess_array_progress, is_time, load_jobs, original_array_spec, original_submission, output_progress, PROGRESS, progress_for_job, progress_path, progress_pattern, progress_state, rate_text, record_progress, restart_args, set_array_pattern, set_progress_file, with_array_spec
+  annotate, array_ids_not_running_or_completed, array_task_id, array_task_states, compress_array_ids, expand_array_spec, FAILED_JOB_STATES, guess_array_progress, load_jobs, original_array_spec, original_submission, output_progress, PROGRESS, progress_path, progress_pattern, progress_state, record_progress, restart_args, set_array_pattern, set_progress_file, with_array_spec
 )
 from ...cluster.details import (
-  load_details, MEMORY_EVERY, memory_watch, peak_job_memory, record_memory, run_on_nodes, sacct_all
+  load_details, MEMORY_EVERY, memory_watch, record_memory, run_on_nodes, sacct_all
 )
 from ...cluster.paths import job_vars
 from ...resources import icons
@@ -35,87 +34,50 @@ from .base import SplitScreen
 from .files import FilePickScreen, FileScreen, open_path
 from .links import ShellChoiceScreen
 from .checks import FindingsView
-from .cancel import reason_text
 from ..notes import open_link, show_notes
 from ...checks import engine as checks
 
+from ...jobview import (CPU_SOURCES, STEP_COLUMNS, cpu_memory_text, details_rows, file_entry, gpu_memory_text, memory_text, # noqa: F401
+                        node_hours_parts, step_rows, step_text)
+from ... import jobprogress # (the progress, the memory, Run on the nodes: as the web UI's)
+from ...diagnostics import PLOTS, last_measured, memory_row, plot_points, plot_text, watch_status
+from ...jobnodes import output_title, running_text, why_not_run
+
 def node_hours_text(job):
-  """The node hours a job used (nodes × elapsed time): bold, with how they come about; for a running job so far and
-  at most at the time limit, for a pending one what it may take"""
-  rec = job.rec
-  try:
-    nodes = int(rec["NNodes"] or 0)
-  except ValueError:
-    nodes = 0
-  try:
-    limit = sl.hours(rec["Timelimit"]) if rec["Timelimit"] and rec["Timelimit"][0].isdigit() else None
-  except ValueError:
-    limit = None
-  if job.state == "PENDING":
-    text = Text("none yet", style="bold")
-    if nodes and limit:
-      text.append(f"   at most {nodes * limit:.2f} ({nodes} node{'s' if nodes != 1 else ''} × {limit:.2f} h limit)", style="dim")
-    return text
-  used = job.node_hours()
-  text = Text(f"{used:.2f}", style="bold")
-  text.append(f"   {nodes} node{'s' if nodes != 1 else ''} × {used / nodes if nodes else 0:.2f} h", style="dim")
-  if job.running:
-    text.append("   so far", style="yellow")
-    if nodes and limit:
-      text.append(f", at most {nodes * limit:.2f} at the time limit", style="dim")
-  return text
+  """The node hours a job used (jobview.node_hours_parts)"""
+  return Text.assemble(*node_hours_parts(job))
 
-def memory_text(value, fmt="%.1f"):
-  """Bytes in binary units (KiB, MiB, GiB), as free -h and nvidia-smi show them (not the decimal kB, MB, GB)"""
-  return humanize.naturalsize(value, binary=True, format=fmt)
-
-CPU_SOURCES = {"cgroup": "the job's cgroup: what Slurm counts against --mem",
-               "PSS": "the job's processes, PSS: shared memory counted once",
-               "RSS": "the job's processes, RSS: shared memory counted in every process",
-               "sstat estimate": "sstat's estimate"}
-
-def cpu_memory_text(result):
-  """The CPU memory of a query: the job's (and what it is), its processes, the nodes as free shows them"""
-  cpu = result["cpu_bytes"]
-  if cpu is None:
-    return "unavailable"
-  lines = [f"{memory_text(cpu)} ({CPU_SOURCES.get(result['cpu_source'], result['cpu_source'])}"
-           + (f"; {memory_text(result['cpu_cache'])} of it page cache" if result.get("cpu_cache") else "")
-           + (", partial" if result["cpu_partial"] else "") + ")"]
-  procs = [f"{memory_text(result[k])} {name}" for k, name in (("cpu_pss", "PSS"), ("cpu_rss", "RSS"))
-           if result.get(k) is not None and result["cpu_source"] != name]
-  if procs:
-    lines.append("the processes: " + ", ".join(procs))
-  for node, total, available, free, cache in (result.get("nodes") or [])[:8]:
-    lines.append(f"{node} (as free): used {memory_text(total - available)} of {memory_text(total)}, "
-                 f"available {memory_text(available)}, buff/cache {memory_text(cache)}")
-  return "\n".join(lines)
-
-def gpu_memory_text(result):
-  """The GPU memory of a query: the job's, and every GPU's used and total (the numbers of nvidia-smi's table)"""
-  gpu, gpus = result["gpu_bytes"], result.get("gpus") or []
-  if gpu is None:
-    errors = result["gpu_errors"]
-    lines = [f"unavailable ({errors[0]})" if errors else "unavailable"] if not gpus else []
-  else:
-    how = ("the GPUs of the job: the driver does not report its processes" if result.get("gpu_how") == "its GPUs"
-           else "processes of the job")
-    lines = [f"{memory_text(gpu)} ({how}" + (", partial" if result["gpu_partial"] else "") + ")"]
-  if gpus:
-    used, total = sum(g[3] for g in gpus), sum(g[4] for g in gpus)
-    lines.append(f"GPUs of the nodes (as nvidia-smi): {memory_text(used)} of {memory_text(total)} used ({used / max(total, 1):.0%})")
-    lines += [f"  {node} GPU {idx} {name}: {memory_text(u)} / {memory_text(t)}" for node, idx, name, u, t in gpus[:16]]
-  return "\n".join(lines)
+def parts_text(parts, actions):
+  """Text of jobview's parts; a link: underlined, a click runs its action (actions: target -> the action)"""
+  out = Text()
+  for part in parts:
+    if len(part) == 3:
+      text, _, target = part
+      kind, _, arg = target.partition(":")
+      action = actions.get(kind)
+      out.append(text, style=Style(underline=True) + Style.from_meta({"@click": action.format(arg)}) if action else None)
+    else:
+      out.append(part[0], style=part[1] or None)
+  return out
 
 def progress_preview(path, tail):
-  """What the progress of a file would be (the file chooser's preview)"""
-  progress = output_progress(path, tail=tail)
-  if progress is None:
-    return Text("no n/N or M% in its end: no progress from this file", style="yellow")
-  return Text.assemble(("progress found: ", "green"), (f"{progress.current}/{progress.total}" if not progress.percent
-                                                       else f"{progress.current}%", "bold green"),
-                       (f"  ({len(progress.points)} lines with progress in its end"
-                        + (", with timestamps" if any(t for t, _, _ in progress.points) else "") + ")", "dim"))
+  """What the progress of a file would be (the file chooser's preview: jobprogress's, the web UI's too)"""
+  parts = jobprogress.preview_parts(path, tail)
+  return Text(*parts[0]) if len(parts) == 1 else Text.assemble(*parts)
+
+OPEN = weakref.WeakSet() # the job windows open (the app redraws those of a tab when its categories change)
+
+def categories_changed(cluster):
+  """A tab's categories changed (a job's notes, category, why it was cancelled: also from a browser): its job windows
+  show them at once, not with their next reload"""
+  for screen in list(OPEN):
+    if screen.checks_tab is cluster and screen.is_attached:
+      try:
+        screen.show_job()
+        screen.show_notes()
+      except NoMatches: # (closed, Textual takes it apart: still attached, its widgets already gone)
+        pass
+
 
 class JobScreen(SplitScreen):
   """Details, files and steps of one job, commands on its nodes"""
@@ -175,14 +137,11 @@ class JobScreen(SplitScreen):
                        tooltip="query the memory again and again; every query is kept and written to a file", compact=True)
           yield Static(id="memory-watch-status")
         size = lambda v: memory_text(v, "%.3g")
-        with Horizontal(classes="memory-plot"):
-          yield Label("CPU", classes="memory-plot-label")
-          yield TimePlot(color="cyan", fmt=size, id="spark-cpu")
-          yield Static(id="spark-cpu-text", classes="memory-plot-text")
-        with Horizontal(classes="memory-plot"):
-          yield Label("GPU", classes="memory-plot-label")
-          yield TimePlot(color="magenta", fmt=size, id="spark-gpu")
-          yield Static(id="spark-gpu-text", classes="memory-plot-text")
+        for key, label, _, color in PLOTS: # (CPU, GPU)
+          with Horizontal(classes="memory-plot"):
+            yield Label(label, classes="memory-plot-label")
+            yield TimePlot(color=color, fmt=size, id=f"spark-{key}")
+            yield Static(id=f"spark-{key}-text", classes="memory-plot-text")
       with Vertical(id="job-progress"):
         yield Label(icons.label("progress", "Progress"), classes="section")
         with Horizontal(id="progress-top"):
@@ -215,19 +174,20 @@ class JobScreen(SplitScreen):
                        ("tasks", "Tasks"), ("nodes", "Nodes"), ("maxrss", "MaxRSS"), ("total", "~Total RSS"), ("cmd", "Command")]:
       table.add_column(label, key=key)
     self.memory = memory_watch(self.job.jid, self.job)
+    OPEN.add(self)
     self.show_job()
     self.query_one("#files").focus()
     self.load()
     self.run_checks()
     self.set_interval(self.PROGRESS_EVERY, self.refresh_progress)
     self.show_last_memory()
-    self.query_one("#memory-every", Select).value = self.memory["every"]
+    self.query_one("#memory-every", Select).value = self.every_known = self.memory["every"]
     self.set_interval(1, self.show_memory_watch)
     self.show_memory_watch()
     self.set_interval(1, self.show_progress_age)
 
   def show_job(self):
-    job, rec = self.job, self.job.rec
+    job = self.job
     self.query_one("#cancel-job", Button).disabled = not (job.queued or job.running)
     self.query_one("#restart-job", Button).disabled = restart_args(job) is None
     self.query_one("#run-array", Button).display = array_task_id(job) is not None and restart_args(job) is not None
@@ -236,42 +196,18 @@ class JobScreen(SplitScreen):
     grid = Table.grid(padding=(0, 2))
     grid.add_column(style="bold")
     grid.add_column()
-    state = state_text(job.state)
-    if job.reason and job.reason not in ("None", ""):
-      state.append(f"  ({job.reason})", style="dim")
-    elif not job.queued and rec["ExitCode"]:
-      state.append(f"  exit code {rec['ExitCode']}")
     store = self.app.cluster.categories if self.app.clusters else None
     category = store.category_of(job.jid) if store else ""
     cancelled = store.cancel_reason_of(job.jid) if store else None
-    def link(text, action, tip):
-      return Text.assemble((text, Style(underline=True) + Style.from_meta({"@click": f"screen.{action}"})), (f"  {tip}", "dim"))
-    rows = [
-      ("Job", f"{job.jid}  {rec['JobName']}"),
-      *([("Array", link(f"{job.jid.partition('_')[0]}  (task {array_task_id(job)})", "open_array_window",
-                         "→ a click: the array"))] if array_task_id(job) is not None else []),
-      *([("Category", link(category, "open_category", "→ a click: the category"))] if category else []),
-      *([("Cancelled because", reason_text(cancelled))] if cancelled else []),
-      ("State", state),
-      ("User / account", f"{rec['User']} / {rec['Account']}   partition {rec['Partition']}"),
-      ("Nodes", f"{rec['NNodes']}  {rec['NodeList'] if rec['NodeList'] not in ('None assigned', '') else ''}"),
-      ("Tasks", str(rec["NTasks"] or max((int(s["NTasks"] or 0) for s in job.steps), default=0) or "-")),
-      ("Submit", rec["Submit"].replace("T", " ")),
-      ("Start", ("~ " if job.state == "PENDING" else "") + rec["Start"].replace("T", " ") if is_time(rec["Start"]) else "-"),
-      ("End", rec["End"].replace("T", " ") if is_time(rec["End"]) else "-"),
-      ("Elapsed / limit", f"{rec['Elapsed']} / {rec['Timelimit']}"),
-      ("Node hours (total)", node_hours_text(job)),
-      ("WorkDir", rec["WorkDir"]),
-      ("Submitted with", rec["SubmitLine"]),
-      ("Command", job.command),
-    ]
-    state_name = job.state.split()[0].rstrip("+") if job.state else ""
-    if not job.queued and state_name in (FAILED_JOB_STATES | {"COMPLETED"}):
-      peak_cpu, peak_gpu = peak_job_memory(job)
-      rows.append(("Peak CPU memory (Slurm DB)", memory_text(peak_cpu) if peak_cpu else "not reported"))
-      if peak_gpu:
-        rows.append(("Peak GPU memory (Slurm DB)", memory_text(peak_gpu)))
-    for key, val in rows:
+    actions = {"array": "screen.open_array_window", "category": "screen.open_category", "job": "app.open_job('{}')",
+               "guides": "app.guides('{}')"}
+    for key, val in details_rows(job, category, cancelled): # (jobview: the same rows as the web UI's)
+      if key == "State": # (with the state's icon in front, as everywhere in the TUI)
+        text = state_text(job.state)
+        text.append_text(parts_text(val[1:], actions))
+        val = text
+      elif isinstance(val, list):
+        val = parts_text(val, actions)
       grid.add_row(key, val)
     self.query_one("#info", Static).update(grid)
     self.show_notes()
@@ -288,29 +224,20 @@ class JobScreen(SplitScreen):
     self.query_one("#checks-changed", Button).display = not job.queued and state in FAILED_JOB_STATES
     self.show_steps()
 
-  PROGRESS_EVERY = 10 # seconds between reads of the progress of a running job
+  PROGRESS_EVERY = jobprogress.PROGRESS_EVERY # seconds between reads of the progress of a running job
   progress_at = None  # time.monotonic() of the last read
   progress_reading = False
 
   def show_progress(self):
-    job = self.job
-    # (a job that ended: where its progress file got to, else the bar of its end state)
-    progress = job.progress if job.running or job.progress is not None else progress_for_job(job)
-    progress_view = self.query_one("#job-progress", Vertical)
-    chosen = PROGRESS.get((tab_name(), job.jid), {}).get("file")
+    chosen = PROGRESS.get((tab_name(), self.job.jid), {}).get("file")
+    view = jobprogress.progress_view(self.job, chosen) # (the same as the web UI's)
     self.query_one("#progress-stdout", Button).display = bool(chosen)
-    if progress is not None or job.running or chosen:
-      progress_view.display = True
-      self.query_one("#progress-file", Button).display = not job.state.startswith("PENDING") # (running or ended)
-      if progress is None:
-        self.query_one("#progress-bar", ProgressBar).update(total=None)
-        self.query_one("#progress-line", Static).update(
-          f"no n/N or M% line in the end of {chosen or job.stdout_path() or 'the output file'}" + (" (yet)" if job.running else ""))
-      else:
-        self.query_one("#progress-bar", ProgressBar).update(total=max(progress.total, 1), progress=progress.current)
-        self.query_one("#progress-line", Static).update(self.progress_text(job, progress, chosen))
-    else:
-      progress_view.display = False
+    self.query_one("#job-progress", Vertical).display = view is not None
+    if view is not None:
+      self.query_one("#progress-file", Button).display = view["file"]
+      bar = view["bar"]
+      self.query_one("#progress-bar", ProgressBar).update(**{"total": None} if bar is None else {"total": bar[0], "progress": bar[1]})
+      self.query_one("#progress-line", Static).update(view["line"])
     self.show_progress_age()
 
   def show_progress_age(self):
@@ -318,9 +245,8 @@ class JobScreen(SplitScreen):
     age = self.query_one("#progress-age", Static)
     age.display = self.job.running
     if self.job.running:
-      ago = "" if self.progress_at is None else f", last {time.monotonic() - self.progress_at:.0f} s ago"
-      reading = " · reading …" if self.progress_reading else ""
-      age.update(Text(f"updated every {self.PROGRESS_EVERY} s{ago}{reading}", style="dim"))
+      ago = None if self.progress_at is None else time.monotonic() - self.progress_at
+      age.update(Text(jobprogress.progress_age_text(self.PROGRESS_EVERY, ago, self.progress_reading), style="dim"))
 
   def refresh_progress(self):
     """Read the progress of a running job again (in the background)"""
@@ -340,30 +266,8 @@ class JobScreen(SplitScreen):
     self.show_progress_age()
 
   def progress_text(self, job, progress, chosen):
-    share = "" if progress.percent else f" ({progress.current / max(progress.total, 1):.0%})"
-    lines = [f"{progress.text}{share}: {progress.line}"]
-    est = progress.estimate
-    if job.running and progress.current < progress.total:
-      # (the current pace when it can be told, from the last updates; else the average since the start)
-      if "recent" in est:
-        rate, eta, count = est["recent"]
-        lines.append(f"on current pace (last {count} updates): {rate_text(rate)}, done in {eta_text(eta)}")
-      elif "overall" in est:
-        rate, eta = est["overall"]
-        lines.append(f"on same pace (since the start; too few updates for the current pace): {rate_text(rate)}, "
-                     f"done in {eta_text(eta)}")
-      if not ("overall" in est or "recent" in est):
-        lines.append("no estimate yet")
-      else:
-        lines.append(f"(times: {est['source']})")
-    if progress.path and not job.running and not job.state.startswith("PENDING"): # (where it got to: and how it ended)
-      state = job.state.split()[0].rstrip("+") if job.state else "?"
-      exit_code = job.rec.get("ExitCode") or ""
-      lines.append(f"the job ended {state}" + (f" (exit code {exit_code})" if exit_code and exit_code != "0:0" else "")
-                   + (" here" if progress.current < progress.total else ""))
-    if progress.path:
-      lines.append(f"from {progress.path}" + (" (chosen for this job)" if chosen else ""))
-    return "\n".join(lines)
+    """The progress line (jobprogress.progress_text)"""
+    return jobprogress.progress_text(job, progress, chosen)
 
   @on(Button.Pressed, "#progress-help")
   def progress_help(self, event):
@@ -394,18 +298,14 @@ class JobScreen(SplitScreen):
     array_id = self.job.jid.partition("_")[0]
     pattern = progress_pattern(path, task, self.job.rec.get("JobIDRaw", ""))
     if pattern is None:
-      self.notify(f"the name of {os.path.basename(path)} has neither the array index {task} nor the job id: the progress "
-                  "files of the other tasks cannot be guessed", severity="warning", timeout=8)
+      self.notify(jobprogress.no_pattern_text(path, task), severity="warning", timeout=8)
       return
     set_array_pattern(array_id, pattern)
-    tasks = [j for j in self.app.jobs.values() if j.jid.partition("_")[0] == array_id and j.jid != self.job.jid]
-    running = [j for j in tasks if j.running]
+    tasks, running = jobprogress.other_tasks(self.job, self.app.jobs.values())
     def guessed(found):
       if found is None:
         return
-      self.notify(f"array {array_id}: progress files found for {len(found)} of {len(running)} other running tasks"
-                  + (f" ({len(tasks) - len(running)} not running)" if len(tasks) > len(running) else "")
-                  + "; the others are looked for again at every reload", timeout=8)
+      self.notify(jobprogress.guessed_text(array_id, len(found), len(running), len(tasks)), timeout=8)
     in_background(self, lambda: guess_array_progress(running), guessed, group="guess-array")
 
   @on(Button.Pressed, "#progress-stdout")
@@ -417,36 +317,27 @@ class JobScreen(SplitScreen):
   def show_steps(self):
     table = self.query_one("#steps", ClickTable)
     table.clear()
-    sstat = self.details["sstat"]
-    for s in self.job.steps:
-      step = s["JobID"].partition(".")[2]
-      live = sstat.get(step, {})
-      maxrss = sl.sacct_bytes(live.get("MaxRSS") or s["MaxRSS"])
-      ntasks = int(s["NTasks"] or 0)
-      total = sl.sacct_bytes(live.get("AveRSS") or s["AveRSS"]) * ntasks
-      table.add_row(step, s["JobName"], state_text(s["State"]), s["ExitCode"], s["Elapsed"], s["NTasks"], s["NNodes"],
-                    memory_text(maxrss) if maxrss else "", memory_text(total) if total else "",
-                    s["SubmitLine"], key=s["JobID"])
-    if not self.job.steps:
-      table.add_row("", "no steps", *[""]*8)
+    for row in step_rows(self.job, self.details["sstat"]): # (jobview: the same as the web UI's)
+      if not row["key"]:
+        table.add_row(*[row[k] for k, _ in STEP_COLUMNS])
+        continue
+      table.add_row(*[state_text(row[k]) if k == "state" else row[k] for k, _ in STEP_COLUMNS], key=row["key"])
 
   def show_files(self):
     files = self.query_one("#files", OptionList)
     files.clear_options()
     for i, e in enumerate(self.details["files"]):
+      entry = file_entry(e, self.job) # (jobview: the same as the web UI's)
       prompt = Text()
-      kind = ("folder" if e.kind in ("workdir", "output dir") else "script" if e.kind == "script" else "core" if e.kind == "core"
-              else icons.file_kind(os.path.basename(e.path)) if e.path else "file")
-      if icons.icon(kind):
-        prompt.append(icons.icon(kind) + " ")
-      prompt.append(f"{e.kind:<10} ", style="bold")
-      openable = (e.path and e.exists) or e.text is not None or e.kind == "sacct"
-      prompt.append(e.label, style="" if openable else "dim")
-      if e.note:
-        prompt.append(f"  {e.note}", style="dim")
-      if e.kind == "stderr" and e.path and self.job.err[0] == "file" and self.job.err[1]:
+      if icons.icon(entry["icon"]):
+        prompt.append(icons.icon(entry["icon"]) + " ")
+      prompt.append(f"{entry['kind']:<10} ", style="bold")
+      prompt.append(entry["label"], style="" if entry["openable"] else "dim")
+      if entry["note"]:
+        prompt.append(f"  {entry['note']}", style="dim")
+      if entry["error"]:
         prompt.append("  !", style="bold red")
-      files.add_option(Option(prompt, id=str(i), disabled=not openable))
+      files.add_option(Option(prompt, id=str(i), disabled=not entry["openable"]))
     if self.details["nodes"]:
       self.query_one("#node", Select).set_options([(n, n) for n in self.details["nodes"]])
 
@@ -482,10 +373,16 @@ class JobScreen(SplitScreen):
   # ---- checks
   check_context = None
   live = None     # the result of Placement
+  checks_tab = None    # the job's tab (shown when the window opened): its checks are shared there
+  checks_end = None    # ends hearing the checks of the job that other views make
 
   def run_checks(self):
+    from ...findings import CHECKING, listen
+    if self.checks_tab is None and self.app.clusters:
+      self.checks_tab = self.app.cluster
+      self.checks_end = listen(self.checks_tab.uid, self.job.jid, self.checks_shared)
     view = self.query_one("#job-checks", FindingsView)
-    view.busy(Text("checking the script and the job …", style="dim"))
+    view.busy(Text(CHECKING, style="dim"))
     self.check_worker(self.job, self.live)
 
   @cluster_work("checks")
@@ -506,18 +403,31 @@ class JobScreen(SplitScreen):
       self.app.call_from_thread(self.checks_done, findings, ctx)
 
   def checks_done(self, findings, ctx, environment_follows=False):
+    self.show_checks(findings, ctx, environment_follows)
+    if self.checks_tab is not None: # (kept for the job's other views, and shown by those open: the browsers')
+      from ...findings import Checked
+      from ..webcore_checks import share_checks
+      share_checks(self.app, self.checks_tab, self.job.jid, self.job, Checked(findings, ctx, environment_follows, by=id(self)))
+
+  def show_checks(self, findings, ctx, environment_follows=False):
+    from ...findings import checks_note
     self.check_context = ctx
     self.job.checks = findings
-    source = ""
-    if ctx.script is None:
-      source = "(no batch script known: only the job record is checked)"
-    elif ctx.submitted:
-      source = "(the script as submitted)"
-    elif ctx.on_disk:
-      source = "(the script file as it is now)"
-    if environment_follows:
-      source += " (checking the environment on the login node …)"
-    self.query_one("#job-checks", FindingsView).show(findings, source.strip())
+    self.query_one("#job-checks", FindingsView).show(findings, checks_note(ctx, environment_follows))
+
+  def checks_shared(self, checked):
+    """A check of this job by another view (a browser): shown, unless this window's own check runs (its result
+    follows)"""
+    if checked.by == id(self) or not self.is_attached:
+      return
+    if any(w.node is self and w.group == "checks" and w.is_running for w in self.app.workers):
+      return
+    self.show_checks(checked.findings, checked.ctx, checked.environment_follows)
+
+  def on_unmount(self):
+    OPEN.discard(self)
+    if self.checks_end is not None:
+      self.checks_end()
 
   @on(Button.Pressed, "#checks-run")
   def checks_run_pressed(self, event):
@@ -539,18 +449,14 @@ class JobScreen(SplitScreen):
     if ctx is None or ctx.script is None:
       self.notify("no batch script known for this job", severity="warning")
       return
-    from ...checks.fixes import apply_fixes, fixed_name
+    from ...checks.fixes import apply_fixes, fixed_copy_paths
     from .checks import FixPreviewScreen
     from .script import write_fixed_copy
     new, done = apply_fixes(ctx.script.text, self.job.checks or [])
     if not done:
       self.notify("none of the findings can be fixed automatically: see How to fix in each", timeout=6)
       return
-    _, script_arg = checks.submit_options(self.job.rec.get("SubmitLine") or "")
-    workdir = self.job.rec.get("WorkDir") or ""
-    base = os.path.join(workdir, script_arg) if script_arg and not os.path.isabs(script_arg) else script_arg or \
-           os.path.join(workdir, f"{self.job.rec.get('JobName') or 'job'}.sh")
-    target = fixed_name(base)
+    base, target = fixed_copy_paths(self.job)
     self.app.push_screen(FixPreviewScreen(base, target, ctx.script.text, new, done),
                          lambda ok: write_fixed_copy(self, target, new) if ok else None)
 
@@ -614,72 +520,62 @@ class JobScreen(SplitScreen):
     if not node:
       self.memory_loaded(result["memory"])
     else:
-      self.query_one("#memory-cpu", Static).update(f"{node}: " + cpu_memory_text(result["memory"]))
-      self.query_one("#memory-gpu", Static).update(f"{node}: " + gpu_memory_text(result["memory"]))
+      self.show_memory_row(*memory_row(result["memory"], f"{node}: "))
+
+  def show_memory_row(self, cpu, gpu):
+    self.query_one("#memory-cpu", Static).update(cpu)
+    self.query_one("#memory-gpu", Static).update(gpu)
 
   def show_last_memory(self):
     """The last query of the job's memory in the memory row, with its time (kept: also once the job has ended)"""
     last = self.memory.get("last")
     if not last:
       return
-    when = f"last measured {datetime.fromtimestamp(last['time']):%Y-%m-%d %H:%M}: "
-    self.query_one("#memory-cpu", Static).update(when + cpu_memory_text(last))
-    self.query_one("#memory-gpu", Static).update(when + gpu_memory_text(last))
+    self.show_memory_row(*memory_row(last, last_measured(last)))
 
   shown_samples = -1
+  every_known = 0 # (the watch's interval as this window last showed or chose it)
 
   @on(Select.Changed, "#memory-every")
   def memory_every_changed(self, event):
     if event.value is Select.NULL or event.value == self.memory["every"]:
       return
     self.memory["every"], self.memory["misses"] = event.value, 0
+    self.every_known = event.value
     self.memory["due"] = time.monotonic() # the first query now
     self.show_memory_watch()
 
   def show_memory_watch(self):
     """Status of the watch (samples, next query, the file) and the plots of CPU and GPU memory over time"""
     w = self.memory
+    if w["every"] != self.every_known: # (the watch is shared: a browser changed it, or it stopped; its Changed returns at
+      # once. Not whenever the menu differs: a choice whose Changed has not come yet was put back, whose Changed then
+      # put the choice back, and so on, each a query at once)
+      self.every_known = w["every"]
+      self.query_one("#memory-every", Select).value = w["every"]
     self.query_one("#memory-watch").display = self.job.running or bool(w["samples"])
     self.show_diagnostics_title()
     samples = w["samples"]
-    parts = [f"{len(samples)} measurement{'s' if len(samples) != 1 else ''}"]
-    if samples:
-      parts.append(f"since {datetime.fromtimestamp(samples[0][0]):%H:%M}")
-    if w["busy"]:
-      parts.append("measuring …")
-    elif w["every"]:
-      left = max(0, w["due"] - time.monotonic())
-      parts.append(f"next in {int(left) // 60}:{int(left) % 60:02d}")
-    if samples:
-      parts.append(f"file {w['file']}")
-    text = Text(" · ".join(parts))
-    if w["error"]:
-      text.append(f" · {w['error']}", style="yellow")
-    self.query_one("#memory-watch-status", Static).update(text)
+    self.query_one("#memory-watch-status", Static).update(Text.assemble(*watch_status(w, time.monotonic())))
     if len(samples) == self.shown_samples:
       return
     self.shown_samples = len(samples)
-    for key, index in (("cpu", 1), ("gpu", 2)):
-      values = [s[index] for s in samples if s[index] is not None]
-      self.query_one(f"#spark-{key}", TimePlot).set_data([(s[0], s[index]) for s in samples])
-      self.query_one(f"#spark-{key}-text", Static).update(
-        f"{memory_text(values[-1])} {'now' if self.job.running else 'last'}\nmin {memory_text(min(values))}\nmax {memory_text(max(values))}"
-        if values else "-")
+    for key, _, index, _ in PLOTS: # (diagnostics: the same as the web UI's)
+      points = plot_points(samples, index)
+      self.query_one(f"#spark-{key}", TimePlot).set_data(points)
+      self.query_one(f"#spark-{key}-text", Static).update(plot_text([v for _, v in points], self.job.running))
 
   def memory_loaded(self, result):
     if not self.is_mounted:
       return
     record_memory(self.memory, result) # a query by hand is kept too
     self.show_memory_watch()
+    self.show_memory_row(*memory_row(result))
     if "error" in result:
-      self.query_one("#memory-cpu", Static).update(f"unavailable ({result['error']})")
-      self.query_one("#memory-gpu", Static).update("unavailable")
       self.app.show_warnings()
       return
     if result.get("sstat"):
       self.details["sstat"] = result["sstat"]
-    self.query_one("#memory-cpu", Static).update(cpu_memory_text(result))
-    self.query_one("#memory-gpu", Static).update(gpu_memory_text(result))
     self.show_steps()
     self.app.show_warnings()
 
@@ -901,10 +797,9 @@ class JobScreen(SplitScreen):
     def chosen(result): # (where, node)
       if not result:
         return
+      from ...shells import node_shell
       where, node = result
-      args = ["srun", f"--jobid={job.rec['JobIDRaw']}", "--overlap", "--pty", "--nodes=1", "--ntasks=1", "-w", node,
-              f"--job-name={STEP_NAME}", "bash", "-l"]
-      title = f"shell on {node} · job {job.jid}"
+      args, title = node_shell(job, node)
       if where == "slurp":
         self.app.open_shell(args, title)
       elif where == "own": # (a node: only a shell from the own terminal, never a drive)
@@ -961,8 +856,7 @@ class JobScreen(SplitScreen):
     self.query_one("#steps", ClickTable).take_clicked_column()
     step = next((s for s in self.job.steps if s["JobID"] == event.row_key.value), None)
     if step:
-      width = max(map(len, step))
-      text = "\n".join(f"{k:<{width}}  {v}" for k, v in step.items() if v) + "\n"
+      text = step_text(step)
       bases, env = self.context()
       self.app.push_screen(FileScreen(["Jobs", self.job.jid, f"step {step['JobID']}"], text=text, bases=bases, env=env))
 
@@ -978,20 +872,18 @@ class JobScreen(SplitScreen):
     self.run_command(cmd)
 
   def run_command(self, cmd):
-    if not cmd:
-      self.notify("enter a command first", severity="warning")
-      return
-    if not self.job.running:
-      self.notify("the job is not running", severity="error")
+    why = why_not_run(cmd, self.job) # (jobnodes: the same as the web UI's)
+    if why is not None:
+      self.notify(why[1], severity=why[0])
       return
     node = self.query_one("#node", Select).value
     node = None if node is Select.NULL else node
-    self.notify(f"running '{cmd}' on {node or 'all nodes'} ...")
+    self.notify(running_text(cmd, node))
     start_worker(self, lambda: self.command_done(cmd, node, run_on_nodes(self.job, cmd, node)), "nodes", exclusive=False)
 
   def command_done(self, cmd, node, text):
     job = self.job
-    crumbs = ["Jobs", job.jid, f"{cmd} @ {node or 'all nodes'}"]
+    crumbs = ["Jobs", job.jid, output_title(cmd, node)]
     bases, env = self.context()
     self.app.call_from_thread(self.app.push_screen, FileScreen(crumbs, text=text, refresher=lambda: run_on_nodes(job, cmd, node),
                                                                bases=bases, env=env))

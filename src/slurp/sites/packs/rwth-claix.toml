@@ -3,11 +3,12 @@
 # with 4 H100; FastX login25-x-1; currently only for NHR and WestAI computing time projects). File transfer nodes
 # copy23-1/2 (no jobs, no modules). All hosts end in .hpc.itc.rwth-aachen.de.
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "RWTH Aachen CLAIX"
 scheduler = "slurm"
 match = ["*.hpc.itc.rwth-aachen.de", "login23-*", "login25-*", "copy23-*", "claix*"]
 docs = "https://help.itc.rwth-aachen.de/en/service/rhr4fjjutttf/"
+quota = ["r_quota"] # (Quota: the site's own quota commands, from its docs)
 status = "https://maintenance.itc.rwth-aachen.de/ticket/status/messages/463"
 parallel_fs = ["/hpcwork"] # $HPCWORK, the high-performance storage system (separate from $HOME and $WORK)
 transfer_hosts = ["copy23-1.hpc.itc.rwth-aachen.de", "copy23-2.hpc.itc.rwth-aachen.de"]

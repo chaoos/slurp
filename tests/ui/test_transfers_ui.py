@@ -510,7 +510,7 @@ def test_route_says_the_tool(check):
   """The route in the list (and in the runs): what moves the data first, then the route, then where it runs"""
   from slurp.ui.screens.transfers import how_text
   for route, runs_on, want in (("relay", "slurp", "rsync · relay · in slurp"), ("direct-push", "job", "rsync · direct · transfer job"),
-                               ("same-fs", "detached", "rsync · same filesystem · login node"), ("rclone-here", "slurp", "rclone · here · in slurp"),
+                               ("same-fs", "detached", "rsync · same filesystem · login node"), ("rclone-here", "slurp", "rclone · on slurp's machine · in slurp"),
                                ("rclone-cluster", "job", "rclone · on the cluster · transfer job"), ("globus", "globus", "Globus · at Globus")):
     check(f"{route}: {want}", how_text(route, runs_on) == want, how_text(route, runs_on))
   from slurp.transfer import model as M
@@ -519,7 +519,7 @@ def test_route_says_the_tool(check):
                     route="rclone-here", runs_on="slurp")
   check("rclone here with a cluster tab: relayed", route_text(over) == "rclone · relay · in slurp", route_text(over))
   here = M.Transfer(M.new_id(), "y", {"endpoint": "s3a", "paths": ["/a"]}, {"endpoint": "local", "path": "/b"}, route="rclone-here", runs_on="slurp")
-  check("…with this machine: here", route_text(here) == "rclone · here · in slurp", route_text(here))
+  check("…with this machine: here", route_text(here) == "rclone · on slurp's machine · in slurp", route_text(here))
 
 
 def test_job_client(check):
@@ -753,7 +753,7 @@ def test_endpoints_subtab(check, tmp_path):
             isinstance(app.screen, EndpointsScreen) and app.in_transfers and app.screen.query("#transfers-tab"))
       table = app.screen.query_one("#ep-list")
       first = [str(c) for c in table.get_row_at(0)]
-      check("this machine: Local, always connected", first[0] == "Local" and first[1] == "this machine" and "connected" in first[3], first)
+      check("this machine: Local, always connected", first[0] == "Local" and first[1] == "slurp's machine" and "connected" in first[3], first)
       ref = M.tab_ref(app.clusters[0])
       app.transfers.add(M.Transfer(M.new_id(), "uses it", {"endpoint": "local", "tab": ref, "paths": ["/x"]},
                                    {"endpoint": "local", "tab": ref, "path": "/y"}))
@@ -763,8 +763,9 @@ def test_endpoints_subtab(check, tmp_path):
       check("this machine cannot be deleted: said", any("as long as they are open" in str(n.message) for n in app._notifications))
       bar = app.screen.query_one("#view-tabs")
       check("the subtabs: All transfers and Endpoints", bar.query("#view-transfers") and bar.query_one("#view-endpoints").variant == "primary")
-      app.screen.query_one("#ep-new").press(); await pilot.pause(0.3)
-      check("New endpoint…: which kind", isinstance(app.screen, NewEndpointScreen))
+      app.screen.query_one("#ep-new").press()
+      check("New endpoint…: which kind", await until(pilot, lambda: isinstance(app.screen, NewEndpointScreen) and app.screen.query("#ne-next")),
+            type(app.screen).__name__) # (its Next once it is composed: pushed is not yet composed on a slow runner)
       app.screen.query_one("#ne-next").press(); await pilot.pause(0.4)
       check("SSH: the + dialog (a tab)", isinstance(app.screen, AddClusterScreen))
       app.screen.dismiss(None); await pilot.pause(0.2)

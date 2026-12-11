@@ -251,7 +251,7 @@ async def t_titles(app, pilot):
   if app.cluster.no_slurm: # (this machine has no Slurm, as in the CI)
     note = app.main.query_one("#no-slurm")
     check("no Slurm on this machine: the job list says so, instead of errors", note.display and not app.main.query_one("#jobs").display
-          and "No Slurm on this machine" in str(note.render()) and not any(t == "Local" and "squeue" in m for t, m in notes(app)), notes(app)[-3:])
+          and "No Slurm on the machine slurp runs on" in str(note.render()) and not any(t == "Local" and "squeue" in m for t, m in notes(app)), notes(app)[-3:])
   app.notify("y"); await pilot.pause(0.2)
   check("a notification on the local tab is titled Local", ("Local", "y") in notes(app), notes(app)[-2:])
   app.select_cluster(1); await pilot.pause(0.3)
@@ -1142,7 +1142,7 @@ async def t_about(app, pilot):
   md = app.screen.markdown if ok else ""
   check("it opens About slurp: the version, how slurp works", ok and f"About slurp {slurp.VERSION_TEXT}" in md and "The job list" in md, md[:200])
   check("the machine slurp runs on: host, system, CPUs, memory, user", all(x in md for x in (socket.getfqdn(), "kernel", "| CPUs |", "GiB", "uid"))
-        and "This machine (slurp runs here)" in md, md[-1500:])
+        and "The machine slurp runs on" in md, md[-1500:])
   check("this slurp: process, how it runs, the active tab, Python and libraries", all(x in md for x in ("pid ", "| runs |", "| active tab |", "textual ", "Python")), md[-900:])
   check("Copy details: the same as text", app.screen.query("#vh-copy") and slurp.__version__ in app.screen.details and socket.getfqdn() in app.screen.details)
   await pilot.pause(0.5); app.save_screenshot(filename="about.svg", path=OUT)
@@ -1642,7 +1642,7 @@ async def t_offline(app, pilot):
     cz.query_one("#cz-path").value = "offline/test"; await pilot.press("enter"); await pilot.pause(0.5)
   check("categorize while it cannot be reached: done here, the change kept for later", down.categories is not None
         and down.categories.category_of("9001") == "offline/test" and down.pending_categories == [["assign", ["9001"], "offline/test", {"9001": "run01"}]]
-        and any("kept here" in m for _, m in notes(app)), (down.pending_categories, notes(app)[-1:]))
+        and any("kept on the machine slurp runs on" in m for _, m in notes(app)), (down.pending_categories, notes(app)[-1:]))
   after = open(CATEGORIES_FILE).read() if os.path.exists(CATEGORIES_FILE) else None
   check("…and the cluster's file is not touched (nor this machine's in its place)", after == before
         and not os.path.exists(os.path.join(os.environ["XDG_CONFIG_HOME"], "slurp", "categories.json")))
@@ -3210,8 +3210,8 @@ async def t_links(app, pilot):
   warning = str(scr.query_one("#setup-warning").render()) if isinstance(scr, LinkSetupScreen) else ""
   check("From your own terminal: the setup panel, with the public relay and its warning", isinstance(scr, LinkSetupScreen)
         and scr.chosen() == "sshj" and scr.query_one("#setup-relay-sshj").value and "PUBLIC relay" in warning and "third party" in warning, warning[:120])
-  check("the relays to choose from: direct, ssh-j.com, serveo.net, pinggy.io, sshreach.me, custom; each with a line on what it is",
-        [b.id for b in scr.query("#setup-relays RadioButton")] == [f"setup-relay-{r}" for r in ("direct", "sshj", "serveo", "pinggy", "sshreach", "custom")]
+  check("the relays to choose from: direct, Tailscale, ssh-j.com, serveo.net, pinggy.io, sshreach.me, custom; each with a line on what it is",
+        [b.id for b in scr.query("#setup-relays RadioButton")] == [f"setup-relay-{r}" for r in ("direct", "tailscale", "sshj", "serveo", "pinggy", "sshreach", "custom")]
         and all(len(str(b.label)) > 30 for b in scr.query("#setup-relays RadioButton")))
   shown = lambda: [r.display for r in scr.query(".setup-for-direct, .setup-for-sshreach, .setup-for-custom")]
   check("ssh-j.com: no fields of the others", shown() == [False] * 4, shown())
@@ -3383,7 +3383,9 @@ async def t_drive(app, pilot):
   listing = await asyncio.get_running_loop().run_in_executor(None, lambda: sorted(os.listdir(mnt)) if ok else [])
   check("Mount here: sshfs through the tab's session, the login directory at the path", ok and listing == sorted(os.listdir(home)),
         (drive.state if drive else None, drive.error if drive else None, drive.messages if drive else None))
-  check("the path and read only are remembered for the tab", (load_config().get("drive_mounts") or {}).get("lab") == {"path": mnt, "read_only": True})
+  remembered = dict((load_config().get("drive_mounts") or {}).get("lab") or {})
+  check("the path and read only are remembered for the tab (with Keep mapped and whether it is mapped)",
+        {k: v for k, v in remembered.items() if k not in ("keep", "mounted")} == {"path": mnt, "read_only": True}, remembered)
   await until(pilot, lambda: "mounted at" in str(scr.query_one("#drive-state").render()), 5) # (the dialog refreshes on a timer)
   state = str(scr.query_one("#drive-state").render())
   check("the dialog shows the state, Unmount instead of Mount", "mounted at" in state and scr.query_one("#drive-unmount").display

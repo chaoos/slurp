@@ -1,6 +1,6 @@
 # Transfers
 
-slurp copies data from one tab to another: from a cluster to another cluster, from a cluster to this machine or back.
+slurp copies data from one tab to another: from a cluster to another cluster, from a cluster to the machine slurp runs on or back.
 It needs no new login for it: it uses the SSH sessions of both tabs. The two clusters need not reach each other, as
 long as slurp reaches both. Every transfer is rsync, so it is idempotent: running it again copies only what is
 missing or changed, a half-copied file is picked up where it stopped, and nothing is ever deleted on the
@@ -48,9 +48,9 @@ as they are (they can be changed once it is connected), the other steps can be c
       filesystem that is purged (from the [rule pack](checks.md) of the site);
     - many small files: bundling them first (tar) is suggested;
     - the routes (below), each a choice that shows its check as it comes: ✓ passed, with its speed (measured with a
-      sample of the data, a few seconds) and an estimate; ! only with the temporary key; ✗ failed, and why (it
-      cannot be chosen). When the check is done the recommended route is chosen; **Next** comes as soon as the
-      chosen route passed (the other routes may still be checked). A transfer can be added with any route, also
+      sample of the data, a few seconds) and an estimate; ! only with the temporary key; ✗ failed, and why. When the
+      check is done the recommended route is chosen; **Next** comes as soon as a route is chosen (the other routes
+      may still be checked). A transfer can be added with any route, also
       one that failed or is not checked yet: **Run now** checks it first and runs only if it passes.
 
     For a large transfer (about a terabyte, or hours) slurp suggests Globus or a similar service, where both sites
@@ -80,7 +80,7 @@ given). Transfers of an older version that had a schedule say once that it is go
 
 ## Endpoints
 
-An endpoint is where data comes from or goes to: **this machine**, and every **tab** (a cluster tab is an endpoint by
+An endpoint is where data comes from or goes to: **the machine slurp runs on**, and every **tab** (a cluster tab is an endpoint by
 itself while it is open; closed, a transfer's endpoint shows *tab not open*, with a button that opens it again).
 **Menu → Endpoints…** shows them in a subtab of the Transfers tab: each with its kind (a tab: *ssh (cluster tab)*), where it is, its state (●
 connected with its latency, ○ needs login, connecting, needs you, tab not open) and how many transfers use it, with
@@ -90,7 +90,7 @@ Globus endpoint has one alike, with its address and settings, its secrets (only 
 value), its server (what it says of itself without a change: WebDAV and S3 their software from their headers,
 Nextcloud's or ownCloud's version, the WebDAV classes, the bucket's region; SMB the protocol it speaks, signing,
 encryption, the logins it takes, Samba; the space where the server tells; Globus the collection's owner, organization,
-GCS version and storage), its connection (its state, its last test and how long it took, what reaches it: rclone here,
+GCS version and storage), its connection (its state, its last test and how long it took, what reaches it: rclone on the machine slurp runs on,
 or Globus and the Globus login), the transfers that use it, and the course of its tests; **Test**, **Edit…**, **Disconnect** and **Copy
 address** there.
 Secrets are kept only in the system keyring (Secret Service, Keychain, Windows
@@ -119,7 +119,7 @@ prefix `runs/2026/`.
 by hash, is skipped; nothing is deleted on the destination). It reads no rclone config: the bucket is given to it in
 its environment, the keys too, never on a command line. Which rclone runs:
 
-- **rclone on this machine**: this machine and a bucket, or two buckets; the data passes this machine. Pause stops
+- **rclone on slurp's machine** (the machine slurp runs on): that machine and a bucket, or two buckets; the data passes it. Pause stops
   rclone; Continue runs it again (a file half copied starts over).
 - **rclone on the cluster**: a tab and a bucket; rclone must be installed there (the check says so). It runs detached
   on the login node or as a transfer job, as rsync's runs do, and goes on without slurp. For it the keys must go to the
@@ -128,16 +128,15 @@ its environment, the keys too, never on a command line. Which rclone runs:
   subtab says that its keys go there. Where the login nodes have no rclone but the site has a transfer partition (on
   Daint, its xfer nodes may have it), the route passes as a **transfer job** only: before Next the wizard looks for
   rclone on a node of the partition (`srun --immediate`; no node free: not checked, with a note).
-- **rclone on this machine, the cluster over slurp's SSH**: a tab and a bucket, where the cluster has no rclone. rclone
-  runs here and reaches the cluster's files over the tab's own SSH session (sftp through its control socket: no new
-  login, no question; what the cluster's login scripts print is dropped, as it would break SFTP); the data passes this
-  machine, and the keys stay here. It needs rclone 1.64 or newer on this
-  machine (the check says so). The wizard offers both routes for a tab; the check recommends rclone on the cluster
+- **rclone on slurp's machine, the cluster over slurp's SSH**: a tab and a bucket, where the cluster has no rclone. rclone
+  runs on the machine slurp runs on and reaches the cluster's files over the tab's own SSH session (sftp through its control socket: no new
+  login, no question; what the cluster's login scripts print is dropped, as it would break SFTP); the data passes that
+  machine, and the keys stay there. It needs rclone 1.64 or newer there (the check says so). The wizard offers both routes for a tab; the check recommends rclone on the cluster
   where it is installed there.
 
 The check asks rclone where it runs, counts what the sources hold, and tests the destination bucket for writing.
 **Options**: checksums, files at a time, a speed limit. The subtab of such a transfer has **Verify** (`rclone check`,
-for rclone on this machine): is everything of the sources on the destination, the same? **Copy as a command** gives the
+for rclone on slurp's machine): is everything of the sources on the destination, the same? **Copy as a command** gives the
 rclone commands of a run, with the keys as `$AWS_ACCESS_KEY_ID` and `$AWS_SECRET_ACCESS_KEY`.
 
 ## Globus
@@ -161,7 +160,7 @@ Globus endpoint and a linked tab, only Globus can move the data; between two lin
   only what is missing or changed. **Options**: checksums, and whether Globus verifies each file's checksum after
   copying (on by default).
 - **A run** is a Globus task: slurp submits it and follows it (also after slurp restarts: the task goes on without
-  slurp); the data does not pass this machine. Run now needs the Globus login and the Globus endpoints tested (a linked
+  slurp); the data does not pass the machine slurp runs on. Run now needs the Globus login and the Globus endpoints tested (a linked
   tab need not be connected). **Pause** cancels the task (Globus has no pause), **Continue** submits a new one, which
   skips what is there already. The paths on a Globus endpoint's card open in Globus's web app.
 - **Copy as a command** gives the `globus transfer --batch` command (the Globus CLI) of a run.
@@ -171,12 +170,12 @@ Globus endpoint and a linked tab, only Globus can move the data; between two lin
 - **Same filesystem**: both tabs see the destination's filesystem (two clusters of one site often share theirs).
   rsync runs on the source, from one folder to the other, without the network. Recommended whenever it works.
 - **Direct**: one cluster logs in to the other by itself (without a password or a question) and rsync copies straight
-  there: the source pushes, or the destination pulls. The host key is checked as this machine knows it. What login
+  there: the source pushes, or the destination pulls. The host key is checked as the machine slurp runs on knows it. What login
   scripts print on the other side does not disturb it.
 - **Relay through slurp**: rsync runs on the source, its server on the destination (each over its tab's SSH session),
   and slurp passes the bytes between them. It always works when both tabs are connected and have rsync, but the data
   goes through the machine slurp runs on: its connections to both clusters set the speed (from a laptop at home that
-  may be slow). With one end this machine, the relay is a direct copy over slurp's SSH session. slurp checks what the
+  may be slow). With one end that machine, the relay is a direct copy over slurp's SSH session. slurp checks what the
   source's rsync asks for: an rsync server that receives into the destination, nothing else.
 
 The check logs in from the login node of the session. A run logs in once more before rsync starts, with the same
@@ -184,7 +183,8 @@ ssh, where it runs: on the login node it starts on, or on a node of the transfer
 may accept a key only from some hosts (JSC, for example, `from=` in `authorized_keys`): refused there, the run ends at
 once and says which host could not log in where, what ssh said, and where the check had logged in. A direct route as
 a transfer job is therefore checked from a node of the partition too, in the wizard (`srun --immediate`, a minute at
-most): refused there, the wizard does not go on; with no node free, it says it could not check there.
+most): refused there, the wizard says so and goes on (**Run now** checks again first, and runs only if it passes); with
+no node free, it says it could not check there.
 
 ### How a direct route logs in
 
@@ -225,7 +225,7 @@ in the backups and snapshots of that filesystem after it is deleted. Many sites 
   a list of yours there to choose from, looked up with sacctmgr; where none can be found, a field to type one; where you
   have accounts, one must be chosen). The wizard tests its batch script with
   `sbatch --test-only` as soon as it is chosen and when these change: it shows when and where the job would start, or
-  Slurm's error, and then does not go on. It goes on
+  Slurm's error (a warning: **Next** goes on; **Run now** submits it and says the error again). It goes on
   without slurp. When its time limit ends, slurp can submit the next job (the default): the next run goes on where this
   one stopped (slurp must run then, or does it at its next start).
 

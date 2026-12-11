@@ -2,7 +2,6 @@
 as you type), Test, Submit"""
 
 import os
-import re
 import subprocess
 
 from rich.text import Text
@@ -14,23 +13,15 @@ from textual.widgets import Button, Static, TextArea
 from ...resources import icons
 from textual.worker import get_current_worker
 
+from ... import scriptview
 from ...checks import engine as checks
-from ...cluster.remote import cluster_work, conn, fs_read, fs_stat, in_background, run_cmd
+from ...cluster.remote import cluster_work, conn, in_background
 from .base import SplitScreen
 from ..widgets import crumb_title
 from .dialogs import ConfirmScreen
 from .files import register_file_view
+from ...files import is_job_script # noqa: F401 (also the TUI's name)
 from .checks import FindingsView
-
-def is_job_script(path):
-  """(runs in a worker) a text file with #SBATCH lines, or #! and srun"""
-  if os.path.splitext(path)[1].lower() not in ("", ".sh", ".sbatch", ".slurm", ".job", ".bash", ".run", ".batch"):
-    return False
-  try:
-    head = fs_read(path, size=16384).decode("utf-8", errors="replace")
-  except OSError:
-    return False
-  return "\0" not in head and checks.looks_like_job_script(head)
 
 def open_job_script(app, crumbs, path, bases=(), env=None):
   """(runs in a worker)"""
@@ -58,7 +49,7 @@ class ScriptScreen(SplitScreen):
   ScriptScreen.-editing #sc-save, ScriptScreen.-editing #sc-done { display: block; }
   ScriptScreen.-editing #sc-edit, ScriptScreen.-editing #sc-explain { display: none; }
   """
-  LIVE_DELAY = 0.6 # seconds after the last change until the script is checked as typed
+  LIVE_DELAY = scriptview.LIVE_DELAY # seconds after the last change until the script is checked as typed
 
   def __init__(self, crumbs, path):
     super().__init__()
@@ -100,7 +91,7 @@ class ScriptScreen(SplitScreen):
   def on_mount(self):
     self.sub_title = crumb_title(self.crumbs)
     self.check()
-    self.set_interval(3, self.poll)
+    self.set_interval(scriptview.POLL, self.poll)
 
   # ---- checking
   def check(self):
@@ -124,34 +115,11 @@ class ScriptScreen(SplitScreen):
     def progress(what):
       if not worker.is_cancelled:
         self.app.call_from_thread(self.checking, what)
-    try:
-      mtime = fs_stat(self.path).st_mtime if text is None else self.mtime
-    except OSError:
-      mtime = None
-    if text is None:
-      progress("reading it")
-      from ...cluster.paths import read_text
-      text = read_text(self.path)
+    shows = {"text": self.text_read, "checked": self.checked, "environment": self.environment_checked}
+    for kind, *result in scriptview.check_steps(self.path, text, self.mtime, progress):
       if worker.is_cancelled:
         return
-      self.app.call_from_thread(self.text_read, text)
-      findings, ctx = checks.check_file(self.path, text=text, quota=False, progress=progress)
-    else: # (the edited version: the file is not read)
-      findings, ctx = checks.check_file(self.path, text=text, quota=False, progress=progress)
-    if worker.is_cancelled:
-      return
-    self.app.call_from_thread(self.checked, findings, ctx, mtime, ctx.script is not None)
-    if ctx.script is None:
-      return
-    if ctx.probes is not None:
-      progress("the quota where it writes")
-      ctx.quota = checks.cached_quota()
-    from ...checks.environment import replay_environment
-    progress("its environment, replayed on the login node")
-    ctx.replay = replay_environment(ctx)
-    findings = checks.run_rules(ctx)
-    if not worker.is_cancelled:
-      self.app.call_from_thread(self.environment_checked, findings, ctx)
+      self.app.call_from_thread(shows[kind], *result)
 
   def text_read(self, text):
     """The file's text, read: shown at once (the checks follow)"""
@@ -202,7 +170,7 @@ class ScriptScreen(SplitScreen):
   def show_status(self):
     findings = self.findings
     status = Text(self.path, style="bold")
-    status.append(f" · {checks.summary(findings) or 'no problems'}" + (" · Explain on" if self.explaining else ""))
+    status.append(f" · {scriptview.status_summary(findings)}" + (" · Explain on" if self.explaining else ""))
     if self.editing:
       dirty = self.current_text() != self.saved_text
       status.append(" · editing" + (" · modified" if dirty else ""), style="bold yellow" if dirty else "bold")
@@ -236,10 +204,7 @@ class ScriptScreen(SplitScreen):
     if self.mtime is None:
       return
     def stat():
-      try:
-        return fs_stat(self.path).st_mtime
-      except OSError:
-        return None
+      return scriptview.mtime(self.path)
     def compare(mtime):
       if mtime is not None and mtime != self.mtime:
         if self.editing: # (not under the user's edits: Save asks before it overwrites)
@@ -309,10 +274,7 @@ class ScriptScreen(SplitScreen):
     if not self.editing or self.ctx is None:
       return
     text = self.current_text()
-    ctx = checks.make_context(text, self.path, facts=self.ctx.facts)
-    ctx.script_dir = os.path.dirname(self.path)
-    ctx.quota = self.ctx.quota # (the quota as last asked)
-    self.findings = checks.run_rules(ctx)
+    self.findings, ctx = scriptview.typed_checks(text, self.path, self.ctx)
     self.query_one("#sc-findings", FindingsView).show(self.findings, "(as you type; checking the paths on the cluster …)")
     self.show_status()
     self.probe_worker(text, ctx)
@@ -320,8 +282,7 @@ class ScriptScreen(SplitScreen):
   @cluster_work("live-probe")
   def probe_worker(self, text, ctx):
     """The paths, directories and programs of the script as typed, on the cluster (one round trip)"""
-    ctx.probes = checks.run_probe([f"{k}:{p}" for k, p in checks.interesting_paths(ctx)])
-    findings = checks.run_rules(ctx)
+    findings = scriptview.probe_typed(ctx)
     if not get_current_worker().is_cancelled:
       self.app.call_from_thread(self.probed, text, findings)
 
@@ -339,10 +300,7 @@ class ScriptScreen(SplitScreen):
     text = self.current_text()
     expected = self.mtime
     def stat():
-      try:
-        return fs_stat(self.path).st_mtime
-      except OSError:
-        return None
+      return scriptview.mtime(self.path)
     def compare(mtime):
       if expected is not None and mtime is not None and mtime != expected:
         self.app.push_screen(ConfirmScreen("The file changed on disk", f"{self.path} was changed by something else since "
@@ -354,15 +312,12 @@ class ScriptScreen(SplitScreen):
 
   def write(self, text):
     def work():
-      from ...cluster.remote import fs_write
-      fs_write(self.path, text)
-      try:
-        return fs_stat(self.path).st_mtime
-      except OSError:
-        return None
-    def written(mtime):
+      return (scriptview.write_script(self.path, text),) # (None: it failed, said; the edits stay unsaved)
+    def written(result):
+      if result is None:
+        return
       self.saved_text = self.text = text
-      self.mtime = mtime
+      self.mtime = result[0]
       self.told_changed = False
       self.notify(f"saved {os.path.basename(self.path)}", timeout=3)
       self.show_status()
@@ -383,11 +338,7 @@ class ScriptScreen(SplitScreen):
 
   def reload(self):
     def read():
-      text = fs_read(self.path).decode("utf-8", errors="replace")
-      try:
-        return text, fs_stat(self.path).st_mtime
-      except OSError:
-        return text, None
+      return scriptview.read_script(self.path)
     def loaded(result):
       if result is None: # (it cannot be read: the error is shown)
         return
@@ -449,7 +400,7 @@ class ScriptScreen(SplitScreen):
       return
     if self.editing:
       self.stop_editing()
-    args = ["sh", "-c", 'exec ${VISUAL:-${EDITOR:-vi}} "$1"', "sh", self.path]
+    args = scriptview.editor_args(self.path)
     try:
       with self.app.suspend():
         subprocess.run(conn().command_argv(args, interactive=True) if conn() else args)
@@ -471,14 +422,10 @@ class ScriptScreen(SplitScreen):
       return
     self.query_one("#script-status", Static).update(Text("sbatch --test-only …", style="dim"))
     def test():
-      return run_cmd(["sbatch", "--test-only", self.path], timeout=60, cwd=os.path.dirname(self.path), retry=False)
-    def done(res):
-      text = ((res.stderr or "") + (res.stdout or "")).strip()
-      ok = res.returncode == 0
-      m = re.search(r"to start at (\S+)", text)
-      msg = (f"Slurm accepts it; it would start at {m.group(1).replace('T', ' ')}" if ok and m else
-             "Slurm accepts it" if ok else f"Slurm rejects it: {text[:300]}")
-      self.notify(msg + ("" if ok and m else ""), title="sbatch --test-only", severity="information" if ok else "error", timeout=12)
+      return scriptview.test_script(self.path)
+    def done(answer):
+      ok, msg = answer
+      self.notify(msg, title=scriptview.TEST_TITLE, severity="information" if ok else "error", timeout=12)
       status = Text(self.path, style="bold")
       status.append(f" · {msg}", style="green" if ok else "red")
       self.query_one("#script-status", Static).update(status)
@@ -490,13 +437,9 @@ class ScriptScreen(SplitScreen):
     if self.unsaved():
       self.notify("save first (Ctrl+S): Submit uses the file", severity="warning")
       return
-    c = checks.counts(self.findings)
-    problems = (f"The checks found {c[checks.ERROR]} errors and {c[checks.WARNING]} warnings. "
-                if c[checks.ERROR] or c[checks.WARNING] else "The checks found no errors or warnings. ")
+    problems, script_array, uses_task_id, errors = scriptview.submit_question(self.findings, self.ctx, self.text)
     from .dialogs import SubmitScriptScreen
-    script_array = (self.ctx.opt("array") or "") if self.ctx is not None else ""
-    uses_task_id = bool(re.search(r"SLURM_ARRAY_TASK_ID|%a", self.text))
-    self.app.push_screen(SubmitScriptScreen(self.path, problems, script_array, uses_task_id, errors=bool(c[checks.ERROR])),
+    self.app.push_screen(SubmitScriptScreen(self.path, problems, script_array, uses_task_id, errors=errors),
                          lambda args: self.submit(args) if args else None)
 
   def submit(self, args=None):
@@ -504,14 +447,13 @@ class ScriptScreen(SplitScreen):
     cluster = self.app.cluster
     args = args or ["sbatch", self.path]
     def run():
-      return run_cmd(args, timeout=60, cwd=os.path.dirname(self.path), retry=False)
+      return scriptview.submit(self.path, args)
     def done(res):
-      if res.returncode:
-        self.notify(f"sbatch failed: {(res.stderr or res.stdout).strip()[:300]}", severity="error", timeout=12)
+      message, severity = scriptview.submitted_text(res, args)
+      if severity == "error":
+        self.notify(message, severity="error", timeout=12)
         return
-      jid = (re.findall(r"\d+", res.stdout) or ["?"])[-1]
-      array = next((a.split("=", 1)[1] for a in args if a.startswith("--array=")), None)
-      self.notify(f"submitted job {jid}" + (f" (array {array})" if array else ""), timeout=6)
+      self.notify(message, timeout=6)
       if cluster is self.app.cluster:
         self.app.reload_cluster(cluster)
     in_background(self, run, done, group="submit")
@@ -521,15 +463,7 @@ class ScriptScreen(SplitScreen):
 
   def mute_in_script(self, rule_id):
     """# slurp: ignore <id> after the #! line (or added to an existing ignore comment); while editing, in the editor"""
-    lines = self.current_text().split("\n")
-    for i, l in enumerate(lines):
-      m = re.match(r"(\s*#\s*slurp:\s*ignore\s+)(.*)", l)
-      if m:
-        lines[i] = l.rstrip() + f" {rule_id}"
-        break
-    else:
-      lines.insert(1 if lines and lines[0].startswith("#!") else 0, f"# slurp: ignore {rule_id}")
-    text = "\n".join(lines)
+    text = scriptview.muted_text(self.current_text(), rule_id)
     if self.editing:
       area = self.query_one("#script-text", TextArea)
       pos = area.cursor_location
@@ -540,8 +474,7 @@ class ScriptScreen(SplitScreen):
         pass
       return
     def write():
-      from ...cluster.remote import fs_write
-      fs_write(self.path, text)
+      scriptview.write_script(self.path, text)
       return True
     in_background(self, write, lambda ok: self.check() if ok else None, group="write")
 
@@ -571,15 +504,9 @@ class ScriptScreen(SplitScreen):
 
 def write_fixed_copy(screen, target, text):
   """Write the copy (target, or target with a number if it exists) and open it in the script view"""
-  from ...cluster.remote import fs_write, fs_exists
+  from ...checks.fixes import write_copy
   def write():
-    path, n = target, 1
-    while fs_exists(path):
-      n += 1
-      stem, ext = os.path.splitext(target)
-      path = f"{stem}{n}{ext}"
-    fs_write(path, text, exclusive=True)
-    return path
+    return write_copy(target, text)
   def written(path):
     if path:
       screen.notify(f"wrote {path}", timeout=5)

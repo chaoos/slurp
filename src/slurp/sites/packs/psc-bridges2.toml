@@ -3,11 +3,12 @@
 # Bridges-2 is down from November 9, 2026 for a datacenter move, expected back in December 2026
 # (https://www.psc.edu/b2-migration-2026/).
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "PSC Bridges-2"
 scheduler = "slurm"
 match = ["bridges2*", "bridges-2*", "*.bridges2.psc.edu", "bridges2.psc.edu"]
 docs = "https://www.psc.edu/resources/bridges-2/user-guide/"
+quota = ["my_quotas"] # (Quota: the site's own quota commands, from its docs)
 status = "https://www.psc.edu/b2-migration-2026/"
 parallel_fs = ["/ocean"]
 transfer_hosts = ["data.bridges2.psc.edu"]

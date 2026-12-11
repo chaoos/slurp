@@ -19,6 +19,8 @@ import time
 import urllib.parse
 from dataclasses import dataclass, field
 
+from ..codetext import code_markdown
+
 ERROR, WARNING, INFO = "error", "warning", "info"
 SEVERITY_ORDER = {ERROR: 0, WARNING: 1, INFO: 2}
 SEVERITY_ICON = {ERROR: "✖", WARNING: "⚠", INFO: "ℹ"}
@@ -1408,9 +1410,10 @@ def rule_matches(r, query):
   text = " ".join((r.id, r.title, r.what, r.implies, r.fix, r.example, r.severity, STACKS.get(r.stack, ""))).lower()
   return all(word in text for word in query.lower().split())
 
-def rules_markdown(facts=None, where="", query=""):
+def rules_markdown(facts=None, where="", query="", window=True):
   """The catalogue; with the facts of a cluster (where: its name) the rules that do not apply there say so (and the
-  rule catalogue window greys them out); query: only the rules that match it"""
+  rule catalogue window greys them out); query: only the rules that match it; window: for the TUI's catalogue window
+  (its keys, what it greys out), else its text as it is (the web UI's)"""
   stacks_text = (f"{where or 'This cluster'} has " + (" and ".join(sorted(facts.stacks)) if facts.stacks else
                  "no module system and no uenv that slurp found (all rules apply)") + "." if facts is not None else "")
   out = ["# Rule catalogue",
@@ -1423,12 +1426,12 @@ def rules_markdown(facts=None, where="", query=""):
          "**Muting:** a comment in the script mutes rules for that script: `# slurp: ignore R08 S07`. "
          "To mute a rule everywhere, use *Mute* in a finding, or add its id to `\"checks_muted\"` in slurp's config.json.",
          "",
-         "The guides (F1) explain the background: job scripts, arrays, software, filesystems, NUMA placement, GPUs, "
-         "failed jobs.",
+         "The guides" + (" (F1)" if window else "") + " explain the background: job scripts, arrays, software, filesystems, NUMA "
+         "placement, GPUs, failed jobs.",
          "",
          "**Software stacks:** most rules apply everywhere; some only on " + " or on ".join(STACKS.values()) + ". "
          "Module rules also apply in part to a uenv's modules view (--view=modules). " + stacks_text
-         + (" The rules that do not apply there are greyed out." if facts is not None else ""),
+         + (" The rules that do not apply there are greyed out." if facts is not None and window else ""),
          ""]
   if facts is not None:
     from ..sites import pack_text
@@ -1436,7 +1439,7 @@ def rules_markdown(facts=None, where="", query=""):
     out += [f"**Site pack:** {site}." if site else f"**Site pack:** none for {where or 'this cluster'} (only what slurp finds itself).", ""]
   if query.strip():
     count = sum(rule_matches(r, query) for r in RULES.values())
-    out += [f"**Search:** {count} of {len(RULES)} rules match “{query.strip()}”" + ("" if count else " (Esc shows all)") + ".", ""]
+    out += [f"**Search:** {count} of {len(RULES)} rules match “{query.strip()}”" + ("" if count else " (Esc shows all)" if window else " (clear the search to show all)") + ".", ""]
   for cat, name in CATEGORIES.items():
     in_category = [r for r in RULES.values() if r.category == cat and (not query.strip() or rule_matches(r, query))]
     if not in_category:
@@ -1452,13 +1455,38 @@ def rules_markdown(facts=None, where="", query=""):
               f"{SEVERITY_ICON[r.severity]} {r.severity} · checks: {NEEDS_TEXT.get(r.needs, r.needs)}{applies}", ""]
       if inactive:
         out += [f"*Not active on {where or 'this cluster'}: it has no {r.stack}.*", ""]
-      out += [
-              f"**What:** {link(r.what)}", "",
-              f"**Why it matters:** {link(r.implies)}", "",
-              f"**How to fix:** {link(r.fix)}", ""]
+      out += [ # (their options, variables, commands and paths as inline code: Markdown would take OMP_PLACES's _ for emphasis)
+              f"**What:** {code_markdown(r.what, link)}", "",
+              f"**Why it matters:** {code_markdown(r.implies, link)}", "",
+              f"**How to fix:** {code_markdown(r.fix, link)}", ""]
       if r.example:
         out += ["```bash", r.example.strip("\n"), "```", ""]
   return "\n".join(out)
+
+def rules_search(query):
+  """The rules that match a search (rule_matches; none without words) -> their ids, in the catalogue's order"""
+  return [r.id for r in RULES.values() if query.strip() and rule_matches(r, query)]
+
+def rules_sections(facts=None, where="", query="", window=False):
+  """The catalogue (rules_markdown) in parts, one per heading outside its examples: [{"id": a rule's id (its ###), a
+  category's key (its ##), "" (the top), "markdown", "inactive": a rule that does not apply on the cluster (its facts:
+  greyed out, as the terminal's window does)}]"""
+  sections, lines, example = [], [], False
+  for line in rules_markdown(facts, where, query, window).split("\n"):
+    if line.startswith("```"):
+      example = not example
+    if line.startswith("#") and lines and not example:
+      sections.append(lines)
+      lines = []
+    lines.append(line)
+  sections.append(lines)
+  out = []
+  for lines in sections:
+    words = lines[0].split()
+    key = words[1] if lines[0].startswith(("## ", "### ")) and len(words) > 1 else ""
+    rule = RULES.get(key) if lines[0].startswith("### ") else None
+    out.append({"id": key, "markdown": "\n".join(lines), "inactive": rule is not None and facts is not None and not rule_active(rule, facts)})
+  return out
 
 NEEDS_TEXT = {"script": "the script", "job": "the job record", "probe": "files on the cluster",
               "quota": "the quota", "logs": "the job's output", "replay": "the job's environment (replayed after a fresh login)",

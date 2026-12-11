@@ -4,11 +4,12 @@
 # redirects to a frontend); the frontends have private IPv4 addresses: reach them through the dialog server
 # csnhr.nhr.fau.de (or directly over IPv6, or from the FAU network/VPN for FAU users).
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "NHR@FAU Fritz, Alex and Helma"
 scheduler = "slurm"
 match = ["*.nhr.fau.de", "csnhr*"]
 docs = "https://doc.nhr.fau.de/"
+quota = ["shownicerquota.pl"] # (Quota: the site's own quota commands, from its docs)
 # $FASTTMP Lustre (Fritz, Alex; high-watermark deletion of the oldest and largest files above e.g. 80% filling);
 # /anvme (Alex) and /hnvme (Helma) NVMe Lustre workspaces
 parallel_fs = ["/lustre", "/anvme", "/hnvme"]

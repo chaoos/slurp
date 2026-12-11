@@ -1,11 +1,8 @@
 """Small widgets and helpers shared by the windows"""
 
-import re
-import shlex
 import time
 from datetime import datetime
 
-import humanize
 from rich.segment import Segment
 from rich.style import Style
 from rich.text import Text
@@ -17,17 +14,17 @@ from textual.widgets import DataTable, Static, TextArea
 
 
 from ..cluster.paths import word_at
+from ..diagnostics import plot_note
 from ..resources import icons
 
 # ---------------------------------------------------------------------------
 # widgets and screens
 
-STATE_STYLES = {"RUNNING": "green", "COMPLETED": "green", "COMPLETING": "green", "CONFIGURING": "green",
-                "PENDING": "blue", "REQUEUED": "blue", "SUSPENDED": "yellow"}
+from ..joblist import STATE_STYLES, err_parts, state_style # noqa: F401 (the job list as data)
 
 def state_text(state):
   """A Slurm state in its colour, with its icon in front"""
-  return Text(icons.label(icons.state_icon(state), state), style=STATE_STYLES.get(state.split(" ")[0], "red"))
+  return Text(icons.label(icons.state_icon(state), state), style=state_style(state))
 
 class Spinning:
   """A cell whose value is still coming: a spinner that turns when the table is redrawn"""
@@ -40,14 +37,8 @@ class Spinning:
 SPINNING = Spinning()
 
 def err_text(err):
-  kind, size = err
-  if kind == "file":
-    return Text(f"! {humanize.naturalsize(size)}", style="bold red") if size else Text("")
-  if kind == "merged":
-    return Text("(stdout)", style="dim")
-  if kind == "missing":
-    return Text("?", style="yellow")
-  return Text("")
+  text, style = err_parts(err)
+  return Text(text, style=style)
 
 class ClickTable(DataTable):
   """Row table where a single click selects (opens) a row and remembers the clicked column"""
@@ -68,10 +59,7 @@ class ClickTable(DataTable):
     col, self.clicked_column = self.clicked_column, None
     return col
 
-def clean(text):
-  """Remove terminal escape sequences and lines overwritten with carriage returns"""
-  text = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07', '', text)
-  return re.sub(r'[^\n]*\r(?!\n)', '', text.replace("\r\n", "\n"))
+from ..jobnodes import clean # noqa: E402,F401 (a text read only: also the web UI's)
 
 def crumb_title(crumbs):
   """Breadcrumbs for the header, shortened in the middle when they get long"""
@@ -116,9 +104,7 @@ def bash_editor(text, id, read_only=False):
     editor.language = "bash"
   return editor
 
-def command_args(text):
-  """argv of a command typed in an editor: lines may end with a backslash, the lines are joined"""
-  return shlex.split(text.replace("\\\n", " ").replace("\n", " "))
+from ..jobactions import command_args # noqa: E402, F401 (a job's actions as data: also the web UI's)
 
 def url_text(url, label=None):
   """A link in a text: underlined; a click on it opens it (open_clicked_url), a terminal that knows hyperlinks also
@@ -169,7 +155,7 @@ class TimePlot(Widget):
       axis = " " * self.LABEL + left + " " * max(1, plot - len(left) - len(right)) + right
       return Strip([Segment(axis[:width].ljust(width), base + Style(dim=True))])
     if len(data) < 2:
-      text = ("" if y else "  needs two measurements for a plot" if data else "  no measurements yet")
+      text = "" if y else "  " + plot_note(len(data)) # (diagnostics: the same as the web UI's)
       return Strip([Segment(text[:width].ljust(width), base + Style(dim=True))])
     top = max(v for _, v in data) or 1
     t0, t1 = data[0][0], data[-1][0]

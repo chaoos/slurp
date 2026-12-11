@@ -2,11 +2,12 @@
 # gpu-a100-dev, gpu-a100-small queues) or 2 NVIDIA H100 80 GB (96 Genoa cores, gpu-h100 queue), vm-small virtual nodes
 # (16 cores). Logins: ls6.tacc.utexas.edu (login1 to login3).
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "TACC Lonestar6"
 scheduler = "slurm"
 match = ["ls6", "ls6-*", "lonestar6*", "*.ls6.tacc.utexas.edu", "ls6.tacc.utexas.edu"]
 docs = "https://docs.tacc.utexas.edu/hpc/lonestar6/"
+quota = ["/usr/local/etc/taccinfo"] # (Quota: the site's own quota commands, from its docs)
 status = "https://tacc.utexas.edu/news/user-updates/"
 scratch_purge_days = 10 # ($SCRATCH: files whose access time is more than 10 days old are subject to purge)
 parallel_fs = ["/scratch", "/work"]

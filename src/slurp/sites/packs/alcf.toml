@@ -2,11 +2,12 @@
 # 6 Intel Data Center GPU Max 1550 per node), Polaris (560 HPE Apollo nodes, 1 AMD EPYC Milan 7543P and 4 NVIDIA
 # A100 per node). Batch system: PBS Pro. Logins: aurora.alcf.anl.gov, polaris.alcf.anl.gov.
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "ALCF"
 scheduler = "pbs"
 match = ["aurora", "aurora-uan-*", "polaris", "polaris-login-*", "*.alcf.anl.gov"]
 docs = "https://docs.alcf.anl.gov/"
+quota = ["myquota", "myprojectquotas"] # (Quota: the site's own quota commands, from its docs)
 status = "https://status.alcf.anl.gov/"
 parallel_fs = ["/home", "/lus", "/flare", "/eagle", "/grand"]
 globus = "https://docs.alcf.anl.gov/data-management/data-transfer/using-globus/"

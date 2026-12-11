@@ -2,8 +2,6 @@
 points, its settings (its secrets: only whether the keyring has them), its connection (its state, its last test, what
 reaches it), the transfers that use it, and the course of its tests; Test, Edit…, Disconnect, Copy address"""
 import threading
-import time
-from datetime import datetime
 
 from rich.table import Table
 from rich.text import Text
@@ -14,31 +12,25 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Static
 
-from ...transfer import endpoints as E, model as M, rclone as RC, secrets as S
+from ... import endpointview as EV
+from ...transfer import endpoints as E, rclone as RC, secrets as S
 from ...resources import icons
 
-# (the settings of a kind, as its form names them; the others: their names)
-LABELS = {
-  "s3": [("provider", "Provider"), ("endpoint", "Endpoint URL"), ("region", "Region"), ("bucket", "Bucket"), ("path", "Its folder")],
-  "smb": [("host", "Server"), ("port", "Port"), ("share", "Share"), ("user", "User"), ("domain", "Domain"), ("path", "Its folder")],
-  "webdav": [("url", "URL"), ("vendor", "Vendor"), ("user", "User"), ("path", "Its folder")],
-  "globus": [("collection_name", "Collection"), ("collection", "Its id"), ("path", "Its folder")],
-}
-SECRET_LABELS = {"access_key": "access key", "secret_key": "secret key", "session_token": "session token", "password": "password",
-                 "bearer_token": "token", "refresh_token": "Globus login"}
-LEVELS = {"connected": "good", "connecting": "warn", "needs you": "warn", "not connected": "warn"} # (the others: bad)
-STYLES = {"good": "green", "warn": "yellow", "bad": "red"}
+# What the window shows and says is decided in slurp/endpointview.py (the web UI's window shows the same): here the
+# TUI's names for it, and its parts as Rich tables
+LABELS, SECRET_LABELS, LEVELS, STYLES = EV.LABELS, EV.SECRET_LABELS, EV.LEVELS, EV.STYLES
+level_of, address_of = EV.level_of, EV.address_of
 
-def level_of(state):
-  return LEVELS.get(state, "bad")
-
-def address_of(d):
-  """Where it is, to copy: s3://bucket/…, //server/share/…, the URL; a Globus collection: its id and folder"""
-  if d.kind in RC.KINDS:
-    return RC.address(d, d.settings.get("path") or "/")
-  if d.kind == "globus":
-    return f"globus:{d.settings.get('collection', '')}{d.settings.get('path') or '/~/'}"
-  return ""
+def drawn(rows, first="bold"):
+  """Rows of a view model ([(label, parts)]; one without a label: only its text) as a Rich grid (or Text)"""
+  if len(rows) == 1 and rows[0][0] is None:
+    return Text.assemble(*rows[0][1])
+  g = Table.grid(padding=(0, 2))
+  g.add_column(style=first, no_wrap=True)
+  g.add_column()
+  for label, parts in rows:
+    g.add_row(label, Text.assemble(*parts))
+  return g
 
 class EndpointScreen(ModalScreen):
   """An endpoint (no tab): its window, refreshed every second"""
@@ -60,7 +52,7 @@ class EndpointScreen(ModalScreen):
   def __init__(self, eid):
     super().__init__()
     self.eid = eid
-    self.rclone = None # (rclone's version here: asked once, when it opens)
+    self.rclone = None # (rclone's version here: asked once, when it opens; None: being asked, (): none here)
     self.server = None # (what its server says of itself: [(label, value)]; None: being asked)
     self.server_for = None # (the last test it was asked after)
 
@@ -68,23 +60,35 @@ class EndpointScreen(ModalScreen):
     with Vertical(id="epd-dialog"):
       yield Static(id="epd-title")
       with VerticalScroll(id="epd-body"):
-        for part, head in (("settings", "Settings"), ("server", "Server"), ("connection", "Connection"), ("used", "Used by"),
-                           ("course", "Course of its tests")):
+        for part, head in EV.WINDOW_PARTS:
           yield Static(head, classes="epd-head")
           yield Static(id=f"epd-{part}", classes="epd-part")
       with Horizontal(id="epd-buttons"):
-        yield Button("Copy address", id="epd-copy", compact=True, tooltip="where it is: s3://…, //server/share, the URL, the collection")
-        yield Button(icons.label("check", "Test"), id="epd-test", variant="primary", compact=True, tooltip="does it answer? (t)")
-        yield Button(icons.label("edit", "Edit…"), id="epd-edit", compact=True, tooltip="its settings and secrets (e)")
+        yield Button("Copy address", id="epd-copy", compact=True, tooltip=EV.TIPS["copy"])
+        yield Button(icons.label("check", "Test"), id="epd-test", variant="primary", compact=True, tooltip=f"{EV.TIPS['test']} (t)")
+        yield Button(icons.label("edit", "Edit…"), id="epd-edit", compact=True, tooltip=f"{EV.TIPS['edit_window']} (e)")
         yield Button(icons.label("disconnect", "Disconnect"), id="epd-disconnect", variant="error", compact=True)
         yield Button("Close", id="epd-close", compact=True)
 
   def on_mount(self):
+    S.forget() # (it opens: what the keyring has is read again)
     e = self.endpoint()
     if e is not None and e.kind in RC.KINDS:
-      self.rclone = RC.version() or ()
+      self.ask_rclone()
     self.ask_server()
     self.show()
+
+  def ask_rclone(self):
+    """rclone's version on this machine, in a thread (rclone version: a process, a moment; one that hangs: 20 s)"""
+    def work():
+      found = RC.version() or ()
+      self.app.call_from_thread(self.got_rclone, found)
+    threading.Thread(target=work, daemon=True, name="rclone version").start()
+
+  def got_rclone(self, found):
+    self.rclone = found
+    if self.is_attached:
+      self.show()
 
   def ask_server(self):
     """What its server says of itself (software, version, protocol, space), in a thread; again after each test"""
@@ -97,7 +101,7 @@ class EndpointScreen(ModalScreen):
       try:
         rows = probe.server_info(e.definition)
       except Exception as err:
-        rows = [("Server", f"not asked: {err}")]
+        rows = EV.not_asked(err)
       self.app.call_from_thread(self.got_server, rows)
     threading.Thread(target=work, daemon=True, name=f"server info {e.name}").start()
 
@@ -121,10 +125,8 @@ class EndpointScreen(ModalScreen):
       self.dismiss()
       return
     d = e.definition
-    level = level_of(e.state)
-    title = Text(f"Endpoint {e.name} · {E.KINDS.get(e.kind, e.kind)}" + (f" · {e.where}" if e.where else ""))
-    title.append(f" · ● {e.state}", style=STYLES[level])
-    self.query_one("#epd-title", Static).update(title)
+    title, level = EV.window_title(EV.data_of(e))
+    self.query_one("#epd-title", Static).update(Text.assemble(*title))
     dialog = self.query_one("#epd-dialog")
     for other in STYLES:
       dialog.set_class(other == level, f"-{other}")
@@ -137,92 +139,28 @@ class EndpointScreen(ModalScreen):
     self.query_one("#epd-course", Static).update(self.course_grid())
     self.query_one("#epd-disconnect", Button).disabled = not e.connected
 
-  @staticmethod
-  def grid():
-    g = Table.grid(padding=(0, 2))
-    g.add_column(style="bold", no_wrap=True)
-    g.add_column()
-    return g
-
   def settings_grid(self, d):
-    g = self.grid()
-    g.add_row("Kind", E.KINDS.get(d.kind, d.kind))
-    address = address_of(d)
-    if address:
-      g.add_row("Address", address)
-    known = LABELS.get(d.kind, [])
-    for key, label in known + [(k, k) for k in d.settings if k not in dict(known) and k not in ("needs_consent",)]:
-      value = d.settings.get(key)
-      if value not in (None, ""):
-        g.add_row(label, str(value))
-    if d.kind == "globus" and d.settings.get("needs_consent"):
-      g.add_row("Consent", "its data needs your consent (asked at the Globus login)")
-    if d.secrets: # (only whether the keyring has them: never a value)
-      have = Text()
-      for i, name in enumerate(d.secrets):
-        there = bool(S.get(S.user(d.id, name))) if S.available()[0] else False
-        have.append(("" if not i else ", ") + SECRET_LABELS.get(name, name) + " ")
-        have.append("✓" if there else "✗ missing", style="green" if there else "red")
-      have.append(" (in the keyring)", style="dim")
-      g.add_row("Secrets", have)
-    return g
+    # (its secrets: only whether the keyring has them: never a value; asked once, not every second)
+    return drawn(EV.settings_rows(d, E.secrets_there(d) if d.secrets else {}))
 
   def server_grid(self):
-    if self.server is None:
-      return Text("asking it …", style="yellow")
-    if not self.server:
-      return Text("it says nothing of itself", style="dim")
-    g = self.grid()
-    for label, value in self.server:
-      g.add_row(label, str(value))
-    return g
+    return drawn(EV.server_rows(self.server))
 
   def connection_grid(self, e):
-    from .transfers import endpoint_state_text
-    g = self.grid()
-    g.add_row("State", endpoint_state_text(e))
-    tested = self.manager.endpoint_tested.get(e.id)
-    if tested:
-      when, took = tested
-      g.add_row("Last test", f"{datetime.fromtimestamp(when):%H:%M:%S} ({int(time.time() - when) // 60} min ago), took {took:.1f} s")
-    else:
-      g.add_row("Last test", Text("not tested in this session yet (Test, t)", style="dim"))
-    if e.kind in RC.KINDS:
-      have = self.rclone
-      g.add_row("Reached by", f"rclone {'.'.join(map(str, have))} on this machine" if have else Text("rclone: not installed here", style="red"))
-      g.add_row("", Text(f"as the remote {RC.remote_name(e.id)}: its settings and secrets in rclone's environment, no config file, "
-                         "nothing on a command line", style="dim"))
-      g.add_row("Keyring", S.available()[1] or "available")
-    elif e.kind == "globus":
+    globus = None
+    if e.kind == "globus":
       from ...transfer import globus as G
       ok, why = G.available()
-      g.add_row("Reached by", "Globus (its service moves the data; this machine only asks it)" if ok else Text(why, style="red"))
-      g.add_row("Globus login", Text("logged in", style="green") if ok and G.logged_in() else Text("not logged in (Test logs in)", style="yellow"))
-      cid = e.definition.settings.get("collection")
-      if cid and ok and G.logged_in() and e.definition.settings.get("needs_consent"):
-        g.add_row("Consent", "given" if cid in G.consented() else Text("not given yet: Test logs in again, with it", style="yellow"))
-    return g
+      logged = ok and G.logged_in()
+      globus = {"ok": ok, "why": why, "logged_in": logged, "consented": G.consented() if logged and e.definition.settings.get("needs_consent") else ()}
+    return drawn(EV.connection_rows(EV.data_of(e), e.definition, self.manager.endpoint_tested.get(e.id), self.rclone,
+                                    S.available()[1] if e.kind in RC.KINDS else "", globus))
 
   def used_text(self):
-    users = [t for t in self.manager.transfers if self.eid in (E.ref_id(t.source), E.ref_id(t.dest))]
-    if not users:
-      return Text("no transfer uses it", style="dim")
-    g = self.grid()
-    for t in users:
-      side = "from it" if E.ref_id(t.source) == self.eid else "to it"
-      g.add_row(t.name, Text.assemble(f"{side} · ", M.STATES.get(t.state, t.state)))
-    return g
+    return drawn(EV.used_rows(self.eid, self.manager.transfers))
 
   def course_grid(self):
-    events = self.manager.endpoint_events.get(self.eid, [])
-    if not events:
-      return Text("no tests yet in this session", style="dim")
-    g = Table.grid(padding=(0, 2))
-    g.add_column(no_wrap=True, style="dim")
-    g.add_column()
-    for when, text, state in events[-30:]:
-      g.add_row(f"{datetime.fromtimestamp(when):%H:%M:%S}", Text(text, style=STYLES[level_of(state)] if state != "connecting" else ""))
-    return g
+    return drawn(EV.course_rows(self.manager.endpoint_events.get(self.eid, [])), first="dim")
 
   # ---- the buttons
   @on(Button.Pressed, "#epd-test")
@@ -242,7 +180,7 @@ class EndpointScreen(ModalScreen):
   def disconnect_pressed(self):
     if self.endpoint() is not None:
       self.manager.endpoint_status[self.eid] = ("not connected", "")
-      self.manager.endpoint_event(self.eid, "disconnected (tested again when used)", "not connected")
+      self.manager.endpoint_event(self.eid, EV.DISCONNECTED, "not connected")
       self.show()
 
   @on(Button.Pressed, "#epd-copy")

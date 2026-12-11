@@ -195,7 +195,7 @@ def test_endpoint_window(check, webdav):
       check("its server: what it says of itself (rclone serve webdav)", await until(pilot, lambda: "rclone/" in shown(w.query_one("#epd-server"))),
             shown(w.query_one("#epd-server")))
       connection = shown(w.query_one("#epd-connection"))
-      check("its connection: rclone here", "rclone" in connection and "on this machine" in connection, connection)
+      check("its connection: rclone here", "rclone" in connection and "on the machine slurp runs on" in connection, connection)
       await pilot.press("t")
       check("Test: connected, in the course, the last test", await until(pilot, lambda: "connected" in shown(w.query_one("#epd-course"))
                                                                        and "took" in shown(w.query_one("#epd-connection"))),

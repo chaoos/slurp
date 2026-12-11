@@ -150,3 +150,74 @@ def analyse(task_lines):
   for n in nodes:
     out["problems"] += problems(n)
   return out
+
+def probe(job):
+  """Where the tasks of a running job are (in a worker, with its tab's connection): placement.sh on its nodes, as a step
+  of the job -> analyse's result, or no nodes and the error"""
+  from ..cluster.details import run_script_on_nodes
+  tasks, other, err = run_script_on_nodes(job, "placement.sh", job.rec["JobIDRaw"], timeout=60)
+  return analyse(tasks) if tasks else {"nodes": [], "problems": [], "error": err or "\n".join(other) or "no answer from the nodes"}
+
+# ---- a placement as parts (text, style; Rich's style names), for both frontends
+
+SYMBOLS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+COLORS = ["cyan", "magenta", "green", "yellow", "blue", "red", "bright_cyan", "bright_magenta", "bright_green",
+          "bright_yellow", "bright_blue", "bright_red"]
+LEGEND = "bound: the CPUs a task may run on · now: where its threads are at the moment · # several tasks · · none"
+ASKING = "asking the nodes …"
+
+def problem_parts(result):
+  """What a placement found: that the nodes did not answer, its problems, or none"""
+  if result.get("error"):
+    return [(f"the nodes did not answer: {result['error'][:300]}", "red")]
+  if result["problems"]:
+    return [(f"⚠ {p}\n", "yellow") for p in result["problems"]]
+  return [("✓ no placement problems found\n", "green")]
+
+def node_map(node):
+  """A node of a placement: per NUMA domain its CPUs, the tasks bound to each and where their threads are now (a
+  symbol and a colour per task; # several, · none), its GPUs and who uses them; then the tasks"""
+  out = []
+  tasks = sorted(node.tasks.values(), key=lambda t: (t.step, int(t.local) if t.local.isdigit() else 0))
+  index = {t.label: i for i, t in enumerate(tasks)}
+  owner = {}
+  for t in tasks:
+    for c in t.allowed:
+      owner.setdefault(c, []).append(t)
+  now = {}
+  for t in tasks:
+    for c in t.running:
+      now.setdefault(c, []).append(t)
+  out.append((f"{node.host}", "bold"))
+  out.append((f"   {len(node.cpu_numa)} CPUs, {len(set(node.cpu_numa.values()))} NUMA domains, {len(node.gpus)} GPUs, "
+              f"{len(tasks)} tasks\n", "dim"))
+  def cell(c, who):
+    if not who:
+      return ("·", "dim")
+    if len(who) > 1:
+      return ("#", "bold red")
+    i = index[who[0].label]
+    return (SYMBOLS[i % len(SYMBOLS)], COLORS[i % len(COLORS)])
+  for d in sorted(set(node.cpu_numa.values())):
+    cpus = sorted(c for c, n in node.cpu_numa.items() if n == d)
+    out.append((f"  NUMA {d:<2} bound ", ""))
+    for c in cpus:
+      out.append(cell(c, owner.get(c, [])))
+    out.append(("\n         now   ", ""))
+    for c in cpus:
+      out.append(cell(c, now.get(c, [])))
+    gpus = [g for g, (_, n) in sorted(node.gpus.items()) if n == d]
+    if gpus:
+      users = []
+      for g in gpus:
+        who = [t.label for t in tasks if g in t.gpus]
+        users.append(f"GPU {g}: {', '.join(who) if who else 'idle'}")
+      out.append(("\n         " + " · ".join(users), "dim"))
+    out.append(("\n", ""))
+  for t in tasks:
+    i = index[t.label]
+    out.append((f"  {SYMBOLS[i % len(SYMBOLS)]} ", "bold " + COLORS[i % len(COLORS)]))
+    out.append((f"task {t.label} {t.comm}: {t.threads} threads, CPUs {ranges(t.allowed) or '?'}"
+                + (f", NUMA {','.join(map(str, sorted(node.numa_of(t.allowed))))}" if t.allowed else "")
+                + (f", GPUs {','.join(sorted(t.gpus))}" if t.gpus else "") + "\n", ""))
+  return out

@@ -84,13 +84,15 @@ which it warns of), and warns when the script never uses
 usual kinds of jobs (serial, OpenMP, MPI, hybrid MPI+OpenMP, GPU, array,
 dependency chain, long run with checkpoints), with the numbers of the
 cluster's partitions (cores, NUMA domains, GPUs), creates `logs/` and opens it
-in the script view.
+in the script view. The [web UI](../remote/web-ui.md#new-job-script) has it in its ☰ menu and above
+its job list.
 
 **The guides** (`F1`) explain the background with this cluster's numbers:
 Slurm in five minutes, writing a job script, common mistakes, arrays and
 dependencies, software, filesystems and quotas, NUMA placement (a recipe
 table for the node), GPUs, failed jobs. Their rule links open the catalogue.
-**Health** (`C`) shows the node topology of every partition.
+**Health** (`C`) shows the node topology of every partition. The [web UI](../remote/web-ui.md#the-guides-and-the-rule-catalogue)
+has the guides and the catalogue in subtabs of a tab (☰ Menu → Guides, Rule catalogue), its findings' rules open it.
 
 **Muting**: a finding's *Mute everywhere* stores the rule in
 `"checks_muted"` in the config; *Mute in this script* (script view) adds
@@ -117,7 +119,8 @@ MareNostrum 5, Jean Zay, NERSC, OLCF, ALCF, TACC, Fugaku and Setonix;
 `~/.config/slurp/rules/`; it applies when one of its `match` patterns matches
 the tab, its SSH destination or the login node's host name. It can also name
 the site's documentation (`docs`, for the guides) and its status page
-(`status`, shown when the login fails). See `src/slurp/sites/__init__.py` for the keys.
+(`status`, shown when the login fails), and the site's own quota commands (`quota`, shown in
+[Quota](storage.md)). See `src/slurp/sites/__init__.py` for the keys.
 
 Each pack has a `schema` (the version of its format: slurp leaves out a pack
 of a newer schema than it reads; without one: 1) and a `version` (the date

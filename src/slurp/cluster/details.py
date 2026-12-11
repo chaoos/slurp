@@ -424,10 +424,11 @@ MEMORY_EVERY = [("no repeat", 0), ("every minute", 60), ("every 5 min", 300), ("
 def memory_dir():
   return os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "slurp", "memory")
 
-def memory_watch(jid, job=None):
-  """The memory watch of a job of the current tab (created on first use, with the measurements kept in its file and
-  the last query: still shown once the job has ended, also after slurp was restarted)"""
-  key = (tab_name(), jid)
+def memory_watch(jid, job=None, tab=None):
+  """The memory watch of a job of the current tab, or of the tab of that name (created on first use, with the
+  measurements kept in its file and the last query: still shown once the job has ended, also after slurp was
+  restarted)"""
+  key = (tab or tab_name(), jid)
   if key not in MEMORY:
     name = re.sub(r"[^\w.@-]+", "_", f"{key[0]}-{jid}")
     path = os.path.join(memory_dir(), f"{name}.csv")

@@ -144,15 +144,18 @@ def options(opts=None, version=(3, 2, 0), dry_run=False):
     out.append(f"--bwlimit={max(1, int(limit * 1024))}") # (MB/s; rsync takes KiB/s)
   return out
 
-PROGRESS = re.compile(r"^\s*(\d[\d,.']*)\s+(\d{1,3})%\s+([\d.,]+\s*[kKMGTP]?i?B/s)\s+(\d+):(\d\d):(\d\d)"
+# (rsync 3.5.2 on: "1,048,576B  3%  113,295B/s", the bytes and a rate without a unit labelled B)
+PROGRESS = re.compile(r"^\s*(\d[\d,.']*)B?\s+(\d{1,3})%\s+([\d.,']+\s*[kKMGTP]?i?B/s)\s+(\d+):(\d\d):(\d\d)"
                       r"(?:\s+\(xfr#(\d+),\s*(?:to-chk|ir-chk|to-check)=(\d+)/(\d+)\))?")
 UNITS = {"": 1, "k": 1024, "K": 1024, "M": 1024**2, "G": 1024**3, "T": 1024**4, "P": 1024**5}
 
 def rate_of(text):
-  """Bytes per second from rsync's "20.88MB/s" """
-  m = re.match(r"([\d.,]+)\s*([kKMGTP]?)i?B/s", (text or "").strip())
+  """Bytes per second from rsync's "20.88MB/s", or rsync 3.5.2's "113,295B/s" (a whole number with thousands separators)"""
+  m = re.match(r"([\d.,']+)\s*([kKMGTP]?)i?B/s", (text or "").strip())
   if not m:
     return 0.0
+  if not m.group(2) and re.fullmatch(r"\d{1,3}([,.']\d{3})+", m.group(1)):
+    return float(re.sub(r"[,.']", "", m.group(1)))
   try:
     return float(m.group(1).replace(",", ".")) * UNITS[m.group(2)]
   except ValueError:

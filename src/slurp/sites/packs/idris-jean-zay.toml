@@ -2,11 +2,12 @@
 # gpu_p2), A100 80 GB (gpu_p5) and H100 80 GB (gpu_p6). Logins: jean-zay.idris.fr (5 login nodes);
 # pre/post-processing: jean-zay-pp.idris.fr. SSH only from IP addresses registered with IDRIS.
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "IDRIS Jean Zay"
 scheduler = "slurm"
 match = ["jean-zay*", "*.idris.fr"]
 docs = "http://www.idris.fr/docs/jean-zay/nouvel-utilisateur"
+quota = ["idr_quota_user"] # (Quota: the site's own quota commands, from its docs)
 status = "http://www.idris.fr/docs/statut-machines"
 scratch_purge_days = 30 # ($SCRATCH: files neither read nor modified for 30 days are deleted)
 parallel_fs = ["/lustre/fsn1"]

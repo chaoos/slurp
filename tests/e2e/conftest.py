@@ -94,3 +94,18 @@ def link_manager(links):
   mgr = sh.ShareManager(lambda kind, link, session, msg: events.append((kind, link.id, msg)))
   yield mgr, events
   mgr.shutdown()
+
+
+@pytest.fixture
+def page(browser_name):
+  """A page of its own browser (Playwright's sync API) for one test, stopped after it. pytest-playwright's page
+  starts the sync API once for the session, whose loop then counts as running in this thread for every later test,
+  so the app's loop of a UI scenario (the ui fixture) could no longer run ("Cannot run the event loop while another
+  loop is running")."""
+  from playwright.sync_api import sync_playwright
+  with sync_playwright() as p:
+    browser = getattr(p, browser_name).launch()
+    try:
+      yield browser.new_page()
+    finally:
+      browser.close()

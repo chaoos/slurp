@@ -10,6 +10,7 @@ import shlex
 import struct
 import subprocess
 import sys
+import time
 import termios
 
 from rich.color import Color
@@ -60,14 +61,7 @@ def vt_style(fg, bg, bold, italics, underscore, strikethrough, reverse):
   return Style(color=vt_color(fg), bgcolor=vt_color(bg), bold=bold, italic=italics, underline=underscore,
                strike=strikethrough, reverse=reverse)
 
-SCROLLBACK = 10000 # lines kept above the screen ("terminal_scrollback" in the config)
-
-def scrollback_lines():
-  from ..config import load_config
-  try:
-    return max(int(load_config().get("terminal_scrollback", SCROLLBACK)), 0)
-  except (TypeError, ValueError):
-    return SCROLLBACK
+from ..shells import SCROLLBACK, scrollback_lines # noqa: E402,F401 (the lines kept above the screen: also the web UI's)
 
 def make_vt_screen(cols, rows, reply):
   """pyte screen that answers terminal queries through reply, supports the alternate screen of vim, less, htop, and
@@ -136,7 +130,41 @@ class TerminalSession:
     self.login = login # RemoteSSH: args are the ssh login (control master) of this connection
     self.vt = self.stream = self.proc = self.fd = None
     self.size = None
+    self.started = None # (time.monotonic() at its start)
     self.done, self.code, self.error = False, None, ""
+    self.taps = [] # fn(kind, data), on Textual's loop: ("data", bytes) its output, ("size", (cols, rows)), ("ended",
+                   # code): other views of it (a browser shows the tab's login: web/login.py)
+
+  def tap(self, kind, data):
+    for fn in list(self.taps):
+      try:
+        fn(kind, data)
+      except Exception:
+        log.exception("a view of a terminal failed")
+
+  def snapshot(self):
+    """Its screen as terminal output, for a terminal of its size that comes in (a browser): the modes the command
+    set, the lines, the cursor (b"" before it started)"""
+    vt = self.vt
+    if vt is None:
+      return b""
+    from ..links.holder import render
+    cols, rows = self.size
+    out = ["\x1b[0m"]
+    if vt.saved is not None:
+      out.append("\x1b[?1049h")
+    out.append("\x1b[2J")
+    for m in sorted(vt.mode):
+      if m >= 32 and m % 32 == 0: # (pyte keeps a private mode as m << 5)
+        if m >> 5 not in ALT_SCREEN_MODES and m >> 5 != 25:
+          out.append(f"\x1b[?{m >> 5}h")
+      elif m != 20: # (LNM, newline mode: xterm's default is off, as a fresh pyte's)
+        out.append(f"\x1b[{m}h")
+    out.append(render(vt, cols, rows))
+    out.append(f"\x1b[{min(vt.cursor.y, rows - 1) + 1};{min(vt.cursor.x, cols - 1) + 1}H")
+    if vt.cursor.hidden:
+      out.append("\x1b[?25l")
+    return "".join(out).encode()
 
   def ensure(self, cols, rows):
     """Start with, or resize to, the size of the pane"""
@@ -147,6 +175,7 @@ class TerminalSession:
       self.size = (cols, rows)
       self.vt.resize(rows, cols)
       self.set_winsize(cols, rows)
+      self.tap("size", (cols, rows))
 
   def start(self, cols, rows):
     self.size = (cols, rows)
@@ -157,6 +186,7 @@ class TerminalSession:
       self.app.shell_changed()
       return
     self.stream = pyte.ByteStream(self.vt)
+    self.started = time.monotonic()
     master, slave = os.openpty()
     self.fd = master
     self.set_winsize(cols, rows)
@@ -196,6 +226,7 @@ class TerminalSession:
       self.finish()
       return
     self.stream.feed(data)
+    self.tap("data", data)
     self.app.refresh_terminal()
 
   def close_fd(self):
@@ -219,8 +250,11 @@ class TerminalSession:
       except subprocess.TimeoutExpired:
         self.proc.kill()
         self.code = self.proc.wait()
+    self.tap("ended", self.code)
     if self.proc and self.app.shell is self and not self.login: # a login stays, so that its errors can be read
       self.app.close_shell()
+    elif self.proc and not self.login and self.app.shell_ended(self): # (a subtab's: exit, Ctrl-D close it)
+      pass
     else:
       self.app.shell_changed()
 
@@ -234,6 +268,7 @@ class TerminalSession:
       except subprocess.TimeoutExpired:
         self.proc.kill()
     self.done = True
+    self.tap("ended", self.proc.returncode if self.proc else None)
 
   def write(self, data):
     if self.fd is not None and not self.done:
@@ -246,7 +281,8 @@ class TerminalView(Widget, can_focus=True):
   """Shows a shell (its own, in a shell subtab, else the login of the pane); while it has the focus all keys go to
   the shell (in the pane all but Ctrl-] and Ctrl-X). The mouse wheel (and Shift+PgUp/PgDn) scrolls through the
   history, dragging selects text, a right-click on the selection copies it."""
-  DEFAULT_CSS = "TerminalView { height: 1fr; }"
+  # (dark: a background of its own, darker than the screen's, not black, easier on the eye)
+  DEFAULT_CSS = "TerminalView { height: 1fr; } TerminalView:dark { background: black 35%; }"
   ALLOW_SELECT = False # (its own selection, over the history too)
   WHEEL_LINES = 3
 

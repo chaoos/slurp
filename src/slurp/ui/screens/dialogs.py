@@ -1,7 +1,6 @@
 """Dialogs: confirmations, commands to submit (interactive jobs, restarts, array ranges), new tabs"""
 
 import os
-import re
 import shlex
 import base64
 import shutil
@@ -21,8 +20,9 @@ from textual.widgets import (
 from textual.suggester import SuggestFromList
 
 
-from ...cluster.remote import in_background, run
-from ...cluster.jobs import compress_array_ids, env_summary, with_array_spec
+from ... import scriptview, sshform as SF
+from ...cluster.remote import in_background
+from ...cluster.jobs import with_array_spec
 from ..widgets import bash_editor, command_args, open_clicked_url
 
 class ConfirmScreen(ModalScreen[bool]):
@@ -113,21 +113,9 @@ class CommandScreen(ModalScreen[list[str] | None]):
   def action_cancel(self):
     self.dismiss(None)
 
-def array_range(start, stop, step):
-  """sbatch --array expression of a range"""
-  return f"{start}-{stop}" + (f":{step}" if step != 1 else "") if stop != start else str(start)
+from ...jobactions import array_range # noqa: E402, F401 (a job's actions as data: also the web UI's)
 
-TIME_LIMITS = ["00:30:00", "01:00:00", "02:00:00", "04:00:00", "08:00:00", "12:00:00", "1-00:00:00"]
-
-def interactive_job_command(name="interactive", nodes="1", time_limit="01:00:00", partition="", account="", gpus=""):
-  """sbatch command of a job that only holds its nodes (sleep infinity), one option per line"""
-  lines = [f"sbatch --job-name={shlex.quote(name or 'interactive')}", f"--nodes={nodes or 1} --ntasks-per-node=1",
-           f"--time={time_limit or '01:00:00'}"]
-  lines += [f"--partition={shlex.quote(partition)}"] if partition else []
-  lines += [f"--account={shlex.quote(account)}"] if account else []
-  lines += [f"--gpus-per-node={gpus}"] if gpus else []
-  lines += ["--output=/dev/null", "--wrap='sleep infinity'"]
-  return " \\\n  ".join(lines)
+from ...jobactions import TIME_LIMITS, interactive_job_command, interactive_partitions # noqa: E402 (the interactive job as data: also the web UI's)
 
 class InteractiveJobScreen(CommandScreen):
   """CommandScreen for an interactive job: fields for account (from a list or typed), partition, time, nodes and
@@ -176,8 +164,7 @@ class InteractiveJobScreen(CommandScreen):
     def got(partitions):
       if partitions:
         self.query_one("#ij-partition", Select).set_options([(p, p) for p in partitions])
-    in_background(self, lambda: [p.rstrip("*") for p in run(["sinfo", "-h", "-o", "%P"], quiet=True).split()],
-                  got, group="partitions", connection=self.connection)
+    in_background(self, interactive_partitions, got, group="partitions", connection=self.connection)
 
   @on(Select.Changed, "#ij-account-list")
   def account_picked(self, event):
@@ -231,53 +218,21 @@ class RunArrayScreen(ModalScreen[list[str] | None]):
     self.update()
     self.query_one("#array-start").focus()
 
-  def task_ids(self):
-    try:
-      start, stop, step = (int(self.query_one(f"#array-{k}", Input).value) for k in ("start", "stop", "step"))
-    except ValueError:
-      return None
-    if start < 0 or stop < start or step < 1:
-      return None
-    return start, stop, step
-
   @on(Input.Changed)
   def update(self, event=None):
-    warning = self.query_one("#array-warning", Static)
-    r = self.task_ids()
-    if r is None:
-      warning.update(Text("start, stop and step must be numbers with 0 ≤ start ≤ stop and step ≥ 1", style="red"))
-      return
-    start, stop, step = r
-    ids = range(start, stop + 1, step)
-    busy = {}
-    for i in ids:
-      state = self.states.get(str(i), "").split()
-      state = state[0].rstrip("+") if state else ""
-      if state in ("RUNNING", "COMPLETED", "PENDING", "COMPLETING", "CONFIGURING"):
-        busy.setdefault(state.lower(), []).append(i)
-    shown, off = array_ids_text(array_range(start, stop, step))
-    if busy:
-      text = Text("Warning: the range overlaps tasks of this array that are " + "; ".join(
-        f"{state} ({compress_array_ids(tasks)})" for state, tasks in busy.items()) + ". They would run again.",
-        style="bold yellow")
-    else:
-      text = Text(f"{len(ids)} task{'s' if len(ids) != 1 else ''}, none of them running, queued or completed", style="green")
-    text.append(f"\n{shown}")
-    if off:
-      text.append(f" · {off}", style="bold yellow")
-    warning.update(text)
-    self.query_one("#array-command", TextArea).load_text(shlex.join(with_array_spec(self.args, array_range(start, stop, step))))
+    from ...jobactions import run_array_check # (what it says: also the web UI's)
+    parts, spec = run_array_check(self.states, *(self.query_one(f"#array-{k}", Input).value for k in ("start", "stop", "step")))
+    self.query_one("#array-warning", Static).update(Text.assemble(*parts))
+    if spec is not None:
+      self.query_one("#array-command", TextArea).load_text(shlex.join(with_array_spec(self.args, spec)))
 
   @on(Button.Pressed, "#array-submit")
   def submit(self, event):
     event.stop()
-    try:
-      args = command_args(self.query_one("#array-command", TextArea).text)
-    except ValueError as e:
-      self.notify(f"invalid command: {e}", severity="error")
-      return
-    if not args or os.path.basename(args[0]) != "sbatch":
-      self.notify("the command must start with sbatch", severity="error")
+    from ...jobactions import array_command
+    args, why = array_command(self.query_one("#array-command", TextArea).text)
+    if why:
+      self.notify(why, severity="error")
       return
     self.dismiss(args)
 
@@ -289,62 +244,7 @@ class RunArrayScreen(ModalScreen[list[str] | None]):
   def action_cancel(self):
     self.dismiss(None)
 
-ARRAY_SPEC = re.compile(r"(\d+(-\d+(:\d+)?)?)(,\d+(-\d+(:\d+)?)?)*(%\d+)?")
-
-def array_parts(spec):
-  """The ranges of an sbatch --array expression (1-100:2,200%10): [(start, stop, step, last)], last the last id the
-  range gets (with a step not always its stop: 1-10:4 is 1, 5, 9); None if it is not one"""
-  if not ARRAY_SPEC.fullmatch(spec or ""):
-    return None
-  parts = []
-  for part in spec.split("%")[0].split(","):
-    m = re.fullmatch(r"(\d+)(?:-(\d+)(?::(\d+))?)?", part)
-    start = int(m[1]); stop = int(m[2]) if m[2] else start; step = int(m[3]) if m[3] else 1
-    if stop < start or step < 1:
-      return None
-    parts.append((start, stop, step, start + (stop - start) // step * step))
-  return parts
-
-def array_task_count(spec):
-  """The number of tasks of an sbatch --array expression (1-100:2,200%10), None if it is not one"""
-  parts = array_parts(spec)
-  if parts is None:
-    return None
-  if sum((stop - start) // step + 1 for start, stop, step, _ in parts) > 2_000_000: # (no set of millions: as if apart)
-    return sum((stop - start) // step + 1 for start, stop, step, _ in parts)
-  ids = set()
-  for start, stop, step, _ in parts:
-    ids.update(range(start, stop + 1, step))
-  return len(ids)
-
-def array_ids_text(spec):
-  """Which ids an --array expression gives: (the first and the last id, with the first few; a warning for each range
-  whose last id is not its end, or "")"""
-  parts = array_parts(spec)
-  if not parts:
-    return "", ""
-  first, last = min(p[0] for p in parts), max(p[3] for p in parts)
-  few = []
-  for start, stop, step, _ in sorted(parts):
-    for i in range(start, min(stop, start + 4 * step) + 1, step):
-      if i not in few:
-        few.append(i)
-  few = sorted(few)
-  count = array_task_count(spec)
-  if count == 1:
-    ids = f"id {first}"
-  elif count <= 4:
-    ids = "ids " + ", ".join(map(str, sorted(set(few) | {last})[:count]))
-  else:
-    ids = f"ids {', '.join(map(str, few[:3]))}, …, {last}"
-  ids += f" (first {first}, last {last})" if count > 1 else ""
-  off = [f"{start}-{stop}:{step}: the last id is {end}, not {stop} (steps of {step} from {start} do not reach {stop})"
-         for start, stop, step, end in parts if end != stop]
-  return ids, "; ".join(off)
-
-def without_array(args):
-  """An sbatch argv without its --array options"""
-  return [args[0], *with_array_spec(args, "x")[2:]] if args else args
+from ...jobactions import ARRAY_SPEC, array_ids_text, array_parts, array_task_count, without_array # noqa: E402, F401 (also the web UI's)
 
 class SubmitScriptScreen(ModalScreen[list[str] | None]):
   """Submit a job script: the sbatch command, editable, and an array range (empty: as the script says) that writes
@@ -371,11 +271,10 @@ class SubmitScriptScreen(ModalScreen[list[str] | None]):
   def compose(self) -> ComposeResult:
     with Vertical(id="submit-dialog"):
       yield Static(f"Submit {os.path.basename(self.path)}", id="submit-title", markup=False)
-      yield Static(self.problems + f" It is submitted in {os.path.dirname(self.path)}.", markup=False)
+      yield Static(scriptview.submit_intro(self.path, self.problems), markup=False)
       with Horizontal(id="submit-fields"):
-        yield Label("Array (task ids)")
-        yield Input(self.script_array, id="submit-array", placeholder="e.g. 1-100, 0-9:2, 1,5,7, 1-1000%50",
-                    tooltip="an array job: its task ids (sbatch --array); empty: not an array (or as the script says)")
+        yield Label(scriptview.ARRAY_LABEL)
+        yield Input(self.script_array, id="submit-array", placeholder=scriptview.ARRAY_PLACEHOLDER, tooltip=scriptview.ARRAY_TIP)
       yield Static(id="submit-array-note")
       yield bash_editor(shlex.join(["sbatch", self.path]), "submit-command")
       with Horizontal(id="submit-buttons"):
@@ -387,38 +286,16 @@ class SubmitScriptScreen(ModalScreen[list[str] | None]):
     self.query_one("#submit-command").focus()
 
   def command(self):
-    try:
-      return command_args(self.query_one("#submit-command", TextArea).text)
-    except ValueError:
-      return None
+    return scriptview.command_of(self.query_one("#submit-command", TextArea).text)
 
   @on(Input.Changed, "#submit-array")
   def array_changed(self, event=None):
     """The range writes the command's --array option (the rest of the command, edited or not, stays)"""
-    spec = self.query_one("#submit-array", Input).value.strip()
-    note = self.query_one("#submit-array-note", Static)
-    count = array_task_count(spec) if spec else None
-    if spec and count is None:
-      note.update(Text("not an array range: ids like 1-100, 0-9:2 (every 2nd), 1,5,7, and %50 for at most 50 at a time",
-                       style="red"))
+    args, parts = scriptview.submit_array(self.command(), self.path, self.query_one("#submit-array", Input).value,
+                                          self.script_array, self.uses_task_id)
+    self.query_one("#submit-array-note", Static).update(Text.assemble(*parts))
+    if args is None:
       return
-    args = self.command() or ["sbatch", self.path]
-    args = without_array(args)
-    if spec and spec != self.script_array: # (the script's own --array needs no option)
-      args = with_array_spec(args, spec)
-    if not spec:
-      note.update(Text("not an array: one job" if not self.script_array else
-                       f"the script asks for --array={self.script_array} itself (sbatch cannot take it back)", style="dim"))
-    else:
-      limit = spec.split("%")[1] if "%" in spec else ""
-      ids, off = array_ids_text(spec)
-      text = Text(f"an array of {count} task{'s' if count != 1 else ''}, {ids}" + (f", at most {limit} at a time" if limit else ""),
-                  style="green")
-      if off:
-        text.append(f" · {off}", style="bold yellow")
-      if not self.uses_task_id:
-        text.append(" · the script never uses $SLURM_ARRAY_TASK_ID: every task would do the same (B03)", style="bold yellow")
-      note.update(text)
     editor = self.query_one("#submit-command", TextArea)
     if self.command() != args: # (only when it changes: the user's line breaks stay otherwise)
       editor.load_text(shlex.join(args))
@@ -426,13 +303,9 @@ class SubmitScriptScreen(ModalScreen[list[str] | None]):
   @on(Button.Pressed, "#submit-submit")
   def submit(self, event):
     event.stop()
-    try:
-      args = command_args(self.query_one("#submit-command", TextArea).text)
-    except ValueError as e:
-      self.notify(f"invalid command: {e}", severity="error")
-      return
-    if not args or os.path.basename(args[0]) != "sbatch":
-      self.notify("the command must start with sbatch", severity="error")
+    args, why = scriptview.submit_command(self.query_one("#submit-command", TextArea).text)
+    if why:
+      self.notify(why, severity="error")
       return
     self.dismiss(args)
 
@@ -471,23 +344,19 @@ class RestartScreen(ModalScreen[dict | None]):
     self.custom_command = self.default_command
 
   def compose(self) -> ComposeResult:
+    from ...jobactions import RESTART_COMMAND, RESTART_CURRENT, RESTART_CUSTOM, restart_env_label, restart_script_label # (also the web UI's)
     with Vertical(id="restart-dialog"):
       yield Static(f"Restart job {self.jid}", id="restart-title")
       with RadioSet(id="restart-options"):
-        yield RadioButton("Use the current restart command", value=True)
+        yield RadioButton(RESTART_CURRENT, value=True)
         yield RadioButton(self.retry_label, disabled=self.retry_args is None)
-        yield RadioButton("Custom command")
-      yield Label("Command to submit (editable in Custom mode)", id="restart-command-label")
+        yield RadioButton(RESTART_CUSTOM)
+      yield Label(RESTART_COMMAND, id="restart-command-label")
       yield bash_editor(self.default_command, "restart-command", read_only=True)
-      env, script = self.original["env"], self.original["script"]
-      yield Checkbox("Same environment as the original job" + (f" ({env_summary(env)})" if env else
-                     " (not available: this cluster does not store job environments, sacct --env-vars is empty; "
-                     "the environment of the login is used)"), value=bool(env), disabled=not env, id="restart-same-env", compact=True)
-      usable = bool(script) and self.original["script_arg"] is not None
-      yield Checkbox("Same batch script as submitted" + (" (from Slurm; the file on disk may have changed)" if usable else
-                     " (not available: Slurm has not kept it, or the script is not an argument of the command)"
-                     if not script else " (kept by Slurm, but the script argument of the command is not clear)"),
-                     value=usable, disabled=not usable, id="restart-same-script", compact=True)
+      env = self.original["env"]
+      yield Checkbox(restart_env_label(env), value=bool(env), disabled=not env, id="restart-same-env", compact=True)
+      label, usable = restart_script_label(self.original)
+      yield Checkbox(label, value=usable, disabled=not usable, id="restart-same-script", compact=True)
       with Horizontal(id="restart-buttons"):
         yield Button("Cancel", id="restart-cancel", compact=True)
         yield Button("Submit job", id="restart-submit", variant="primary", compact=True)
@@ -519,25 +388,14 @@ class RestartScreen(ModalScreen[dict | None]):
   @on(Button.Pressed, "#restart-submit")
   def submit(self, event):
     event.stop()
-    index = self.query_one("#restart-options", RadioSet).pressed_index
-    if index == 0:
-      args = self.default_args
-    elif index == 1 and self.retry_args is not None:
-      args = self.retry_args
-    elif index == 2:
-      try:
-        args = command_args(self.query_one("#restart-command", TextArea).text)
-      except ValueError as e:
-        self.notify(f"Invalid command: {e}", severity="error")
-        return
-      if not args or os.path.basename(args[0]) != "sbatch":
-        self.notify("The restart command must start with sbatch", severity="error")
-        return
-    else:
-      self.notify("Select a restart command", severity="warning")
+    from ...jobactions import restart_choice
+    answer, why = restart_choice(self.query_one("#restart-options", RadioSet).pressed_index, self.default_args, self.retry_args,
+                                 self.query_one("#restart-command", TextArea).text, self.query_one("#restart-same-env", Checkbox).value,
+                                 self.query_one("#restart-same-script", Checkbox).value)
+    if why:
+      self.notify(why[0], severity=why[1])
       return
-    self.dismiss({"args": list(args), "same_env": self.query_one("#restart-same-env", Checkbox).value,
-                  "same_script": self.query_one("#restart-same-script", Checkbox).value and index != 2})
+    self.dismiss(answer)
 
   def action_cancel(self):
     self.dismiss(None)
@@ -558,23 +416,19 @@ class SshCheckScreen(ModalScreen):
 
   def __init__(self, destination, settings=None, pre_login="", pre_login_fallback=False):
     super().__init__()
-    import json
-    from ...cluster import sshsetup
-    self.what = sshsetup.label(settings) if settings else destination
-    self.args = [sys.executable, "-m", "slurp.cluster.sshcheck",
-                 json.dumps({"destination": destination, "ssh": settings or None, "pre_login": pre_login or "",
-                             "pre_login_fallback": bool(pre_login_fallback)})]
+    self.what = SF.check_what(destination, settings)
+    self.args = SF.check_argv(destination, settings, pre_login, pre_login_fallback)
     self.session = None
 
   def compose(self) -> ComposeResult:
     from ..terminal import TerminalView
     with Vertical(id="sc-dialog"):
-      yield Static(f"Check of the connection to {self.what}", id="sc-title", markup=False)
+      yield Static(SF.check_title(self.what), id="sc-title", markup=False)
       yield Static(id="sc-status")
       yield TerminalView(session=self.new_session())
       with Horizontal(id="sc-buttons"):
-        yield Button("Again", id="sc-again", compact=True, tooltip="check again from the start")
-        yield Button("Close", id="sc-close", variant="primary", compact=True, tooltip="close (Ctrl-] while it runs)")
+        yield Button("Again", id="sc-again", compact=True, tooltip=SF.CHECK_AGAIN_TIP)
+        yield Button("Close", id="sc-close", variant="primary", compact=True, tooltip=SF.CHECK_CLOSE_TIP)
 
   def new_session(self):
     from ..terminal import TerminalSession
@@ -591,14 +445,11 @@ class SshCheckScreen(ModalScreen):
 
   def show_status(self):
     s = self.session
-    if s is not None and s.done:
-      self.query_one("#sc-status", Static).update(Text("done · Again checks once more, Esc or Close closes", style="green"))
-      if not self.focused_done:
-        self.focused_done = True
-        self.query_one("#sc-close", Button).focus()
-    else:
-      self.query_one("#sc-status", Static).update(Text("running · answer what it asks in the terminal (it has the keys) · "
-                                                       "Ctrl-] closes", style="yellow"))
+    done = s is not None and s.done
+    self.query_one("#sc-status", Static).update(Text(*SF.check_status(done)))
+    if done and not self.focused_done:
+      self.focused_done = True
+      self.query_one("#sc-close", Button).focus()
 
   @on(Button.Pressed, "#sc-again")
   def again(self, event):
@@ -622,8 +473,7 @@ class SshCheckScreen(ModalScreen):
 
 
 def sites_requirable():
-  from ...sites import REQUIRABLE
-  return REQUIRABLE
+  return SF.requirable()
 
 def sshsetup_label(settings):
   from ...cluster import sshsetup
@@ -631,48 +481,10 @@ def sshsetup_label(settings):
 
 def site_login_text(entry):
   """What a site's cluster's login is, what it needs here (found or not), what to do once; where it comes from"""
-  out = Text()
-  out.append(f"{entry['site']}", style="bold")
-  out.append(f" (site pack {entry['version'] or 'without version'}, {'built in' if entry['builtin'] else 'yours'}): ", style="dim")
-  how = [f"through the jump host {entry['jump'].replace('{user}@', '')}" if entry.get("jump") else "directly",
-         f"with {', '.join(entry.get('identities', []))}" if entry.get("identities") else ""]
-  out.append("logs in " + " ".join(h for h in how if h))
-  if entry.get("pre_login"):
-    out.append(f"; first {entry['pre_login']} here, in the login pane"
-               + (" (when a login without it fails)" if entry.get("pre_login_fallback") else " (before every login)"))
-  out.append(". Fill in " + (entry.get("user_label") or "your user there") + " (User).\n")
-  if entry.get("scheduler", "slurm") != "slurm":
-    from ... import sites
-    out.append(f"Its batch system is {sites.SCHEDULERS.get(entry['scheduler'], entry['scheduler'])}, not Slurm: slurp logs in and has "
-               "its files, shells and transfers, but no job list and no checks of job scripts there.\n", style="yellow")
-  for need in entry.get("needs", []):
-    found = shutil.which(need["command"])
-    out.append(f"✔ {need['command']}: {found}\n" if found else f"✖ {need['command']} is not installed here: ", style="green" if found else "red")
-    if not found:
-      out.append(need.get("install", "") + "\n")
-  if entry.get("setup"):
-    out.append(entry["setup"].strip() + "\n")
-  if not entry["builtin"]:
-    out.append("From your own pack: check what it fills in (the command runs on this machine).\n", style="yellow")
-  return out
+  return Text.assemble(*SF.site_login_parts(entry, which=shutil.which))
 
-def site_login_way(entry):
-  """How a site's cluster logs in, in a few words (a column of the search window)"""
-  parts = [f"via {entry['jump'].replace('{user}@', '')}" if entry.get("jump") else "direct"]
-  if entry.get("pre_login"):
-    parts.append(entry["pre_login"].split()[0])
-  elif entry.get("identities"):
-    parts.append("key")
-  if entry.get("scheduler", "slurm") != "slurm": # (no job list there: said in the list already)
-    from ... import sites
-    parts.append(f"no Slurm: {sites.SCHEDULERS.get(entry['scheduler'], entry['scheduler'])}")
-  return ", ".join(parts)
-
-def site_cluster_words(entry):
-  """What a search of the sites' clusters looks in: the cluster, its site, its host and jump host, the pack (its file)"""
-  words = [entry.get("title", ""), entry.get("name", ""), entry.get("site", ""), entry.get("host", ""), entry.get("id", ""),
-           entry.get("jump", "").replace("{user}@", ""), entry.get("scheduler", "slurm")]
-  return " ".join(words).lower()
+site_login_way = SF.site_login_way     # (how a site's cluster logs in, in a few words: a column of the search window)
+site_cluster_words = SF.site_cluster_words # (what a search of the sites' clusters looks in)
 
 class SiteClusterScreen(ModalScreen[str | None]):
   """The clusters of the site packs, to choose one for a new SSH connection: a search (each word must match the
@@ -700,9 +512,8 @@ class SiteClusterScreen(ModalScreen[str | None]):
   def compose(self) -> ComposeResult:
     from ..widgets import ClickTable
     with Vertical(id="sc-dialog"):
-      yield Static("Choose a cluster to log in to", id="sc-title")
-      yield Input(placeholder="search: a cluster, a site, a host (e.g. daint, jülich, lumi, cineca); ↑ ↓ choose, Enter takes it",
-                  id="sc-search")
+      yield Static(SF.SITE_TITLE, id="sc-title")
+      yield Input(placeholder=SF.SITE_SEARCH, id="sc-search")
       yield ClickTable(id="sc-list", cursor_type="row", zebra_stripes=True)
       yield Static(id="sc-count")
       with VerticalScroll(id="sc-info-scroll"):
@@ -714,7 +525,7 @@ class SiteClusterScreen(ModalScreen[str | None]):
   def on_mount(self):
     from ..widgets import ClickTable
     table = self.query_one("#sc-list", ClickTable)
-    for key, label in (("cluster", "Cluster"), ("site", "Site"), ("host", "Host"), ("login", "Login"), ("pack", "Pack")):
+    for key, label in SF.SITE_COLUMNS:
       table.add_column(label, key=key)
     self.populate()
     if self.chosen in [c["id"] for c in self.shown]:
@@ -724,22 +535,15 @@ class SiteClusterScreen(ModalScreen[str | None]):
   def populate(self):
     from ..widgets import ClickTable
     table = self.query_one("#sc-list", ClickTable)
-    terms = self.query_one("#sc-search", Input).value.lower().split()
-    terms = [t.replace("ü", "u").replace("ue", "u") for t in terms] # (jülich, juelich, julich)
-    def matches(entry):
-      words = site_cluster_words(entry).replace("ü", "u").replace("ue", "u")
-      return all(t in words for t in terms)
-    self.shown = [c for c in self.clusters if matches(c)]
-    self.shown.sort(key=lambda c: (c["site"].lower(), c["title"].lower()))
+    search = self.query_one("#sc-search", Input).value
+    self.shown = SF.site_matches(self.clusters, search)
     table.clear()
     for c in self.shown:
-      pack = f"{c['version'] or '-'}" + ("" if c["builtin"] else " (yours)")
-      table.add_row(Text(c["title"], style="bold"), c["site"], c.get("host", ""), site_login_way(c), pack, key=c["id"])
+      title, *cells = SF.site_row(c)
+      table.add_row(Text(title, style="bold"), *cells, key=c["id"])
     if self.shown:
       table.move_cursor(row=0) # (a new search: its first match)
-    self.query_one("#sc-count", Static).update(
-      f"{len(self.shown)} of {len(self.clusters)} clusters" + (f" match {' '.join(terms)}" if terms else "")
-      + " · from the site packs (built in, and yours in ~/.config/slurp/rules)")
+    self.query_one("#sc-count", Static).update(SF.site_count(len(self.shown), len(self.clusters), search))
     self.query_one("#sc-ok", Button).disabled = not self.shown
     self.show_info()
 
@@ -752,7 +556,7 @@ class SiteClusterScreen(ModalScreen[str | None]):
 
   def show_info(self):
     entry = self.current()
-    self.query_one("#sc-info", Static).update(site_login_text(entry) if entry else Text("no cluster matches", style="dim"))
+    self.query_one("#sc-info", Static).update(site_login_text(entry) if entry else Text(SF.NO_MATCH, style="dim"))
 
   @on(Input.Changed, "#sc-search")
   def search_changed(self, event):
@@ -845,76 +649,55 @@ class AddClusterScreen(ModalScreen):
   def compose(self) -> ComposeResult:
     from ...cluster import sshsetup
     hosts = sshsetup.config_hosts()
+    self.opened_with = SF.mark(self.cluster) if self.cluster is not None else None # (Save looks again: another view may save meanwhile)
     with Vertical(id="cluster-dialog"):
       with VerticalScroll(id="cluster-body"):
-        yield Static(f"The SSH connection {self.cluster.name}" if self.cluster else "A new SSH connection", id="cluster-title", markup=False)
-        yield Static("A cluster (or this machine) as a tab: its jobs, files, shells; and an endpoint of transfers.",
-                     classes="cluster-note", markup=False)
+        yield Static(SF.title(self.cluster.name if self.cluster else None), id="cluster-title", markup=False)
+        yield Static(SF.NOTE, classes="cluster-note", markup=False)
         sites = self.site_choices()
         if sites:
           with Horizontal(classes="cluster-row"):
-            yield Label("From a site")
-            yield Static(Text("(none: fill in yourself)", style="dim"), id="cluster-site")
-            yield Button("Choose…", id="cluster-site-choose", compact=True,
-                         tooltip=f"a cluster slurp knows how to log in to ({len(sites)}, searchable): fills in the fields "
-                         "below (see and change them before Add)")
-            yield Button("Clear", id="cluster-site-clear", compact=True, tooltip="no site: the form as you fill it in")
+            yield Label(SF.SITE_LABEL)
+            yield Static(Text.assemble(*SF.site_name_parts(None)), id="cluster-site")
+            yield Button("Choose…", id="cluster-site-choose", compact=True, tooltip=SF.site_choose_tip(len(sites)))
+            yield Button("Clear", id="cluster-site-clear", compact=True, tooltip=SF.SITE_CLEAR_TIP)
           yield Static(id="cluster-site-info")
         with Horizontal(classes="cluster-row"):
-          yield Label("Name")
-          yield Input(placeholder="the tab's name, shown everywhere (default: the destination)", id="cluster-name")
+          yield Label(SF.NAME[0])
+          yield Input(placeholder=SF.NAME[1], id="cluster-name")
         with Horizontal(classes="cluster-row"):
-          yield Label("SSH destination")
-          yield Input(placeholder="a Host of your ~/.ssh/config (best), or user@host; empty: this machine", id="cluster-destination",
+          yield Label(SF.DESTINATION[0])
+          yield Input(placeholder=SF.DESTINATION[1], id="cluster-destination",
                       suggester=SuggestFromList(hosts, case_sensitive=False) if hosts else None)
-        yield Static("The best way: an entry of ~/.ssh/config with the user, jump hosts and keys of the cluster; ssh, "
-                     "scp and your other tools use it too." + (f" Yours: {', '.join(hosts[:12])}" + (" …" if len(hosts) > 12 else "")
-                     if hosts else " You have none yet."), id="cluster-hint", markup=False)
-        with Collapsible(title="Full SSH settings (instead of a ~/.ssh/config entry)", id="cluster-full", collapsed=True):
-          for label, key, placeholder in (("Host", "host", "host name or address, e.g. daint.alps.cscs.ch"),
-                                          ("User", "user", "your user there (default: as here, or ~/.ssh/config)"),
-                                          ("Port", "port", "22"),
-                                          ("Jump hosts", "jump", "ProxyJump: user@gateway[:port], more separated by commas"),
-                                          ("Identity files", "identities", "private keys, e.g. ~/.ssh/cscs-key (more: commas)")):
+        yield Static(SF.hosts_hint(hosts), id="cluster-hint", markup=False)
+        with Collapsible(title=SF.FULL_TITLE, id="cluster-full", collapsed=True):
+          for label, key, placeholder in SF.FIELDS:
             with Horizontal(classes="ssh-row", id=f"ssh-{key}-row"):
               yield Label(label)
               yield Input(placeholder=placeholder, id=f"ssh-{key}", compact=True)
               if key == "identities":
-                yield Button("Browse…", id="ssh-identities-browse", compact=True,
-                             tooltip="choose a private key on this machine (its content is not read or shown)")
+                yield Button("Browse…", id="ssh-identities-browse", compact=True, tooltip=SF.BROWSE_TIP)
             yield Static(id=f"ssh-{key}-hint", classes="required-hint", markup=False)
-          yield Label("More ssh options, one per line: Key=Value (e.g. ForwardAgent=yes, ServerAliveInterval=30, "
-                      "UserKnownHostsFile=…, PreferredAuthentications=…, ProxyCommand=…)")
+          yield Label(SF.OPTIONS_LABEL)
           yield TextArea(id="ssh-options", soft_wrap=False)
         with Horizontal(classes="cluster-row"):
-          yield Label("Run before login")
-          yield Input(placeholder="(optional) a command here before every login, e.g. one that signs your key (cscs-keygen, step ssh login …)",
-                      id="ssh-pre-login", tooltip="it runs in the login pane: answer it there (a password, a code); then the login follows. "
-                      "What it exports (eval $(ssh-agent): SSH_AUTH_SOCK, …) is there for the login")
+          yield Label(SF.PRE_LOGIN[0])
+          yield Input(placeholder=SF.PRE_LOGIN[1], id="ssh-pre-login", tooltip=SF.PRE_LOGIN_TIP)
         yield Static(id="ssh-pre-login-hint", classes="required-hint", markup=False)
-        yield Checkbox("only when the login fails without it (first a login without it: a key or certificate that is still "
-                       "valid is not made anew)", id="ssh-pre-login-fallback", compact=True)
+        yield Checkbox(SF.FALLBACK_LABEL, id="ssh-pre-login-fallback", compact=True)
         if self.cluster is not None:
           yield Static(id="cluster-config")
       with Horizontal(id="cluster-actions"): # (as the endpoints' forms: Test, Cancel, Add)
-        yield Button("Test", id="cluster-check-button", compact=True,
-                     tooltip="try the connection in a terminal, as the login goes (answer what it asks), and say what is wrong")
+        yield Button("Test", id="cluster-check-button", compact=True, tooltip=SF.TEST_TIP)
         yield Button("Cancel", id="cluster-cancel", compact=True)
         yield Button("Save" if self.cluster else "Add", id="cluster-confirm", variant="primary", compact=True,
-                     tooltip="the tab takes these settings (the next login uses them)" if self.cluster else
-                     "add the tab (checked or not); it logs in")
+                     tooltip=SF.SAVE_TIP if self.cluster else SF.ADD_TIP)
 
   site = None # (the site's cluster chosen in From a site: its entry of sites.site_clusters())
 
   def site_choices(self):
     """The clusters of the site packs (a new tab only: editing one keeps its own settings)"""
-    if self.cluster is not None:
-      return []
-    from ... import sites
-    try:
-      return sites.site_clusters()
-    except Exception: # (a pack that cannot be read must not keep the form from opening)
-      return []
+    return [] if self.cluster is not None else SF.site_clusters() # (a pack that cannot be read: none, the form opens)
 
   def on_mount(self):
     self.query_one("#cluster-name", Input).focus()
@@ -926,24 +709,19 @@ class AddClusterScreen(ModalScreen):
     cluster = self.cluster
     if cluster is None:
       return
-    settings = cluster.ssh or {}
-    default = sshsetup_label(settings) if settings else cluster.destination
-    if cluster.name != default: # (its own name: shown; the default stays empty, it follows the destination)
-      self.query_one("#cluster-name", Input).value = cluster.name
-    self.query_one("#ssh-pre-login", Input).value = cluster.pre_login or ""
-    self.query_one("#ssh-pre-login-fallback", Checkbox).value = bool(cluster.pre_login_fallback)
-    if settings:
+    values, full = SF.values_of(cluster) # (its own name: shown; the default stays empty, it follows the destination)
+    self.query_one("#cluster-name", Input).value = values["name"]
+    self.query_one("#ssh-pre-login", Input).value = values["pre_login"]
+    self.query_one("#ssh-pre-login-fallback", Checkbox).value = values["pre_login_fallback"]
+    if full:
       self.query_one("#cluster-full", Collapsible).collapsed = False
-      for key in ("host", "user", "port", "jump"):
-        self.query_one(f"#ssh-{key}", Input).value = str(settings.get(key) or "")
-      if settings.get("name"):
-        self.query_one("#cluster-name", Input).value = settings["name"]
-      self.query_one("#ssh-identities", Input).value = ", ".join(settings.get("identities") or [])
+      for key in ("host", "user", "port", "jump", "identities"):
+        self.query_one(f"#ssh-{key}", Input).value = values[key]
       self.call_after_refresh(self.mark_required)
-      self.query_one("#ssh-options", TextArea).load_text("\n".join(settings.get("options") or []))
+      self.query_one("#ssh-options", TextArea).load_text(values["options"])
       self.query_one("#ssh-host", Input).focus()
     else:
-      self.query_one("#cluster-destination", Input).value = cluster.destination or ""
+      self.query_one("#cluster-destination", Input).value = values["destination"]
     self.show_config()
 
   @on(Button.Pressed, "#cluster-site-choose")
@@ -965,30 +743,27 @@ class AddClusterScreen(ModalScreen):
   def site_chosen(self, cluster_id):
     """A site's cluster (its id): its login fills in the form (the full settings, the command before the login), and
     what it needs and what to do once is said; None: no site, the form as it was filled in"""
-    from ... import sites
     entry = next((c for c in self.site_choices() if c["id"] == cluster_id), None)
     self.site = entry
     info = self.query_one("#cluster-site-info", Static)
     info.display = entry is not None
-    self.query_one("#cluster-site", Static).update(Text.assemble((entry["title"], "bold"), f" · {entry['site']}") if entry
-                                                    else Text("(none: fill in yourself)", style="dim"))
+    self.query_one("#cluster-site", Static).update(Text.assemble(*SF.site_name_parts(entry)))
     self.query_one("#cluster-site-clear").display = entry is not None
     self.mark_required()
     if entry is None:
       return
-    user = self.query_one("#ssh-user", Input).value.strip()
-    fill = sites.login_settings(entry, user)
+    self.site_user = self.query_one("#ssh-user", Input).value.strip() # (what its jump host and command are filled in with: they follow it from here)
+    fill = SF.site_fill(entry, self.site_user)
     self.query_one("#cluster-name", Input).value = fill["name"]
-    self.query_one("#cluster-destination", Input).value = ""
+    self.query_one("#cluster-destination", Input).value = fill["destination"]
     self.query_one("#cluster-full", Collapsible).collapsed = False
-    for key in ("host", "port", "jump"):
+    for key in ("host", "port", "jump", "identities"):
       self.query_one(f"#ssh-{key}", Input).value = fill[key]
-    self.query_one("#ssh-identities", Input).value = ", ".join(fill["identities"])
-    self.query_one("#ssh-options", TextArea).load_text("\n".join(fill["options"]))
+    self.query_one("#ssh-options", TextArea).load_text(fill["options"])
     self.query_one("#ssh-pre-login", Input).value = fill["pre_login"]
     self.query_one("#ssh-pre-login-fallback", Checkbox).value = fill["pre_login_fallback"]
     field = self.query_one("#ssh-user", Input)
-    field.placeholder = entry.get("user_label") or "your user there"
+    field.placeholder = SF.user_placeholder(entry)
     info.update(self.site_text(entry))
     self.mark_required()
     first = next((key for key in entry.get("required", []) if not self.field_value(key)), None)
@@ -998,8 +773,7 @@ class AddClusterScreen(ModalScreen):
   def site_text(self, entry):
     return site_login_text(entry)
 
-  REQUIRED_LABELS = {"user": "the user", "host": "the host", "port": "the port", "jump": "the jump host",
-                     "identities": "the identity files", "pre_login": "the command before the login"}
+  REQUIRED_LABELS = SF.REQUIRED_LABELS
 
   def field_value(self, key):
     return self.query_one(f"#ssh-{key.replace('_', '-')}", Input).value.strip()
@@ -1011,55 +785,29 @@ class AddClusterScreen(ModalScreen):
   def field_problem(self, key):
     """What is wrong with a filled-in field, "" if nothing: the identity files must be on this machine, files (not
     directories), and private keys (not the .pub half). Only whether they are there: none is read"""
-    if key != "identities":
-      return ""
-    problems = []
-    for path in (p.strip() for p in self.field_value("identities").split(",")):
-      full = os.path.expanduser(path)
-      if not path:
-        continue
-      if not os.path.exists(full):
-        problems.append(f"{path} does not exist (here, on this machine)")
-      elif os.path.isdir(full):
-        problems.append(f"{path} is a directory, not a key")
-      elif path.endswith(".pub"):
-        problems.append(f"{path} is the public half: choose the private key ({path[:-4]})")
-    return "; ".join(problems)
+    return SF.field_problem(key, self.field_value(key)) if key == "identities" else ""
 
   def mark_required(self, pressed=False):
     """The fields to fill in: a yellow bar (border) while empty; pressed (Add, Test): the empty ones red, each with
     what to fill in below it. A field that is wrong (an identity file that is not there): red at once, what is wrong
     below it. The others (or no site chosen): as usual. [the empty required ones and the wrong ones]"""
-    required, missing = self.required_fields(), []
-    for key in sites_requirable():
-      field, hint = self.query_one(f"#ssh-{key.replace('_', '-')}", Input), self.query_one(f"#ssh-{key.replace('_', '-')}-hint", Static)
-      empty = key in required and not field.value.strip()
-      problem = self.field_problem(key)
-      marked = empty or bool(problem)
-      if marked:
-        missing.append(key)
+    fields = {key: self.query_one(f"#ssh-{key.replace('_', '-')}", Input) for key in sites_requirable()}
+    marks, missing = SF.marks({key: field.value for key, field in fields.items()}, {**(self.site or {}), "required": self.required_fields()},
+                              red=[key for key, field in fields.items() if field.has_class("-missing")], pressed=pressed)
+    for key, field in fields.items():
+      hint = self.query_one(f"#ssh-{key.replace('_', '-')}-hint", Static)
+      marked, red, text = marks[key]
       if not hasattr(field, "_was_compact"):
         field._was_compact = field.compact
       field.compact = field._was_compact and not marked # (a compact input has no border, whatever the CSS says)
       field.set_class(marked, "-required")
-      field.set_class(bool(problem) or empty and (pressed or field.has_class("-missing")), "-missing")
+      field.set_class(red, "-missing")
       row = self.query(f"#ssh-{key}-row")
       if row:
         row.first().set_class(marked, "-required")
-      if problem:
-        hint.update(f"↑ {problem}")
-        hint.display = True
-      elif empty and field.has_class("-missing"):
-        site = (self.site or {}).get("site", "the site")
-        if key == "identities": # (a site that takes keys only: which one, and where to find it)
-          hint.update(f"↑ fill in the private key whose public half you registered at {site} (Browse… finds it): "
-                      "it logs in with a key only")
-        else:
-          what = (self.site or {}).get("user_label") if key == "user" else ""
-          hint.update(f"↑ fill in {what or self.REQUIRED_LABELS[key]}: {site} needs it")
-        hint.display = True
-      else:
-        hint.display = False
+      if text:
+        hint.update(text)
+      hint.display = bool(text)
     if not missing and self.anyway:
       self.set_anyway(False)
     return missing
@@ -1072,7 +820,7 @@ class AddClusterScreen(ModalScreen):
     self.anyway = on
     for button, label, variant in (("#cluster-check-button", "Test", "default"), ("#cluster-confirm", "Save" if self.cluster else "Add", "primary")):
       b = self.query_one(button, Button)
-      b.label, b.variant = (f"{label} anyway", "error") if on else (label, variant)
+      b.label, b.variant = SF.anyway_label(label, on), "error" if on else variant
 
   def missing_refused(self, action):
     """Add or Test with fields marked (empty required ones, identity files that are not there): they turn red, said,
@@ -1086,9 +834,8 @@ class AddClusterScreen(ModalScreen):
     if missing[0] != "pre_login":
       self.query_one("#cluster-full", Collapsible).collapsed = False
     self.query_one(f"#ssh-{missing[0].replace('_', '-')}", Input).focus()
-    said = [self.field_problem(k) or f"fill in {self.REQUIRED_LABELS[k]}" for k in missing]
     self.set_anyway(True)
-    self.notify(f"{action}: " + "; ".join(said) + f" (marked red). {action} anyway: press it again", severity="error")
+    self.notify(SF.missing_text(action, missing, {k: self.field_value(k) for k in missing}), severity="error")
     return True
 
   config_timer = None
@@ -1109,18 +856,14 @@ class AddClusterScreen(ModalScreen):
     event.stop()
     from .files import FilePickScreen
     field = self.query_one("#ssh-identities", Input)
-    paths = [p.strip() for p in field.value.split(",") if p.strip()]
-    current = os.path.expanduser(paths[-1]) if paths else ""
-    ssh_dir = os.path.expanduser("~/.ssh")
-    start = os.path.dirname(current) if current and os.path.isdir(os.path.dirname(current)) else ssh_dir if os.path.isdir(ssh_dir) else os.path.expanduser("~")
+    typed = field.value
+    _paths, current, start = SF.browse_start(typed)
     def chosen(path):
       if not path:
         return
-      home = os.path.expanduser("~")
-      short = "~" + path[len(home):] if path == home or path.startswith(home + "/") else path
-      field.value = ", ".join(paths[:-1] + [short]) if paths and not os.path.exists(current) else ", ".join(paths + [short]) if paths else short
+      field.value = SF.browse_chosen(typed, path)
       field.focus()
-    self.app.push_screen(FilePickScreen("An identity file (a private key) on this machine", start, chosen=current, local=True, preview=False), chosen)
+    self.app.push_screen(FilePickScreen(SF.BROWSE_TITLE, start, chosen=current, local=True, preview=False), chosen)
 
   @on(Input.Changed, "#ssh-user")
   def site_user_changed(self, event):
@@ -1128,13 +871,10 @@ class AddClusterScreen(ModalScreen):
     you changed it yourself)"""
     if self.site is None:
       return
-    from ... import sites
-    for key, field_id, wants in (("jump", "#ssh-jump", "{user}@"), ("pre_login", "#ssh-pre-login", "{user}")):
-      if wants not in (self.site.get(key) or ""):
-        continue
-      field = self.query_one(field_id, Input)
-      if field.value in (sites.login_settings(self.site, u)[key] for u in ("", getattr(self, "site_user", ""))):
-        field.value = sites.login_settings(self.site, event.value.strip())[key]
+    fields = {"jump": self.query_one("#ssh-jump", Input), "pre_login": self.query_one("#ssh-pre-login", Input)}
+    for key, value in SF.site_follows_user(self.site, {key: field.value for key, field in fields.items()}, getattr(self, "site_user", ""),
+                                           event.value.strip()).items():
+      fields[key].value = value
     self.site_user = event.value.strip()
 
   @on(Input.Changed)
@@ -1148,76 +888,41 @@ class AddClusterScreen(ModalScreen):
 
   def show_config(self):
     """What applies to the destination: the blocks of ~/.ssh/config, and what ssh makes of it all (ssh -G)"""
-    from ...cluster import sshsetup
     destination, settings = self.query_one("#cluster-destination", Input).value.strip(), self.settings()
-    target = sshsetup.target(destination, settings)
-    def work():
-      blocks = sshsetup.config_blocks(target) if target else []
-      conf, err = sshsetup.effective_config(destination, settings) if target else (None, "")
-      return blocks, conf, err
-    def show(result):
-      if result is None or not self.is_mounted:
+    def show(look):
+      if look is None or not self.is_mounted:
         return
-      blocks, conf, err = result
-      out = Text()
-      if not target:
-        out.append("no destination", style="dim")
-      else:
-        out.append(f"In ~/.ssh/config for {target}:\n", style="bold")
-        if blocks:
-          for path, line, text in blocks:
-            out.append(f"{path.replace(os.path.expanduser('~'), '~', 1)}, line {line}:\n", style="dim")
-            out.append(text + "\n")
-        else:
-          out.append("nothing (not an entry there: the host name as it is)\n", style="dim")
-        if conf:
-          one = lambda key: (conf.get(key) or [""])[0]
-          keys = [p.replace(os.path.expanduser("~"), "~", 1) for p in conf.get("identityfile", [])
-                  if os.path.exists(os.path.expanduser(p))]
-          out.append("\nWhat ssh makes of it all (ssh -G):\n", style="bold")
-          out.append(f"{one('user')}@{one('hostname')} port {one('port')}"
-                     + (f", through {one('proxyjump')}" if one("proxyjump") not in ("", "none") else "")
-                     + (f", through the command {one('proxycommand')}" if one("proxycommand") not in ("", "none") else "")
-                     + (f"\nkeys: {', '.join(keys)}" if keys else "") + "\n")
-        elif err:
-          out.append(f"\nssh does not take it: {err}\n", style="red")
-      self.query_one("#cluster-config", Static).update(out)
-    in_background(self, work, show, group="ssh-config", connection=None)
+      self.query_one("#cluster-config", Static).update(Text.assemble(*SF.config_parts(look)))
+    in_background(self, lambda: SF.config_look(destination, settings), show, group="ssh-config", connection=None)
+
+  def values(self):
+    """The form as filled in (sshform.py's values)"""
+    values = {key: self.query_one(f"#ssh-{key}", Input).value for key in ("host", "user", "port", "jump", "identities")}
+    values.update(name=self.query_one("#cluster-name", Input).value, destination=self.query_one("#cluster-destination", Input).value,
+                  options=self.query_one("#ssh-options", TextArea).text, pre_login=self.query_one("#ssh-pre-login", Input).value,
+                  pre_login_fallback=self.query_one("#ssh-pre-login-fallback", Checkbox).value)
+    return values
 
   def settings(self):
     """The full settings filled in ({} if no host)"""
-    from ...cluster import sshsetup
-    value = lambda key: self.query_one(f"#ssh-{key}", Input).value.strip()
-    raw = {key: value(key) for key in ("host", "user", "port", "jump")}
-    raw["name"] = self.query_one("#cluster-name", Input).value.strip()
-    raw["identities"] = [v for v in value("identities").split(",") if v.strip()]
-    raw["options"] = [line for line in self.query_one("#ssh-options", TextArea).text.splitlines() if line.strip()]
-    return sshsetup.clean(raw) or {}
+    return SF.settings(self.values())
 
   def result(self):
-    settings = self.settings()
-    pre_login = self.query_one("#ssh-pre-login", Input).value.strip()
-    destination = self.query_one("#cluster-destination", Input).value.strip()
-    name = self.query_one("#cluster-name", Input).value.strip()
-    before = {"pre_login": pre_login, **({"pre_login_fallback": True} if self.query_one("#ssh-pre-login-fallback", Checkbox).value else {})} if pre_login else {}
-    if settings:
-      return {"ssh": settings, **before}
-    return {"destination": destination, **before, **({"name": name} if name else {})} if pre_login or name else destination
+    return SF.result(self.values())
 
   @on(Button.Pressed, "#cluster-check-button")
   def check_pressed(self, event):
     """The check in a window with a terminal, as the login goes (it may ask: a passphrase, a password, a code)"""
     event.stop()
-    from ...cluster import sshsetup
     destination, settings = self.query_one("#cluster-destination", Input).value.strip(), self.settings()
-    errors = sshsetup.option_errors(settings) if settings else []
+    errors = SF.setting_errors(self.values())
     if errors:
       self.notify("; ".join(errors), severity="error")
       return
     if self.missing_refused("Test"):
       return
     if not destination and not settings:
-      self.notify("this machine: nothing to check (no SSH)", timeout=4)
+      self.notify(SF.NOTHING_TO_CHECK, timeout=4)
       return
     self.app.push_screen(SshCheckScreen(destination, settings, self.query_one("#ssh-pre-login", Input).value.strip(),
                                         self.query_one("#ssh-pre-login-fallback", Checkbox).value))
@@ -1230,16 +935,17 @@ class AddClusterScreen(ModalScreen):
   @on(Input.Submitted, "#cluster-destination")
   @on(Input.Submitted, "#cluster-name")
   def add_pressed(self):
-    from ...cluster import sshsetup
-    settings = self.settings()
-    errors = sshsetup.option_errors(settings) if settings else []
+    errors = SF.setting_errors(self.values())
     name = self.query_one("#cluster-name", Input).value.strip()
     if name and any(c.name == name for c in self.app.clusters if c is not self.cluster):
-      errors.append(f"a tab is called {name} already")
+      errors.append(SF.name_taken(name))
     if errors:
       self.notify("; ".join(errors), severity="error")
       return
     if self.missing_refused("Add"):
+      return
+    if self.cluster is not None and SF.mark(self.cluster) != self.opened_with: # (another view saved them meanwhile)
+      self.notify(SF.CHANGED_MEANWHILE.format(name=self.cluster.name), severity="error", timeout=10)
       return
     self.dismiss(self.result())
 
@@ -1269,18 +975,16 @@ class UpdateScreen(ModalScreen):
   def compose(self) -> ComposeResult:
     from ... import __version__, update
     with Vertical(id="up-dialog"):
-      yield Static(f"slurp {self.version} is available (this is {__version__})", id="up-title", markup=False)
-      yield Static(Text.assemble("What changed: ", (update.CHANGELOG, f"underline link {update.CHANGELOG}"),
-                                 f" (and on PyPI: https://pypi.org/project/{update.PACKAGE}/)"), classes="up-text")
-      yield Static(f"slurp is installed here with {self.how}. To update it, run in a terminal:", classes="up-text", markup=False)
+      yield Static(update.title(self.version, __version__), id="up-title", markup=False)
+      yield Static(Text.assemble(*[(text, f"underline {style}" if style.startswith("link ") else style) for text, style in update.changed_parts()]),
+                   classes="up-text")
+      yield Static(update.installed(self.how), classes="up-text", markup=False)
       yield Static(self.command, id="up-command", markup=False)
-      yield Static("Then start slurp again: quit it (q; this ends slurp in the background too, with its shells, links "
-                   "and drives) and run slurp. Until then the running slurp stays as it is; the update changes nothing "
-                   "in it.", classes="up-text", markup=False)
+      yield Static(update.RESTART, classes="up-text", markup=False)
       with Horizontal(id="up-buttons"):
-        yield Button("Skip this version", id="up-skip", compact=True, tooltip="no reminder until a newer one")
+        yield Button(update.SKIP, id="up-skip", compact=True, tooltip=update.SKIP_TIP)
         yield Button("Close", id="up-close", compact=True)
-        yield Button(icons_label("copy", "Copy the command"), id="up-copy", variant="primary", compact=True)
+        yield Button(icons_label("copy", update.COPY), id="up-copy", variant="primary", compact=True)
 
   def on_mount(self):
     self.query_one("#up-copy", Button).focus()
@@ -1296,10 +1000,9 @@ class UpdateScreen(ModalScreen):
   @on(Button.Pressed, "#up-skip")
   def skip(self, event):
     event.stop()
-    from ...config import update_config
-    update_config(update_skip=self.version)
-    self.app.new_version = None
-    self.notify(f"no reminder of slurp {self.version} (a newer one is said again)", timeout=5)
+    from ... import update
+    self.app.skip_version(self.version)
+    self.notify(update.skipped_text(self.version), timeout=5)
     self.dismiss()
 
   @on(Button.Pressed, "#up-close")

@@ -6,6 +6,272 @@ version may need the helper of the same version).
 
 ## Unreleased
 
+- **The web UI**: This slurp in your browser (`W`) and its web links open slurp as a web page, beside the terminal:
+  both work at the same time, and so do several browsers, each with its own view (no lock screen). It has the tabs
+  with their connections (Connect, the tab's login typed in the browser), the job list as the terminal's (each
+  browser with its own sort, filter, only problems, marks and opened arrays), a job in a subtab of the browser's (its
+  details, checks with the checked script, diagnostics with the memory over time, progress, files and steps, Run on
+  the nodes; Cancel job with its why, Restart, Run array, Notes, Categorize), an array's view (cancel all of it or
+  its pending tasks), and the browser's own shells, on the tab or on a job's node: they stay a while after their page
+  goes (Options: *Browser shells*, 5 minutes) and come back with a reload of the same browser tab. What the job list,
+  the job window, the array window, the file windows and the categories window reach by a key is a button there; the
+  guides and the rest follow. See [The web UI](remote/web-ui.md). The terminal page (slurp's terminal in
+  the browser, with Take over) is at `/terminal`. It needs `nicegui`, now in the `web` and `all` extras; without it the
+  web links open the terminal page, as before.
+- **The web UI**'s files: a directory in a subtab, as the terminal's directory window (the places, Shell here, the
+  listing with permissions and what you cannot do, sorting, hidden files, Follow, the search in the subdirectories, a
+  directory entered in place with Back), **Open a directory…**, the file picker for a job's **Progress file…**, and
+  **Download** of a file to the browser's computer: streamed from the cluster, of any size, nothing of it kept on the
+  machine slurp runs on. A file opens in its view, as in the terminal: the pager (a large file read in parts as you
+  scroll, its line numbers, Top, Bottom, Go to, Search in the rest of the file, Follow, Reload; a command's output with
+  Run again and Watch; a path in it opens on a click), a Markdown file rendered with its contents, a job script in the
+  script view (its findings, Explain, Edit checked as you type, Save, Test, Submit, Fixed copy), a core dump in the core
+  view (what it is from, GDB in a browser shell). A job's files, sacct's fields, its steps, What changed and the output
+  of Run on the nodes open there too, and the paths in its notes are links.
+- **The web UI**'s transfers: a **Transfers** tab, always first in the header, with the list of transfers as the
+  terminal's (a click chooses a row, the bar above acts on it: Pause, Continue, Run now, Edit…, Delete; each browser
+  with its own sort), a transfer in a subtab (its state, the cards of its endpoints with their paths as links, the
+  picture of how its data flows, its buttons, its progress and rate, its runs and one run, its check, its log), **New
+  transfer** and **Edit…** in the wizard with its five steps and the path picker (a folder of either end, listed with
+  that end's connection), your login of a direct route in a terminal in the browser, and **Endpoints** (the list, an
+  endpoint's window, New endpoint… and Edit… for S3, SMB, WebDAV and Globus, a tab's Globus link, the Globus login
+  with its page opened in a new browser tab). What a transfer says on its own (done, failed, paused) shows in every
+  browser. A secret typed in a form goes to slurp and the keyring of the machine slurp runs on, and is never sent
+  back to a browser; a page that came through a Cloudflare link says that Cloudflare carries what is typed.
+- **The web UI**'s links: the header says what the terminal's footer says of the shown tab's links and its drive (a
+  click: the list of links and sessions, as the connection window's, with the tab's drive) and counts down to the web
+  link that ends first (⏱), with the terminal's warning five minutes before in the pages that came through it.
+  **From your own terminal…** where a shell opens, **Map a directory…** beside Shell on the cluster and **This slurp
+  in your browser…** in the header open the setup of a link (the relays with what each means, logins, expiry, a
+  password or a key, Cloudflare for a web link); then the link's window: its state, the commands with **Copy**, the
+  slurp helper (**Open on my computer** by the browser itself, **Set up the helper…** with the setup as a download),
+  **New password**, **Extend lifetime…**, **Revoke**. A link's password and the token of a web link's URL are dots in
+  the page and never text in it: only **Copy** (to the browser's clipboard) and **Open on my computer** (the helper's link, for
+  the slurp helper) send the real one to the browser that clicked; a page that came through a Cloudflare link says
+  that Cloudflare carries what they send. In the list, **Open** and **Disconnect** act
+  on the row chosen, the link a page came through is marked (**◀ this page**; revoking it or disconnecting a session
+  of it warns that this may end this page), and a tab's drive is mounted, unmounted and remounted **on the machine
+  slurp runs on**, said so in its titles. A browser may make, extend and revoke links as the terminal, web links
+  included. See [The web UI: Links](remote/web-ui.md#links).
+- **The web UI**'s tabs and connections: **+** after the header's tabs and a **✕** in each, as the terminal's. + opens
+  the form of an SSH connection (Name, SSH destination with the Hosts of `~/.ssh/config`, **From a site** with its
+  chooser, the full settings, **Run before login**, the marks and *Add anyway*, **Browse…** for a key on the machine
+  slurp runs on with names only, **Test** with the check in a terminal of the page); the tab added is shown in that
+  browser with its login, while the terminal and the other browsers keep their tab. ✕ asks the terminal's question
+  with who else shows the tab, and is refused while a script of the tab has unsaved changes in the terminal; a page
+  whose tab is closed goes back to the tab it showed before, and the dialogs it had open of that tab go with it. A
+  click on the header's words of the connection (or on a tab's name in the Endpoints) opens the tab's **connection
+  window**: its rows as the terminal's, kept current, **SSH settings…** (the same form, with what applies on the
+  machine slurp runs on, **Save**), **Links…**, **Check…**, **Reconnect** (the login in that browser) and
+  **Disconnect**. New endpoint… → SSH and a tab's Edit… in the Endpoints open the form too. What a browser does to a
+  tab is told as below. See [The web UI: Tabs and connecting](remote/web-ui.md#tabs-and-connecting).
+- **Tabs and the web UI**: what a browser does to a tab is said in the terminal, with who did it (the web link its
+  page came through): a tab added, a tab closed, a tab's SSH settings saved (a changed *Run before login*,
+  ProxyCommand or ssh option is in the notice), Reconnect and Disconnect of a tab. A tab added, closed or its settings
+  saved is also written to slurp's log and the log of links, with who did it. What the terminal does to a tab is said
+  to the browsers the same way. A tab's **SSH settings…** are no longer saved over what another view saved while the
+  form was open: Save says that they were changed meanwhile, and the form stays. The connection window of a cluster's
+  tab that has no session yet (one opened from the Endpoints before it was ever shown) says *not connected* in its
+  title; it said *local*. A tab closed from a browser closes the terminal's windows of it (its connection window with
+  a check over it, its SSH settings, its drive), and what such a window would still do to the closed tab does nothing
+  (Reconnect, Disconnect, Mount): its Reconnect logged in again for a tab no view had.
+- **The web UI**'s ☰ menu, categories and Options: **☰ Menu**, first in the header as the terminal's, with what the
+  web UI has of it: **Categories** and **Options**. Categories opens the categories window of the tab shown in a
+  subtab of the browser's, a job's category opens it at that category in a subtab of its own: the tree with its
+  counts, a category's numbers, notes with their links and jobs (asked of Slurm only while the subtab is shown), a
+  click chooses a row and its id opens the job; New, Rename, Delete, Hide, Notes…, In the job list (this browser's
+  job list filtered to it), Categorize… and Take job out (the marked jobs, else the one chosen), Reload with the
+  terminal's questions; **Rules…** with what each rule matches now, New…, Edit…, On / off, Delete and Apply now…, the
+  form with what its pattern matches as you type. A change goes to the categories as they are then: one of a
+  category or a rule another view took away meanwhile is said, not made, and every view follows at once. Options
+  changes slurp's work from a browser (what a tab starts on, the shells' scrollback, the browser shells' minutes, the
+  progress settings, the relay, the muted rules with a filter, Forget of what slurp remembers); the terminal's look
+  (its themes, icons, the Copy settings) is shown as the terminal's, set in slurp's terminal. Save writes only what
+  was changed in that dialog; what slurp refuses is said in it. A dialog open in another browser takes what was
+  saved in the fields it did not change and says so; the open job and script views check again when the muted rules
+  changed. See [The web UI: Categories](remote/web-ui.md#categories) and [Options](remote/web-ui.md#options).
+- **Categories**: the categories window's Reload in the terminal (the file read again: another slurp may have changed
+  it) is followed by the job list, the job windows and the browsers of the tab; only the window itself showed it, a
+  browser kept a category another slurp had deleted until it reloaded it too.
+- **Options and the web UI**: what a browser saves of Options, or a rule it mutes with *Mute … everywhere*, is said in
+  the terminal with who did it (*options saved from a browser (through web link …): Browser shells …*, *rule R07
+  muted from a browser …*), and the terminal's windows check their jobs again when the muted rules changed, as after
+  its own Save. The terminal's Options, open meanwhile, follows: the fields not changed in it show the new values,
+  those changed in it keep theirs, and it says so (*Changed meanwhile: … What you did not change here shows the new
+  values; Save writes only what you changed.*), and its list of what slurp remembers shows what a browser's Forget
+  left. What the terminal saves or mutes is said to the browsers the same way.
+- **The web UI**'s job wizard: **New job script** and **Interactive job** in the ☰ menu (as the terminal's menu
+  orders them), and **New job script…** above the job list, each the terminal's dialog for the tab shown. New job
+  script: the kind of job, the cluster's accounts and partitions (with their numbers), the fields a kind and a
+  partition fill in, the file following the job's name, the script as it will be written; **Create** writes it with
+  `logs/` next to it and opens it in the browser's script view (Test, Submit…); a file that exists or a write that
+  fails is said in the dialog, which stays. On a local tab it says that it writes on the machine slurp runs on.
+  Interactive job: the account (typed, completed or picked), the partitions `sinfo` lists, the time, nodes, GPUs and
+  name write the editable `sbatch` command; **Submit** runs it once, in the login directory, says its answer in that
+  browser and loads the tab's job list again; on a local tab it says that it runs on the machine slurp runs on. What they ask of the cluster runs with the connection of the tab the
+  browser shows. See [The web UI: New job script](remote/web-ui.md#new-job-script) and
+  [Interactive job](remote/web-ui.md#interactive-job).
+- **The web UI** has the rest of the terminal's windows: a tab's **overview** as its first subtab (what the cluster
+  is, its health, the SSH session, Jobs with its counts, Quota, Health, Connect, Disconnect or Abort, SSH settings…,
+  the site's links, Reload; asked while shown), and a tab starts on it or on its job list as Options' *At the start a
+  tab shows* says (saved without effect in a browser until now); **Jobs** has a ✕ as in the terminal, the overview and
+  the ☰ menu open it again. **Health** and **Quota** as dialogs (Health's border coloured by its level, Quota's bars by
+  how full; its command stopped on the cluster when the dialog closes); **Old files in scratch** in a subtab, the tab's
+  one search shared with the terminal and every browser (Abort stops it for all, said with who; Touch with the
+  terminal's question, logged and said with who); an **HDF5 file** in its view (the tree, an item, a dataset in pages
+  of 200 rows × 50 columns with Rows ↑ ↓ and Cols ← →, the selection, a `*.md` string rendered, an external link in a
+  subtab of its own, Reload; read in slurp's process, the file closed with its subtab or page; `h5dump -H` without
+  h5py); the **guides** and the **rule catalogue** in subtabs of a tab, with its cluster's numbers, their links between
+  them (a job's findings, Placement's NUMA guide and a kept reason's *dependencies in the guides* open them); a **?**
+  in every view and dialog with its help in the browser's words; **About slurp** (? slurp in the header) with Copy
+  details; **Check for updates**, **⬆ slurp <version>** in the header with the terminal's dialog and Skip this
+  version. The ☰ menu has these entries in the terminal's order, and no Quit: slurp is quit in its terminal (its Shell
+  on the cluster, Open a directory…, Map a directory… and This slurp in your browser are buttons beside the subtabs
+  and in the header, Transfer data and Endpoints on the Transfers tab, as before). See
+  [The web UI](remote/web-ui.md#the-overview-and-jobs).
+- **Old files in scratch**: Abort stops the search on the cluster: the `find` over the scratch directory and the rest
+  of its pipe ended there (they ran on until the find was through, and on a local tab Abort waited for that). The
+  search of a tab is one, shared by every view that shows it (the terminal's subtab, a browser's): a second view shows
+  the search that runs or ran instead of starting another; Abort stops it for all of them, said with who did it; it
+  stops when no view shows it any more. A touch is written to the log with who did it and said in every view.
+- **Old files in scratch**: the window opened while the tab's search runs or ran (in a browser) shows it at once, its
+  directory, *Abort* and its files; it showed *Search*, no directory and no files until the search changed. A touch
+  that failed no longer leaves *touching …* in the window: it lists its files again.
+- **The overview and Health** of a tab ask the cluster once for both (and for a browser's): Health's Reload joins a
+  load the overview started, and its answer is the overview's (each asked on its own before).
+- **Options**: Save writes only what was changed in that dialog. It wrote every setting it showed, as it was when it
+  opened: what was saved meanwhile elsewhere (a rule muted with *Mute … everywhere*, a drive remembered, a theme
+  chosen, another view's Options) was put back. The muted rules are written as the ones added and taken out in the
+  dialog, a forgotten drive is taken out of the drives as they are then. A muted rule this slurp does not have (a
+  newer slurp's, one written by hand) stays: Save took it out, and said *Muted rules* saved when another field was.
+  *Mute … everywhere*, a drive's mount and a progress file or pattern chosen no longer put back what a browser
+  saved, muted or forgot at the same moment.
+- New job script, also in a browser: a file typed without a full path (`sim.sh`, `run/sim.sh`, `~/run/sim.sh`) is in
+  the tab's home, where the script runs. On a local tab it was written in the directory slurp was started in, with
+  `logs/` there, while the script's `--chdir` was the home, which had no `logs/`; on a cluster tab `--chdir` was the
+  relative directory, and `~` was not the home.
+- New job script, also in a browser: Create in a tab whose session ended meanwhile says so as a write that failed
+  (*…/myjob.sh: the session ended*; a browser in the dialog, which stays). It said *create failed: …* as an error of
+  slurp's, logged with its traceback, and a browser's dialog said nothing.
+- New job script, also in a browser: Create says when `logs/` cannot be made next to the script (*…/logs: mkdir: …*,
+  as a write that failed; the dialog stays, the script is not left behind). The script was written and opened without
+  it, and its job's output had nowhere to go.
+- New job script closed before the cluster's numbers came no longer says *load_facts failed: No nodes match …* as an
+  error of slurp's.
+- New SSH connection and a tab's SSH settings: a destination, host, user or jump host that starts with `-` is refused
+  by Add, Save and Test (*the SSH destination starts with -: '…' (ssh would read it as an option)*). ssh read it as an
+  option of its own: with an older OpenSSH, a destination `-oProxyCommand=…` ran its command on the machine slurp runs
+  on, and the notice of a tab added from a browser did not show it as a command.
+- New SSH connection, **From a site**: a user filled in before the site is chosen is followed by the site's jump
+  host and its command before the login when it is changed afterwards (they kept the first user: *bob@ela.cscs.ch*
+  stayed when the user became *alice*).
+- Links with the web UI: a link made, extended, revoked or given a new password in a browser is said in the terminal
+  (*link … made from a browser (through web link …)*) and written to the log of links with who did it; what is done
+  in the terminal is said to the browsers. What a web link says (a login, its relay lost) goes to every browser,
+  whatever tab it shows. The connection window's table of links says how many pages of the web UI are open through a
+  web link (*2 pages of the web UI open*).
+- Wording: the machine slurp runs on is called that (*the machine slurp runs on*) in every text of the terminal, the
+  web UI, the help and the guides, and no longer *this machine* or *here*, which in a browser on another computer
+  reads as the browser's: the texts of links, drives, transfers and endpoints (the direct relay, Cloudflare's note and
+  the question before cloudflared is downloaded, *Map a directory*, the connection window's **Drive on the machine
+  slurp runs on**, what sshfs, FUSE, rclone or a keyring is missing where, the notes on the keyring, a route's note
+  and the line under a transfer's picture: *· not through the machine slurp runs on*, New endpoint's note: *The
+  machine slurp runs on and the cluster tabs are endpoints already*), *No Slurm on the machine slurp runs on*, a local
+  shell's name (*shell on the machine slurp runs on*, *shell in … on the machine slurp runs on*), the form of an SSH
+  connection and what a site needs (*cscs-key is not installed on the machine slurp runs on*, *~/.ssh/key does not
+  exist on the machine slurp runs on*), the categories kept while the cluster cannot be reached (*the change is kept
+  on the machine slurp runs on and written to the cluster with the next load*), the site packs' steps, and About
+  (**The machine slurp runs on**). Where there is little room it is *slurp's machine*: an endpoint's kind and place
+  (*Local  (slurp's machine)*), a route's name (*on slurp's machine*, *rclone on slurp's machine*; in the list of
+  transfers *rclone · on slurp's machine · in slurp*, which said *rclone · here · in slurp*), the boxes of a
+  transfer's picture (*on slurp's machine: the data passes it*), where an rclone transfer runs (*on slurp's machine
+  (stops when slurp quits; …)*), the placeholders of the SSH form and the choice of Options → Copying. *Your machine*,
+  *your computer* and *this computer* stay where the reader's own is meant (a link's commands, the slurp helper, a
+  page's Download).
+- Map a directory, on the machine slurp runs on: a directory of the cluster with a comma in its name is mounted as it
+  is. What followed the comma was read by sshfs as an option of its own (*,ssh_command=…* names a program that it
+  then runs on the machine slurp runs on: the directory can be typed in a browser now). A tab whose destination
+  starts with a dash is refused (*cannot mount …: sshfs would take it for an option*).
+- A web link's window: the tunnel's note says that ssh asks for the password *(above)*; it said *(below)*, and the
+  password is above the commands.
+- Transfers, in the terminal too: the automatic reload is shared by the views of the transfers (a view's reload
+  counts for the others: every endpoint was tested once per view), and the countdown counts from the last reload by
+  any of them.
+- Transfers: the keyring is no longer asked each second for the endpoints' list, an endpoint's window, the wizard and
+  a transfer's details (a locked keyring could hold the terminal): what it has is read once and again when slurp
+  writes to it, on Reload, Connect, Test, and when the wizard or an endpoint's window opens. A keyring that refused a
+  read is asked again after a few seconds (it counted as empty until a Reload).
+- Saving an endpoint checks first (its name, the keyring) and writes its keys after; a key the keyring refuses puts
+  those written before it back (a save that failed half way left keys without an endpoint, or new keys with the old
+  settings).
+- Saving an endpoint while the keyring cannot be read (locked) is refused, *the keyring cannot be read: …*, and
+  writes nothing: what it has could not be put back (a save that then failed half way deleted a key that was there).
+- An endpoint's window asks rclone for its version in the background (the terminal held for as long as rclone took).
+- Verify of a transfer is shared by its views: one that runs is shown, and not started a second time, whichever view
+  started it.
+- While a Verify of a transfer goes on, no run of it starts and it is not changed or deleted: **Run now**, Continue
+  and Delete say *wait for its Verify to end*, Edit… and Save that *a transfer that is being verified cannot be
+  changed* (a run started under a Verify, which then compared two sides that were changing).
+- Connect on the card of a transfer whose endpoint was deleted says *this endpoint was deleted* (it said
+  *(deleted): endpoints of the kind ? are not there yet*).
+- A pause that does not work leaves the run as it was (a running one stayed *pausing …*).
+- A transfer with rclone on the cluster whose tab is the destination names its cluster (If slurp closes said *It
+  runs on ,*, Pause of its job *on ?*, Its job *its tab is not open*).
+- Save in the wizard of a transfer that runs by now, is being checked, or was deleted meanwhile is refused and said
+  (it was written over the running one, or put one back that was gone); **Edit…** then brings the wizard back as it
+  was left, once (each transfer its own; with the result of a check of the transfer that ended meanwhile, not the
+  older one the wizard had). A transfer that is being checked is not deleted or changed meanwhile (a check started by Run now
+  outlived a Delete and ran a transfer that was gone).
+- Delete of a transfer that cannot be deleted by now (it runs, or is being checked: started elsewhere after the
+  question) leaves its subtab open (it closed, and the transfer was still there).
+- The wizard: a speed limit of `nan` or `inf` is no number. A transfer job is not submitted with a line break or a
+  control character in its partition, account or time limit (what followed it became a line of the batch script).
+- After the Globus login for an endpoint whose login had expired, or lacked a consent, the endpoint is tested (the
+  login's window came back at each Connect, until a Reload).
+- Edit… of a transfer whose tab is closed keeps how the transfer names that tab (Save dropped its SSH settings and
+  the command before its login: **Open its tab** then opened a tab without them).
+- The guide and the help said that the wizard does not go on after a transfer job's test or its check from a node
+  was refused: it says so and goes on, and **Run now** checks again.
+- Notifications nobody caused (connected to …, a web link's logins and losses, too many keys, B09, the rules of the
+  categories, changes to them written later, a drive's own events, slurp's warnings) also go to the browsers showing
+  their tab; `connected to …`, a session that broke and one that stopped answering are titled with their own tab (they
+  were titled with the one shown).
+- The job window shows at once what another window or a browser changed of the job: its notes, category, why it was
+  cancelled, and the interval of the memory watch (they showed with its next reload).
+- Run array: a huge range typed in its fields is checked at once (each keystroke went over every id of the range).
+- A tab that is not shown, loaded when it connected, lists the jobs finished within its own *finished since* (it took
+  the shown tab's).
+- The array window: why its tasks were cancelled is kept also when it is closed before Slurm answered.
+- Categories: two changes at once (two windows, the terminal and a browser) no longer lose one.
+- Categories: Notes… and Hide of a category, and On / off of a rule, that another view or slurp deleted meanwhile
+  say so (*writing notes failed: the category … is not there any more (deleted meanwhile?)*) instead of making it
+  again, with only its notes, hidden, or the rule alone.
+- Rules of the categories: a rule changed in its form keeps when it was made, and Save of a rule left as it was writes
+  nothing. A rule of an older file (one without the time it was made) got the time of the edit as when it was made,
+  so it was written to the cluster even when nothing was changed.
+- A job's check is shared by its windows (the terminal's and the browsers'): the latest one shows when the job is
+  opened again.
+- Web links: each has a token of its own, and once it ended (revoked, its time limit) its URL opens nothing any more,
+  also when someone reaches this machine's port another way (another user of a login node, an `ssh -L` of one's own):
+  before, one token opened slurp for all web links, and an ended link only lost its tunnel. Its open pages say that
+  the session ended; it cannot be extended after its end any more (make a new one).
+- The web view takes requests only for this slurp's addresses (localhost, IP addresses, its Cloudflare links'): a
+  page whose name was pointed at 127.0.0.1 (DNS rebinding) does not reach a web link's tunnel in your browser.
+- Quit also counts the browser tabs of the web UI.
+- A request for the terminal page's socket that is not a websocket, or asks for a size that is not one (or larger than
+  any screen), no longer leaves its ticket open for downloads. A font size in its URL that is not a number gives the
+  usual size (it gave an error page).
+- The terminal page's font (Roboto Mono) comes with slurp: the page asks no one else for it (it came from Google:
+  every browser that opened the page asked Google, and offline the page had none).
+- `slurp` attaches to the running slurp also after your last logout: systemd removes `$XDG_RUNTIME_DIR`, where it
+  listens, and the running slurp now makes its socket there again within seconds, at once when a new `slurp` asks for
+  it (on Linux: also `ssh -t host slurp` right after the login). A new `slurp` found none and started a second one.
+  Another slurp that took its place meanwhile keeps it.
+- The log file (`--log FILE`) is only for you (0600), also one an earlier run made: it was readable by every user of a
+  shared login node (hostnames, commands, paths, job ids). If it cannot be made so (a file of another user), slurp
+  says so. So are its other logs (`holder.log`, `holder.err`, `links.log`) and their directory `~/.local/state/slurp`
+  (0700; the folders above it that slurp makes too).
+
 ## 0.9.0 (beta), 2026-11-24
 
 - Transfers, Browse…: a path typed while the start folder was still being

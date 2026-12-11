@@ -97,7 +97,19 @@ def option_errors(settings):
   for name in ("host", "user", "jump"):
     if re.search(r"\s", str(settings.get(name) or "")):
       errors.append(f"the {name} has a space: '{settings[name]}'")
+    elif str(settings.get(name) or "").startswith("-"):
+      errors.append(dash_error(f"the {name}", settings[name]))
   return errors
+
+def dash_error(what, value):
+  """A destination, host, user or jump host that starts with -: ssh would read it as an option of its own (as
+  -oProxyCommand=…, which runs a command on the machine slurp runs on), and has no use for one"""
+  return f"{what} starts with -: '{value}' (ssh would read it as an option)"
+
+def destination_errors(destination):
+  """What is wrong with an SSH destination (no full settings) before ssh is asked: [text]"""
+  destination = str(destination or "").strip()
+  return [dash_error("the SSH destination", destination)] if destination.startswith("-") else []
 
 
 def config_hosts(path=None):
@@ -294,7 +306,7 @@ SSH_MESSAGES = [
   (r"(\S+): line (\d+): Bad configuration option: (\S+)", "error", "{0}, line {1}: unknown option {2}"),
   (r"command-line line \d+: Bad configuration option: (\S+)", "error", "unknown option {0}"),
   (r"kex_exchange_identification: (?:Connection closed by remote host|read: Connection reset by peer)", "error",
-   "the server (or a jump host) closed the connection at once: too many logins, blocked, or not allowed from here"),
+   "the server (or a jump host) closed the connection at once: too many logins, blocked, or not allowed from the machine slurp runs on"),
   (r"channel \d+: open failed: administratively prohibited", "error", "a jump host does not allow forwarding to the next host"),
   (r"stdio forwarding failed", "error", "the jump host could not reach the next host"),
   (r"Connection closed by (\S+) port (\d+)", "info", "the connection was closed by {0}"),
@@ -319,7 +331,7 @@ def precheck(destination, settings, result, ssh="ssh"):
   """The checks that need no login: ssh, the settings, what OpenSSH makes of them (ssh -G), the keys, the host's
   name, port and greeting (directly; through a jump host ssh does it). (destination, host), or None: stopped (said)"""
   if not shutil.which(ssh):
-    result.add("error", "there is no ssh on this machine (install OpenSSH)")
+    result.add("error", "there is no ssh on the machine slurp runs on (install OpenSSH)")
     result.summary = "no ssh"
     return None
   errors = option_errors(settings or {})

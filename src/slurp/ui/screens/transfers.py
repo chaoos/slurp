@@ -4,9 +4,7 @@
 import asyncio
 import os
 import time
-from datetime import datetime
 
-import humanize
 from rich.progress_bar import ProgressBar as RichProgressBar
 from rich.style import Style
 from rich.text import Text
@@ -17,50 +15,36 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, ContentSwitcher, DataTable, Input, Label, ProgressBar, RadioButton, RadioSet, Select, Static
 
+from ... import transferlist as TL, transferview as TV, transferwizard as TW, endpointview as EV # noqa: F401 (the view models, for both frontends: of the list and the tab, of what the windows here share, of the wizard, of the endpoints)
 from ...cluster.listing import listing
-from ...cluster.remote import HEALTH_STYLES, connection_health, in_background
-from ...transfer import endpoints as E, model as M, plan as P, rsync as R, runner as RN
+from ...cluster.remote import in_background
+from ...transfer import endpoints as E, model as M, plan as P, runner as RN
 from ...transfer.host import Host
-from ...transfer.manager import client_side, site_of
+from ...transfer.manager import site_of
 from ...resources import icons
 from ..widgets import ClickTable, TimePlot
 from .base import SplitScreen
 from .dialogs import ConfirmScreen, copy_text
-from .files import expand_path, home_of, with_places
+from .files import home_of, with_places
 
-STATE_STYLES = {"running": "bold green", "starting": "green", "queued": "cyan", "waiting": "yellow", "pausing": "yellow",
-                "paused": "yellow", "done": "green", "done-errors": "bold yellow", "failed": "bold red",
-                "checking": "cyan", "new": "dim", "interrupted": "yellow"}
-STATE_ICONS = {"running": "running", "starting": "running", "queued": "pending", "waiting": "pending", "pausing": "suspended",
-               "paused": "suspended", "done": "completed", "done-errors": "completed",
-               "failed": "failed", "new": "pending", "checking": "pending"}
-ROUTE_SHORT = {"local": "on this machine", "same-fs": "same filesystem", "direct-push": "direct", "direct-pull": "direct (pull)",
-               "relay": "relay", "globus": "", "rclone-here": "here", "rclone-cluster": "on the cluster"}
-TOOLS = {"globus": "Globus", "rclone-here": "rclone", "rclone-cluster": "rclone"} # (what moves the data; the others: rsync)
-RUNS_SHORT = {"slurp": "in slurp", "detached": "login node", "job": "transfer job", "globus": "at Globus"}
+# What the windows here share (a transfer's state, its route, its ends, the flow, the check's steps, an endpoint's
+# state) is decided in slurp/transferview.py, for the web UI too. Here: the TUI's names for it, its texts as Rich Text
+# with the icons of the set in use.
+STATE_STYLES, STATE_ICONS, ROUTE_SHORT, TOOLS, RUNS_SHORT = TV.STATE_STYLES, TV.STATE_ICONS, TV.ROUTE_SHORT, TV.TOOLS, TV.RUNS_SHORT
+RUNS_WHERE, STORE_KINDS, DIRECT = TV.RUNS_WHERE, TV.STORE_KINDS, TV.DIRECT
+when_text, shown_percent, human, rate_text, route_text, relayed, how_text = (
+  TV.when_text, TV.shown_percent, TV.human, TV.rate_text, TV.route_text, TV.relayed, TV.how_text)
+if_slurp_closes = TV.if_slurp_closes
 
-def when_text(epoch):
-  """A moment, short: 14:05 today, tomorrow 02:00, else the date"""
-  if not epoch:
-    return "—"
-  from datetime import timedelta
-  moment, today = datetime.fromtimestamp(epoch), datetime.now().date()
-  if moment.date() == today:
-    return moment.strftime("%H:%M")
-  if moment.date() == today - timedelta(days=1):
-    return moment.strftime("yesterday %H:%M")
-  return moment.strftime("%Y-%m-%d %H:%M")
+def text_of(parts, icon=icons.icon):
+  """Parts of a view model ([(text, style)], an icon by its name) as a Rich Text; icon: a name's glyph in the set in use"""
+  return Text.assemble(*TV.with_icons(parts, icon))
+
+def key_icon(name):
+  return icons.icon(name) or "*" # (no icons: a star marks the line of a login)
 
 def state_text(t):
-  return Text(icons.label(STATE_ICONS.get(t.state, ""), M.STATES.get(t.state, t.state)), style=STATE_STYLES.get(t.state, ""))
-
-def shown_percent(t):
-  """How far a transfer is, as shown (None: no bar): done is 100 % (also when its run did not know its total, e.g.
-  nothing was left to copy)"""
-  if t.state == "done":
-    return 100.0
-  p = t.progress.get("percent")
-  return p if p is not None and t.state in ("running", "pausing", "paused", "done-errors", "failed", "waiting") else None
+  return text_of(TV.state_parts(t))
 
 class ListBar(RichProgressBar):
   """The bar of the list: as the job list's (Rich's, 8 wide); its text is its percent, so that the list, refreshed in
@@ -74,173 +58,27 @@ def bar(percent, width=8):
     return ""
   return ListBar(total=100, completed=max(0.0, min(100.0, percent)), width=width)
 
-def human(n):
-  return humanize.naturalsize(n or 0, binary=True)
-
-def rate_text(rate):
-  return f"{human(rate)}/s" if rate else ""
-
-def route_text(t):
-  return how_text(t.route, t.runs_on, relayed(t))
-
-def relayed(t):
-  """rclone here with a cluster tab as an end: it reaches the cluster over slurp's SSH, the data passes this machine"""
-  return t.route == "rclone-here" and any(E.ref_id(ref).startswith("tab:") for ref in (t.source, t.dest))
-
-def how_text(route, runs_on, relay=False):
-  """The tool, the route and where it runs, short: rsync · relay · in slurp, rclone · on the cluster · transfer job;
-  relay: rclone here reaching a cluster over slurp's SSH: rclone · relay · in slurp"""
-  return " · ".join(w for w in (TOOLS.get(route, "rsync"), "relay" if relay else ROUTE_SHORT.get(route, route),
-                                RUNS_SHORT.get(runs_on, runs_on)) if w)
-
 def dot(cluster):
   """● connected, ◌ connecting, ○ not connected (this machine: ⌂; a closed tab: ✕)"""
-  if cluster is None:
-    return Text("✕", style="red")
-  if not cluster.destination:
-    return Text("⌂", style="green")
-  c = cluster.connection
-  if c is not None and c.ready:
-    return Text("●", style=HEALTH_STYLES[connection_health(c)[0]])
-  return Text("◌" if c is not None and c.state == "connecting" else "○", style="dim")
-
-RUNS_WHERE = {"slurp": "", "detached": "on the login node", "job": "as a transfer job"}
-
-STORE_KINDS = {"s3": "S3", "smb": "SMB share", "webdav": "WebDAV"}
-
-DIRECT = ("direct-push", "direct-pull")
+  mark, style = TV.dot_parts(TV.end_data(cluster))
+  return Text(mark, style=style)
 
 def login_line(route, login, src_name, dst_name, scope=None):
   """Under the flow of a direct route: how the one that runs rsync logs in to the other (the key, your login)"""
-  client, server = (src_name, dst_name) if route == "direct-push" else (dst_name, src_name)
-  mark = icons.icon("key") or "*"
-  if login == "key":
-    return Text.assemble((f"{mark} slurp ", "bold"), ("── temporary key ──▶ ", "bold yellow"), (server, "bold"),
-                         f": its public half, for rsync only{' in ' + scope if scope else ''}, until the run ends; "
-                         f"its private half is made on {client} and stays there", style="")
-  if login == "you":
-    return Text.assemble((f"{mark} you ", "bold"), ("── password, code ──▶ ", "bold yellow"), (server, "bold"),
-                         f", typed in a terminal on {client}; its connection stays open there (slurp keeps nothing)")
-  return Text("")
+  return text_of(TV.login_parts(route, login, src_name, dst_name, scope), key_icon)
 
 def flow_diagram(route, runs_on, src, dst, src_name, dst_name, job="", moving=None, rate=None, estimate=None, measuring=False,
                  src_kind="", dst_kind="", login="", scope=None):
-  """How the data flows, as boxes and arrows: the source, slurp (the relay between two clusters), the destination; on
-  each arrow how (push, pull, relay, the same filesystem), under it the bandwidth measured (rate; measuring: not yet),
-  under each box what runs there, and below all the estimate (a line of words). moving: a frame number while it runs
-  (a dot moves along the arrows); src_kind, dst_kind: the kinds of ends that are no tab (s3, smb, webdav)"""
-  import textwrap
-  src_store, dst_store = STORE_KINDS.get(src_kind, "storage"), STORE_KINDS.get(dst_kind, "storage")
-  from rich.cells import cell_len
-  where = f"transfer job {job}" if job and runs_on == "job" else RUNS_WHERE.get(runs_on, "")
-  def rsync(extra=""):
-    return "rsync" + (f" {extra}" if extra else "") + (f" ({where})" if where else "")
-  two_clusters = src is not None and dst is not None and src.destination and dst.destination
-  if route == "globus":
-    boxes = [("collection", src_name, "a Globus collection"), (None, "Globus", "moves the data (not through this machine)"),
-             ("collection", dst_name, "a Globus collection")]
-    arrows = ["Globus", "Globus"]
-  elif route == "rclone-here": # (an end that is no tab: S3, an SMB share, WebDAV; a cluster: over slurp's SSH)
-    def here(c, store):
-      return store if c is None else "sftp over slurp's SSH" if c.destination else "this machine"
-    boxes = [(src if src is not None else "collection", src_name, here(src, src_store)),
-             (None, "rclone", "on this machine: the data passes it"), (dst if dst is not None else "collection", dst_name, here(dst, dst_store))]
-    arrows = ["rclone", "rclone"]
-  elif route == "rclone-cluster":
-    boxes = [(src if src is not None else "collection", src_name, f"rclone{' (' + where + ')' if where else ''}" if src is not None else src_store),
-             (dst if dst is not None else "collection", dst_name, dst_store if dst is None else f"rclone{' (' + where + ')' if where else ''}")]
-    arrows = ["push" if src is not None else "pull"]
-  elif route == "relay" and two_clusters:
-    boxes = [(src, src_name, "rsync (sends)"), (None, "slurp", "passes the bytes"), (dst, dst_name, "rsync server (receives)")]
-    arrows = ["relay", "relay"]
-  elif route == "relay":
-    boxes = [(src, src_name, "rsync (sends)"), (dst, dst_name, "rsync server (receives)")]
-    arrows = ["over slurp's SSH"]
-  elif route == "direct-push":
-    how = {"key": " with the temporary key", "you": " with your login"}.get(login, "")
-    boxes = [(src, src_name, rsync(f"logs in to {dst_name}{how}")), (dst, dst_name, "rsync server (receives)")]
-    arrows = ["push" + {"key": " · key", "you": " · your login"}.get(login, "")]
-  elif route == "direct-pull":
-    how = {"key": " with the temporary key", "you": " with your login"}.get(login, "")
-    boxes = [(src, src_name, "rsync server (sends)"), (dst, dst_name, rsync(f"logs in to {src_name}{how}"))]
-    arrows = ["pull" + {"key": " · key", "you": " · your login"}.get(login, "")]
-  else: # (same-fs)
-    boxes = [(src, src_name, rsync("folder to folder")), (dst, dst_name, "the same filesystem: no network")]
-    arrows = ["same filesystem"]
-  cells = []
-  for cluster, name, caption in boxes:
-    middle = cluster is None and name in ("slurp", "Globus", "rclone")
-    if middle:
-      label = Text({"slurp": "⇄ slurp", "Globus": "☁ Globus", "rclone": "⇄ rclone"}[name], style="bold cyan")
-    elif cluster == "collection":
-      label = Text.assemble(("◆", "cyan"), " ", (name, "bold"))
-    else:
-      label = Text.assemble(dot(cluster), " ", (name, "bold"))
-    inner = cell_len(label.plain) + 2
-    caption = textwrap.wrap(caption, max(22, inner + 2)) # (a few short lines: the boxes stay close)
-    width = max([inner + 2, *map(cell_len, caption)])
-    cells.append((label, inner, width, caption, middle))
-  rows = max(len(c[3]) for c in cells)
-  speed = f"{rate_text(rate)}" if rate else "measuring …" if measuring else ""
-  arrow_widths = [max(cell_len(a) + 4, cell_len(speed) + 4, 10) for a in arrows]
-  lines = [Text() for _ in range(3 + rows)]
-  for i, (label, inner, width, caption, relay_box) in enumerate(cells):
-    pad = width - inner - 2
-    left, right = pad // 2, pad - pad // 2
-    style = "cyan" if relay_box else ""
-    lines[0].append(" " * left + "┌" + "─" * inner + "┐" + " " * right, style=style)
-    lines[1].append(" " * left + "│ ", style=style)
-    lines[1].append_text(label)
-    lines[1].append(" │" + " " * right, style=style)
-    lines[2].append(" " * left + "└" + "─" * inner + "┘" + " " * right, style=style)
-    for r in range(rows):
-      words = caption[r] if r < len(caption) else ""
-      cpad = width - cell_len(words)
-      lines[3 + r].append(" " * (cpad // 2) + words + " " * (cpad - cpad // 2), style="dim")
-    if i < len(arrows):
-      w = arrow_widths[i]
-      name = arrows[i]
-      npad = w - cell_len(name)
-      lines[0].append(" " * (npad // 2) + name + " " * (npad - npad // 2), style="italic")
-      shaft = ["─"] * (w - 3)
-      if moving is not None and shaft:
-        shaft[moving % len(shaft)] = "●"
-      lines[1].append(" " + "".join(shaft) + "▶ ", style="bold green" if moving is not None else "")
-      spad = w - cell_len(speed)
-      lines[2].append(" " * (spad // 2) + speed + " " * (spad - spad // 2), style="bold cyan" if rate else "dim")
-      for line in lines[3:]:
-        line.append(" " * w)
-  for line in lines:
-    line.rstrip()
-  if route in DIRECT and login in ("key", "you"):
-    lines.append(login_line(route, login, src_name, dst_name, scope))
-  if estimate:
-    lines.append(Text.assemble(("⏱ ", "bold"), (estimate, "bold")))
-  return Text("\n").join(lines)
-
-def if_slurp_closes(t, client_name="", host="", pack=None):
-  """What happens to a transfer when slurp ends (the details and the wizard say it)"""
-  pack = pack or {}
-  if t.runs_on == "globus":
-    return ("Globus runs it: it goes on when slurp ends, and slurp shows it again at the next start. Pause cancels the "
-            "task (Globus has no pause); Continue submits a new one, which skips what is there already.")
-  if t.runs_on == "slurp":
-    from ...links import holder
-    terminal = " A closed terminal does not matter: slurp keeps running in its session holder." if holder.under_holder() else ""
-    return ("It runs through slurp: when slurp quits, the run stops and shows paused (slurp ended); Continue at the "
-            "next start picks it up where it stopped." + terminal)
-  if t.runs_on == "detached":
-    limits = f" Note: {pack['login_node_limits']}" if pack.get("login_node_limits") else (
-      " Some sites end long processes on login nodes; a transfer job is safer there.")
-    return (f"It runs on {client_name}{' (' + host + ')' if host else ''}, detached from slurp: it goes on when slurp "
-            "ends, and slurp shows its progress again at the next start." + limits)
-  resubmit = (" When its time limit ends, slurp submits the next job once it sees that (slurp must run then; "
-              "else at its next start)." if t.options.get("resubmit") else
-              " When its time limit ends, the transfer stops (Continue submits a new job).")
-  return f"It runs as a Slurm job on {client_name}: it goes on when slurp ends, and slurp shows it again at the next start." + resubmit
+  """How the data flows, as boxes and arrows (transferview.flow, drawn in characters by flow_lines): the source, slurp
+  (the relay between two clusters), the destination; on each arrow how (push, pull, relay, the same filesystem), under
+  it the bandwidth measured (rate; measuring: not yet), under each box what runs there, and below all the estimate (a
+  line of words). src, dst: the tabs of the ends (None: not open, or no tab); moving: a frame number while it runs (a
+  dot moves along the arrows); src_kind, dst_kind: the kinds of ends that are no tab (s3, smb, webdav)"""
+  flow = TV.flow(route, runs_on, TV.end_data(src), TV.end_data(dst), src_name, dst_name, job, src_kind, dst_kind, login, scope)
+  return Text("\n").join(text_of(line, key_icon) for line in TV.flow_lines(flow, moving, rate, measuring, estimate))
 
 # New folder… on a tab: made, and shown to be writable (a marker written and deleted in it)
-MAKE_FOLDER = 'mkdir -p -- "$1" || exit 1\nf="$1/.slurp-test-$$"\n{ : > "$f"; } 2>/dev/null || { echo "$1 cannot be written" >&2; exit 1; }\nrm -f -- "$f"\n'
+MAKE_FOLDER = TW.MAKE_FOLDER
 
 
 class TransferLoginScreen(ModalScreen[bool]):
@@ -288,16 +126,11 @@ class TransferLoginScreen(ModalScreen[bool]):
 
   def show_status(self):
     s = self.session
-    status = self.query_one("#tl-status", Static)
-    if s is None or not s.done:
-      status.update(Text("logging in · answer what it asks in the terminal (it has the keys) · Ctrl-] closes", style="yellow"))
-    elif s.code == 0:
-      status.update(Text("✓ connected", style="bold green"))
-      if not self.closing: # (open: back to where it was asked, after a moment to see it)
-        self.closing = True
-        self.set_timer(1.2, lambda: self.dismiss(True) if self.is_attached else None)
-    else:
-      status.update(Text(f"✗ the login did not work (it ended with {s.code}): Again, or Close", style="bold red"))
+    words, style = TV.login_status(s is not None and s.done, s.code if s is not None else None)
+    self.query_one("#tl-status", Static).update(Text(words, style=style))
+    if s is not None and s.done and s.code == 0 and not self.closing: # (open: back to where it was asked, after a moment to see it)
+      self.closing = True
+      self.set_timer(1.2, lambda: self.dismiss(True) if self.is_attached else None)
 
   @on(Button.Pressed, "#tl-again")
   def again(self, event):
@@ -331,16 +164,13 @@ def open_login(app, t, then=None):
   command = ["sh", "-c", script, "sh", *args]
   argv = cluster.connection.command_argv(command, interactive=True) if cluster.destination else command
   other = t.dest_name if t.route == "direct-push" else t.source_name
-  note = (f"A terminal on {cluster.name} (the login node slurp is connected to; rsync runs there too): it logs in to "
-          f"{other}. Answer what it asks; slurp keeps no password or code. The connection stays open there until "
-          f"{RN.PERSIST} unused, or Disconnect.")
   def done(ok):
     app.transfers.logins.pop(t.id, None)
     if ok:
-      t.event(f"your login to {other} opened on {cluster.name}")
+      t.event(TV.login_opened(cluster.name, other))
     if then is not None:
       then(bool(ok))
-  app.push_screen(TransferLoginScreen(f"Log in from {cluster.name} to {other}", argv, note), done)
+  app.push_screen(TransferLoginScreen(TV.login_title(cluster.name, other), argv, TV.login_note(cluster.name, other)), done)
 
 class PickPathsScreen(ModalScreen):
   """Pick paths on a tab: a directory listing (Enter or a click: into a folder), Space marks entries (several:
@@ -375,34 +205,32 @@ class PickPathsScreen(ModalScreen):
     self.lister = lister # (instead of a tab: lister(path) -> entries, e.g. of a Globus collection)
     self.maker = maker   # (with a lister: maker(path) makes a folder there and shows it writable -> a note or ""; raises with why not)
     self.made = set()    # (folders made here: shown in their folder also while empty, e.g. on S3, which keeps no empty folders)
-    self.path = start or (home_of(cluster) if cluster is not None else "/~/") or "/"
+    self.path = TW.pick_start(start, home_of(cluster) if cluster is not None else "", cluster is None)
     self.entries, self.marked = [], set()
-    name = name or (cluster.name if cluster is not None else "?")
-    self.title_text = title or (f"Choose what to copy from {name}" if multi else f"Choose the destination folder on {name}")
+    self.title_text = title or TW.pick_title(name or (cluster.name if cluster is not None else "?"), multi)
 
   def compose(self) -> ComposeResult:
     with Vertical(id="pp-dialog"):
       yield Static(self.title_text, id="pp-title", markup=False)
       with Horizontal(id="pp-bar"):
         yield Button("↑ Up", id="pp-up", compact=True, tooltip="the folder above (Backspace)")
-        yield Input(self.path, id="pp-path", tooltip="a folder: Enter goes there (~: your home)")
+        yield Input(self.path, id="pp-path", tooltip=TW.PATH_TIP)
         yield Button(icons.label("reload", "Reload"), id="pp-reload", compact=True, tooltip="list the folder shown again (r)")
       yield Horizontal(id="pp-places")
       yield ClickTable(id="pp-list", cursor_type="row", zebra_stripes=True)
       yield Static(id="pp-status")
       if self.multi:
         with Horizontal(id="pp-pattern-row"):
-          yield Input(placeholder="or a pattern in this folder: *.h5, run_??.out, step_[0-9]*.log (the list shows its matches)",
-                      id="pp-pattern", tooltip="its matches are copied, each into the destination folder (as cp does)")
+          yield Input(placeholder=TW.PATTERN_PLACEHOLDER, id="pp-pattern", tooltip=TW.PATTERN_TIP)
           yield Button("Choose the pattern", id="pp-choose-pattern", compact=True, disabled=True)
       if not self.multi: # (the destination: a new folder in the one shown)
         with Horizontal(id="pp-new-row"):
-          yield Input(placeholder="the name of the new folder (in the folder shown)", id="pp-new-name")
+          yield Input(placeholder=TW.NEW_FOLDER_PLACEHOLDER, id="pp-new-name")
           yield Button("Create", id="pp-new-create", variant="primary", compact=True)
           yield Button("Cancel", id="pp-new-cancel", compact=True)
       with Horizontal(id="pp-buttons"):
         if not self.multi:
-          yield Button("New folder…", id="pp-new", compact=True, tooltip="a new folder in the one shown, then into it")
+          yield Button("New folder…", id="pp-new", compact=True, tooltip=TW.NEW_FOLDER_TIP)
         yield Button("Cancel", id="pp-cancel", compact=True)
         if self.multi:
           yield Button("Choose the marked", id="pp-marked", compact=True, disabled=True)
@@ -438,10 +266,7 @@ class PickPathsScreen(ModalScreen):
       try:
         if self.lister is not None:
           entries = self.lister(path)
-          where = path
-          if where.startswith("/~"): # (a Globus home: its entries, the path as Globus names it)
-            where = where.rstrip("/") + "/"
-          return where, entries, ""
+          return TW.pick_where(path, True), entries, "" # (a Globus home: its entries, the path as Globus names it)
         return path, listing(path, 20000)[1], ""
       except OSError as e:
         return None, None, str(e)
@@ -456,12 +281,8 @@ class PickPathsScreen(ModalScreen):
         return
       table = self.query_one("#pp-list", ClickTable)
       cursor = table.cursor_row if keep else 0
+      entries = TW.pick_entries(entries, self.made, where, time.time()) # (made here, not listed (S3: none in it yet): there all the same)
       names = {e["name"] for e in entries}
-      for made in sorted(self.made): # (made here, not listed (S3: none in it yet): there all the same)
-        parent, name = os.path.split(made.rstrip("/"))
-        if (parent or "/") == (where.rstrip("/") or "/") and name not in names:
-          entries = [*entries, {"name": name, "dir": True, "size": 0, "mtime": time.time()}]
-          names.add(name)
       self.path, self.entries, self.marked = where, entries, (self.marked & names if keep else set())
       if field.value == before:
         field.value = where
@@ -475,17 +296,13 @@ class PickPathsScreen(ModalScreen):
     table = self.query_one("#pp-list", ClickTable)
     table.clear()
     pattern = self.pattern()
-    if self.path != "/" and not pattern:
+    if TW.pick_up_row(self.path, pattern):
       table.add_row("", Text("..", style="bold"), "", "", key="..")
-    import fnmatch
-    shown = [e for e in self.entries if not pattern or fnmatch.fnmatchcase(e["name"], pattern)]
-    for e in sorted(shown, key=lambda e: (not e["dir"], e["name"].lower())):
+    shown = TW.pick_shown(self.entries, pattern)
+    for e in shown:
       table.add_row("✓" if e["name"] in self.marked else "", Text(e["name"] + ("/" if e["dir"] else ""), style="bold blue" if e["dir"] else ""),
-                    "" if e["dir"] else human(e["size"]), datetime.fromtimestamp(e["mtime"]).strftime("%Y-%m-%d %H:%M"), key=e["name"])
-    hint = "Space marks, Enter: into a folder" if self.multi else "Enter: into a folder"
-    status = f"{self.path} · {len(self.marked)} marked · {hint}" if self.multi else f"{self.path} · {hint}"
-    if pattern:
-      status = f"{self.path}/{pattern}: {len(shown)} match{'es' if len(shown) != 1 else ''} (shown)"
+                    "" if e["dir"] else human(e["size"]), TW.pick_mtime(e), key=e["name"])
+    status = TW.pick_status(self.path, len(self.marked), pattern, len(shown), self.multi, "Space marks, Enter: into a folder", "Enter: into a folder")
     self.query_one("#pp-status", Static).update(Text(status, style="dim"))
     for b in self.query("#pp-marked").results(Button):
       b.disabled = not self.marked
@@ -496,8 +313,8 @@ class PickPathsScreen(ModalScreen):
     """Create: the folder named in the folder shown (a tab: mkdir there; Globus, S3, SMB, WebDAV: theirs), then into it"""
     name = self.query_one("#pp-new-name", Input).value.strip()
     status = self.query_one("#pp-status", Static)
-    if not name or "/" in name or name in (".", ".."):
-      status.update(Text("a folder's name: no / in it, not . or ..", style="yellow"))
+    if not TW.folder_name_ok(name):
+      status.update(Text(TW.BAD_FOLDER_NAME, style="yellow"))
       return
     path = self.full(name)
     if any(e["name"] == name for e in self.entries):
@@ -510,7 +327,7 @@ class PickPathsScreen(ModalScreen):
       try:
         if self.lister is not None:
           if self.maker is None:
-            return "this place cannot make folders here: type the path (the run makes it)"
+            return TW.NO_MAKER, ""
           note = self.maker(path) # (Globus: its mkdir is the write test; its answer is no note)
           return "", note if isinstance(note, str) else ""
         from ...cluster.remote import run_cmd
@@ -530,7 +347,8 @@ class PickPathsScreen(ModalScreen):
         return
       self.close_new()
       self.made.add(path)
-      self.app.notify(f"{path} created, and can be written" + (f" ({note})" if note else ""), timeout=8 if note else 4)
+      message, seconds = TW.made_note(path, note)
+      self.app.notify(message, timeout=seconds)
       self.go(path)
     in_background(self, work, made, group="pp-mkdir", name="creating the folder",
                   connection=self.cluster.connection if self.cluster is not None and self.cluster.destination else None)
@@ -549,8 +367,7 @@ class PickPathsScreen(ModalScreen):
   def pattern(self):
     """The pattern typed ("" when none, or in a picker without one: the destination's)"""
     found = list(self.query("#pp-pattern").results(Input))
-    text = found[0].value.strip() if found else ""
-    return text if text and "/" not in text else ""
+    return TW.pick_pattern(found[0].value if found else "")
 
   @on(Input.Changed, "#pp-pattern")
   def pattern_typed(self, event):
@@ -564,7 +381,7 @@ class PickPathsScreen(ModalScreen):
       self.dismiss([self.full(self.pattern())])
 
   def full(self, name):
-    return os.path.join(self.path, name) if self.path != "/" else "/" + name
+    return TW.pick_full(self.path, name)
 
   @on(ClickTable.RowSelected, "#pp-list")
   def selected(self, event):
@@ -599,13 +416,13 @@ class PickPathsScreen(ModalScreen):
     self.go(self.path, keep=True)
 
   def action_up(self):
-    if self.path not in ("/", "/~/", "/~"):
-      self.go(os.path.dirname(self.path.rstrip("/")) or "/")
+    if TW.pick_parent(self.path) is not None:
+      self.go(TW.pick_parent(self.path))
 
   @on(Input.Submitted, "#pp-path")
   def typed(self, event):
     event.stop()
-    self.go(event.value.strip() or "/~/" if self.lister is not None else expand_path(event.value, home_of(self.cluster) or "/"))
+    self.go(TW.pick_typed(event.value, "" if self.lister is not None else home_of(self.cluster), self.lister is not None))
 
   @on(Button.Pressed)
   def pressed(self, event):
@@ -658,60 +475,25 @@ def select(radio_set, button):
       button.value = True
   radio_set._pressed_button = button
 
-STEP_STATE = {"running": ("…", "yellow"), "ok": ("✓", "green"), "bad": ("✗", "red"), "warn": ("!", "yellow"), "info": ("ⓘ", "dim")}
-STEP_ORDER = ["facts", "paths", "same-fs", "remaining", "relay", "direct-push", "direct-pull", "globus", "rclone"]
+STEP_STATE, STEP_ORDER = TV.STEP_STATE, TV.STEP_ORDER
 
 def plan_text(plan, spinner=""):
   """The steps of a check, as they came"""
-  text = Text()
-  for name in [n for n in STEP_ORDER if n in plan.get("steps", {})]:
-    step = plan["steps"][name]
-    mark, style = STEP_STATE.get(step["state"], ("·", ""))
-    if step["state"] == "running" and spinner:
-      mark = spinner
-    text.append(f" {mark} ", style=style)
-    text.append(step["text"] + "\n")
-  if plan.get("error"):
-    text.append(f" ✗ {plan['error']}\n", style="red")
-  for w in plan.get("warnings", []):
-    text.append(f" ⚠ {w}\n", style="yellow")
-  return text
+  return text_of(TV.plan_parts(plan, spinner))
 
 def routes_text(plan):
   """The routes: possible or not, speed, estimate"""
-  text = Text()
-  routes = plan.get("routes", {})
-  for route in ("same-fs", "direct-push", "direct-pull", "relay"):
-    info = routes.get(route)
-    if info is None:
-      continue
-    rec = route == plan.get("recommended")
-    est = info.get("estimate")
-    line = f" {'●' if rec else '○'} {M.ROUTES[route]:28}"
-    if info.get("ok"):
-      text.append(line, style="bold" if rec else "")
-      text.append(f" ✓ {rate_text(info.get('rate')) or 'speed ?':>12}  ")
-      text.append(f"{P.duration(est[0])} – {P.duration(est[1])}" if est else "no estimate", style="bold" if rec else "")
-      text.append("  (recommended)\n" if rec else "\n", style="green")
-    else:
-      text.append(line, style="dim")
-      could = " or ".join(w for w, k in (("the temporary key", "keyable"), ("your login", "askable")) if info.get(k))
-      text.append(f" ✗ {info.get('why', '')[:90]}" + (f"  ({could} could)" if could else "") + "\n", style="dim")
-  return text
+  return text_of(TV.routes_parts(plan))
 
 def globus_text(plan):
-  g = plan.get("globus")
-  if not g:
-    return Text("")
-  return Text("ⓘ " + g["text"], style="bold cyan" if g.get("strong") else "cyan")
+  return text_of(TV.globus_parts(plan))
 
 class TransferWizard(ModalScreen):
   """Set up a transfer: 1 source and 2 destination (each an endpoint and its paths), 3 options (checksums,
   compression, a speed limit), 4 route (the check, the choice of what it found, where it runs; a route that did not
   pass will do: Run now checks first), 5 summary (Add). A transfer runs only on Run now. Dismissed with
   {"transfer": Transfer, "go": bool} or None. editing: a transfer whose settings it changes (its id stays)"""
-  STEPS = ["Source", "Destination", "Options", "Route", "Summary"]
-  ROUTE_ORDER = ("same-fs", "direct-push", "direct-pull", "relay", "globus", "rclone-here", "rclone-cluster")
+  STEPS, ROUTE_ORDER = TW.STEPS, TW.ROUTE_ORDER # (what the steps offer, ask and refuse: slurp/transferwizard.py, the web UI's too)
   DEFAULT_CSS = """
   TransferWizard { align: center middle; }
   #tw-dialog { width: 120; max-width: 98%; height: 94%; border: thick $accent; background: $surface; padding: 0 2; }
@@ -753,6 +535,8 @@ class TransferWizard(ModalScreen):
 
   def __init__(self, app, editing=None, source_cluster=None, draft=None):
     super().__init__()
+    from ...transfer import secrets as S
+    S.forget() # (it opens: what the keyring has is read again, for the endpoints it offers)
     self.editing = editing
     self.step = 0
     self.plan = dict(editing.plan) if editing else {}
@@ -796,9 +580,7 @@ class TransferWizard(ModalScreen):
           yield Button(f"{i + 1} {name}", id=f"tw-goto-{i}", compact=True)
       with ContentSwitcher(id="tw-switch", initial="tw-step-0"):
         with VerticalScroll(id="tw-step-0"):
-          yield Static("What to copy: an endpoint (this machine, a cluster tab, …), and one or more files or folders there, or "
-                       "patterns (/path/to/dir/*.h5: each match). Each is copied into the destination folder under its own name.",
-                       classes="tw-note")
+          yield Static(TW.SOURCE_NOTE, classes="tw-note")
           with Horizontal(classes="tw-row"):
             yield Label("From")
             yield Select(self.endpoint_options(), id="tw-src-tab", allow_blank=False, value=self.src_id, compact=True)
@@ -812,8 +594,7 @@ class TransferWizard(ModalScreen):
             yield Button("Browse…", id="tw-src-browse", compact=True)
             yield Button("Remove the last", id="tw-src-remove", compact=True)
         with VerticalScroll(id="tw-step-1"):
-          yield Static("Where to: an endpoint, and the folder there the sources are copied into (created if it is not there).",
-                       classes="tw-note")
+          yield Static(TW.DEST_NOTE, classes="tw-note")
           with Horizontal(classes="tw-row"):
             yield Label("To")
             yield Select(self.endpoint_options(), id="tw-dst-tab", allow_blank=False, value=self.dst_id, compact=True)
@@ -827,8 +608,7 @@ class TransferWizard(ModalScreen):
           yield Horizontal(id="tw-dst-places", classes="tw-row")
           yield Static(id="tw-dst-preview", classes="tw-note")
         with VerticalScroll(id="tw-step-3"):
-          yield Static("slurp checks both sides (it changes nothing): what remains to copy, the room on the destination, "
-                       "and each route, how fast it is. Choose one that passed.", classes="tw-note")
+          yield Static(TW.ROUTE_NOTE, classes="tw-note")
           yield Static(id="tw-check-steps")
           yield Label("Route")
           with RadioSet(id="tw-route"):
@@ -845,7 +625,7 @@ class TransferWizard(ModalScreen):
                 yield b
             with Horizontal(classes="tw-row", id="tw-login-row"):
               yield Button("Log in now…", id="tw-login-now", variant="primary", compact=True,
-                           tooltip="in a terminal on the cluster that runs rsync: answer what the other cluster asks")
+                           tooltip=TW.LOGIN_NOW_TIP)
               yield Static(id="tw-login-state", classes="tw-note")
             yield Static(id="tw-key-warning")
           yield Static(id="tw-globus")
@@ -864,7 +644,7 @@ class TransferWizard(ModalScreen):
               # (your accounts there, to choose from; where they cannot be looked up: a field to type one)
               yield Select([], prompt="looking up your accounts …", id="tw-account-list", compact=True, disabled=True)
               yield Input(id="tw-account", placeholder="(default)", compact=True)
-            yield Checkbox("submit the next job when the time limit ends", value=True, id="tw-resubmit", compact=True)
+            yield Checkbox(TW.RESUBMIT_LABEL, value=True, id="tw-resubmit", compact=True)
             yield Static(id="tw-job-test")
             yield Static(id="tw-node-check")
           with Horizontal(classes="tw-row"):
@@ -873,16 +653,14 @@ class TransferWizard(ModalScreen):
           with Horizontal(classes="tw-row"):
             yield Button(icons.label("reload", "Check again"), id="tw-recheck", compact=True)
         with VerticalScroll(id="tw-step-2"):
-          yield Static("How rsync copies: the same at every run.", classes="tw-note")
+          yield Static(TW.OPTIONS_NOTE, classes="tw-note")
           with Horizontal(classes="tw-row"):
-            yield Checkbox("checksums: compare the contents (every file is read on both sides, at every run, also when "
-                           "nothing changed: much slower)", id="tw-checksum", compact=True)
+            yield Checkbox(TW.CHECKSUM_LABEL, id="tw-checksum", compact=True)
           yield Static(id="tw-checksum-note", classes="tw-warn")
           with Horizontal(classes="tw-row"):
-            yield Checkbox("verify checksums after copying (Globus: each file's checksum compared at both ends)", value=True,
-                           id="tw-verify", compact=True)
+            yield Checkbox(TW.VERIFY_LABEL, value=True, id="tw-verify", compact=True)
           with Horizontal(classes="tw-row", id="tw-compress-row"):
-            yield Checkbox("compress (helps on the relay over slow links)", id="tw-compress", compact=True)
+            yield Checkbox(TW.COMPRESS_LABEL, id="tw-compress", compact=True)
           yield Static(id="tw-compress-note", classes="tw-note")
           with Horizontal(classes="tw-row", id="tw-transfers-row"):
             yield Label("files at a time")
@@ -903,13 +681,12 @@ class TransferWizard(ModalScreen):
         yield Button("Cancel", id="tw-cancel", compact=True)
         yield Button("← Back", id="tw-back", compact=True)
         yield Button("Next →", id="tw-next", variant="primary", compact=True)
-        yield Button("Add", id="tw-go", variant="success", compact=True, tooltip="add it to the transfers; it runs when you click Run now")
+        yield Button("Add", id="tw-go", variant="success", compact=True, tooltip=TW.ADD_TIP)
         yield Button("Save", id="tw-store", variant="primary", compact=True) # (editing: Cancel and Save only)
 
   def endpoint_options(self):
     """The endpoints to pick: connected first (what each is, its state)"""
-    order = sorted(self.endpoints, key=lambda e: (not e.connected, e.kind != "local", e.name.lower()))
-    return [(f"{e.name}  ({E.KINDS.get(e.kind, e.kind)}{'' if e.connected else ': ' + e.words})", e.id) for e in order]
+    return TW.endpoint_options([(e.id, e.name, e.kind, e.connected, e.words) for e in self.endpoints])
 
   def endpoint(self, eid):
     return next((e for e in self.endpoints if e.id == eid), None)
@@ -920,6 +697,12 @@ class TransferWizard(ModalScreen):
   def side_name(self, side):
     e = self.side(side)
     return e.name if e is not None else "?"
+
+  def end_values(self, side):
+    """An end as the wizard's texts ask it (transferwizard.end)"""
+    e, cluster = self.side(side), (self.src if side == "src" else self.dst)
+    return TW.end(self.side_name(side), e.kind if e is not None else "", cluster.name if cluster is not None else None,
+                  bool(cluster is not None and cluster.destination))
 
   def globus_only(self):
     """An end is a Globus endpoint: only Globus can move the data"""
@@ -952,12 +735,7 @@ class TransferWizard(ModalScreen):
 
   def unchanged(self, side):
     """Editing: is the end as the transfer has it (its endpoint, its paths)?"""
-    t = self.editing
-    if t is None:
-      return False
-    if side == "src":
-      return self.src_id == E.ref_id(t.source) and list(self.paths) == list(t.source.get("paths", []))
-    return self.dst_id == E.ref_id(t.dest) and self.dest_path == t.dest.get("path", "")
+    return TW.unchanged(self.editing, side, self.src_id if side == "src" else self.dst_id, self.paths, self.dest_path)
 
   def side_ok(self, side):
     """(ok, why) of an end: connected (a Globus endpoint: tested), or, a tab for Globus, linked to a collection.
@@ -970,30 +748,17 @@ class TransferWizard(ModalScreen):
   def side_ready(self, side):
     e, cluster = self.side(side), (self.src if side == "src" else self.dst)
     if e is None:
-      return False, "choose an endpoint"
-    if e.kind in ("globus", *E.RCLONE_KINDS):
-      state, words = self.live_state(side)
-      return (True, "") if state == "connected" else (False, f"{e.name}: {words or state}" + (" (Connect)" if state == "not connected" else ""))
-    if self.globus_only():
-      if E.collection_of(self.app.transfers.endpoint_store, {"endpoint": e.id})[0] is None:
-        return False, (f"{e.name} is not linked to a Globus collection (Endpoints → Globus link…): only Globus moves the data of "
-                       "a Globus collection")
-      return True, "" # (Globus moves it: the tab need not be connected)
-    if cluster is None:
-      return False, f"open the tab of {e.name}"
-    if not self.ready(cluster):
-      return False, f"connect {e.name} first"
-    return True, ""
+      return TW.side_ready(None, "", "", "")
+    defined = e.kind in TW.DEFINED_KINDS
+    state, words = self.live_state(side) if defined else ("", "")
+    only = not defined and self.globus_only()
+    linked = only and E.collection_of(self.app.transfers.endpoint_store, {"endpoint": e.id})[0] is not None
+    return TW.side_ready(e.name, e.kind, state, words, only, linked, cluster is not None, self.ready(cluster))
 
   def expand(self, side, value):
     """A path typed for an end (~ and relative paths: in its home)"""
     cluster = self.src if side == "src" else self.dst
-    value = value.strip()
-    if self.side(side) is not None and self.side(side).kind == "globus":
-      return "/~/" + value[2:] if value.startswith("~/") else "/~/" if value == "~" else value
-    if self.side(side) is not None and self.side(side).kind in E.RCLONE_KINDS: # (paths there: / is its root)
-      return "/" + value.lstrip("/")
-    return expand_path(value, (home_of(cluster) if cluster is not None else "") or "/")
+    return TW.expand(self.side(side).kind if self.side(side) is not None else "", value, home_of(cluster) if cluster is not None else "")
 
   def snapshot(self):
     """What it says so far, to come back to (after a login in a tab)"""
@@ -1068,15 +833,12 @@ class TransferWizard(ModalScreen):
 
   def reachable(self, step):
     """A step can be gone to when every step before it is complete; editing: every step"""
-    return self.editing is not None or step == self.step or all(self.step_ok(i)[0] for i in range(step))
+    editing = self.editing is not None
+    return TW.reachable(step, self.step, editing, [] if editing or step == self.step else [self.step_ok(i) for i in range(step)])
 
   def incomplete(self):
     """The first step that is not complete: "3 Route: why" ("" when all are)"""
-    for i in range(len(self.STEPS) - 1):
-      ok, why = self.step_ok(i)
-      if not ok:
-        return f"{i + 1} {self.STEPS[i]}: {why}"
-    return ""
+    return TW.incomplete([self.step_ok(i) for i in range(len(self.STEPS) - 1)])
 
   def update_steps(self):
     """The steps at the top: the one shown, those that can be gone to (a click), the others not yet"""
@@ -1084,8 +846,7 @@ class TransferWizard(ModalScreen):
       b = self.query_one(f"#tw-goto-{i}", Button)
       b.variant = "primary" if i == self.step else "default"
       b.disabled = not self.reachable(i)
-      b.tooltip = None if i == self.step else ("go to this step" if not b.disabled else
-                                                f"first: {next(why for j in range(i) for ok, why in [self.step_ok(j)] if not ok) or 'the steps before'}")
+      b.tooltip = TW.step_tip(i, self.step, not b.disabled, [] if not b.disabled else [self.step_ok(j) for j in range(i)])
 
   @on(Button.Pressed, "#tw-steps Button")
   async def goto_pressed(self, event):
@@ -1109,7 +870,7 @@ class TransferWizard(ModalScreen):
       store = self.query_one("#tw-store", Button)
       missing = self.incomplete()
       store.disabled = bool(missing)
-      store.tooltip = f"first: {missing}" if missing else "keep the changes (nothing starts now)"
+      store.tooltip = f"first: {missing}" if missing else TW.SAVE_TIP
 
   def plan_current(self):
     """Is the plan of the check for the sources and the destination chosen now?"""
@@ -1118,22 +879,16 @@ class TransferWizard(ModalScreen):
   def step_ok(self, step=None):
     step = self.step if step is None else step
     if step == 0:
-      ok, why = self.side_ok("src")
-      if not ok:
-        return ok, why
-      return bool(self.paths), "" if self.paths else "add what to copy"
+      return TW.source_ok(self.side_ok("src"), self.paths)
     if step == 1:
-      ok, why = self.side_ok("dst")
-      if not ok:
-        return ok, why
-      return bool(self.dest_path.strip()), "" if self.dest_path.strip() else "the destination folder"
+      return TW.dest_ok(self.side_ok("dst"), self.dest_path)
     if step == 2:
       return self.options_ok()
     if step == 3:
       # (a transfer runs only on Run now, which checks first: a route that did not pass will do)
       if self.rebuilding.locked(): # (its choices of where it runs are being built anew)
         return False, "a moment …"
-      return self.how_ok() if self.chosen_route() else (False, "choose a route (also one that did not pass: Run now checks first)")
+      return self.how_ok() if self.chosen_route() else (False, TW.NO_ROUTE)
     return True, ""
 
   def manual(self):
@@ -1191,22 +946,15 @@ class TransferWizard(ModalScreen):
       if e.kind in ("globus", *E.RCLONE_KINDS) and state == "not connected" and e.id not in self.tested: # (tested at once)
         self.tested.add(e.id)
         self.app.transfers.test_globus(e) if e.kind == "globus" else self.app.transfers.test_s3(e)
-      mark, style = STATE_MARKS.get(state, ("○", "dim"))
-      text = Text.assemble((mark, style), f" {E.KINDS.get(e.kind, e.kind)}: ", (state if state == words or not words else f"{state} ({words})", style))
-      if e.is_tab and self.globus_only():
-        cid = E.collection_of(self.app.transfers.endpoint_store, {"endpoint": e.id})[0]
-        text.append("  · Globus moves the data: " + ("its linked collection" if cid else "it is not linked to a collection (Endpoints → Globus link…)"),
-                    style="cyan" if cid else "yellow")
+      only = e.is_tab and self.globus_only()
+      linked = only and bool(E.collection_of(self.app.transfers.endpoint_store, {"endpoint": e.id})[0])
+      text = Text.assemble(*TW.side_state_parts(e.kind, state, words, e.is_tab, only, linked))
       self.query_one(f"#tw-{side}-state", Static).update(text)
       connect = self.query_one(f"#tw-{side}-connect", Button)
-      if e.kind in ("globus", *E.RCLONE_KINDS):
-        connect.display = state not in ("connected", "connecting")
-        label = ("Edit…" if e.kind in E.RCLONE_KINDS and state == "not set up" else
-                 "Log in" if state in ("not set up", "expired", "needs consent") else "Connect")
-        if str(connect.label) != icons.label("connect", label):
-          connect.label = icons.label("connect", label)
-      else:
-        connect.display = state in ("not connected",) and cluster is not None
+      label = TW.connect_label(e.kind, state, cluster is not None)
+      connect.display = label is not None
+      if e.kind in TW.DEFINED_KINDS and str(connect.label) != icons.label("connect", label or "Connect"):
+        connect.label = icons.label("connect", label or "Connect")
       self.query_one(f"#tw-{side}-login", Button).display = state == "needs you"
       # (its paths change only while it is there: typed paths need its home, Browse… its listing)
       offline = not self.side_ready(side)[0]
@@ -1214,8 +962,7 @@ class TransferWizard(ModalScreen):
       for wid in ids:
         self.query_one(wid).disabled = offline
       if offline and self.editing is not None:
-        text.append(f"\n  the {'sources' if side == 'src' else 'destination'} can be changed once it is connected; "
-                    "the other steps can be changed now", style="dim")
+        text.append("\n" + TW.offline_note(side), style="dim")
         self.query_one(f"#tw-{side}-state", Static).update(text)
     self.update_next()
 
@@ -1271,23 +1018,11 @@ class TransferWizard(ModalScreen):
       return
     for p in wanted:
       self.sizes[(id(cluster), p)] = "counting"
-    expanded = {p: R.braces(p) for p in wanted} # (a source with braces: all its paths, counted together)
+    expanded, flat = TW.count_paths(wanted) # (a source with braces: all its paths, counted together)
     def done(found):
-      for p in wanted:
-        if found is None:
-          self.sizes[(id(cluster), p)] = "failed"
-          continue
-        parts = [found.get(x) for x in expanded[p]]
-        if len(parts) == 1:
-          self.sizes[(id(cluster), p)] = parts[0]
-          continue
-        there = [c for c in parts if c]
-        total = {k: sum(c[k] for c in there) for k in ("bytes", "files", "dirs", "links")} if there else None
-        if total is not None:
-          total["paths"], total["of"] = len(there), len(parts)
-        self.sizes[(id(cluster), p)] = total
+      for p, count in TW.merge_counts(wanted, expanded, found).items():
+        self.sizes[(id(cluster), p)] = count
       self.show_sources()
-    flat = list(dict.fromkeys(x for p in wanted for x in expanded[p]))
     in_background(self, lambda: P.count(cluster and Host(cluster), flat), done, group=f"tw-count-{len(self.sizes)}",
                   name="counting the sources", connection=cluster.connection if cluster.destination else None)
 
@@ -1296,43 +1031,21 @@ class TransferWizard(ModalScreen):
     if not self.is_mounted:
       return
     if not self.paths:
-      self.query_one("#tw-src-paths", Static).update(Text("  nothing yet: Browse… or type a path", style="dim"))
+      self.query_one("#tw-src-paths", Static).update(Text(TW.NO_SOURCES, style="dim"))
       return
     from rich.cells import cell_len
     width = min(max(cell_len(p) for p in self.paths), 70)
-    text, total, known = Text(), {"bytes": 0, "files": 0, "dirs": 0, "links": 0}, True
-    def what(c):
-      words = (f"{c['paths']:,} of {c['of']:,} paths there · " if "of" in c else "") + (
-        f"{c['matches']:,} match{'es' if c['matches'] != 1 else ''} · " if "matches" in c else "") + (
-        f"{human(c['bytes'])} · {c['files']:,} file{'s' if c['files'] != 1 else ''}")
-      if c["dirs"] > 1 or (c["dirs"] == 1 and c["files"] != 1):
-        words += f" · {c['dirs']:,} folder{'s' if c['dirs'] != 1 else ''}"
-      if c["links"]:
-        words += f" · {c['links']:,} link{'s' if c['links'] != 1 else ''}"
-      return words
-    for p in self.paths:
-      c = self.sizes.get((id(self.src), p))
-      text.append(f"  {short_path(p, width):{width}}  ")
-      if self.src is None or not self.ready(self.src): # (a Globus collection, a tab not connected: not counted)
-        text.append("not counted here (Globus looks at it when it runs)" if self.globus_only() else
-                    "counted at the check (Route)" if self.rclone_pair() else "not counted", style="dim")
-        known = False
-      elif c == "counting":
-        text.append(f"{self.app.spinner()} counting …", style="yellow")
-        known = False
-      elif c is None:
-        text.append("none of its paths is there" if R.has_braces(p) else "nothing matches" if R.is_pattern(p) else "not there", style="red")
-      elif c == "failed":
-        text.append("not counted", style="dim")
-        known = False
-      else:
-        text.append(what(c), style="cyan")
-        for k in total:
-          total[k] += c[k]
+    counted = self.src is not None and self.ready(self.src) # (not: a Globus collection, a tab not connected)
+    rows, total = TW.source_rows(self.paths, {p: self.sizes.get((id(self.src), p)) for p in self.paths}, counted,
+                                 not counted and self.globus_only(), not counted and self.rclone_pair())
+    text = Text()
+    for row in rows:
+      text.append(f"  {short_path(row['path'], width):{width}}  ")
+      text.append((f"{self.app.spinner()} " if row["counting"] else "") + row["text"], style=row["style"])
       text.append("\n")
-    if len(self.paths) > 1 or not known:
+    if total is not None:
       text.append(f"  {'in all':{width}}  ", style="bold")
-      text.append(what(total) + ("" if known else " so far"), style="bold cyan" if known else "dim")
+      text.append(total[0], style=total[1])
     self.query_one("#tw-src-paths", Static).update(text)
 
   @on(Input.Submitted, "#tw-src-path")
@@ -1340,13 +1053,12 @@ class TransferWizard(ModalScreen):
     event.stop()
     if event.value.strip() and self.side("src") is not None:
       path = self.expand("src", event.value)
-      try:
-        many = len(R.braces(path))
-      except R.TooMany as e:
-        self.app.notify(f"{e}: at most {R.MAX_EXPANDED:,}", severity="warning", timeout=8)
+      many, note = TW.typed_source(path)
+      if many is None: # (its braces make too many paths)
+        self.app.notify(note, severity="warning", timeout=8)
         return
-      if many > 1:
-        self.app.notify(f"{path}: {many:,} paths (its braces expanded)", timeout=4)
+      if note:
+        self.app.notify(note, timeout=4)
       if path not in self.paths:
         self.paths.append(path)
       event.input.value = ""
@@ -1454,36 +1166,24 @@ class TransferWizard(ModalScreen):
     if not self.is_mounted:
       return
     preview = self.query_one("#tw-dst-preview", Static)
-    if not self.paths or not self.dest_path or self.side("dst") is None:
-      preview.update("")
-      return
-    name = self.side_name("dst")
-    lines = [(f"  {os.path.basename(p)} (each of its {len(R.braces(p)):,} paths)  →  {name}:{self.dest_path.rstrip('/')}/" if R.has_braces(p) else
-              f"  {os.path.basename(p)} (each match)  →  {name}:{self.dest_path.rstrip('/')}/" if R.is_pattern(p) else
-              f"  {os.path.basename(p.rstrip('/'))}  →  {name}:{os.path.join(self.dest_path, os.path.basename(p.rstrip('/')))}")
-             for p in self.paths[:6]]
-    preview.update(Text("\n".join(["What goes where:", *lines, *(["  …"] if len(self.paths) > 6 else [])])))
+    lines = TW.preview_lines(self.paths, self.dest_path, self.side_name("dst") if self.side("dst") is not None else None)
+    preview.update(Text("\n".join(lines)) if lines else "")
 
   # ---- 3: the check
   def draft(self):
     """A transfer of what the wizard says so far (its id stays)"""
-    base = self.editing
     src, dst = self.endpoint(self.src_id), self.endpoint(self.dst_id)
     source, dest = E.ref_of(src, paths=list(self.paths)), E.ref_of(dst, path=self.dest_path)
-    t = M.Transfer(self.tid, base.name if base else M.default_name(self.paths, source.get("tab") or {"name": src.name},
-                                                                   dest.get("tab") or {"name": dst.name}), source, dest)
-    if base:
-      for key in ("runs", "log", "created", "progress", "state", "message", "errors", "secrets_to"):
-        setattr(t, key, getattr(base, key))
+    for ref in (source, dest): # (a tab that is not open: as the edited transfer names it, to open it again)
+      if "tab" not in ref and E.ref_id(ref).startswith("tab:") and self.editing is not None:
+        kept = next((end["tab"] for end in (self.editing.source, self.editing.dest) if E.ref_id(end) == E.ref_id(ref) and end.get("tab")), None)
+        if kept is not None:
+          ref["tab"] = dict(kept)
     route = self.chosen_route() if self.is_mounted and self.query("#tw-route") else None
-    if route:
-      t.route = route
-      if route in DIRECT and self.chosen_login() != "own":
-        t.options = {"login": self.chosen_login()}
-    return t
+    return TW.draft(self.tid, source, dest, self.editing, route, self.chosen_login() if route else "own")
 
   def start_check(self, force=False):
-    key = (self.src_id, tuple(self.paths), self.dst_id, self.dest_path)
+    key = TW.check_key(self.src_id, self.paths, self.dst_id, self.dest_path)
     missing = [self.side_name(s) for s in ("src", "dst") if not self.side_ready(s)[0]]
     self.offline = missing if self.editing is not None else []
     if self.checking is not None or (key == self.checked_for and self.plan.get("done") and not force) or self.offline:
@@ -1505,15 +1205,7 @@ class TransferWizard(ModalScreen):
     if not self.is_mounted:
       return
     spinner = self.app.spinner() if self.checking is not None else ""
-    general = dict(self.plan, steps={k: v for k, v in self.plan.get("steps", {}).items() if k in ("facts", "paths", "remaining", "globus", "rclone")})
-    steps = plan_text(general, spinner) # (the routes: on their choices)
-    if self.checking is not None and not self.plan.get("steps"):
-      steps = Text(f" {spinner} starting the check …", style="yellow")
-    if self.offline and self.checking is None:
-      steps.append(f" ⓘ Not checked again: {' and '.join(self.offline)} {'is' if len(self.offline) == 1 else 'are'} not connected. "
-                   "This is what the last check found; Run now checks first.\n", style="yellow")
-    if self.plan.get("done") and self.plan.get("remaining_bytes") == 0:
-      steps.append(" Nothing to copy: the destination has all of it already (a run would only compare).\n", style="green")
+    steps = text_of(TW.check_parts(self.plan, self.checking is not None, self.offline, spinner)) # (the routes: on their choices)
     self.query_one("#tw-check-steps", Static).update(steps)
     self.query_one("#tw-globus", Static).update(globus_text(self.plan))
     self.refresh_routes()
@@ -1529,26 +1221,12 @@ class TransferWizard(ModalScreen):
     rs = self.query_one("#tw-route", RadioSet)
     buttons = {b.route: b for b in rs.query(RadioButton).results(RadioButton)}
     only, possible, rclone = self.globus_only(), self.globus_possible(), self.rclone_routes()
-    for route, b in buttons.items(): # (Globus: where both ends have a collection; between Globus endpoints only it; S3: rclone)
-      if rclone:
-        b.display = route in rclone
-      else:
-        b.display = (route == "globus" and possible) or (route not in ("globus", "rclone-here", "rclone-cluster") and not only)
+    shown = TW.shown_routes(only, possible, rclone) # (Globus: where both ends have a collection; between Globus endpoints only it; S3: rclone)
     for route, b in buttons.items():
-      info = routes.get(route)
-      name = M.ROUTES[route]
-      if info is None:
-        words, usable = (f"{spinner} {name}: checking …" if checking else f"· {name}: not checked"), False
-      elif info.get("ok"):
-        est = info.get("estimate")
-        words = f"✓ {name}" + (f"  {rate_text(info.get('rate'))}" if info.get("rate") else "") + (
-          f"  {P.duration(est[0])} – {P.duration(est[1])}" if est else "") + ("  (recommended)" if route == plan.get("recommended") else "")
-        usable = True
-      elif info.get("keyable") or info.get("askable"):
-        could = " or ".join(w for w, k in (("the temporary key", "keyable"), ("your login", "askable")) if info.get(k))
-        words, usable = f"! {name}: logs in only with {could} (below) · {info.get('why', '')[:50]}", True
-      else:
-        words, usable = f"✗ {name}: {info.get('why', '')[:80]}", False
+      b.display = route in shown
+    for route, b in buttons.items():
+      words, state = TW.route_label(route, plan, checking, spinner)
+      usable = state in ("ok", "warn")
       if str(b.label) != words:
         b.label = words
       usable = (usable or self.manual()) and b.display # (manual: also a route that did not pass, or is not checked yet)
@@ -1559,9 +1237,8 @@ class TransferWizard(ModalScreen):
       select(rs, None) # (it did not pass: no longer chosen)
       chosen = None
     if chosen is None:
-      wanted = (self.editing.route if self.editing else None) if not plan.get("done") else (
-        self.editing.route if self.editing and buttons.get(self.editing.route) and buttons[self.editing.route].usable else plan.get("recommended"))
-      if wanted in buttons and buttons[wanted].usable:
+      wanted = TW.route_wanted(plan, self.editing.route if self.editing else None, [r for r, b in buttons.items() if b.usable])
+      if wanted is not None:
         select(rs, buttons[wanted])
         self.call_later(self.route_changed)
 
@@ -1601,59 +1278,21 @@ class TransferWizard(ModalScreen):
     info = self.plan.get("routes", {}).get(route or "", {})
     login = self.fill_login(route, info)
     client = self.job_client(route)
-    runs = (["slurp"] if route in ("relay", "rclone-here") else ["globus"] if route == "globus" else
-            ["detached"] + (["job"] if P.partition_of(client, site_of) else []))
-    runs = info.get("runs_on") or runs
-    if login == "you": # (a transfer job runs without you: it cannot use your login)
-      runs = [r for r in runs if r != "job"] or ["detached"]
-    found = route == "rclone-cluster" and info.get("runs_on") # (where the check found rclone: only there, e.g. only as a job)
-    if not found and self.editing is not None and route == self.editing.route and self.editing.runs_on not in runs:
-      runs = [*runs, self.editing.runs_on] # (not checked: its tab is not there to say whether its site has a transfer partition)
-    current = self.chosen_runs_on() or (self.editing.runs_on if self.editing else None)
-    if current not in runs:
-      current = "job" if "job" in runs else runs[0]
+    editing = self.editing
+    runs, current = TW.runs_choices(route, info, login, bool(P.partition_of(client, site_of)), editing.route if editing else None,
+                                    editing.runs_on if editing else None, self.chosen_runs_on())
     rs = self.query_one("#tw-runs-on", RadioSet)
     await rs.remove_children()
-    labels = {"slurp": "in slurp (stops when slurp quits; Continue goes on)",
-              "detached": "detached on the cluster's login node (goes on without slurp)",
-              "job": "as a transfer job (Slurm; goes on without slurp)",
-              "globus": "at Globus (goes on without slurp; Pause cancels the task, Continue submits a new one)"}
-    if route == "rclone-here":
-      labels["slurp"] = "on this machine (stops when slurp quits; Continue goes on, a half-copied file starts over)"
     buttons = []
     for kind in runs:
-      b = RadioButton(labels[kind], classes=f"tw-o-{kind}")
+      b = RadioButton(TW.runs_label(kind, route), classes=f"tw-o-{kind}")
       b.kind = kind
       buttons.append(b)
     await rs.mount(*buttons)
     for b in buttons:
       if b.kind == current:
         select(rs, b)
-    note = ""
-    if route == "relay":
-      note = ("The bytes pass through this machine (slurp's): its connections to both clusters set the speed."
-              if all(c is not None and c.destination for c in (self.src, self.dst)) else
-              "One end is this machine: this is a direct copy over slurp's SSH session.")
-    elif route in ("direct-push", "direct-pull"):
-      client = self.src if route == "direct-push" else self.dst
-      note = f"rsync runs on {client.name if client else '?'} and logs in to the other cluster ({M.LOGINS[login].split(' (')[0]})."
-    elif route == "same-fs":
-      note = f"Both see the same filesystem: rsync runs on {self.src.name if self.src else '?'}, no network."
-    elif route == "globus":
-      note = (f"Globus moves the data from {self.side_name('src')} to {self.side_name('dst')} itself: not through this "
-              "machine. What is there already is skipped (by time and size; with checksums: by content).")
-    elif route == "rclone-here":
-      tab = next((self.side(side) for side in ("src", "dst") if getattr(self.side(side), "is_tab", False)
-                  and getattr(getattr(self.side(side), "cluster", None), "destination", None)), None)
-      note = ("rclone copies on this machine: the data passes it (its connection sets the speed). What is there already "
-              "is skipped (size and time; with checksums: the hash); nothing is deleted on the destination.")
-      if tab is not None:
-        note = (f"rclone copies on this machine and reaches {tab.name} over slurp's SSH session (sftp, no new login): "
-                f"for a cluster without rclone. The data passes this machine (its connections set the speed). What is "
-                "there already is skipped (size and time); nothing is deleted on the destination.")
-    elif route == "rclone-cluster":
-      tab = self.side_name("src") if self.src is not None and self.side("src").is_tab else self.side_name("dst")
-      note = f"rclone copies on {tab}, between its files and the bucket: not through this machine."
+    note = TW.route_note(route, login, self.end_values("src"), self.end_values("dst")) if route else ""
     self.query_one("#tw-route-note", Static).update(note)
     self.show_secrets()
 
@@ -1675,19 +1314,10 @@ class TransferWizard(ModalScreen):
     box.display = route in DIRECT
     if route not in DIRECT:
       return "own"
-    client, server = self.login_ends(route)
-    cn, sn = (client.name if client else "?"), (server.name if server else "?")
-    checked = bool(info) and "ok" in info
-    through = info.get("login") or "own" # (the login the check succeeded with)
-    own = bool(info.get("ok")) and through == "own"
-    why = (info.get("why") or "")[:70]
-    manual = self.manual()
-    can = {"own": own or not checked or manual,
-           "key": bool(info.get("keyable") or info.get("ok")) or not checked or manual,
-           "you": bool(info.get("askable")) or not checked or manual}
-    labels = {"own": f"{cn} logs in to {sn} by itself (its own keys or settings)" + ("" if own or not checked else f"  ✗ {why}"),
-              "key": f"with a temporary key: slurp makes it on {cn}; {sn} allows it for rsync only, for a while",
-              "you": f"with your login now: you answer what {sn} asks (a password, a one-time code); not as a transfer job"}
+    cn, sn = TW.login_names(route, self.end_values("src"), self.end_values("dst"))
+    choices = TW.login_choices(route, info, cn, sn, M.login_of(self.editing) if self.editing is not None and self.editing.route == route else None,
+                               strict=not self.manual())
+    labels, can = choices["labels"], choices["can"]
     buttons = {b.login: b for b in self.query("#tw-login RadioButton").results(RadioButton)}
     for login, b in buttons.items():
       if str(b.label) != labels[login]:
@@ -1695,10 +1325,7 @@ class TransferWizard(ModalScreen):
       b.disabled = not can[login]
     chosen = self.chosen_login() if any(b.value for b in buttons.values()) else None
     if chosen is None or not can[chosen]:
-      wanted = M.login_of(self.editing) if self.editing is not None and self.editing.route == route else None
-      if wanted is None or not can[wanted]:
-        wanted = ("own" if own else through if info.get("ok") else "key" if info.get("keyable") else
-                  "you" if info.get("askable") else "own")
+      wanted = choices["default"]
       select(self.query_one("#tw-login", RadioSet), buttons[wanted])
       chosen = wanted
     self.show_login(route, chosen)
@@ -1706,34 +1333,15 @@ class TransferWizard(ModalScreen):
 
   def show_login(self, route, login):
     """What the login chosen means (a warning for the key and your login), Log in now and whether it is open"""
-    client, server = self.login_ends(route)
-    cn, sn = (client.name if client else "?"), (server.name if server else "?")
+    cn, sn = TW.login_names(route, self.end_values("src"), self.end_values("dst"))
     info = self.plan.get("routes", {}).get(route or "", {})
     warning = self.query_one("#tw-key-warning", Static)
     warning.display = login in ("key", "you")
     self.query_one("#tw-login-row").display = login == "you"
-    if login == "key":
-      scope = RN.key_scope(self.draft(), route)
-      push = route == "direct-push"
-      kept = (f"With rrsync on {sn}, the key may only {'write to' if push else 'read in'} {scope}: nothing else of yours there."
-              if info.get("rrsync") and scope else
-              f"⚠ {sn} has no rrsync (rsync's script that keeps a key to one folder): the key may run rsync on all your "
-              f"files there, reading and writing." if "rrsync" in info else "")
-      warning.update(f"⚠ slurp makes a key pair on {cn} (in the run's folder, readable only by you; it never leaves {cn}) "
-                     f"and adds its public half to {sn}:~/.ssh/authorized_keys: rsync only, no shell, no forwarding, "
-                     f"expiring after some hours; slurp removes it when the run ends. {kept} Anyone who can read your "
-                     f"files on {cn} could use it until then. Some sites forbid this, or ignore the file (certificates only). "
-                     "slurp never copies your own keys or passwords to a cluster.")
-    elif login == "you":
-      warning.update(f"You answer what {sn} asks in a terminal on {cn} (slurp keeps no password or code). The connection "
-                     f"then stays open on that login node of {cn} until {RN.PERSIST} unused (Disconnect closes it at once); "
-                     f"rsync runs on that node and goes through it. Meanwhile root on {cn}, and your own programs on that "
-                     "node, could use it too. A transfer job cannot (it runs without you); a repeated run needs your login "
-                     "again once it has closed.")
-      opened = info.get("ok") and info.get("login") == "you"
-      self.query_one("#tw-login-state", Static).update(
-        Text("✓ open (the check logged in through it)", style="green") if opened else
-        Text("not open yet: Log in now (or later: Establish connection, Run now does it first)", style="yellow"))
+    if login in ("key", "you"):
+      warning.update(TW.login_warning(route, login, info, cn, sn, RN.key_scope(self.draft(), route) if login == "key" else None))
+    if login == "you":
+      self.query_one("#tw-login-state", Static).update(Text(*TW.login_open_parts(info)))
 
   @on(RadioSet.Changed, "#tw-login")
   async def login_set(self, event):
@@ -1762,16 +1370,7 @@ class TransferWizard(ModalScreen):
 
   def estimate_words(self, route):
     """The estimate of a route in words (with checksums: their time too), "" while it is not known"""
-    info = self.plan.get("routes", {}).get(route or "", {})
-    checksum = self.query_one("#tw-checksum", Checkbox).value
-    est = P.estimate(route, self.plan.get("remaining_bytes"), self.plan.get("remaining_files"), info.get("rate"),
-                     self.plan.get("total_bytes"), checksum=checksum) if info.get("rate") else info.get("estimate")
-    if not est:
-      return ""
-    size, files = self.plan.get("remaining_bytes"), self.plan.get("remaining_files")
-    what = f" for {human(size)} in {files} file{'s' if files != 1 else ''}" if size is not None else ""
-    return (f"about {P.duration(est[0])} – {P.duration(est[1])}{what}" + (" (with checksums: all of it read on both sides)" if checksum else "")
-            + (", plus the time in the queue" if self.chosen_runs_on() == "job" else ""))
+    return TW.estimate_words(self.plan, route, self.query_one("#tw-checksum", Checkbox).value, self.chosen_runs_on())
 
   def show_flow(self):
     route = self.chosen_route()
@@ -1851,16 +1450,14 @@ class TransferWizard(ModalScreen):
   # (a transfer job: its batch script tested with sbatch --test-only as soon as it is chosen, and when its partition,
   # time limit or account change; refused: Next refuses, and says what Slurm said)
   def job_test_key(self):
-    route = self.chosen_route()
-    if self.chosen_runs_on() != "job" or route is None:
-      return None
     q = self.query_one
-    return route, q("#tw-partition", Input).value.strip(), q("#tw-time", Input).value.strip(), q("#tw-account", Input).value.strip()
+    return TW.job_test_key(self.chosen_route(), self.chosen_runs_on(), q("#tw-partition", Input).value, q("#tw-time", Input).value,
+                           q("#tw-account", Input).value)
 
   def ensure_job_test(self):
     key = self.job_test_key()
     if key is not None and key not in self.job_tests:
-      self.job_tests[key] = ("running", "testing the job script (sbatch --test-only) …")
+      self.job_tests[key] = ("running", TW.JOB_TESTING)
       t = self.draft()
       t.route, t.runs_on, t.options = key[0], "job", self.options()
       def done(result):
@@ -1875,24 +1472,22 @@ class TransferWizard(ModalScreen):
       return
     key = self.job_test_key()
     state, words = self.job_tests.get(key, (None, "")) if key else (None, "")
-    mark, style = {"running": (self.app.spinner(), "yellow"), True: ("✓ sbatch --test-only:", "green"),
-                   False: ("✗ sbatch --test-only:", "red"), None: ("", "")}[state]
-    self.query_one("#tw-job-test", Static).update(Text(f"{mark} {words}", style=style) if words else "")
+    text, style = TW.job_test_parts(state, words, self.app.spinner())
+    self.query_one("#tw-job-test", Static).update(Text(text, style=style) if text else "")
 
   # (a direct route as a transfer job: rsync logs in from a node of the partition, not from the login node the check
   # ran on; some sites accept a key only from some hosts: the login is checked there too, before Next)
   def node_check_key(self):
     route = self.chosen_route()
     info = self.plan.get("routes", {}).get(route or "", {})
-    if route not in ("direct-push", "direct-pull", "rclone-cluster") or self.chosen_runs_on() != "job" or not info.get("ok"):
-      return None
-    return route, self.query_one("#tw-partition", Input).value.strip(), self.query_one("#tw-account", Input).value.strip()
+    return TW.node_check_key(route, self.chosen_runs_on(), info, self.query_one("#tw-partition", Input).value,
+                             self.query_one("#tw-account", Input).value)
 
   def ensure_node_check(self):
     key = self.node_check_key()
     if key is not None and key[1] and key not in self.node_checks:
       route, partition, account = key
-      self.node_checks[key] = ("running", f"checking {'rclone on' if route == 'rclone-cluster' else 'the login from'} a node of {partition} (srun) …")
+      self.node_checks[key] = ("running", TW.node_checking(route, partition))
       def done(result):
         self.node_checks[key] = result
         self.show_node_check()
@@ -1910,10 +1505,8 @@ class TransferWizard(ModalScreen):
       return
     key = self.node_check_key()
     state, words = self.node_checks.get(key, (None, "")) if key else (None, "")
-    if key is not None and not key[1]:
-      state, words = None, f"no partition: {'rclone' if key[0] == 'rclone-cluster' else 'the login'} is not checked on a node of it"
-    mark, style = {"running": (self.app.spinner(), "yellow"), True: ("✓", "green"), False: ("✗", "red"), None: ("ⓘ", "dim")}[state]
-    self.query_one("#tw-node-check", Static).update(Text(f"{mark} {words}", style=style) if words else "")
+    text, style = TW.node_check_parts(key, state, words, self.app.spinner())
+    self.query_one("#tw-node-check", Static).update(Text(text, style=style) if text else "")
 
   @on(Input.Changed, "#tw-partition, #tw-account, #tw-time")
   def job_place_typed(self, event):
@@ -1932,31 +1525,18 @@ class TransferWizard(ModalScreen):
       self.show_options()
 
   def checksum_note(self):
-    note = self.query_one("#tw-checksum-note", Static)
-    total = self.plan.get("total_bytes")
-    if not self.query_one("#tw-checksum", Checkbox).value:
-      note.update("")
-      return
-    rate = self.plan.get("routes", {}).get(self.chosen_route() or "", {}).get("rate")
-    seconds = P.checksum_seconds(total, rate)
-    note.update(f"Each run reads all {human(total)} on both sides to compare them" + (f" (about {P.duration(seconds)})" if seconds else "")
-                + ", even when nothing changed; rsync shows no progress meanwhile. Size and time find almost every change.")
+    self.query_one("#tw-checksum-note", Static).update(
+      TW.checksum_note(self.plan, self.chosen_route(), self.query_one("#tw-checksum", Checkbox).value))
 
   def show_secrets(self):
     """rclone on a cluster needs the secrets of the endpoint (keys, a password, a token) there: asked, with what it means"""
     route = self.chosen_route()
     box, warning = self.query_one("#tw-secrets", Checkbox), self.query_one("#tw-secrets-warning", Static)
-    needed = route == "rclone-cluster"
-    box.display = warning.display = needed
-    if needed:
-      tab_side = "src" if self.src is not None and self.side("src").is_tab else "dst"
-      s3_side = "dst" if tab_side == "src" else "src"
-      tab, s3 = self.side_name(tab_side), self.side_name(s3_side)
-      box.label = f"Send the secrets of {s3} to {tab} for each run"
-      warning.update(f"⚠ rclone on {tab} needs the secrets of {s3} (its keys, password or token). For each run they are written to the run's folder there "
-                     "(~/.cache/slurp/transfers/…, readable only by you), read when the run starts and deleted at once "
-                     f"(and when it ends, in any case). Root and the administrators of {tab} could read them meanwhile. "
-                     "Without it: choose a route through this machine, where one is possible.")
+    texts = TW.secrets_texts(route, self.end_values("src"), self.end_values("dst"))
+    box.display = warning.display = texts is not None
+    if texts is not None:
+      box.label = texts[0]
+      warning.update(texts[1])
     self.update_next()
 
   @on(Checkbox.Changed, "#tw-secrets")
@@ -1973,63 +1553,29 @@ class TransferWizard(ModalScreen):
       return False, "choose a route"
     info = self.plan.get("routes", {}).get(route, {})
     strict = not self.manual()
-    login = self.chosen_login() if route in DIRECT else "own"
-    if strict and not info.get("ok") and not (info.get("keyable") and login == "key") and not (info.get("askable") and login == "you"):
-      could = [w for w, k in (("the temporary key", "keyable"), ("your login now", "askable")) if info.get(k)]
-      return False, ("choose how it logs in: " + " or ".join(could)) if could else "this route did not pass the check"
-    if login == "you" and self.chosen_runs_on() == "job":
-      return False, "a transfer job cannot use your login (it runs without you)"
-    if route == "rclone-cluster" and not self.query_one("#tw-secrets", Checkbox).value:
-      return False, "agree to send the secrets of the endpoint to the cluster (or choose another route)"
-    if self.chosen_runs_on() is None:
-      return False, "where it runs"
-    if self.chosen_runs_on() == "job" and not self.query_one("#tw-time", Input).value.strip():
-      return False, "the time limit of the job"
-    test = self.job_test_key()
-    if test is not None and not test[3]:
-      client = self.job_client(test[0])
-      if client is not None and client.accounts: # (the user has accounts there: the job is charged to one of them)
-        return False, f"the account of the job (one of yours on {client.name})"
-    if test is not None and strict:
-      state, words = self.job_tests.get(test, ("running", ""))
-      if state == "running":
-        return False, "testing the job script (sbatch --test-only)"
-      if state is False:
-        return False, f"sbatch --test-only: {words}"
-    key = self.node_check_key()
-    if key is not None and key[1] and strict:
-      state, words = self.node_checks.get(key, ("running", ""))
-      if state == "running":
-        return False, f"checking {'rclone on' if key[0] == 'rclone-cluster' else 'the login from'} a node of {key[1]}"
-      if state is False:
-        return False, words
-    return True, ""
+    runs_on, q = self.chosen_runs_on(), self.query_one
+    client = self.job_client(route) if runs_on == "job" else None
+    test, key = self.job_test_key(), self.node_check_key()
+    return TW.how_ok(route, info, self.chosen_login() if route in DIRECT else "own", runs_on, q("#tw-secrets", Checkbox).value,
+                     q("#tw-time", Input).value, q("#tw-account", Input).value, client.name if client is not None else None,
+                     client.accounts if client is not None else None,
+                     job_test=self.job_tests.get(test, ("running", "")) if strict and test is not None else None,
+                     node_check=(key[1], *self.node_checks.get(key, ("running", ""))) if strict and key is not None and key[1] else None,
+                     strict=strict)
 
   # ---- 4: options
   def options_ok(self):
-    n = self.query_one("#tw-transfers", Input).value.strip()
-    if n and (not n.isdigit() or not 1 <= int(n) <= 64):
-      return False, "files at a time: a number from 1 to 64 (or empty)"
-    bw = self.query_one("#tw-bwlimit", Input).value.strip()
-    if bw:
-      try:
-        if float(bw) <= 0:
-          raise ValueError
-      except ValueError:
-        return False, "the speed limit: a number of MB/s (or empty)"
-    return True, ""
+    return TW.options_ok(self.query_one("#tw-transfers", Input).value, self.query_one("#tw-bwlimit", Input).value)
 
   def show_options(self):
     """The options as they suit the route chosen (compression only for the relay), and the estimate with them"""
     route = self.chosen_route()
-    only, possible = self.globus_only(), self.globus_possible()
-    rclone = self.rclone_pair()
-    self.query_one("#tw-verify", Checkbox).display = possible and not rclone
-    self.query_one("#tw-bwlimit-row").display = not only
-    self.query_one("#tw-compress-row").display = self.query_one("#tw-compress-note", Static).display = not only and not rclone
-    self.query_one("#tw-transfers-row").display = rclone
-    self.query_one("#tw-compress-note", Static).update(
-      "(used only on the relay through slurp; on the other routes it would slow rsync down: there it is left out)")
+    shown = TW.options_shown(self.globus_only(), self.globus_possible(), self.rclone_pair())
+    self.query_one("#tw-verify", Checkbox).display = shown["verify"]
+    self.query_one("#tw-bwlimit-row").display = shown["bwlimit"]
+    self.query_one("#tw-compress-row").display = self.query_one("#tw-compress-note", Static).display = shown["compress"]
+    self.query_one("#tw-transfers-row").display = shown["transfers"]
+    self.query_one("#tw-compress-note", Static).update(TW.COMPRESS_NOTE)
     self.checksum_note()
     words = self.estimate_words(route) if route else ""
     self.query_one("#tw-options-flow", Static).update(f"⏱ {words}" if words else "")
@@ -2049,88 +1595,32 @@ class TransferWizard(ModalScreen):
   def options(self):
     q = self.query_one
     route = self.chosen_route()
-    o = {"checksum": q("#tw-checksum", Checkbox).value, "compress": q("#tw-compress", Checkbox).value and route == "relay",
-         "bwlimit": q("#tw-bwlimit", Input).value.strip(),
-         "login": self.chosen_login() if route in DIRECT and self.chosen_login() != "own" else "",
-         "no_verify": route == "globus" and not q("#tw-verify", Checkbox).value}
-    if route == "globus":
-      o["bwlimit"] = ""
-    if route in ("rclone-here", "rclone-cluster") and q("#tw-transfers", Input).value.strip().isdigit():
-      o["transfers"] = int(q("#tw-transfers", Input).value.strip())
-    if self.chosen_runs_on() == "job":
-      o.update(partition=q("#tw-partition", Input).value.strip(), time=q("#tw-time", Input).value.strip(),
-               account=q("#tw-account", Input).value.strip(), resubmit=q("#tw-resubmit", Checkbox).value)
-    return {k: v for k, v in o.items() if v not in ("", None, False)}
+    return TW.options_of(route, self.chosen_runs_on(), self.chosen_login(), q("#tw-checksum", Checkbox).value,
+                         q("#tw-compress", Checkbox).value, q("#tw-bwlimit", Input).value, q("#tw-verify", Checkbox).value,
+                         q("#tw-transfers", Input).value, q("#tw-partition", Input).value, q("#tw-time", Input).value,
+                         q("#tw-account", Input).value, q("#tw-resubmit", Checkbox).value)
 
   def build(self):
-    t = self.draft()
-    t.name = self.query_one("#tw-name", Input).value.strip() or t.name
-    t.route, t.runs_on = self.chosen_route(), self.chosen_runs_on()
-    t.options, t.plan = self.options(), dict(self.plan)
-    t.secrets_to = {}
-    if t.route == "rclone-cluster" and self.query_one("#tw-secrets", Checkbox).value: # (agreed: the keys go there for each run)
-      tab, s3 = (t.source, t.dest) if E.is_tab(E.ref_id(t.source)) else (t.dest, t.source)
-      t.secrets_to = {(tab.get("tab") or {}).get("destination") or "": [E.ref_id(s3)]}
-    return t
+    return TW.build(self.draft(), self.query_one("#tw-name", Input).value, self.chosen_route(), self.chosen_runs_on(), self.options(),
+                    self.plan, self.query_one("#tw-secrets", Checkbox).value) # (agreed: the keys go there for each run)
 
   def fill_summary(self):
     name = self.query_one("#tw-name", Input)
     if not name.value:
       name.value = self.editing.name if self.editing else M.default_name(self.paths, {"name": self.side_name("src")}, {"name": self.side_name("dst")})
     t = self.build()
-    info = self.plan.get("routes", {}).get(t.route, {})
-    est = info.get("estimate")
     client = self.job_client(t.route)
     self.query_one("#tw-summary-flow", Static).update(
       flow_diagram(t.route, t.runs_on, self.src, self.dst, self.side_name("src"), self.side_name("dst"),
                    rate=self.plan.get("routes", {}).get(t.route, {}).get("rate"), estimate=self.estimate_words(t.route),
                    **self.kinds(), **self.login_kw(t.route)))
+    rows, tail = TW.summary(t, self.plan, self.side_name("src"), self.side_name("dst"), client.name if client else "",
+                            TW.login_names(t.route, self.end_values("src"), self.end_values("dst"))[0], site_of(client))
     text = Text()
-    def row(label, value, style=""):
+    for label, value, style in rows:
       text.append(f"{label:10}", style="bold")
       text.append(f"{value}\n", style=style)
-    row("From", f"{self.side_name('src')}  " + ", ".join(self.paths))
-    row("To", f"{self.side_name('dst')}  {self.dest_path}")
-    if self.plan.get("remaining_bytes") is not None:
-      row("Moves", f"{human(self.plan['remaining_bytes'])} in {self.plan.get('remaining_files', '?')} files"
-                   + (f" (of {human(self.plan.get('total_bytes'))})" if self.plan.get("total_bytes") else ""))
-    runs = M.RUNS_ON.get(t.runs_on, "?")
-    if t.runs_on == "job":
-      runs += (f" ({t.options.get('partition') or 'the default partition'}, {t.options.get('time')}"
-               + (", then the next one" if t.options.get("resubmit") else "") + ")")
-    row("Route", f"{M.ROUTES[t.route]}, {runs}")
-    if t.options.get("checksum"):
-      est = P.estimate(t.route, self.plan.get("remaining_bytes"), self.plan.get("remaining_files"), info.get("rate"),
-                       self.plan.get("total_bytes"), checksum=True)
-    row("Estimate", (f"{P.duration(est[0])} – {P.duration(est[1])}" if est else "Globus says how far it is as it runs" if t.route == "globus" else "?") + (" (plus the time it waits in the queue)" if t.runs_on == "job" else "")
-        + (" (with checksums: all of it is read on both sides)" if t.options.get("checksum") else ""))
-    row("Runs", "when you click Run now (Copy as a command gives the command for scrontab or cron)")
-    if t.secrets_to:
-      row("Secrets", f"the secrets of the endpoint go to {next(iter(t.secrets_to))} for each run (deleted when it starts)", "yellow")
-    if t.route in DIRECT:
-      row("Login", f"{self.login_ends(t.route)[0].name if self.login_ends(t.route)[0] else '?'} logs in "
-          + M.LOGINS[M.login_of(t)].split(" (")[0], "yellow" if M.login_of(t) != "own" else "")
-    opts = [w for k, w in (("checksum", "checksums"), ("compress", "compressed"),
-                            ("no_verify", "no checksum verification")) if t.options.get(k)]
-    if t.options.get("transfers"):
-      opts.append(f"{t.options['transfers']} files at a time")
-    if t.options.get("bwlimit"):
-      opts.append(f"at most {t.options['bwlimit']} MB/s")
-    row("Options", ", ".join(opts) or "—")
-    text.append("\nIf slurp closes: ", style="bold")
-    text.append(if_slurp_closes(t, client.name if client else "", "", site_of(client)) + "\n")
-    for w in self.plan.get("warnings", []):
-      text.append(f"⚠ {w}\n", style="yellow")
-    login = M.login_of(t)
-    if not info.get("ok") and not (info.get("keyable") and login == "key") and not (info.get("askable") and login == "you"):
-      why = info.get("why") or ("its check is not done" if info == {} else "")
-      text.append(f"⚠ {M.ROUTES.get(t.route, t.route)} did not pass the check" + (f" ({why})" if why else "")
-                  + ": Run now checks again first, and runs only if it passes.\n", style="bold yellow")
-    text.append("\nNothing is deleted on the destination; running it again copies only what is missing or changed.\n", style="dim")
-    g = globus_text(self.plan)
-    if g.plain:
-      text.append("\n")
-      text.append_text(g)
+    text.append_text(text_of(tail))
     self.query_one("#tw-summary", Static).update(text)
 
   @on(Input.Changed, "#tw-name")
@@ -2162,20 +1652,34 @@ class TransfersBase(SplitScreen):
   asks again now: the runs on clusters and at Globus, and the S3 and Globus endpoints"""
   TRANSFERS = True
   AUTO_REFRESH = True
-  last_refresh = 0.0
+  shown_since = 0.0 # (when it was first shown, or its automatic reload was last due)
   BINDINGS = [Binding("r", "reload", "Reload")]
 
   def reloaded_transfers(self):
     """The transfers a reload asks about (None: all)"""
     return None
 
+  @property
+  def last_refresh(self):
+    """What the countdown counts from (app.show_refresh_timer): the last reload of what it shows by any view (the
+    manager's: a browser's Reload and automatic reload too), or since it is shown"""
+    if not self.shown_since:
+      self.shown_since = time.time()
+    shown = self.reloaded_transfers()
+    last = self.manager.last_reload() if shown is None else min((self.manager.last_reload(t.id) for t in shown), default=0.0)
+    return max(self.shown_since, last)
+
   def action_reload(self):
-    self.last_refresh = time.time()
     self.manager.reload(self.reloaded_transfers())
     self.refresh_view()
 
   def auto_reload(self):
-    self.action_reload()
+    """The automatic reload: shared by the views (manager.reload_due): what another view reloaded within the time is
+    not asked again"""
+    shown = self.reloaded_transfers()
+    self.shown_since = time.time()
+    if self.manager.reload_due(self.app.refresh_seconds(), None if shown is None else [t.id for t in shown]):
+      self.refresh_view()
 
   @on(Button.Pressed, ".xfer-reload")
   def reload_pressed(self, event):
@@ -2208,14 +1712,11 @@ class TransfersBase(SplitScreen):
 
   def confirm_pause(self, t):
     """Pause; a transfer job is cancelled for it: said first"""
-    if t.runs_on == "job" and t.run.get("job") and t.active:
-      ends = self.manager.ends(t)
-      client = ends[1] if client_side(t.route) == "dest" else ends[0]
-      self.app.push_screen(ConfirmScreen(
-        "Pause the transfer job?",
-        f"Pausing cancels Slurm job {t.run['job']} on {client.name if client else '?'}. It loses its place in the queue "
-        "and the time it used. Files already copied stay.\n\nContinue submits a new job, which waits in the queue again.",
-        "Pause", variant="warning"), lambda ok: self.manager.pause(t) if ok else None)
+    client = self.manager.client_cluster(t)
+    question = TL.pause_question(t, client.name if client else "")
+    if question is not None:
+      title, message, label = question
+      self.app.push_screen(ConfirmScreen(title, message, label, variant="warning"), lambda ok: self.manager.pause(t) if ok else None)
       return
     self.manager.pause(t)
 
@@ -2223,12 +1724,16 @@ class TransfersBase(SplitScreen):
   def can_continue(t):
     """Only a paused transfer continues (the run goes on where it stopped); one that ended runs
     anew with Run now"""
-    return t.state == "paused"
+    return TL.can_continue(t)
 
   def run_now(self, t):
-    if t.active or t.state == "waiting":
+    if not TL.can_run_now(t):
       return
-    if t.route in DIRECT and M.login_of(t) == "you" and t.runs_on != "job": # (your login: open first, then the run)
+    why = TL.run_refusal(t, t.id in self.manager.verifying) # (before your login is opened for it)
+    if why:
+      self.app.notify(why, title=t.name, severity="warning")
+      return
+    if TL.needs_login(t): # (your login: open first, then the run)
       self.with_login(t, lambda: self.manager.run_now(t))
       return
     self.manager.run_now(t)
@@ -2245,71 +1750,32 @@ class TransfersBase(SplitScreen):
     self.manager.login_state(t, known)
 
   def edit(self, t):
-    if t.active:
-      self.app.notify("pause it first: a running transfer cannot be changed", title=t.name, severity="warning")
+    why = TL.edit_refusal(t, t.id in self.manager.checking, t.id in self.manager.verifying)
+    if why:
+      self.app.notify(why, title=t.name, severity="warning")
       return
     self.app.edit_transfer(t)
 
   def delete(self, t):
-    if t.active:
-      self.app.notify("pause it first", title=t.name, severity="warning")
+    why = TL.delete_refusal(t, t.id in self.manager.checking, t.id in self.manager.verifying)
+    if why:
+      self.app.notify(why, title=t.name, severity="warning")
       return
-    self.app.push_screen(ConfirmScreen("Delete the transfer?", f"{t.name}: its settings and its history go away. The files "
-                                       "on both sides stay as they are.", "Delete"),
-                         lambda ok: self.app.delete_transfer(t) if ok else None)
+    self.app.push_screen(ConfirmScreen(*TL.delete_question(t)), lambda ok: self.app.delete_transfer(t) if ok else None)
 
-def short_path(path, width=34):
-  """A long path shortened in its middle, at its slashes: /very/long/…/in/its/path (its start and its end stay)"""
-  from rich.cells import cell_len
-  if cell_len(path) <= width:
-    return path
-  parts = path.split("/")
-  tail, head = [], []
-  room = width - 2 # (the "/…" between)
-  for part in reversed(parts[1:]): # (the end first: the name says most; then as much of the start as fits)
-    if cell_len("/".join([part, *tail])) > room * 0.6 and tail:
-      break
-    tail.insert(0, part)
-  rest = room - cell_len("/".join(tail))
-  for part in parts[:len(parts) - len(tail)]:
-    if cell_len("/".join([*head, part])) > rest:
-      break
-    head.append(part)
-  out = "/".join(head) + "/…/" + "/".join(tail) if head and head != [""] else "…/" + "/".join(tail)
-  if cell_len(out) > width: # (one long name: its end)
-    out = "…" + path[-(width - 1):]
-  return out
+short_path = TV.short_path
 
 def end_text(cluster, name, paths, width=34):
   """A tab with its path (the first of several: +n) for the list"""
-  first = paths[0] if paths else ""
-  more = f" +{len(paths) - 1}" if len(paths) > 1 else ""
-  return Text.assemble(dot(cluster), f" {name}:", (short_path(first, width - len(more)), "cyan"), (more, "dim"))
+  return text_of(TV.end_parts(TV.end_data(cluster), name, paths, width))
 
-COLUMNS = [("name", "Name"), ("from", "From"), ("to", "To"), ("how", "Route"), ("state", "State"), ("progress", "Progress"),
-           ("rate", "Rate"), ("left", "Left"), ("when", "Last run")]
-# (sorting the list by a column: a click on its header; again: the other way. Under way first, then waiting, …)
-STATE_ORDER = ["running", "starting", "pausing", "queued", "checking", "waiting", "paused", "failed", "done-errors", "done", "new"]
-SORT_FIRST_DOWN = ("progress", "rate", "when") # (these first from the most: the fastest, the latest)
+# The list as data (its columns, its sort, its rows, its summary and note, what its actions ask and refuse) is decided in
+# slurp/transferlist.py, for the web UI too; here its table
+COLUMNS, STATE_ORDER, SORT_FIRST_DOWN = TL.COLUMNS, TL.STATE_ORDER, TL.SORT_FIRST_DOWN
 
-def sort_key(column, manager):
+def sort_key(column, manager=None):
   """The key of a transfer for sorting the list by a column"""
-  def percent(t):
-    p = shown_percent(t)
-    return -1 if p is None else p
-  keys = {
-    "name": lambda t: t.name.lower(),
-    "from": lambda t: (t.source_name.lower(), (t.source.get("paths") or [""])[0]),
-    "to": lambda t: (t.dest_name.lower(), t.dest.get("path", "")),
-    "how": lambda t: route_text(t).lower(),
-    "state": lambda t: STATE_ORDER.index(t.state) if t.state in STATE_ORDER else len(STATE_ORDER),
-    "progress": percent,
-    "rate": lambda t: (t.progress.get("rate") or 0) if t.state == "running" else 0,
-    "left": lambda t: t.progress.get("eta") if t.state == "running" and t.progress.get("eta") else float("inf"),
-    "when": lambda t: t.runs[-1]["ended"] if t.runs else 0,
-  }
-  key = keys.get(column, lambda t: t.created)
-  return lambda t: (key(t), t.created) # (equal: in the order they were made)
+  return TL.sort_key(column)
 
 class TransfersScreen(TransfersBase):
   """The list of transfers: the first subtab of the Transfers tab"""
@@ -2346,41 +1812,29 @@ class TransfersScreen(TransfersBase):
     table = self.query_one("#xfer-list", ClickTable)
     transfers = self.manager.transfers
     column, reverse = self.list_order()
-    shown_order = sorted(transfers, key=sort_key(column, self.manager), reverse=reverse) if column else list(transfers)
     self.mark_sort_column(table, column, reverse)
+    ends = lambda t: tuple(TV.end_data(c) for c in self.manager.ends(t))
     rows = []
-    for t in shown_order:
-      src, dst = self.manager.ends(t)
-      p = t.progress
-      shown = shown_percent(t)
-      last = t.runs[-1] if t.runs else None
-      when = f"{when_text(last['ended'])} {M.STATES.get(last['result'], last['result'])}" if last else ""
-      rows.append((t.id, [Text(t.name, style="bold"), end_text(src, t.source_name, t.source.get("paths", [])),
-                          end_text(dst, t.dest_name, [t.dest.get("path", "")]), route_text(t), state_text(t),
-                          Text(f"{self.app.spinner()} comparing", style="yellow") if t.state == "running" and p.get("phase") == "comparing"
-                          else bar(shown) if shown is not None else "",
-                          rate_text(p.get("rate")) if t.state == "running" else "",
-                          P.duration(p.get("eta")) if t.state == "running" and p.get("eta") else "", when]))
+    for row in TL.list_rows(transfers, ends, (column, reverse)):
+      progress = (Text(f"{self.app.spinner()} comparing", style="yellow") if row["comparing"] else
+                  bar(row["progress"]) if row["progress"] is not None else "")
+      rows.append((row["id"], [text_of(row["name"]), text_of(row["from"]), text_of(row["to"]), row["how"], text_of(row["state"]), progress,
+                               row["rate"], row["left"], row["when"]]))
     fill_table(table, rows)
-    running = sum(t.state == "running" for t in transfers)
-    self.query_one("#xfer-summary", Static).update(
-      f"{len(transfers)} transfer{'s' if len(transfers) != 1 else ''}" + (f", {running} running" if running else "")
-      + " · Enter: its details · p pause, c continue, s run now, e edit, Del delete")
+    self.query_one("#xfer-summary", Static).update(TL.summary(transfers))
     self.show_note()
 
   def list_order(self):
     """(column, reverse) the list is sorted by (no column: in the order the transfers were made); kept for the next start"""
     order = getattr(self.app, "transfer_sort", None)
     if order is None:
-      from ...config import load_config
-      saved = load_config().get("transfer_sort") or {}
-      order = self.app.transfer_sort = (saved.get("column") or "", bool(saved.get("reverse")))
+      order = self.app.transfer_sort = TL.kept_sort()
     return order
 
   def mark_sort_column(self, table, column, reverse):
     """▲ (ascending) or ▼ (descending) after the label of the column it is sorted by"""
     for key, col in table.columns.items():
-      label = dict(COLUMNS).get(key.value, str(col.label)) + ((" ▼" if reverse else " ▲") if key.value == column else "")
+      label = TL.header_label(key.value, dict(COLUMNS).get(key.value, str(col.label)), column, reverse)
       if str(col.label) != label:
         col.label = Text(label)
         col.content_width = max(col.content_width, len(label))
@@ -2389,24 +1843,13 @@ class TransfersScreen(TransfersBase):
   def header_clicked(self, event):
     """A click on a column's header: sorted by it; again: the other way"""
     event.stop()
-    column, reverse = self.list_order()
-    key = event.column_key.value
-    self.app.transfer_sort = (key, not reverse) if key == column else (key, key in SORT_FIRST_DOWN)
+    self.app.transfer_sort = TL.next_sort(event.column_key.value, self.list_order())
     from ...config import update_config
     update_config(transfer_sort={"column": self.app.transfer_sort[0], "reverse": self.app.transfer_sort[1]})
     self.refresh_view()
 
   def show_note(self):
-    t = self.current()
-    note = self.query_one("#xfer-note", Static)
-    if t is None:
-      note.update(Text("No transfers. New transfer sets one up: from one tab to another, checked first, with an estimate.", style="dim"))
-      return
-    text = Text.assemble((t.name, "bold"), ": ", state_text(t))
-    if t.message:
-      text.append(f" · {t.message}")
-    text.append(f"\n{t.source_name}:{', '.join(t.source.get('paths', []))}  →  {t.dest_name}:{t.dest.get('path', '')}", style="dim")
-    note.update(text)
+    self.query_one("#xfer-note", Static).update(text_of(TL.note_parts(self.current())))
 
   def current(self):
     table = self.query_one("#xfer-list", ClickTable)
@@ -2464,7 +1907,8 @@ class TransfersScreen(TransfersBase):
 
 class TransferScreen(TransfersBase):
   """A transfer: its state, route, progress (a bar, the rate over time), what happens if slurp closes,
-  the errors of its last run, its runs, its check and its log"""
+  the errors of its last run, its runs, its check and its log (what it says, when a button shows and what its tooltip
+  says: slurp/transferview.py, for the web UI's view too)"""
   DEFAULT_CSS = """
   #xd-body { height: 1fr; padding: 0 1; }
   #xd-body Static { height: auto; }
@@ -2489,7 +1933,6 @@ class TransferScreen(TransfersBase):
   def __init__(self, tid):
     super().__init__()
     self.tid = tid
-    self.verifying = set() # (ids whose Verify goes on)
 
   def reloaded_transfers(self):
     return [self.transfer] if self.transfer is not None else []
@@ -2499,6 +1942,7 @@ class TransferScreen(TransfersBase):
     return self.manager.get(self.tid)
 
   def compose_left(self):
+    tip = lambda name: TV.tip(name, keys=True)
     with VerticalScroll(id="xd-body"):
       yield Static(id="xd-status")
       yield Static(id="xd-head")
@@ -2512,21 +1956,17 @@ class TransferScreen(TransfersBase):
       yield Static(id="xd-route")
       yield Static(id="xd-sync")
       with Horizontal(id="xd-actions"):
-        yield Button(icons.label("suspended", "Pause"), id="xd-pause", variant="warning", compact=True, tooltip="stop the run; Continue goes on (p)")
-        yield Button(icons.label("running", "Continue"), id="xd-resume", variant="primary", compact=True, tooltip="a new run: it goes on where it stopped (c)")
-        yield Button(icons.label("reload", "Run now"), id="xd-run", compact=True, tooltip="a run now (s): when its endpoints are connected")
-        yield Button(icons.label("connect", "Establish connection"), id="xd-login", variant="primary", compact=True,
-                     tooltip="your login to the other cluster, in a terminal (a password, a code): Run now does it first if needed")
-        yield Button(icons.label("disconnect", "Disconnect"), id="xd-logout", compact=True, tooltip="close your login to the other cluster")
-        yield Button(icons.label("edit", "Edit…"), id="xd-edit", compact=True, tooltip="its settings, in the wizard (e)")
-        yield Button(icons.label("jobs", "Its job"), id="xd-job", compact=True, tooltip="the job window of its transfer job")
-        yield Button(icons.label("reload", "Reload"), id="xd-reload", classes="xfer-reload", compact=True,
-                     tooltip="ask again now: its run on the cluster or at Globus, its endpoints (r)")
-        yield Button(icons.label("check", "Verify"), id="xd-verify", compact=True,
-                     tooltip="rclone check: is everything of the sources on the destination, the same? (it copies nothing)")
-        yield Button(icons.label("copy", "Copy as a command"), id="xd-copy", compact=True,
-                     tooltip="the command of a run, to put into scrontab or cron by hand")
-        yield Button(icons.label("cancel_job", "Delete"), id="xd-delete", variant="error", compact=True, tooltip="its settings and history (not the files)")
+        yield Button(icons.label("suspended", "Pause"), id="xd-pause", variant="warning", compact=True, tooltip=tip("pause"))
+        yield Button(icons.label("running", "Continue"), id="xd-resume", variant="primary", compact=True, tooltip=tip("resume"))
+        yield Button(icons.label("reload", "Run now"), id="xd-run", compact=True, tooltip=f"{tip('run')}: when its endpoints are connected")
+        yield Button(icons.label("connect", "Establish connection"), id="xd-login", variant="primary", compact=True, tooltip=tip("login"))
+        yield Button(icons.label("disconnect", "Disconnect"), id="xd-logout", compact=True, tooltip=tip("logout"))
+        yield Button(icons.label("edit", "Edit…"), id="xd-edit", compact=True, tooltip=tip("edit"))
+        yield Button(icons.label("jobs", "Its job"), id="xd-job", compact=True, tooltip=tip("job"))
+        yield Button(icons.label("reload", "Reload"), id="xd-reload", classes="xfer-reload", compact=True, tooltip=tip("reload"))
+        yield Button(icons.label("check", "Verify"), id="xd-verify", compact=True, tooltip=tip("verify"))
+        yield Button(icons.label("copy", "Copy as a command"), id="xd-copy", compact=True, tooltip=tip("copy"))
+        yield Button(icons.label("cancel_job", "Delete"), id="xd-delete", variant="error", compact=True, tooltip=tip("delete"))
       with Horizontal(id="xd-progress-row"): # (as the job window's progress: its bar, then the words)
         yield ProgressBar(total=100, show_eta=False, id="xd-bar")
         yield Static(id="xd-progress")
@@ -2538,11 +1978,10 @@ class TransferScreen(TransfersBase):
       yield Static("Errors of the last run", classes="section", id="xd-errors-title")
       yield Static(id="xd-errors")
       yield Static("Runs", classes="section")
-      yield Button("", id="xd-runs", compact=True, tooltip="all its runs: when, how long, how they ended (a click on one: its details)")
+      yield Button("", id="xd-runs", compact=True, tooltip=tip("runs"))
       yield Static("The check", classes="section")
       with Horizontal(id="xd-check-bar"):
-        yield Button(icons.label("reload", "Check again"), id="xd-recheck", compact=True,
-                     tooltip="check it again as it is set up: what remains (in sync?), both sides, the routes and their speed")
+        yield Button(icons.label("reload", "Check again"), id="xd-recheck", compact=True, tooltip=tip("recheck"))
       yield Static(id="xd-check")
       yield Static("Log", classes="section")
       yield Static(id="xd-log")
@@ -2561,14 +2000,11 @@ class TransferScreen(TransfersBase):
     t = self.transfer
     q = self.query_one
     if t is None:
-      q("#xd-head", Static).update(Text("This transfer was deleted.", style="dim"))
+      q("#xd-head", Static).update(Text(TV.DELETED, style="dim"))
       q("#xd-actions", Horizontal).display = False
       return
     src, dst = self.manager.ends(t)
-    head = Text.assemble((t.name, "bold"), "  ", state_text(t))
-    if t.message:
-      head.append(f" · {t.message}")
-    q("#xd-head", Static).update(head)
+    q("#xd-head", Static).update(text_of(TV.head_parts(t)))
     status = q("#xd-status", Static)
     status.update(status_text(t, self.manager, self.app.spinner()))
     status.styles.border = ("round", STATUS_BORDER.get(t.state, "grey"))
@@ -2580,113 +2016,50 @@ class TransferScreen(TransfersBase):
     route = flow_diagram(t.route, t.runs_on, src, dst, t.source_name, t.dest_name, t.run.get("job", ""),
                          moving=self.frame if t.state == "running" else None, src_kind=kind(t.source), dst_kind=kind(t.dest),
                          login=login, scope=RN.key_scope(t, t.route) if login == "key" and rr else None)
-    route.append(f"\n{M.ROUTES.get(t.route, t.route)}, {M.RUNS_ON.get(t.runs_on, t.runs_on)}", style="dim")
-    if t.run.get("job"):
-      route.append(f", job {t.run['job']}", style="dim")
-    if t.run.get("task"):
-      route.append(f", task {t.run['task']}", style="dim")
-    if t.route in ("globus", "rclone-cluster"):
-      route.append(" · not through this machine", style="dim")
-    if t.secrets_to:
-      tab = next(iter(t.secrets_to))
-      route.append(f"\nthe secrets of the endpoint go to {tab} for each run (read and deleted when it starts)", style="yellow")
-    self.show_login(t, route)
+    your_login = self.show_login(t)
+    for words, style in [*TV.route_lines(t), *([your_login["line"]] if your_login["line"] else [])]:
+      route.append(f"\n{words}", style=style)
     q("#xd-route", Static).update(route)
     for side in ("src", "dst"):
       self.show_end(t, side)
-    q("#xd-pause", Button).display = t.active or t.state == "waiting"
-    q("#xd-resume", Button).display = self.can_continue(t)
-    run = q("#xd-run", Button)
-    run.display = not t.active and t.state != "waiting"
-    waits_for = self.waits_for(t)
-    run.disabled = bool(waits_for) # (Run now: when every endpoint the mover needs is connected)
-    run.tooltip = ("first " + " and ".join(waits_for)) if waits_for else "a run now (s)"
-    q("#xd-job", Button).display = bool(t.run.get("job") or (t.runs and t.runs[-1].get("job")))
-    verify = q("#xd-verify", Button)
-    verify.display = t.route == "rclone-here"
-    verify.disabled = t.active or t.id in self.verifying or bool(waits_for)
-    p = t.progress
-    lines = Text()
+    waits_for = self.waits_for(t) # (Run now: when every endpoint the mover needs is connected)
+    checking = t.id in self.manager.checking
+    rules = TV.buttons(t, waits_for, checking, t.id in self.manager.verifying, your_login) # (verifying: the manager's, whichever view started it)
+    for name in ("pause", "resume", "run", "login", "logout", "job", "verify"):
+      q(f"#xd-{name}", Button).display = rules[name]["shown"]
+    for name in ("resume", "run", "verify", "runs", "recheck"):
+      q(f"#xd-{name}", Button).disabled = not rules[name]["enabled"]
+    for name in ("resume", "run"): # (what it waits for; else what it does, with its key)
+      q(f"#xd-{name}", Button).tooltip = TV.tip(name, keys=True) if rules[name]["enabled"] else rules[name]["tip"]
+    q("#xd-recheck", Button).tooltip = rules["recheck"]["tip"]
+    percent, words = TV.progress_view(t)
     progress_bar = q("#xd-bar", ProgressBar)
-    percent = shown_percent(t) if t.state == "done" else p.get("percent")
     progress_bar.display = percent is not None
     if percent is not None:
-      progress_bar.update(total=100, progress=max(0.0, min(100.0, percent)))
-    if p.get("percent") is not None or p.get("bytes") or t.state == "done":
-      total = p.get("total")
-      lines.append(f"{human(p.get('bytes'))}" + (f" of {human(total)}" if total else ""))
-      if t.state == "running":
-        if p.get("rate"):
-          lines.append(f" · {rate_text(p['rate'])}")
-        if p.get("transport") and t.route == "relay":
-          lines.append(f" (through slurp {rate_text(p['transport'])})", style="dim")
-        if p.get("eta"):
-          lines.append(f" · {P.duration(p['eta'])} left", style="bold")
-      files = p.get("files") or 0
-      if files or p.get("files_total"):
-        lines.append(f" · {files} files" + (f" of {p['files_total']}" if p.get("files_total") else ""))
-      if p.get("errors"):
-        lines.append(f" · {p['errors']} errors", style="yellow")
-    elif t.plan.get("remaining_bytes") is not None:
-      lines.append(f"To copy: {human(t.plan['remaining_bytes'])} in {t.plan.get('remaining_files', '?')} files (at the check)", style="dim")
-    q("#xd-progress", Static).update(lines)
-    if t.state == "running" and p.get("phase") == "comparing":
-      started = t.run.get("started") or time.time()
-      words = "rsync compares the files of both sides" + (
-        f" by their contents (checksums): it reads all {human(t.plan.get('total_bytes'))} on both sides, also when "
-        "nothing changed" if t.options.get("checksum") else "")
-      seconds = P.checksum_seconds(t.plan.get("total_bytes"), (t.plan.get("routes", {}).get(t.route) or {}).get("rate")) if t.options.get("checksum") else None
-      q("#xd-current", Static).update(Text(f"{self.app.spinner()} {words}; for {P.duration(time.time() - started)}"
-                                           + (f" (about {P.duration(seconds)} expected)" if seconds else "")
-                                           + ". Progress comes with the files it copies.", style="yellow"))
-    else:
-      q("#xd-current", Static).update(Text(f"now: {p['current']}", style="dim") if t.state == "running" and p.get("current") else "")
-    q("#xd-rate", TimePlot).set_data(rates(p.get("history") or []))
-    client = dst if client_side(t.route) == "dest" else src
+      progress_bar.update(total=100, progress=percent)
+    q("#xd-progress", Static).update(text_of(words))
+    q("#xd-current", Static).update(text_of(TV.current_parts(t, self.app.spinner())) or "")
+    q("#xd-rate", TimePlot).set_data(rates(t.progress.get("history") or []))
+    client = self.manager.client_cluster(t)
     q("#xd-closes", Static).update(if_slurp_closes(t, client.name if client else "", t.run.get("host", ""), site_of(client)))
-    errors = t.errors or []
-    q("#xd-errors-title", Static).display = q("#xd-errors", Static).display = bool(errors)
-    q("#xd-errors", Static).update(Text("\n".join(errors[-30:]), style="yellow"))
+    q("#xd-errors-title", Static).display = q("#xd-errors", Static).display = bool(t.errors)
+    q("#xd-errors", Static).update(Text(TV.errors_text(t), style="yellow"))
     q("#xd-runs", Button).label = runs_label(t)
-    q("#xd-runs", Button).disabled = not t.runs
-
-    checking = t.id in self.manager.checking
     q("#xd-sync", Static).update(sync_text(t, checking, self.app.spinner()))
-    recheck = q("#xd-recheck", Button)
-    recheck.disabled = checking or t.active
-    recheck.tooltip = ("a run is under way: after it" if t.active else "checking …" if checking else
-                       "check it again as it is set up: what remains (in sync?), both sides, the routes and their speed")
-    check = plan_text(t.plan, self.app.spinner() if checking else "") if t.plan.get("steps") else Text("no check", style="dim")
-    if t.plan.get("ended") and not checking:
-      check.append(f" checked {when_text(t.plan['ended'])}\n", style="dim")
-    if t.plan.get("routes"):
-      check.append_text(routes_text(t.plan))
-    q("#xd-check", Static).update(check)
-    q("#xd-log", Static).update(Text("\n".join(f"{datetime.fromtimestamp(ts).strftime('%m-%d %H:%M:%S')}  {text}" for ts, text in t.log[-25:]), style="dim"))
+    q("#xd-check", Static).update(text_of(TV.check_parts(t, checking, self.app.spinner())))
+    q("#xd-log", Static).update(Text(TV.log_text(t), style="dim"))
 
-  def show_login(self, t, route):
-    """Your login of a direct route: open or not (asked every 20 s), its buttons; under the flow"""
-    q = self.query_one
-    you = t.route in DIRECT and M.login_of(t) == "you" and t.runs_on != "job"
+  def show_login(self, t):
+    """Your login of a direct route: open or not (asked every 20 s), its buttons -> transferview.your_login's answer
+    (its line under the flow)"""
     known = self.manager.logins.get(t.id)
-    if you and (known is None or time.monotonic() - known[1] > 20) and not getattr(self, "asking_login", False):
+    if TL.needs_login(t) and (known is None or time.monotonic() - known[1] > 20) and not getattr(self, "asking_login", False):
       self.asking_login = True
       def got(_):
         self.asking_login = False
         self.refresh_view()
       self.manager.login_state(t, got)
-    state = known[0] if known else (None, "")
-    q("#xd-login", Button).display = you and state[0] is not True
-    q("#xd-logout", Button).display = you and state[0] is True
-    if not you:
-      return
-    client, server = (t.source_name, t.dest_name) if t.route == "direct-push" else (t.dest_name, t.source_name)
-    if state[0]:
-      route.append(f"\nyour login {client} → {server}: open on {state[1] or client} (until {RN.PERSIST} unused)", style="green")
-    elif state[0] is False:
-      route.append(f"\nyour login {client} → {server}: not open · Establish connection (Run now does it first)", style="yellow")
-    else:
-      route.append(f"\nyour login {client} → {server}: " + (f"not known ({state[1][:80]})" if state[1] else "asking …"), style="dim")
+    return TV.your_login(t, known)
 
   def end(self, t, side):
     """The endpoint of a side ("src", "dst") as it is now"""
@@ -2694,47 +2067,31 @@ class TransferScreen(TransfersBase):
     return E.resolve(self.app, m.endpoint_store, t.source if side == "src" else t.dest, m.endpoint_status)
 
   def waits_for(self, t):
-    """What Run now waits for, in words ("connect jedi", "log in to Globus"); a Globus transfer needs no tab"""
+    """What Run now waits for, in words ("connect jedi", "log in to Globus"); a Globus transfer needs no tab. An
+    endpoint its run needs that was not tested in this session is tested once"""
     ends = [self.end(t, "src"), self.end(t, "dst")]
-    if t.route in ("rclone-here", "rclone-cluster"):
-      out = []
-      for e in ends:
-        if e.kind in E.RCLONE_KINDS and not e.connected:
-          self.manager.ensure_tested(e)
-          out.append(f"{e.name}: {e.words} (Edit…)" if e.state == "not set up" else f"connect {e.name}")
-        elif e.kind == "tab" and not e.connected: # (rclone here reaches a tab over its SSH session: it too)
-          out.append(f"connect {e.name}")
-      if t.route == "rclone-cluster" and not self.manager.secrets_agreed(t):
-        out.append("agree to send the secrets of the endpoint to the cluster (Edit…, Route)")
-      return out
+    logged_in = True
     if t.route == "globus":
       from ...transfer import globus as G
-      out = [] if G.logged_in() else ["log in to Globus"]
-      for e in ends:
-        if e.kind == "globus" and not e.connected and G.logged_in():
-          self.manager.ensure_tested(e)
-          out.append(f"connect {e.name}" if e.state not in ("expired", "needs consent") else f"log in to Globus again ({e.name}: {e.state})")
-      return out
-    return [f"connect {e.name}" for e in ends if not e.connected]
+      logged_in = G.logged_in()
+    for e in ends:
+      if not e.connected and (t.route in ("rclone-here", "rclone-cluster") and e.kind in E.RCLONE_KINDS
+                              or t.route == "globus" and e.kind == "globus" and logged_in):
+        self.manager.ensure_tested(e)
+    return TV.waits_for(t, [as_data(e) for e in ends], t.route != "rclone-cluster" or self.manager.secrets_agreed(t), logged_in)
 
   def show_end(self, t, side):
     """The card of an endpoint: what it is, its state, its paths (links: a click opens one in its tab), and the
     button that fits its state (Connect, Log in in its tab, Open its tab)"""
-    e = self.end(t, side)
-    text = Text.assemble(("Source" if side == "src" else "Destination", "bold"), "  ", endpoint_state_text(e), "\n",
-                         (e.name, "bold"), f" ({E.KINDS.get(e.kind, e.kind)})", (f" · {e.where}" if e.where and e.kind != "local" else "", "dim"), "\n")
-    if t.route == "globus" and e.is_tab:
-      text.append("Globus moves it (the tab need not be connected)\n", style="cyan")
-    rows = [(p, i) for i, p in enumerate(t.source.get("paths", []))] if side == "src" else [(t.dest.get("path", ""), -1)]
-    for path, i in rows:
+    e = as_data(self.end(t, side))
+    text = text_of(TV.card_parts(t, side, e))
+    for path, i in TV.card_paths(t, side):
       text.append(path, style=Style(underline=True) + Style.from_meta({"@click": f"screen.open_end({i})"}))
       text.append("\n")
     self.query_one(f"#xd-{side}-end", Static).update(text)
     button = self.query_one(f"#xd-{side}-connect", Button)
-    label = {"not connected": "Connect", "needs you": "Log in in its tab", "tab not open": "Open its tab",
-             "not set up": "Log in" if e.kind == "globus" else "Edit…", "failed": "Connect", "expired": "Log in",
-             "needs consent": "Log in"}.get(e.state)
-    button.display = label is not None and e.kind != "local" and not (t.route == "globus" and e.is_tab)
+    label = TV.card_button(t, e)
+    button.display = label is not None
     if label and str(button.label) != icons.label("connect", label):
       button.label = icons.label("connect", label)
 
@@ -2743,7 +2100,7 @@ class TransferScreen(TransfersBase):
     e = self.end(t, side)
     ref = t.source if side == "src" else t.dest
     if e.state == "tab not open":
-      tab = ref.get("tab") or {}
+      tab = ref.get("tab") or {"destination": E.ref_id(ref)[4:]} # (an end without its tab's reference: its destination, not this machine)
       before = {"pre_login": tab.get("pre_login", ""), "pre_login_fallback": tab.get("pre_login_fallback", False)}
       self.app.add_cluster({"ssh": tab["ssh"], **before} if tab.get("ssh") else {"destination": tab.get("destination") or "", **before})
       return
@@ -2753,34 +2110,26 @@ class TransferScreen(TransfersBase):
       self.app.connect_endpoint(e)
 
   def action_open_end(self, index):
-    """A source (index) or the destination (-1), opened in the tab of its cluster"""
+    """A source (index) or the destination (-1), opened in the tab of its cluster (transferview.path_target: an S3,
+    SMB or WebDAV endpoint: its address, to copy; a Globus collection: its folder in Globus's web app)"""
     t = self.transfer
     if t is None:
       return
     src, dst = self.manager.ends(t)
-    if index < 0:
-      cluster, path = dst, t.dest.get("path", "")
+    cluster = dst if index < 0 else src
+    d = self.manager.endpoint_store.get(E.ref_id(t.dest if index < 0 else t.source))
+    target = TV.path_target(t, index, d.kind if d is not None else "", d.settings if d is not None else None, cluster is not None)
+    if target is None:
+      return
+    how, what = target
+    if how == "copy":
+      copy_text(self.app, what, "its address")
+    elif how == "url":
+      self.app.open_url(what)
+    elif how == "closed":
+      self.app.notify(TV.tab_closed(what), title=t.name, severity="warning")
     else:
-      paths = t.source.get("paths", [])
-      if index >= len(paths):
-        return
-      cluster, path = src, R.braces(paths[index])[0] # (braces: the first of its paths)
-    ref = t.dest if index < 0 else t.source
-    d = self.manager.endpoint_store.get(E.ref_id(ref))
-    if d is not None and d.kind in E.RCLONE_KINDS: # (S3, SMB, WebDAV: its address, to copy)
-      from ...transfer import rclone as RC
-      copy_text(self.app, RC.address(d, path), "its address")
-      return
-    if E.is_globus(self.manager.endpoint_store, ref): # (a Globus collection: its folder in Globus's web app)
-      from urllib.parse import quote
-      cid = E.collection_of(self.manager.endpoint_store, ref)[0]
-      folder = path if index < 0 else os.path.dirname(path.rstrip("/")) # (a source: the folder it is in)
-      self.app.open_url(f"https://app.globus.org/file-manager?origin_id={cid}&origin_path={quote(folder or '/~/')}")
-      return
-    if cluster is None:
-      self.app.notify(f"the tab {t.dest_name if index < 0 else t.source_name} is not open", title=t.name, severity="warning")
-      return
-    self.app.open_transfer_path(cluster, path, [t.name])
+      self.app.open_transfer_path(cluster, what, [t.name])
 
   @on(Button.Pressed)
   def pressed(self, event):
@@ -2802,16 +2151,8 @@ class TransferScreen(TransfersBase):
     elif bid in ("xd-src-connect", "xd-dst-connect"):
       self.connect_end(t, bid.split("-")[1])
     elif bid == "xd-verify":
-      self.verifying.add(t.id)
-      t.event("verifying (rclone check) …")
+      self.manager.verify_now(t)
       self.refresh_view()
-      def verified(result):
-        ok, words = result
-        self.verifying.discard(t.id)
-        t.event(f"verified: {words}")
-        self.manager.changed(t)
-        self.app.notify(words, title=f"{t.name}: Verify", severity="information" if ok else "warning", timeout=10)
-      self.manager.verify(t, verified)
     elif bid == "xd-copy":
       in_background(self, lambda: self.manager.command_text(t), lambda text: text and copy_text(self.app, text, "the command"),
                     group="xd-copy", name="the command of the transfer", connection=None)
@@ -2843,60 +2184,19 @@ class TransferScreen(TransfersBase):
     if self.transfer is not None:
       self.edit(self.transfer)
 
-def sync_state(t):
-  """In sync? From the newer of the last check and the last run that ended well: ("yes" | "no" | "unknown", words)"""
-  plan = t.plan or {}
-  checked = plan.get("done") and plan.get("remaining_bytes") is not None and not plan.get("error")
-  checked_at = plan.get("ended") or plan.get("started") or 0
-  last = next((r for r in reversed(t.runs) if r["result"] in ("done", "done-errors")), None)
-  if last is not None and (not checked or last["ended"] >= checked_at):
-    if last["result"] == "done":
-      return "yes", f"as of the last run ({when_text(last['ended'])}): it copied all there was"
-    return "no", (f"the last run ({when_text(last['ended'])}) could not copy {last.get('error_count') or 'some'} "
-                  "files (its errors)")
-  if checked:
-    files, size = plan.get("remaining_files") or 0, plan.get("remaining_bytes") or 0
-    if not files and not size:
-      return "yes", f"as of the check ({when_text(checked_at)}): nothing to copy"
-    return "no", f"as of the check ({when_text(checked_at)}): {human(size)} in {files} file{'s' if files != 1 else ''} to copy"
-  return "unknown", "not checked yet, and no run ended well: Check again (below) finds out"
+def as_data(e):
+  """An endpoint of the moment (endpoints.resolve) as transferview's functions take it"""
+  return {"name": e.name, "kind": e.kind, "where": e.where, "state": e.state, "words": e.words, "connected": e.connected, "is_tab": e.is_tab}
 
-SYNC_LOOK = {"yes": ("● in sync", "bold green"), "no": ("● not in sync", "bold yellow"), "unknown": ("○ in sync?", "bold dim")}
+# (a transfer's view, its runs: what they say is slurp/transferview.py's, for the web UI too; here its names, as Rich Text)
+sync_state, SYNC_LOOK, STATUS_BORDER = TV.sync_state, TV.SYNC_LOOK, TV.STATUS_BORDER
 
 def sync_text(t, checking=False, spinner=""):
-  if checking:
-    return Text.assemble((f"{spinner} checking …", "bold cyan"), "  what remains, both sides, the routes", style="")
-  state, words = sync_state(t)
-  mark, style = SYNC_LOOK[state]
-  return Text.assemble((mark, style), f"  {words}" + ("; the source may have changed since" if state == "yes" else ""))
-
-STATUS_BORDER = {"running": "green", "starting": "green", "queued": "cyan", "checking": "cyan",
-                 "waiting": "yellow", "pausing": "yellow", "paused": "yellow", "done": "green", "done-errors": "orange",
-                 "failed": "red", "new": "grey"}
+  return text_of(TV.sync_parts(t, checking, spinner))
 
 def status_text(t, manager, spinner=""):
   """The state of a transfer in big, with what it means now"""
-  p = t.progress or {}
-  mark = icons.icon(STATE_ICONS.get(t.state, "")) or "●"
-  word = M.STATES.get(t.state, t.state).upper()
-  last = t.runs[-1] if t.runs else None
-  if t.state == "running":
-    if p.get("phase") == "comparing":
-      more = f"{spinner} comparing the files of both sides"
-    else:
-      more = (f"{p['percent']:.0f} %" if p.get("percent") is not None else "") + (f" · {rate_text(p.get('rate'))}" if p.get("rate") else "") + (
-        f" · {P.duration(p['eta'])} left" if p.get("eta") else "")
-  elif t.state in ("starting", "pausing", "checking"):
-    more = f"{spinner} {t.message}" if t.message else spinner
-  elif t.state == "paused":
-    more = "Continue goes on where it stopped" + (f" ({t.message})" if t.message and t.message != "paused" else "")
-  elif t.state in ("done", "done-errors", "failed"):
-    more = (f"{when_text(last['ended'])}" if last else "") + (f": {t.message}" if t.message else "")
-  elif t.state == "new":
-    more = t.message or "Run now starts it"
-  else: # (queued, waiting)
-    more = t.message
-  return Text.assemble((f"{mark} {word}", STATE_STYLES.get(t.state, "bold")), ("  " + more if more else "", ""))
+  return text_of(TV.status_parts(t, spinner), lambda name: icons.icon(name) or "●")
 
 def fill_table(table, rows):
   """Show rows ([(key, [cells])]) in a table that is refreshed while it is looked at: the same rows, new values: the
@@ -2930,28 +2230,7 @@ def fill_table(table, rows):
     table.move_cursor(row=row, scroll=False)
   table.call_after_refresh(table.scroll_to, x, y, animate=False)
 
-def runs_label(t):
-  """The Runs field: how many times it ran, how they ended, the last one"""
-  if not t.runs:
-    return "never ran yet"
-  counts = {}
-  for r in t.runs:
-    counts[r["result"]] = counts.get(r["result"], 0) + 1
-  parts = ", ".join(f"{n} {M.STATES.get(k, k)}" for k, n in sorted(counts.items(), key=lambda kv: -kv[1]))
-  last = t.runs[-1]
-  shown = f" (the last {len(t.runs)}: {parts})" if t.run_count > len(t.runs) else f" ({parts})"
-  return (f"ran {t.run_count} time{'s' if t.run_count != 1 else ''}{shown} · last: {when_text(last['ended'])} "
-          f"{M.STATES.get(last['result'], last['result'])} · show all …")
-
-def took(r):
-  return P.duration(max(r["ended"] - r["started"], 0))
-
-def stamp(epoch):
-  return datetime.fromtimestamp(epoch).strftime("%Y-%m-%d %H:%M:%S") if epoch else "—"
-
-RUN_COLUMNS = [("n", "#"), ("started", "Started"), ("ended", "Ended"), ("took", "Took"), ("result", "Result"),
-               ("bytes", "Copied"), ("files", "Files"), ("rate", "Rate"), ("how", "Route"), ("where", "Job / host"),
-               ("message", "Message")]
+runs_label, took, stamp, RUN_COLUMNS, rates = TV.runs_label, TV.took, TV.stamp, TV.RUN_COLUMNS, TV.rates
 
 class TransferRunsScreen(TransfersBase):
   """The runs of a transfer, the last first: when, how long, how they ended, how much; a click on one: its details"""
@@ -2984,25 +2263,15 @@ class TransferRunsScreen(TransfersBase):
       return
     t = self.manager.get(self.tid)
     if t is None:
-      self.query_one("#xr-title", Static).update(Text("This transfer was deleted.", style="dim"))
+      self.query_one("#xr-title", Static).update(Text(TV.DELETED, style="dim"))
       return
-    self.query_one("#xr-title", Static).update(Text.assemble((t.name, "bold"), f": {runs_label(t).removesuffix(' · show all …')}"
-                                                             " · Enter or a click: the details of a run"))
+    self.query_one("#xr-title", Static).update(text_of(TV.runs_title(t)))
     keys = [str(r["started"]) for r in t.runs]
     if keys == self.shown_keys: # (only when the runs changed: the cursor stays)
       return
     self.shown_keys = keys
-    table = self.query_one("#xr-list", ClickTable)
-    first = t.run_count - len(t.runs) + 1
-    rows = []
-    for i, r in reversed(list(enumerate(t.runs))):
-      where = (f"job {r['job']}" if r.get("job") else "") or r.get("host", "")
-      rows.append((str(r["started"]), [str(r.get("number") or first + i), stamp(r["started"]), stamp(r["ended"]), took(r),
-                                       Text(M.STATES.get(r["result"], r["result"]), style=STATE_STYLES.get(r["result"], "")),
-                                       human(r.get("bytes")), str(r.get("files") or 0), rate_text(r.get("rate")),
-                                       how_text(r.get("route", ""), r.get("runs_on", ""), relayed(t) and r.get("route") == t.route),
-                                       where, (r.get("message") or "")[:80]]))
-    fill_table(table, rows)
+    fill_table(self.query_one("#xr-list", ClickTable),
+               [(row["key"], [Text(*row[key]) if key == "result" else row[key] for key, _ in RUN_COLUMNS]) for row in TV.run_rows(t)])
 
   @on(ClickTable.RowSelected, "#xr-list")
   def selected(self, event):
@@ -3033,7 +2302,7 @@ class TransferRunScreen(TransfersBase):
     with VerticalScroll(id="xu-body"):
       yield Static(id="xu-head")
       with Horizontal(id="xu-actions"):
-        yield Button(icons.label("jobs", "Its job"), id="xu-job", compact=True, tooltip="the job window of this run's transfer job")
+        yield Button(icons.label("jobs", "Its job"), id="xu-job", compact=True, tooltip=TV.tip("run-job"))
       yield Static(id="xu-facts")
       yield Static("rsync's statistics", classes="section")
       yield Static(id="xu-stats")
@@ -3044,8 +2313,7 @@ class TransferRunScreen(TransfersBase):
 
   def run_and_transfer(self):
     t = self.manager.get(self.tid)
-    r = next((r for r in (t.runs if t else []) if r["started"] == self.started), None)
-    return t, r
+    return t, TV.run_of(t, self.started)
 
   def refresh_view(self):
     if not self.is_mounted:
@@ -3053,56 +2321,25 @@ class TransferRunScreen(TransfersBase):
     t, r = self.run_and_transfer()
     q = self.query_one
     if r is None:
-      q("#xu-head", Static).update(Text("This run is no longer in the history.", style="dim"))
+      q("#xu-head", Static).update(Text(TV.RUN_GONE, style="dim"))
       return
-    head = Text.assemble((f"Run {r.get('number') or '?'} of {t.name}", "bold"), "  ",
-                         (M.STATES.get(r["result"], r["result"]), STATE_STYLES.get(r["result"], "")))
-    if r.get("message"):
-      head.append(f" · {r['message']}")
-    q("#xu-head", Static).update(head)
+    q("#xu-head", Static).update(text_of(TV.run_head(t, r)))
     q("#xu-job", Button).display = bool(r.get("job"))
     facts = Text()
-    def row(label, value, style=""):
+    for label, value, style in TV.run_facts(r):
       facts.append(f"{label:12}", style="bold")
       facts.append(f"{value}\n", style=style)
-    row("Started", stamp(r["started"]))
-    row("Ended", stamp(r["ended"]))
-    row("Took", took(r))
-    row("Copied", human(r.get("bytes")) + (f" of {human(r['total'])}" if r.get("total") else "") + f", {r.get('files') or 0} files"
-        + (f", {rate_text(r['rate'])} on average" if r.get("rate") else ""))
-    row("Route", f"{M.ROUTES.get(r.get('route'), r.get('route', ''))}, {M.RUNS_ON.get(r.get('runs_on'), r.get('runs_on', ''))}")
-    if r.get("job") or r.get("host"):
-      row("Ran on", ", ".join(x for x in (f"job {r['job']}" if r.get("job") else "", r.get("host", "")) if x))
-    if r.get("folder"):
-      row("Its folder", r["folder"], "dim")
-    if r.get("sources"):
-      row("From", ", ".join(r["sources"]))
-      row("Into", r.get("dest", ""))
-    ro = r.get("options") or {}
-    opts = [w for k, w in (("checksum", "checksums"), ("compress", "compressed"), ("temp_key", "temporary key")) if ro.get(k)]
-    if ro.get("login") in ("key", "you"):
-      opts.append({"key": "temporary key", "you": "your login"}[ro["login"]])
-    if (r.get("options") or {}).get("bwlimit"):
-      opts.append(f"at most {r['options']['bwlimit']} MB/s")
-    row("Options", ", ".join(opts) or "—")
     q("#xu-facts", Static).update(facts)
-    stats = r.get("stats") or {}
-    names = {"files": "files and folders", "transferred": "files copied", "created": "files created", "total_size": "total size",
-             "to_transfer": "size of the files copied", "literal": "data sent as is", "sent": "bytes sent", "received": "bytes received"}
-    text = Text()
-    for key, label in names.items():
-      if key in stats:
-        value = stats[key]
-        text.append(f"{label:26}", style="dim")
-        text.append((human(value) if key in ("total_size", "to_transfer", "literal", "sent", "received") else str(value)) + "\n")
-    q("#xu-stats", Static).update(text if stats else Text("none (it ended before rsync said them)", style="dim"))
-    errors = r.get("errors") or []
-    q("#xu-errors-title", Static).display = q("#xu-errors", Static).display = bool(errors or r.get("error_count"))
-    q("#xu-errors", Static).update(Text((f"{r.get('error_count')} errors" + (f", the first {len(errors)}:" if len(errors) < (r.get("error_count") or 0) else ":")
-                                         + "\n" + "\n".join(errors)), style="yellow"))
-    events = r.get("events") or []
-    q("#xu-events", Static).update(Text("\n".join(f"{stamp(ts)}  {words}" for ts, words in events), style="dim")
-                                   if events else Text("none", style="dim"))
+    stats = Text()
+    for label, value in TV.run_stats(r):
+      stats.append(f"{label:26}", style="dim")
+      stats.append(f"{value}\n")
+    q("#xu-stats", Static).update(stats if r.get("stats") else Text(TV.NO_STATS, style="dim"))
+    errors = TV.run_errors(r)
+    q("#xu-errors-title", Static).display = q("#xu-errors", Static).display = bool(errors)
+    q("#xu-errors", Static).update(Text(errors, style="yellow"))
+    events = TV.run_events(r)
+    q("#xu-events", Static).update(Text(events or "none", style="dim"))
 
   @on(Button.Pressed, "#xu-job")
   def job_pressed(self, event):
@@ -3114,25 +2351,13 @@ class TransferRunScreen(TransfersBase):
   def action_back(self):
     self.app.pop_screen()
 
-def rates(history):
-  """[(time, bytes per second)] from the progress history ([[time, bytes]])"""
-  out = []
-  for (t0, b0), (t1, b1) in zip(history, history[1:]):
-    if t1 > t0:
-      out.append((t1, max(b1 - b0, 0) / (t1 - t0)))
-  return out
-
 # ---- the endpoints: the second fixed subtab of the Transfers tab
-STATE_MARKS = {"connected": ("●", "green"), "connecting": ("◌", "yellow"), "needs you": ("◌", "bold yellow"),
-               "not connected": ("○", "dim"), "not set up": ("○", "yellow"), "failed": ("✗", "red"), "expired": ("◌", "yellow"), "needs consent": ("◌", "yellow"),
-               "tab not open": ("✕", "red")}
+STATE_MARKS = TV.STATE_MARKS
 
 def endpoint_state_text(e):
-  mark, style = STATE_MARKS.get(e.state, ("○", "dim"))
-  words = e.state if not e.words or e.words == e.state else f"{e.state} · {e.words}"
-  return Text.assemble((mark, style), " ", (words, style if e.state != "connected" else ""))
+  return text_of(TV.endpoint_state_parts(e.state, e.words))
 
-ENDPOINT_COLUMNS = [("name", "Name"), ("kind", "Kind"), ("where", "Where"), ("state", "Status"), ("used", "Used by")]
+ENDPOINT_COLUMNS = EV.COLUMNS # (what the endpoints' views show and say is decided in slurp/endpointview.py, for the web UI too)
 
 class NewEndpointScreen(ModalScreen):
   """Which kind of endpoint: dismissed with the kind, or None"""
@@ -3145,8 +2370,7 @@ class NewEndpointScreen(ModalScreen):
   #ne-buttons { height: auto; align-horizontal: right; margin-top: 1; }
   """
   BINDINGS = [Binding("escape", "cancel", "Cancel")]
-  KINDS = [("ssh", "SSH: a cluster (it opens as a tab)"), ("s3", "S3 or S3-compatible storage"), ("globus", "Globus collection"),
-           ("smb", "SMB share (Windows, Samba)"), ("webdav", "WebDAV (Nextcloud, ownCloud, SharePoint, …)")]
+  KINDS = EV.NEW_KINDS
 
   def __init__(self, available=None):
     super().__init__()
@@ -3154,15 +2378,13 @@ class NewEndpointScreen(ModalScreen):
 
   def compose(self) -> ComposeResult:
     with Vertical(id="ne-dialog"):
-      yield Static("New endpoint", id="ne-title")
+      yield Static(EV.NEW_TITLE, id="ne-title")
       with RadioSet(id="ne-kinds"):
-        for kind, words in self.KINDS:
-          why = self.available.get(kind, "not here yet")
-          b = RadioButton(words + (f"  ({why})" if why else ""), value=kind == "ssh",
-                          disabled=bool(why), classes=f"ne-{kind}")
+        for kind, words, why in EV.kind_choices(self.available):
+          b = RadioButton(words, value=kind == "ssh", disabled=bool(why), classes=f"ne-{kind}")
           b.kind = kind
           yield b
-      yield Static("This machine and the cluster tabs are endpoints already.", id="ne-note")
+      yield Static(EV.NEW_NOTE, id="ne-note")
       with Horizontal(id="ne-buttons"):
         yield Button("Cancel", id="ne-cancel", compact=True)
         yield Button("Next", id="ne-next", variant="primary", compact=True)
@@ -3199,13 +2421,12 @@ class EndpointsScreen(TransfersBase):
     with Horizontal(id="ep-toolbar"):
       yield Button(icons.label("new_script", "New endpoint…"), id="ep-new", variant="primary", compact=True, tooltip="(n)")
       yield Button(icons.label("reload", "Reload"), id="ep-reload", classes="xfer-reload", compact=True,
-                   tooltip="test the S3 and Globus endpoints again (r)")
-      yield Button(icons.label("connect", "Connect"), id="ep-connect", compact=True, tooltip="log in to it (c)")
+                   tooltip=f"{EV.TIPS['reload']} (r)")
+      yield Button(icons.label("connect", "Connect"), id="ep-connect", compact=True, tooltip=f"{EV.TIPS['connect']} (c)")
       yield Button(icons.label("disconnect", "Disconnect"), id="ep-disconnect", compact=True)
-      yield Button(icons.label("check", "Test"), id="ep-test", compact=True, tooltip="does it answer? (t)")
-      yield Button(icons.label("edit", "Edit…"), id="ep-edit", compact=True, tooltip="its settings (a cluster tab: its SSH settings) (e)")
-      yield Button("Globus link…", id="ep-globus", compact=True,
-                   tooltip="a cluster tab: the Globus collection of its site, so that Globus can move its data (g)")
+      yield Button(icons.label("check", "Test"), id="ep-test", compact=True, tooltip=f"{EV.TIPS['test']} (t)")
+      yield Button(icons.label("edit", "Edit…"), id="ep-edit", compact=True, tooltip=f"{EV.TIPS['edit']} (e)")
+      yield Button("Globus link…", id="ep-globus", compact=True, tooltip=f"{EV.TIPS['globus']} (g)")
       yield Button(icons.label("cancel_job", "Delete"), id="ep-delete", variant="error", compact=True, tooltip="(Del)")
     yield ClickTable(id="ep-list", cursor_type="row", zebra_stripes=True)
     yield Static(id="ep-note")
@@ -3229,9 +2450,8 @@ class EndpointsScreen(TransfersBase):
       return
     rows = []
     for e in self.endpoints():
-      n = len(self.used_by(e.id))
-      rows.append((e.id, [Text(e.name, style="bold"), E.KINDS.get(e.kind, e.kind), e.where, endpoint_state_text(e),
-                          f"{n} transfer{'s' if n != 1 else ''}" if n else ""]))
+      row = EV.list_row(EV.data_of(e), len(self.used_by(e.id)))
+      rows.append((e.id, [text_of(row[key]) if key in ("name", "state") else row[key] for key, _ in ENDPOINT_COLUMNS]))
     fill_table(self.query_one("#ep-list", ClickTable), rows)
     self.show_note()
 
@@ -3251,18 +2471,12 @@ class EndpointsScreen(TransfersBase):
     if e is None:
       note.update("")
       return
-    text = Text.assemble(("Enter: its window · ", "dim"), (e.name, "bold"), f" · {E.KINDS.get(e.kind, e.kind)}", (f" · {e.where}" if e.where else ""), " · ",
-                         endpoint_state_text(e))
-    users = self.used_by(e.id)
-    if users:
-      text.append("\nused by: " + ", ".join(t.name for t in users[:8]) + (" …" if len(users) > 8 else ""), style="dim")
-    note.update(text)
+    note.update(text_of(EV.note_parts(EV.data_of(e), [t.name for t in self.used_by(e.id)])))
+    can = EV.actions(EV.data_of(e))
     q = self.query_one
-    q("#ep-connect", Button).disabled = e.connected or e.kind == "local"
-    q("#ep-disconnect", Button).disabled = not e.connected or e.kind == "local"
-    q("#ep-delete", Button).disabled = e.is_tab
-    q("#ep-edit", Button).disabled = e.kind == "local"
-    q("#ep-globus", Button).display = e.kind == "tab"
+    for name in ("connect", "disconnect", "delete", "edit"):
+      q(f"#ep-{name}", Button).disabled = not can[name]
+    q("#ep-globus", Button).display = can["globus"]
 
   @on(ClickTable.RowHighlighted, "#ep-list")
   def highlighted(self, event):
@@ -3280,7 +2494,7 @@ class EndpointsScreen(TransfersBase):
       return
     if e.is_tab:
       if e.cluster is None:
-        self.app.notify(f"{e.name}: its tab is not open", title="Endpoints", severity="warning")
+        self.app.notify(EV.not_open(e.name), title=EV.TITLE, severity="warning")
         return
       from .connection import ConnectionScreen
       self.app.push_screen(ConnectionScreen(e.cluster))
@@ -3321,7 +2535,7 @@ class EndpointsScreen(TransfersBase):
     if e is None or not e.connected or e.kind == "local":
       return
     if e.is_tab:
-      self.app.disconnect(e.cluster)
+      self.app.disconnect(e.cluster, tell=True)
     else:
       self.manager.endpoint_status[e.id] = ("not connected", "")
     self.refresh_view()
@@ -3331,7 +2545,8 @@ class EndpointsScreen(TransfersBase):
     if e is None:
       return
     if e.is_tab:
-      self.app.notify(f"{e.name}: {e.state}" + (f" ({e.words})" if e.words else ""), title="Endpoints", timeout=5)
+      message, severity, title, seconds = EV.tab_test(EV.data_of(e))
+      self.app.notify(message, title=title, severity=severity, timeout=seconds)
       return
     self.app.test_endpoint(e)
 
@@ -3343,9 +2558,9 @@ class EndpointsScreen(TransfersBase):
       if e.cluster is not None:
         self.app.edit_ssh_settings(e.cluster)
       else:
-        self.app.notify(f"{e.name}: its tab is not open", title="Endpoints", severity="warning")
+        self.app.notify(EV.not_open(e.name), title=EV.TITLE, severity="warning")
     elif e.kind == "local":
-      self.app.notify("this machine has nothing to set", title="Endpoints", timeout=4)
+      self.app.notify(EV.NOTHING_TO_SET, title=EV.TITLE, timeout=4)
     else:
       self.app.edit_endpoint(e, e.kind)
 
@@ -3359,13 +2574,9 @@ class EndpointsScreen(TransfersBase):
     e = self.current()
     if e is None:
       return
-    if e.is_tab:
-      self.app.notify("this machine and the cluster tabs are endpoints as long as they are open: close a tab to remove it",
-                      title="Endpoints", severity="warning")
+    refused = EV.delete_refusal(EV.data_of(e), [t.name for t in self.used_by(e.id)])
+    if refused:
+      message, severity, title, seconds = refused
+      self.app.notify(message, title=title, severity=severity, **({"timeout": seconds} if seconds else {}))
       return
-    users = self.used_by(e.id)
-    if users:
-      self.app.notify(f"{e.name} cannot be deleted: {E.InUse([t.name for t in users])}", title="Endpoints", severity="warning", timeout=10)
-      return
-    self.app.push_screen(ConfirmScreen("Delete the endpoint?", f"{e.name}: its settings and its secrets in the keyring go away.",
-                                       "Delete"), lambda ok: self.app.delete_endpoint(e) if ok else None)
+    self.app.push_screen(ConfirmScreen(*EV.delete_question(e.name)), lambda ok: self.app.delete_endpoint(e) if ok else None)

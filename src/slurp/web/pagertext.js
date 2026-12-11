@@ -1,0 +1,215 @@
+// The text of slurp's pager (web/pagertext.py, web/pager.py): read only, numbered from the first line shown (none:
+// not known yet). Only the lines in sight are in the page (a window of a file is up to 4 MiB); the text comes in
+// pieces by runMethod (load, append, prepend, dropTop, keepRows) as the server's copy changes, each numbered (gen);
+// where one reads goes back as "view" (the rows in sight, at the top, at the end, with the number of the last piece it
+// has), a click on a word as "word" (its row and column).
+
+const MAX_HEIGHT = 8000000; // px of the scrolled space at most (browsers cap an element's height): more lines are squeezed
+
+function escape(text) {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+export default {
+  template: `
+    <div ref="box" class="slurp-pager" tabindex="0" @scroll="scrolled" @click="clicked"
+         style="overflow: auto; overflow-anchor: none; position: relative; font-family: monospace; font-size: 13px; outline: none">
+      <div ref="space" style="position: relative; overflow: clip"><div ref="rows" style="position: absolute; left: 0; top: 0; min-width: 100%"></div></div>
+    </div>`,
+  props: {
+    lineHeight: { type: Number, default: 18 },
+  },
+  mounted() {
+    this.lines = [""];
+    this.first = 1;
+    this.gen = 0;
+    this.mark = null; // {row, col, len}: a match (len 0: a line gone to)
+    this.want = null; // where to scroll once the box has a size ("top", "end", {top: a row}, {row, col, len})
+    this.top = 0; // the row at the top of the box (with its fraction)
+    this.widest = 0;
+    this.sent = "";
+    this.observer = new ResizeObserver(() => this.settle());
+    this.observer.observe(this.$refs.box);
+    this.$emit("ready");
+  },
+  unmounted() {
+    this.observer?.disconnect();
+  },
+  methods: {
+    // ---- the text (each piece as the server's copy changes, in the same order)
+    load(text, first, gen, where) {
+      this.lines = text.split("\n");
+      this.first = first;
+      this.gen = gen;
+      this.mark = where && typeof where === "object" ? where : null;
+      this.widest = 0;
+      this.measure(this.lines);
+      this.show(where || "keep");
+    },
+    append(text, gen, follow) {
+      // (follow: what was written to a followed file; the view at the end stays at the end)
+      this.gen = gen;
+      const atEnd = follow && this.top >= this.scrollRows() - 1;
+      const parts = text.split("\n");
+      this.lines[this.lines.length - 1] += parts[0];
+      for (let i = 1; i < parts.length; i++) this.lines.push(parts[i]);
+      this.measure(parts);
+      this.show(atEnd ? "end" : "keep");
+    },
+    prepend(text, first, gen) {
+      // (the part before the text shown; the view stays on the same lines)
+      this.gen = gen;
+      const parts = text.split("\n");
+      const added = parts.length - 1;
+      this.lines[0] = parts[added] + this.lines[0];
+      this.lines = parts.slice(0, added).concat(this.lines);
+      this.first = first;
+      if (this.mark) this.mark.row += added;
+      this.measure(parts);
+      this.top += added;
+      this.show("keep");
+    },
+    dropTop(rows, first, gen) {
+      // (the first rows go; the view stays on the same lines)
+      this.gen = gen;
+      this.lines = this.lines.slice(rows);
+      this.first = first;
+      if (this.mark) this.mark = this.mark.row >= rows ? { ...this.mark, row: this.mark.row - rows } : null;
+      this.top = Math.max(0, this.top - rows);
+      this.show("keep");
+    },
+    keepRows(rows, gen) {
+      // (what follows the first rows goes: read again when needed)
+      this.gen = gen;
+      this.lines = this.lines.slice(0, rows);
+      this.lines.push("");
+      if (this.mark && this.mark.row > rows) this.mark = null;
+      this.show("keep");
+    },
+    number(first) {
+      this.first = first;
+      this.show("keep");
+    },
+    show(where) {
+      // where: "top", "end", "keep" (the same row at the top), {row, col, len} (that row centred, marked)
+      if (where && typeof where === "object") this.mark = where;
+      this.want = where === "keep" ? { top: this.top } : where;
+      this.settle();
+    },
+    // ---- drawing: the scroll maps to rows (squeezed when the lines would be too high for the browser)
+    measure(lines) {
+      for (const line of lines) {
+        const n = line.length + 7 * (line.split("\t").length - 1);
+        if (n > this.widest) this.widest = n;
+      }
+    },
+    scrollRows() {
+      // (the rows the scroll goes through: all but those in sight at the end)
+      return Math.max(0, this.lines.length - this.$refs.box.clientHeight / this.lineHeight);
+    },
+    height() {
+      return Math.min(this.lines.length * this.lineHeight, MAX_HEIGHT);
+    },
+    maxScroll() {
+      // (of the space for the lines: the lines drawn, still where they were before a change, may reach past it)
+      return Math.max(0, this.height() - this.$refs.box.clientHeight);
+    },
+    rowAt(scrollTop) {
+      const max = this.maxScroll();
+      return max > 0 ? (scrollTop / max) * this.scrollRows() : 0;
+    },
+    scrollTo(row) {
+      const rows = this.scrollRows();
+      this.$refs.box.scrollTop = rows > 0 ? (Math.min(Math.max(row, 0), rows) / rows) * this.maxScroll() : 0;
+    },
+    size() {
+      const digits = this.first === null ? 0 : String(this.first + this.lines.length).length;
+      this.gutter = digits;
+      this.$refs.space.style.height = `${this.height()}px`;
+      this.$refs.space.style.width = `${this.widest + digits + 3}ch`;
+    },
+    settle() {
+      // (sizes, then the scroll asked for: once the box is shown, a hidden one has no height)
+      const box = this.$refs.box;
+      this.size();
+      if (box.clientHeight > 0 && this.want !== null) {
+        const want = this.want;
+        this.want = null;
+        if (want === "top") this.scrollTo(0);
+        else if (want === "end") this.scrollTo(this.lines.length);
+        else if (typeof want === "object" && "top" in want) this.scrollTo(want.top);
+        else if (typeof want === "object") this.scrollTo(want.row - box.clientHeight / this.lineHeight / 2 + 0.5);
+      }
+      this.draw();
+    },
+    draw() {
+      const box = this.$refs.box;
+      const lh = this.lineHeight;
+      if (box.clientHeight > 0) this.top = this.rowAt(box.scrollTop);
+      const at = this.top;
+      const from = Math.max(0, Math.floor(at) - 20);
+      const to = Math.min(this.lines.length, Math.ceil(at + box.clientHeight / lh) + 20);
+      let html = "";
+      for (let r = from; r < to; r++) {
+        let text = this.lines[r];
+        const m = this.mark && this.mark.row === r ? this.mark : null;
+        if (m && m.len > 0) {
+          text = escape(text.slice(0, m.col)) + '<mark style="background: #ffd54f; color: #1d1d1f">' + escape(text.slice(m.col, m.col + m.len))
+            + "</mark>" + escape(text.slice(m.col + m.len));
+        } else {
+          text = escape(text);
+        }
+        const n = this.first === null ? "" : `<span class="n" style="display: inline-block; position: sticky; left: 0; width: ${this.gutter + 1}ch; padding-right: 1ch; text-align: right; color: var(--s-muted, #9e9e9e); background: var(--slurp-pager-bg, #fff); user-select: none">${this.first + r}</span>`;
+        html += `<div data-r="${r}" style="height: ${lh}px; line-height: ${lh}px; white-space: pre; tab-size: 8${m && !m.len ? "; background: var(--s-warn-bg, #fff3c4)" : ""}">${n}<span class="t">${text}</span></div>`;
+      }
+      const rows = this.$refs.rows;
+      rows.style.transform = `translateY(${box.scrollTop - (at - from) * lh}px)`;
+      rows.innerHTML = html;
+      this.report(Math.floor(at), Math.min(this.lines.length - 1, Math.floor(at + box.clientHeight / lh)));
+    },
+    report(top, bottom) {
+      const box = this.$refs.box;
+      if (box.clientHeight === 0) return;
+      const view = { gen: this.gen, top, bottom, at_top: this.top <= 1, at_end: this.top >= this.scrollRows() - 1 };
+      const key = JSON.stringify(view);
+      if (key === this.sent) return;
+      this.sent = key;
+      clearTimeout(this.timer); // (at most every 150 ms while scrolling)
+      this.timer = setTimeout(() => this.$emit("view", view), 150);
+    },
+    scrolled() {
+      if (this.drawing) return;
+      this.drawing = true;
+      requestAnimationFrame(() => {
+        this.drawing = false;
+        this.draw();
+      });
+    },
+    // ---- a click on a word (not one that selects: a double click, a drag)
+    clicked(e) {
+      if (e.detail > 1 || !window.getSelection().isCollapsed) return;
+      const line = e.target.closest("[data-r]");
+      const span = line && line.querySelector(".t");
+      if (!span) return;
+      let node, offset;
+      if (document.caretPositionFromPoint) {
+        const p = document.caretPositionFromPoint(e.clientX, e.clientY);
+        if (p) [node, offset] = [p.offsetNode, p.offset];
+      } else if (document.caretRangeFromPoint) {
+        const r = document.caretRangeFromPoint(e.clientX, e.clientY);
+        if (r) [node, offset] = [r.startContainer, r.startOffset];
+      }
+      if (!node || !span.contains(node)) return;
+      let col = 0;
+      const walk = document.createTreeWalker(span, NodeFilter.SHOW_TEXT);
+      for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+        if (t === node) {
+          col += offset;
+          break;
+        }
+        col += t.textContent.length;
+      }
+      this.$emit("word", { row: Number(line.dataset.r), col });
+    },
+  },
+};

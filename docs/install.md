@@ -37,7 +37,7 @@ python -m pip install ".[all]"
 |---|---|---|
 | `links` | [shells and drives on your own machine](remote/links.md), [remote web access](remote/web-access.md) | asyncssh |
 | `hdf5` | the [HDF5 view](guide/files.md) | h5py |
-| `web` | [`--serve` and Textual Web](remote/browser.md) | textual-serve, textual-web |
+| `web` | [the web UI and the terminal page](remote/web-access.md) (with `links`), [`--serve` and Textual Web](remote/browser.md) | nicegui, textual-serve, textual-web |
 | `transfers` | [S3 buckets, SMB shares, WebDAV folders](guide/transfers.md#s3-smb-and-webdav) and [Globus collections](guide/transfers.md#globus) as endpoints of transfers, secrets in the system keyring (S3, SMB and WebDAV also need [rclone](https://rclone.org/install/)) | keyring, globus-sdk |
 
 Without `h5py` the HDF5 view shows `h5dump -H` when `h5dump` is installed. System commands such as `ssh`, `squeue`,
@@ -54,7 +54,7 @@ slurp --help                       # all options
 `slurp` runs in the background, like tmux: running it again (in another terminal, or after an SSH connection
 dropped) attaches to the slurp that runs already (see [One slurp, several views](remote/web-access.md)). `--new`
 starts a separate one, `--no-holder` runs it directly in the terminal. `--log FILE` logs Slurm commands and debug
-events. slurp needs no configuration file: tabs, jobs and files are chosen in the app, and the
+events (only you can read the file; slurp warns if it cannot make it so: a file of another user). slurp needs no configuration file: tabs, jobs and files are chosen in the app, and the
 [settings](guide/settings.md) it keeps are made there too.
 
 ## The icon font
@@ -88,10 +88,11 @@ attaches.
 
 slurp tells you itself when there is a newer version: at the start it asks PyPI (at most once a day, in the
 background; offline nothing happens), says so, and the title bar shows **⬆ slurp <version>** until it quits. A click
-shows what changed, how slurp is installed on this machine (pipx, uv tool, pip, or a git checkout) and the command
+shows what changed, how slurp is installed (pipx, uv tool, pip, or a git checkout) and the command
 that updates it, to copy; then quit slurp and start it again. **Skip this version** stops the reminder until a newer
 one; `"update_check": false` in the config stops the check. **☰ Menu → Check for updates** asks PyPI right away
 (also with the check at the start off): a newer version shows how to update, as above (a skipped one too); otherwise
-it says that this is the newest, or that PyPI did not answer.
+it says that this is the newest, or that PyPI did not answer. The [web UI](remote/web-ui.md#updates) has the same
+**⬆** in its header and **Check for updates** in its ☰ menu; slurp is quit in its terminal, not in a browser.
 
 When using tmux, enable the mouse (`set -g mouse on`) to click and scroll in slurp.
