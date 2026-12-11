@@ -887,6 +887,8 @@ class Slurp(TransfersTab, App):
     if not cluster.view.restoring:
       self.call_after_refresh(self.save_tabs)
     def remove():
+      if not self._running: # (slurp ends: Textual closes every subtab's windows itself, and a removal while it
+        return            # goes through them broke its loop: dictionary changed size during iteration)
       try:
         self.remove_mode(view.mode)
       except Exception as e:

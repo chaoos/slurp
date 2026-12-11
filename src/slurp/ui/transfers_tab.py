@@ -186,6 +186,8 @@ class TransfersTab:
       if self.in_transfers:
         self.switch_mode(TRANSFERS_MODE)
     def remove():
+      if not self._running: # (slurp ends: Textual closes every subtab's windows itself, and a removal while it
+        return            # goes through them broke its loop: dictionary changed size during iteration)
       try:
         self.remove_mode(view.mode)
       except Exception as e:
