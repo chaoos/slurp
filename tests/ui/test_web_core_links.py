@@ -207,7 +207,7 @@ def test_links_from_a_browser(check):
               [m[1].split(") ", 1)[1].split(":")[0] for m in said(pushed)[heard:]] == ["made in slurp's terminal", "got a new password in slurp's terminal", "revoked in slurp's terminal"]
               and not any("in slurp's terminal" in n for n in notes(app)[told:]), (said(pushed)[heard:], notes(app)[told:]))
         check("a tab that is gone", await core.link_setup(4711, "shell") == {"error": "its tab is closed"} and await core.link_create(4711, "shell", DIRECT) == {"error": "its tab is closed"})
-        job = types.SimpleNamespace(running=True, jid="123", rec={"JobIDRaw": "123"})
+        job = types.SimpleNamespace(running=True, jid="123", rec={"JobIDRaw": "123"}, annotated=True) # (annotated: the app's tick reads it while the job is listed)
         local.jobs["123"] = job
         node = await core.link_setup(local.uid, "shell", job="123", node="nid001")
         check("a shell on a node of a running job: its title; a node that is none, a job that does not run: refused", node["what"] == "shell on nid001 · job 123"
