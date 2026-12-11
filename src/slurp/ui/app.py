@@ -1220,6 +1220,8 @@ class Slurp(TransfersTab, App):
 
   def tick(self):
     """Every 0.25 s (only reads state, never waits): notice logins and broken sessions, reconnect, update the status"""
+    if not self._running: # (slurp ends: Textual takes its windows apart while the timer still ticks; a window half
+      return              # taken apart has its toolbar but no job list any more: NoMatches '#jobs')
     try:
       self.screen
     except ScreenStackError: # (no window: the app is closing down)
