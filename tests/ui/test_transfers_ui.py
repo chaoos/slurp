@@ -763,8 +763,9 @@ def test_endpoints_subtab(check, tmp_path):
       check("this machine cannot be deleted: said", any("as long as they are open" in str(n.message) for n in app._notifications))
       bar = app.screen.query_one("#view-tabs")
       check("the subtabs: All transfers and Endpoints", bar.query("#view-transfers") and bar.query_one("#view-endpoints").variant == "primary")
-      app.screen.query_one("#ep-new").press(); await pilot.pause(0.3)
-      check("New endpoint…: which kind", isinstance(app.screen, NewEndpointScreen))
+      app.screen.query_one("#ep-new").press()
+      check("New endpoint…: which kind", await until(pilot, lambda: isinstance(app.screen, NewEndpointScreen) and app.screen.query("#ne-next")),
+            type(app.screen).__name__) # (its Next once it is composed: pushed is not yet composed on a slow runner)
       app.screen.query_one("#ne-next").press(); await pilot.pause(0.4)
       check("SSH: the + dialog (a tab)", isinstance(app.screen, AddClusterScreen))
       app.screen.dismiss(None); await pilot.pause(0.2)
