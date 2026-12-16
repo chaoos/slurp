@@ -193,14 +193,14 @@ def keep_reason(app, cluster, jid, reason, what="", after=None):
   change_categories(app, cluster, ["cancel_reason", jid, entry], kept, KEEPING)
 
 def cancel_and_keep(app, cluster, plan, reason, answered, kept=None):
-  """Cancel as planned (slurp/cancel.py: a job, an array or its pending tasks) on the tab's cluster: scancel in a worker
+  """Cancel as planned (slurp/cancel.py: a job, a step, an array or its pending tasks) on the tab's cluster: scancel in a worker
   of the app, then answered(result) (None: it failed, its error is told), then why it was cancelled is kept with the
   job (keep_reason; then kept()). The app receives scancel's answer, not the window that asked: the reason is kept also
   when that window is gone by then. app: the app, or what stands in for it for a browser (ui/webcore_cancel.py: what
   it says goes to that browser)."""
   args, env = plan["args"], plan["env"]
   def work():
-    if plan["kind"] != "job":
+    if plan["kind"] == "array":
       return run_cmd(args, timeout=60, env=env, retry=False)
     try: # (as the job window's: a command that cannot be run is an answer too)
       return run_cmd(args, timeout=60, env=env, retry=False)

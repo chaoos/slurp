@@ -1,4 +1,4 @@
-"""Cancelling in a browser: a job (from its view) or an array (all of it, or its pending tasks; from the array view),
+"""Cancelling in a browser: a job or one of its steps (from its view) or an array (all of it, or its pending tasks; from the array view),
 with the TUI's choices and its "why?" (slurp/cancel.py: the reasons, the dialog's texts, what is cancelled), kept with
 the job as the TUI keeps it. The app cancels it (ui/webcore_cancel.py, on Textual's loop, with the tab's connection)
 and keeps why, also when the view or its page is gone by then; what it says goes to the browser that asked."""
@@ -158,6 +158,19 @@ async def cancel_job(view):
       view.show_job()
   done = await view.core.cancel(view.uid, plan, answer["reason"], on_page(view.client, notify), on_page(view.client, kept))
   if done and not gone():
+    view.load(refresh_job=True)
+  return done
+
+
+async def cancel_step(view, step):
+  """Cancel of a step (in its row of the job view's steps): asks, then the app cancels that step alone; the view then
+  loads the job again"""
+  from .scriptview import confirm
+  plan = cancel.step_cancel_plan(view.job, step)
+  if not await confirm(plan["title"], plan["message"], plan["ok"]):
+    return None
+  done = await view.core.cancel(view.uid, plan, None, on_page(view.client, notify))
+  if done is not None and not view.box.is_deleted: # (refused: it may have ended by itself)
     view.load(refresh_job=True)
   return done
 

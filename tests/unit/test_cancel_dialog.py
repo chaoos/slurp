@@ -71,6 +71,26 @@ def test_what_is_cancelled(check):
         and c.answer_note(whole, 1, "", "x" * 400) == ("scancel failed: " + "x" * 300, "error", 10))
 
 
+def test_a_step_is_cancelled(check):
+  j = job("9600_17", raw="9600017")
+  j.rec["SubmitLine"] = "sbatch job.sh"
+  step = lambda n, state="RUNNING", name="app", line="srun ./app --x 1": {"JobID": f"9600_17.{n}", "JobName": name, "State": state, "SubmitLine": line}
+  check("which can be: an srun that runs; not the batch script, Slurm's own, one that ended",
+        [c.step_cancellable(j, s) for s in (step("0"), step("batch"), step("extern"), step("interactive"), step("1", "COMPLETED"), step("2", "CANCELLED by 1"))]
+        == [True, False, False, False, False, False])
+  plan = c.step_cancel_plan(j, step("3"))
+  check("scancel of the job's raw id and the step's number", plan["args"] == ["scancel", "9600017.3"] and plan["title"] == "Cancel step 9600_17.3?", plan)
+  check("the dialog: which step, what becomes of the job, the command", plan["message"].startswith("app: srun ./app --x 1\n\nThe job goes on:")
+        and plan["message"].endswith("This cannot be undone.  scancel 9600017.3"), plan["message"])
+  check("slurp's own step: said", "slurp's own" in c.step_cancel_plan(j, step("4", name="slurp"))["message"])
+  check("the answers name the step", c.answer_note(plan, 0, "", "") == ("Cancellation requested for step 9600_17.3", "information", None)
+        and c.answer_note(plan, 1, "", "scancel: error: no\n") == ("Could not cancel step 9600_17.3: scancel: error: no", "error", None))
+  j.rec["SubmitLine"] = "srun -n 4 ./app"
+  check("a job that is an srun: it ends with it", "The job is this srun" in c.step_cancel_plan(j, step("0"))["message"])
+  j.running = False
+  check("a job that ended: none", not c.step_cancellable(j, step("0")))
+
+
 def test_the_job_a_reason_names(check):
   jobs = {j.jid: j for j in (job("9001"), job("9600_1"), job("9600_2"))}
   check("a job, an array (by its id: a task of it), none", c.find_job(jobs, "9001") == ("job", jobs["9001"])

@@ -127,8 +127,9 @@ STEP_COLUMNS = [("step", "Step"), ("name", "Name"), ("state", "State"), ("exit",
                 ("tasks", "Tasks"), ("nodes", "Nodes"), ("maxrss", "MaxRSS"), ("total", "~Total RSS"), ("cmd", "Command")]
 
 def step_rows(job, sstat):
-  """The job's steps (sacct's, with sstat's live values while it runs): one dict per step, its cells by STEP_COLUMNS;
-  without steps one row saying so"""
+  """The job's steps (sacct's, with sstat's live values while it runs): one dict per step, its cells by STEP_COLUMNS,
+  cancel: whether it can be cancelled on its own; without steps one row saying so"""
+  from .cancel import step_cancellable
   rows = []
   for s in job.steps:
     step = s["JobID"].partition(".")[2]
@@ -138,9 +139,10 @@ def step_rows(job, sstat):
     total = sl.sacct_bytes(live.get("AveRSS") or s["AveRSS"]) * ntasks
     rows.append({"key": s["JobID"], "step": step, "name": s["JobName"], "state": s["State"], "exit": s["ExitCode"],
                  "elapsed": s["Elapsed"], "tasks": s["NTasks"], "nodes": s["NNodes"],
-                 "maxrss": memory_text(maxrss) if maxrss else "", "total": memory_text(total) if total else "", "cmd": s["SubmitLine"]})
+                 "maxrss": memory_text(maxrss) if maxrss else "", "total": memory_text(total) if total else "", "cmd": s["SubmitLine"],
+                 "cancel": step_cancellable(job, s)})
   if not job.steps:
-    rows.append({"key": "", "step": "", "name": "no steps", **{k: "" for k, _ in STEP_COLUMNS[2:]}})
+    rows.append({"key": "", "step": "", "name": "no steps", "cancel": False, **{k: "" for k, _ in STEP_COLUMNS[2:]}})
   return rows
 
 def step_text(step):

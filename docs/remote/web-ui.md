@@ -183,7 +183,8 @@ connection; the view counts down to its own next reload (only while it is shown)
   stdout, stderr and the progress file at their end, followed while the job runs; other files at their top; a
   directory in the directory window; a binary file says it is one. sacct's fields open in the pager too, with **Run
   again** and **Watch**.
-- **Steps**: a click on one shows all its fields (in the pager).
+- **Steps**: a click on one shows all its fields (in the pager); **Cancel** in the row of one that runs ends that step
+  alone, after asking (the job goes on).
 - **Run on the nodes of the job** (a running one): the command, the node, **Run**, the presets; the output in the
   pager, with **Run again** and **Watch** (a command run again shows in its subtab).
 

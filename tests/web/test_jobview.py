@@ -121,6 +121,49 @@ def test_a_job(check, core, monkeypatch, tmp_path):
   simulate(core, scenario)
 
 
+def test_cancel_a_step(check, core, monkeypatch):
+  """Cancel in the row of a step that runs: asks, then scancel of that step alone; the job is loaded again"""
+  from slurp.cluster import details, jobs
+  loads, job = [], a_job()
+  step = lambda n, state: {"JobID": f"9001.{n}", "JobName": "app", "State": state, "ExitCode": "0:0", "Elapsed": "00:01:00", "NTasks": "1",
+                           "NNodes": "1", "MaxRSS": "", "AveRSS": "", "SubmitLine": f"srun ./app{n}"}
+  job.steps = [step("batch", "RUNNING"), step("0", "COMPLETED"), step("1", "RUNNING")]
+  monkeypatch.setattr(details, "load_details", lambda job: {"files": [], "sstat": {}, "nodes": [], "progress": None})
+  monkeypatch.setattr(jobs, "load_jobs", lambda *a, **kw: loads.append(kw) or [job])
+  monkeypatch.setattr(jobs, "annotate", lambda found: found)
+  cluster = ClusterState("Local")
+  cluster.jobs = {job.jid: job}
+  cluster.loaded, cluster.updated = True, datetime(2026, 11, 16, 10, 30)
+  core.rows[0] = dict(core.rows[0], in_tui=True)
+  core.clusters[10] = cluster
+  async def scenario(user, server):
+    from nicegui import ui
+    await user.open("/")
+    await user.should_see("1 queued")
+    table = [t for t in user.find(ui.table).elements if any(c["name"] == "jobid" for c in t.columns)][0]
+    emit(table, "rowClick", [{}, {"key": "9001", "kind": "job"}, 0])
+    await user.should_see("9001  sim")
+    steps = [t for t in user.find(ui.table).elements if any(c["name"] == "maxrss" for c in t.columns)][0]
+    check("only the srun that runs has a Cancel", {r["step"]: r["cancel"] for r in steps.rows} == {"batch": False, "0": False, "1": True}, steps.rows)
+    cancels = lambda: [c for c in core.calls if c[0] == "cancel"]
+    emit(steps, "cancel", "9001.1")
+    await user.should_see("Cancel step 9001.1?")
+    await user.should_see("scancel 9001.1")
+    user.find("No").click()
+    await asyncio.sleep(0.2)
+    check("No: nothing is cancelled", cancels() == [], cancels())
+    before = len(loads)
+    emit(steps, "cancel", "9001.1")
+    await user.should_see("Cancel step 9001.1?")
+    user.find(kind=ui.button, content="Cancel step").click()
+    ok = await until(lambda: cancels())
+    check("yes: scancel of the step alone, no why kept", ok and cancels() == [("cancel", 10, ["scancel", "9001.1"], None)], cancels())
+    await user.should_see("Cancellation requested for step 9001.1")
+    check("…the job is loaded again", await until(lambda: len(loads) > before), loads)
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 @pytest.mark.parametrize("related, opens", [("77", "array 77"), ("78", None), ("79", "job 79")])
 def test_the_link_of_a_kept_reason(check, core, monkeypatch, related, opens):
   """The "job N" of a kept reason opens that job, the array when N is one (not an empty job), says so when not listed"""

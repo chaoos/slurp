@@ -16,6 +16,10 @@ from .toast import toast
 SECTION = "text-subtitle1 text-primary text-weight-bold q-mt-sm" # (a section's title: the TUI's .section)
 
 
+CANCEL_CELL = ('<q-td :props="props"><q-btn v-if="props.row.cancel" flat dense no-caps size="sm" color="negative" label="Cancel" '
+               ':icon="props.row.cancel_i" :aria-label="\'Cancel step \' + props.row.step" '
+               '@click.stop="$parent.$parent.$emit(\'cancel\', props.row.key)"><q-tooltip>this step only (asks first)</q-tooltip></q-btn></q-td>')
+
 LINKS = ("array", "job", "category", "guides") # (the links the web follows)
 # a click on a link in notes: a web address in a new browser tab; any other (a path) to slurp, which opens it. The page
 # itself stays (its subtabs, its dialogs; a relative link would go to the holder, which has no such page)
@@ -108,11 +112,16 @@ class JobView:
       ui.label("Files").classes(SECTION)
       self.files = ui.column().classes("w-full gap-0")
       ui.label("Steps").classes(SECTION)
-      self.steps = ui.table(columns=[{"name": k, "label": label, "field": k, "align": "left"} for k, label in jobview.STEP_COLUMNS],
+      columns = [{"name": k, "label": label, "field": k, "align": "left"} for k, label in jobview.STEP_COLUMNS]
+      state = next(i for i, c in enumerate(columns) if c["name"] == "state")
+      columns.insert(state + 1, {"name": "cancel", "label": "", "field": "cancel", "align": "left"}) # (a button, while it runs)
+      self.steps = ui.table(columns=columns,
                             rows=[], row_key="key", pagination={"rowsPerPage": 0}).props("flat dense hide-bottom").classes("w-full")
       theme.sortable(self.steps) # (a click on a header sorts; the order slurp gives first)
       self.steps.add_slot("body-cell-state", '<q-td :props="props"><span v-if="props.value" :class="props.row.state_c">'
                           '<q-icon v-if="props.row.state_i" :name="props.row.state_i" class="slurp-pi"/>{{ props.value }}</span></q-td>')
+      self.steps.add_slot("body-cell-cancel", CANCEL_CELL)
+      self.steps.on("cancel", lambda e: self.cancel_step(e.args))
       self.steps.on("rowClick", lambda e: self.step_opened(e.args[1] if len(e.args) > 1 else None))
       self.nodes = NodesSection(self)
       ui.timer(1.0, self.tick) # (in its box: it ends with the subtab)
@@ -212,7 +221,7 @@ class JobView:
     self.show_notes(store.job_notes_of(job.jid) if store else "")
     self.show_files()
     self.steps.rows = [dict(r, state_c=state_part(r["state"])["c"] if r.get("state") else "",
-                            state_i=state_part(r["state"])["i"] if r.get("state") else "")
+                            state_i=state_part(r["state"])["i"] if r.get("state") else "", cancel_i=theme.icon("cancel_job"))
                        for r in jobview.step_rows(job, self.details["sstat"])]
     for section in self.sections: # (each shows what it has of the job, as the TUI's show_job does)
       section.update()
@@ -332,3 +341,10 @@ class JobView:
       bases, env = self.context()
       open_text(self.panel, f"{self.job.jid} step {step['JobID']}", f"{self.job.jid} · step {step['JobID']}",
                 jobview.step_text(step), crumbs=["Jobs", self.job.jid], bases=bases, env=env)
+
+  async def cancel_step(self, key):
+    """Cancel in a step's row: asks, then scancel of that step alone"""
+    from .cancel import cancel_step
+    step = next((s for s in self.job.steps if s["JobID"] == key), None)
+    if step is not None:
+      await cancel_step(self, step)

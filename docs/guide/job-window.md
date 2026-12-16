@@ -17,7 +17,9 @@ resources or account, a job it depends on failed (with how `--dependency=afterok
 a bug, wrong input, replaced by a newer job, too slow, out of memory or quota, waits too long, a problem of the
 cluster, not needed any more, a test, or your own words. The reason is kept with the job on the cluster and shown
 in its window (**Cancelled because**, the other job as a link), the array window and the categories window; you
-may also not say. **Restart job** asks for confirmation; restart lets you use the original submission,
+may also not say. In **Steps**, **Cancel** in the row of a step that runs (or `x` on it) ends that `srun` alone, after
+asking (`scancel <job>.<step>`): the job goes on with the rest of its script. The batch script itself ends only with
+**Cancel job**. **Restart job** asks for confirmation; restart lets you use the original submission,
 retry eligible array IDs, or edit a custom command (in a bash editor). If
 the cluster keeps them, restart also offers the environment the job was
 submitted with (`sacct --env-vars`: uenv, loaded modules, all variables; sbatch

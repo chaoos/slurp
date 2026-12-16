@@ -12,6 +12,7 @@ from rich.text import Text
 from textual import on
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.coordinate import Coordinate
 from textual.css.query import NoMatches
 from textual.widgets import Button, DataTable, Input, Label, Markdown, OptionList, ProgressBar, Select, Static
 from textual.widgets.option_list import Option
@@ -39,6 +40,7 @@ from ...checks import engine as checks
 
 from ...jobview import (CPU_SOURCES, STEP_COLUMNS, cpu_memory_text, details_rows, file_entry, gpu_memory_text, memory_text, # noqa: F401
                         node_hours_parts, step_rows, step_text)
+from ...cancel import answer_note, step_cancel_plan, step_cancellable
 from ... import jobprogress # (the progress, the memory, Run on the nodes: as the web UI's)
 from ...diagnostics import PLOTS, last_measured, memory_row, plot_points, plot_text, watch_status
 from ...jobnodes import output_title, running_text, why_not_run
@@ -88,6 +90,7 @@ class JobScreen(SplitScreen):
     Binding("s", "shell", "Shell on node"),
     Binding("c", "categorize", "Categorize"),
     Binding("o", "notes", "Notes"),
+    Binding("x", "cancel_step", "Cancel step"),
   ]
 
   def __init__(self, job):
@@ -170,9 +173,10 @@ class JobScreen(SplitScreen):
   def on_mount(self):
     self.sub_title = f"Jobs › {self.job.jid}"
     table = self.query_one("#steps", ClickTable)
-    for key, label in [("step", "Step"), ("name", "Name"), ("state", "State"), ("exit", "Exit"), ("elapsed", "Elapsed"),
-                       ("tasks", "Tasks"), ("nodes", "Nodes"), ("maxrss", "MaxRSS"), ("total", "~Total RSS"), ("cmd", "Command")]:
+    for key, label in STEP_COLUMNS:
       table.add_column(label, key=key)
+      if key == "state": # (beside it: a click on it cancels a step that runs)
+        table.add_column("", key="cancel")
     self.memory = memory_watch(self.job.jid, self.job)
     OPEN.add(self)
     self.show_job()
@@ -316,12 +320,26 @@ class JobScreen(SplitScreen):
 
   def show_steps(self):
     table = self.query_one("#steps", ClickTable)
+    at = self.step_at_cursor()
     table.clear()
     for row in step_rows(self.job, self.details["sstat"]): # (jobview: the same as the web UI's)
-      if not row["key"]:
-        table.add_row(*[row[k] for k, _ in STEP_COLUMNS])
-        continue
-      table.add_row(*[state_text(row[k]) if k == "state" else row[k] for k, _ in STEP_COLUMNS], key=row["key"])
+      cells = []
+      for key, _ in STEP_COLUMNS:
+        cells.append(state_text(row[key]) if key == "state" and row["key"] else row[key])
+        if key == "state":
+          cells.append(Text(icons.label("cancel_job", "Cancel"), style="bold red") if row["cancel"] else "")
+      table.add_row(*cells, key=row["key"] or None)
+    if at is not None and at["JobID"] in table.rows: # (a reload leaves the cursor on its step)
+      table.move_cursor(row=table.get_row_index(at["JobID"]), scroll=False)
+    self.refresh_bindings() # (x: while a step can be cancelled)
+
+  def step_at_cursor(self):
+    """The step under the cursor of the steps' table (None: there is none)"""
+    table = self.query_one("#steps", ClickTable)
+    if not table.is_valid_row_index(table.cursor_row):
+      return None
+    key = table.coordinate_to_cell_key(Coordinate(table.cursor_row, 0)).row_key.value
+    return next((s for s in self.job.steps if s["JobID"] == key), None)
 
   def show_files(self):
     files = self.query_one("#files", OptionList)
@@ -597,7 +615,38 @@ class JobScreen(SplitScreen):
 
   cancel_reason = None # (said in the dialog: kept once the cancel worked)
 
+  def action_cancel_step(self):
+    """x: the step under the cursor of the steps; from elsewhere in the window it goes there first (which step is seen)"""
+    table = self.query_one("#steps", ClickTable)
+    if not table.has_focus:
+      first = next((s for s in self.job.steps if step_cancellable(self.job, s)), None)
+      if first is not None and first["JobID"] in table.rows:
+        table.focus()
+        table.move_cursor(row=table.get_row_index(first["JobID"]))
+        self.notify("x again cancels the step under the cursor")
+      return
+    step = self.step_at_cursor()
+    if step is None:
+      return
+    if step_cancellable(self.job, step):
+      self.confirm_cancel_step(step)
+    else:
+      self.notify(f"step {step['JobID']} cannot be cancelled on its own: only an srun that runs", severity="warning")
 
+  def confirm_cancel_step(self, step):
+    """Asks, then scancel of that step alone (the app receives its answer, also when this window is closed by then)"""
+    from .cancel import cancel_and_keep
+    from .dialogs import ConfirmScreen
+    plan, app, cluster = step_cancel_plan(self.job, step), self.app, self.app.cluster
+    def answered(res):
+      if res is None:
+        return
+      message, severity, timeout = answer_note(plan, res.returncode, res.stdout, res.stderr)
+      app.notify(message, severity=severity, timeout=timeout)
+      if self.is_mounted:
+        self.load(refresh_job=True)
+    app.push_screen(ConfirmScreen(plan["title"], plan["message"], plan["ok"]),
+                    lambda ok: cancel_and_keep(app, cluster, plan, None, answered) if ok else None)
 
   @on(Button.Pressed, "#restart-job")
   def confirm_restart(self, event):
@@ -727,6 +776,8 @@ class JobScreen(SplitScreen):
   def check_action(self, action, parameters):
     if action == "shell":
       return self.job.running
+    if action == "cancel_step":
+      return any(step_cancellable(self.job, s) for s in self.job.steps)
     return True
 
   def action_open_category(self):
@@ -853,9 +904,11 @@ class JobScreen(SplitScreen):
   @on(DataTable.RowSelected, "#steps")
   def step_selected(self, event):
     event.stop()
-    self.query_one("#steps", ClickTable).take_clicked_column()
+    clicked = self.query_one("#steps", ClickTable).take_clicked_column()
     step = next((s for s in self.job.steps if s["JobID"] == event.row_key.value), None)
-    if step:
+    if step and clicked == "cancel" and step_cancellable(self.job, step):
+      self.confirm_cancel_step(step)
+    elif step:
       text = step_text(step)
       bases, env = self.context()
       self.app.push_screen(FileScreen(["Jobs", self.job.jid, f"step {step['JobID']}"], text=text, bases=bases, env=env))

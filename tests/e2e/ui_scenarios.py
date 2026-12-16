@@ -2394,6 +2394,43 @@ async def t_large_log(app, pilot):
     for v in list(app.cluster.view.views): app.close_view(v)
     await pilot.pause(0.3)
 
+async def t_cancel_step(app, pilot):
+  """Cancel one step of a running job: the cell in its row, x; asks with the command; only scancel of that step"""
+  calls = os.path.join(LAB, "scancel_calls")
+  if os.path.exists(calls): os.unlink(calls)
+  js = await open_job(app, pilot, "9001")
+  table = js.query_one("#steps")
+  await until(pilot, lambda: "9001.0" in table.rows, 10)
+  cell = lambda step: str(table.get_cell(step, "cancel"))
+  check("Cancel in the row of the srun that runs, not of the batch script", "Cancel" in cell("9001.0") and cell("9001.batch") == "",
+        (cell("9001.0"), cell("9001.batch")))
+  js.query_one("#files").focus(); await pilot.pause(0.2)
+  await pilot.press("x"); await pilot.pause(0.2)
+  check("x elsewhere in the window: goes to the step, asks nothing yet", app.screen is js and table.has_focus
+        and js.step_at_cursor()["JobID"] == "9001.0")
+  await pilot.press("x")
+  ok = await until(pilot, lambda: isinstance(app.screen, ConfirmScreen), 5)
+  check("x on it: asks, with the step and the command", ok and "srun ./app --input in9001.dat" in app.screen.dialog_message
+        and "scancel 9001.0" in app.screen.dialog_message, getattr(app.screen, "dialog_message", None))
+  await pilot.press("escape"); await pilot.pause(0.3)
+  check("No: nothing runs, the job window again", app.screen is js and not os.path.exists(calls))
+  table.scroll_visible(animate=False); await pilot.pause(0.3)
+  row = table.get_row_index("9001.0")
+  column = [c.key.value for c in table.ordered_columns].index("cancel")
+  x = sum(c.get_render_width(table) for c in table.ordered_columns[:column]) + 2
+  await pilot.click("#steps", offset=(x, row + 1))
+  ok = await until(pilot, lambda: isinstance(app.screen, ConfirmScreen), 5)
+  check("a click on Cancel asks too (not the step's fields)", ok, type(app.screen).__name__)
+  if ok:
+    await pilot.click("#confirm-yes")
+  ok = await until(pilot, lambda: os.path.exists(calls), 10)
+  check("scancel of the step alone", ok and open(calls).read().strip() == "9001.0", ok and open(calls).read())
+  ok = await until(pilot, lambda: any("Cancellation requested for step 9001.0" in str(m) for _, m in notes(app)), 5)
+  check("…said", ok, notes(app)[-3:])
+  await until(pilot, lambda: not js.query_one("#reload-job").disabled, 10)
+  check("…the job loaded again, the cursor still on the step", js.step_at_cursor() and js.step_at_cursor()["JobID"] == "9001.0")
+  os.unlink(calls)
+
 async def t_cancel_reason(app, pilot):
   """Cancel a job: the dialog asks why (a list, or in your words), proposes the jobs that look like it for a
   duplicate, shows the guide for a dependency; the reason is kept with the job, shown in its window and in the

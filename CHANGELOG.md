@@ -129,6 +129,8 @@ version may need the helper of the same version).
   on the cluster, Open a directory…, Map a directory… and This slurp in your browser are buttons beside the subtabs
   and in the header, Transfer data and Endpoints on the Transfers tab, as before). See
   [The web UI](remote/web-ui.md#the-overview-and-jobs).
+- **The job window** and the web UI's job view cancel a single step: **Cancel** in the row of a step that runs (in the
+  terminal also `x`), after asking; the job goes on with the rest of its script.
 - **Old files in scratch**: Abort stops the search on the cluster: the `find` over the scratch directory and the rest
   of its pipe ended there (they ran on until the find was through, and on a local tab Abort waited for that). The
   search of a tab is one, shared by every view that shows it (the terminal's subtab, a browser's): a second view shows

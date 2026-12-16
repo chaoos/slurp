@@ -70,7 +70,9 @@ Everything about one job.
   and how it ended); its **?** explains what it needs and how the estimates are made; **Progress file…** picks another
   log file.
 - **Files:** output, error, script, working directory and files the job names; a click opens one.
-- **Steps** of the job; for a running job **Run on the nodes of the job** (a command on every node, or one: **Run**).
+- **Steps** of the job: a click opens one with all its fields. **Cancel** in its row ends a step that runs (after
+  asking): the job goes on with the rest of its script. For a running job **Run on the nodes of the job** (a command on
+  every node, or one: **Run**).
 """),
   "ArrayScreen": ("Array view", f"""
 One job array as a whole.

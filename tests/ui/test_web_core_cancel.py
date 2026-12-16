@@ -10,7 +10,7 @@ import types
 
 import pytest
 
-from slurp.cancel import LABELS, array_cancel_plan, job_cancel_plan
+from slurp.cancel import LABELS, array_cancel_plan, job_cancel_plan, step_cancel_plan
 from slurp.cluster import categories
 from slurp.cluster.jobs import Job
 from slurp.state import ClusterSession
@@ -103,6 +103,11 @@ def test_cancel_from_a_browser(check, home, monkeypatch):
       got = await core.cancel(app.cluster.uid, job_cancel_plan(job), None, tell, done)
       check("Slurm refuses: told as the TUI says it", got is False
             and told == [("Could not cancel job 9600_17: scancel: error: Invalid job id specified", "error", "Local", None)], told)
+      told.clear()
+      answers.append((0, ""))
+      got = await core.cancel(app.cluster.uid, step_cancel_plan(job, {"JobID": "9600_17.2", "JobName": "app"}), None, tell, done)
+      check("one step of a job", got is True and calls[-1][0] == ["scancel", "9600017.2"]
+            and told == [("Cancellation requested for step 9600_17.2", "information", "Local", None)], (calls[-1], told))
       told.clear()
       answers.append((RuntimeError("the session ended"), ""))
       got = await core.cancel(app.cluster.uid, job_cancel_plan(job), entry, tell, done)

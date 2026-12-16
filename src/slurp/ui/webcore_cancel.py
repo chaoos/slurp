@@ -33,7 +33,7 @@ class CancelCommands:
   """(a part of WebCore: self.app, self.call, self.on_tab, self.cluster are WebCore's)"""
 
   async def cancel(self, uid, plan, reason, tell, kept=None):
-    """Cancel as planned (slurp/cancel.py: a job, an array or its pending tasks) on the tab, with its connection, then
+    """Cancel as planned (slurp/cancel.py: a job, a step, an array or its pending tasks) on the tab, with its connection, then
     keep why with the job (reason: None, not said), as the TUI does (ui/screens/cancel.py: cancel_and_keep), also when
     the browser's view or its page is gone by then. What it says goes to the browser (tell(message, severity, title,
     seconds), called on Textual's loop: it hands it over); kept() once why is kept. -> True (scancel answered 0), False

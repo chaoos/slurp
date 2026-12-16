@@ -70,7 +70,9 @@ and the array window (kept). `r` reloads at once.
 - **Progress:** the latest `n/N` (or `M%`) line with an estimate of the end (a job that ended: where its file got to
   and how it ended); its **?** explains what it needs and how the estimates are made; **Progress file…** picks another log file.
 - **Files:** output, error, script, working directory and files the job names; Enter opens one.
-- **Steps** of the job; for a running job **Run on the nodes** (a command on every node, or one).
+- **Steps** of the job: Enter opens one with all its fields. **Cancel** in its row, or `x`, ends a step that runs
+  (after asking): the job goes on with the rest of its script. For a running job **Run on the nodes** (a command on
+  every node, or one).
 """),
   "ArrayScreen": ("Array window", """
 One job array as a whole.

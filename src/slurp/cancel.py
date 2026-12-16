@@ -1,7 +1,7 @@
 """Cancelling a job or an array, as data for both frontends (the TUI: ui/screens/cancel.py; the web UI: web/cancel.py):
 the usual reasons the dialog offers (kept with the job: cluster/categories.py, on the cluster), the jobs that look
-like one (the one it duplicates, depends on, …), what the dialog says and keeps, what is cancelled (scancel: a job,
-an array or its pending tasks) and what its answer says, and how a kept reason reads. Texts with style names; a link
+like one (the one it duplicates, depends on, …), what the dialog says and keeps, what is cancelled (scancel: a job, one
+of its steps, an array or its pending tasks) and what its answer says, and how a kept reason reads. Texts with style names; a link
 as (text, "link", target): "job:<id>" (that job's window), "guides:<heading>" (the guides there).
 
 Where a text names a key of the TUI, the frontend passes its own words (HINTS: the TUI's; the web UI names its
@@ -213,6 +213,31 @@ def job_cancel_plan(job):
           "title": f"Cancel job {job.jid}?", "message": f"This cannot be undone.  {shlex.join(args)}", "ok": "Cancel job",
           "group": "job-action", "name": "run_job_action"}
 
+def step_cancellable(job, step):
+  """Whether a step of the job (its record of sacct) can be cancelled on its own: an srun that runs. Not the batch script
+  nor Slurm's own (batch, extern, interactive): that is the job, which Cancel job ends"""
+  return bool(job.running and step["JobID"].partition(".")[2].isdigit() and step["State"].startswith("RUNNING"))
+
+def step_cancel_plan(job, step):
+  """Cancel one step (the job window's steps): scancel of the job's raw id and the step's number, what the dialog says:
+  which step it is, what becomes of the job. No why is asked (it is kept with jobs, not with steps)"""
+  from .cluster.remote import SLURM_ENV
+  from .state import OLD_STEP_NAMES
+  number = step["JobID"].partition(".")[2]
+  args = ["scancel", f"{job.rec['JobIDRaw']}.{number}"]
+  name, command = step.get("JobName") or "", (step.get("SubmitLine") or "").strip()
+  if name in OLD_STEP_NAMES:
+    then = "It is one of slurp's own (a shell or a command on the job's nodes): the job goes on."
+  elif (job.rec.get("SubmitLine") or "").startswith("srun"):
+    then = "The job is this srun: it ends with it."
+  else:
+    then = "The job goes on: its script continues after this srun, which fails (a script with set -e ends there)."
+  what = ": ".join(x for x in (name, command[:300] + ("…" if len(command) > 300 else "")) if x)
+  return {"kind": "step", "id": f"{job.jid}.{number}", "args": args, "env": SLURM_ENV, "what": "", "keep_what": "",
+          "title": f"Cancel step {job.jid}.{number}?", "ok": "Cancel step",
+          "message": "\n\n".join(x for x in (what, then, f"This cannot be undone.  {shlex.join(args)}") if x),
+          "group": f"cancel-step-{job.jid}.{number}", "name": ""}
+
 def array_cancel_plan(array_id, tasks, pending):
   """Cancel pending tasks (scancel --state=PENDING) or the whole array (the array window), with the tasks it hits as
   last loaded (tasks: array_overview's)"""
@@ -230,10 +255,10 @@ def array_cancel_plan(array_id, tasks, pending):
 
 def answer_note(plan, returncode, stdout, stderr):
   """What scancel's answer says: (message, severity, seconds or None: the usual)"""
-  if plan["kind"] == "job":
+  if plan["kind"] in ("job", "step"):
     if returncode == 0:
-      return f"Cancellation requested for job {plan['id']}", "information", None
-    return f"Could not cancel job {plan['id']}: {(stdout or stderr).strip() or 'Slurm command failed'}", "error", None
+      return f"Cancellation requested for {plan['kind']} {plan['id']}", "information", None
+    return f"Could not cancel {plan['kind']} {plan['id']}: {(stdout or stderr).strip() or 'Slurm command failed'}", "error", None
   if returncode:
     return f"scancel failed: {(stderr or stdout).strip()[:300]}", "error", 10
   return f"cancelled {plan['what']} of job {plan['id']}", "information", 5
