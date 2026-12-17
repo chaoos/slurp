@@ -12,15 +12,37 @@ import pytest
 from nicekit import FakeCore, TABS
 
 
+FIRST = {} # the first copy of each of slurp's modules in this run: the one every test is to find
+
+
+def slurps_own():
+  """slurp's modules as the run first had them: those that went (or were imported anew) back, and one imported
+  meanwhile is its package's again (it was imported onto a second copy of the package)"""
+  for name, module in list(sys.modules.items()):
+    if name == "slurp" or name.startswith("slurp."):
+      FIRST.setdefault(name, module)
+  for name, module in FIRST.items():
+    if sys.modules.get(name) is not module:
+      sys.modules[name] = module
+  for name, module in FIRST.items():
+    parent, _, child = name.rpartition(".")
+    if parent in FIRST and not hasattr(FIRST[parent], child):
+      setattr(FIRST[parent], child, module)
+
+
 @pytest.fixture(autouse=True)
 def keep_modules():
   """NiceGUI's simulated user drops the modules of the page functions (slurp.web.pages, and with it slurp) from
-  sys.modules after a test: they go back, else slurp is imported anew with a second copy of its state"""
+  sys.modules after a test: they go back, else slurp is imported anew with a second copy of its state. Also before
+  each test: when that dropping came after the last test's end, the next test's own copy of sys.modules had no
+  slurp: imported anew, it stayed (CI: module 'slurp' has no attribute 'web' in the tests after)"""
+  slurps_own()
   saved = dict(sys.modules)
   yield
   for name, module in saved.items():
     if sys.modules.get(name) is not module:
       sys.modules[name] = module
+  slurps_own()
 
 
 @pytest.fixture(autouse=True)
