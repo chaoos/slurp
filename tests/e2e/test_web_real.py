@@ -77,7 +77,8 @@ def test_w_in_slurps_own_processes(check, tmp_path, browser_name):
     ok = term.wait(r"Jobs", 60)
     check("slurp starts, through its session holder (a process of its own)", ok and os.path.exists(sock), term.text()[-500:])
     term.send("W")
-    ok = term.wait(r"Remote web access", 30)
+    # (the dialog all drawn: on a slow runner its first lines were there while the rest of the frame was still on its way)
+    ok = term.wait(r"(?s)(?=.*Remote web access)(?=.*web UI)(?=.*/terminal)", 30)
     check("W: the Web dialog, saying that the URL opens the web UI (it runs: the holder took it)",
           ok and "web UI" in term.text() and "/terminal" in term.text(), term.text())
     r = subprocess.run([sys.executable, "-c", "import json, slurp.links.holder as h; print(json.dumps(h.control('web_start')))"],
