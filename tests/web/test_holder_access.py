@@ -40,15 +40,15 @@ def test_the_page_needs_the_token_every_time(check):
 
 def test_the_web_uis_files_and_its_socket(check):
   async def scenario(front):
-    h, base = front.holder, front.base
+    h, base, version = front.holder, front.base, front.server.version # (the NiceGUI that runs: its version is in the path)
     async with browser() as stranger:
-      async with stranger.get(base + "/_nicegui/4.1.0/static/nicegui.js") as r:
+      async with stranger.get(base + f"/_nicegui/{version}/static/nicegui.js") as r:
         check("NiceGUI's own code: for anyone who reaches the holder (the same for everyone), cached privately only",
               r.status == 200 and "private" in r.headers.get("Cache-Control", "") and "public" not in r.headers.get("Cache-Control", ""),
               (r.status, r.headers.get("Cache-Control")))
       async with stranger.get(base + "/_nicegui/auto/static/0123/x.txt") as r:
         check("what is a browser's (files the web UI hands out): not without a ticket", r.status == 403)
-      for raw in ("/_nicegui/4.1.0/static/../../../terminal", "/_nicegui/4.1.0/static/..%2F..%2F..%2Fterminal",
+      for raw in (f"/_nicegui/{version}/static/../../../terminal", f"/_nicegui/{version}/static/..%2F..%2F..%2Fterminal",
                   "/_nicegui/9.9.9/static/nicegui.js"):
         status = await raw_get(front.port, raw)
         check(f"a path that climbs out, or another version of NiceGUI ({raw}): not passed on", status == 404, status)
