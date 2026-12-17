@@ -105,8 +105,8 @@ def test_the_terminal_and_a_browser_share_the_search(check, monkeypatch, tmp_pat
       check("the browser's page gone: it left the search, the terminal's window keeps it", ("p1", "scratch") not in core.scratch_viewers
             and local.uid in app.scratch_searches and list(app.scratch_searches[local.uid].viewers) == [screen])
       app.action_close_view()
-      await pilot.pause(0.3)
-      check("…the terminal's window closed too: the search is forgotten", local.uid not in (app.scratch_searches or {}))
+      # (its windows go after the next refresh: on a slow runner later than 0.3 s)
+      check("…the terminal's window closed too: the search is forgotten", await until(pilot, lambda: local.uid not in (app.scratch_searches or {})))
   asyncio.run(main())
 
 
