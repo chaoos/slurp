@@ -81,7 +81,7 @@ async def t_web_endpoints(app, pilot):
     ctx = await browser.context()
     page = await browser.run(lambda: ctx.new_page())
     hosts = set()
-    page.on("request", lambda request: hosts.add(urlsplit(request.url).netloc))
+    await browser.on(page, "request", lambda request: hosts.add(urlsplit(request.url).netloc))
     response = await browser.run(lambda: page.goto(f"http://127.0.0.1:{h.web[1]}/?token={h.web_token}"))
     check("the browser opens the web UI on the lab's tab (logged in)", response is not None and response.status == 200
           and "● SSH" in await row(browser, page, "lab", "● SSH"))

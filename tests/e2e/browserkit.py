@@ -5,7 +5,7 @@ runs Textual (with eager tasks, which aiohttp does not take).
 - HolderThread: slurp's session holder (in this process, without an app in a pty: its web view only), whose socket
   the app of the session uses as its holder's (SLURP_HOLDER, its key).
 - BrowserThread: Chromium, Firefox or WebKit through Playwright (headless; --headed with SLURP_HEADED=1). Its steps are
-  coroutines run on its loop and awaited from the app's: run(lambda: page.goto(url)).
+  coroutines run on its loop and awaited from the app's: run(lambda: page.goto(url)); its events too: on(page, ...).
 - tunnel(): the user's ssh -L of a web link through the lab's relay, with the link's password (as the link window
   shows it)."""
 import asyncio
@@ -124,6 +124,14 @@ class BrowserThread:
     async def step():
       return await coro_fn()
     return await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(step(), self.loop))
+
+  async def on(self, target, event, handler):
+    """target.on(event, handler) on the browser's loop: a page's subscription is a message to Playwright's driver, and
+    from another thread its answer could come before Playwright had noted the message (then 'Cannot find command to
+    respond', raised at the next step)"""
+    async def subscribe():
+      target.on(event, handler)
+    await self.run(subscribe)
 
   async def context(self, **options):
     """A new browser (its own cookies): a context of this browser, its trace recorded"""

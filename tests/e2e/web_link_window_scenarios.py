@@ -57,7 +57,7 @@ async def t_web_link_window(app, pilot):
     await browser.run(lambda: ctx.add_init_script(KEEP_HELPER if real else KEEP_COPIES + KEEP_HELPER))
     errors = []
     page, status = await open_page(browser, ctx, f"{base}/?token={link.web_token}")
-    page.on("pageerror", lambda e: errors.append(str(e)))
+    await browser.on(page, "pageerror", lambda e: errors.append(str(e)))
     check("the browser opens the web UI with the link's token: the page came through that link", status == 200 and "● SSH" in await row(browser, page, "lab", "● SSH")
           and link.id in app.webui.server.pages.values(), (status, app.webui.server.pages))
     async def clipboard():
