@@ -63,20 +63,23 @@ def cpu_memory_text(result):
   return "\n".join(lines)
 
 def gpu_memory_text(result):
-  """The GPU memory of a query: the job's, and every GPU's used and total (the numbers of nvidia-smi's table)"""
+  """The GPU memory of a query: all GPUs of the job's nodes (used of total, the numbers of nvidia-smi's table), the
+  job's processes' where known, every GPU's"""
   gpu, gpus = result["gpu_bytes"], result.get("gpus") or []
-  if gpu is None:
-    errors = result["gpu_errors"]
-    lines = [f"unavailable ({errors[0]})" if errors else "unavailable"] if not gpus else []
-  else:
-    how = ("the GPUs of the job: the driver does not report its processes" if result.get("gpu_how") == "its GPUs"
-           else "processes of the job")
-    lines = [f"{memory_text(gpu)} ({how}" + (", partial" if result["gpu_partial"] else "") + ")"]
+  lines = []
   if gpus:
     used, total = sum(g[3] for g in gpus), sum(g[4] for g in gpus)
-    lines.append(f"GPUs of the nodes (as nvidia-smi): {memory_text(used)} of {memory_text(total)} used ({used / max(total, 1):.0%})")
+    lines.append(f"{memory_text(used)} of {memory_text(total)} used ({used / max(total, 1):.0%}, all GPUs of the nodes, as nvidia-smi)")
+  elif gpu is None:
+    errors = result["gpu_errors"]
+    lines.append(f"unavailable ({errors[0]})" if errors else "unavailable")
+  if gpu:
+    how = ("the GPUs of the job: the driver does not report its processes" if result.get("gpu_how") == "its GPUs"
+           else "processes of the job")
+    lines.append(f"{memory_text(gpu)} ({how}" + (", partial" if result["gpu_partial"] else "") + ")")
+  if gpus:
     lines += [f"  {node} GPU {idx} {name}: {memory_text(u)} / {memory_text(t)}" for node, idx, name, u, t in gpus[:16]]
-  return "\n".join(lines)
+  return "\n".join(lines) or "none"
 
 def state_parts(job):
   """The State of the details: the state in its colour, then the pending reason (dim) or the exit code"""

@@ -67,7 +67,10 @@ def node_parts(name, d):
     section("GPUs")
     if d["gpu_error"]:
       line(d["gpu_error"], "dim")
-    if d["gpu_bytes"] is not None:
+    if d["gpus"]:
+      used, total = sum(g[2] for g in d["gpus"]), sum(g[3] for g in d["gpus"])
+      line(f"all GPUs of the node: {size(used // 1024)} of {size(total // 1024)} used ({used / max(total, 1):.0%})")
+    if d["gpu_bytes"]:
       line(f"job's processes: {size(d['gpu_bytes'] // 1024)}" + (" (its GPUs: the driver does not report them per process)"
                                                                   if d.get("gpu_how") == "its GPUs" else ""))
     load = {g["index"]: g for g in d["gpu_load"]}
@@ -144,7 +147,8 @@ def last_measured(last):
 
 
 # ---- the memory watch (repeated queries, kept: cluster/details.py's memory_watch)
-PLOTS = [("cpu", "CPU", 1, "cyan"), ("gpu", "GPU", 2, "magenta")] # (its plots: key, label, field of a sample, colour)
+PLOTS = [("cpu", "CPU", 1, "cyan"), ("gpu", "GPU", 3, "magenta")] # (its plots: key, label, field of a sample, colour;
+# GPU: the used memory of all GPUs of the job's nodes, as nvidia-smi's table, not only its processes' (often not known)
 
 def watch_status(w, now):
   """The status line of a memory watch: its measurements, since when, when the next one is (now: time.monotonic()),

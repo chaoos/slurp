@@ -133,7 +133,7 @@ What a running job does now on a node (or all its nodes), measured over one seco
   out-of-memory kills (red) and how often it hit its limit; its processes' PSS and RSS; the node as `free` shows it;
   swap.
 - **CPU:** how many of the job's CPUs are busy (yellow: most are idle), the node's use and load average.
-- **GPUs:** the memory of the job's processes; per GPU its memory, how busy it is (yellow: hardly), memory bandwidth,
+- **GPUs:** the used memory of all GPUs of the node, the job's processes' where known; per GPU its memory, how busy it is (yellow: hardly), memory bandwidth,
   temperature, power and its limit, clock (`nvidia-smi`; `rocm-smi` on AMD).
 - **I/O** of the job (read and written per second), the **local disks** (`/tmp`, `/dev/shm`, which counts as memory,
   `$TMPDIR`), and its **busiest processes** (CPU %, memory, threads, state: `D` waits for I/O).

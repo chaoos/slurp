@@ -37,8 +37,12 @@ def test_the_numbers_of_a_node(check):
         and "the processes: 17.0 GiB PSS, 24.0 GiB RSS" in cpu
         and "nid001 (as free): used 120.7 GiB of 503.3 GiB" in cpu, cpu)
   gpu = gpu_memory_text(result)
-  check("GPU: the job's processes, and the devices with nvidia-smi's numbers in MiB-based units",
-        gpu.startswith("40.0 GiB (processes of the job)") and "nid001 GPU 0 NVIDIA H100: 39.6 GiB / 79.6 GiB" in gpu, gpu)
+  check("GPU: all GPUs of the nodes first, then the job's processes, and the devices with nvidia-smi's numbers in MiB-based units",
+        gpu.startswith("46.4 GiB of 238.9 GiB used (19%, all GPUs of the nodes, as nvidia-smi)\n40.0 GiB (processes of the job)")
+        and "nid001 GPU 0 NVIDIA H100: 39.6 GiB / 79.6 GiB" in gpu, gpu)
+  unknown = gpu_memory_text({**result, "gpu_bytes": 0})
+  check("the job's processes not found on the GPUs (no 0 B said): the GPUs of the nodes",
+        unknown.startswith("46.4 GiB of 238.9 GiB used") and "processes of the job" not in unknown, unknown)
 
 
 def test_gpu_memory_the_driver_does_not_report_per_process(check):
@@ -67,6 +71,25 @@ def test_gpu_memory_of_amd_processes(check):
                                              ("card1", "AMD INSTINCT MI200", 8 * 1024**3, 64 * 1024**3)], gpus)
   none = parse_gpu_probe(["AMDPROC=No KFD PIDs currently running", *(f"AMDDEV={line}" for line in devices)], {"100"})
   check("no processes on the GPUs: 0", none[0] == 0, none[0])
+
+
+def test_the_gpu_plot_shows_all_gpus_of_the_nodes(check, tmp_path):
+  """The watch's GPU plot: the used memory of all GPUs of the job's nodes, also where its processes are not known (no
+  job PIDs, as on psslurm; CPU unavailable there too: the measurement is kept)"""
+  from slurp.cluster.details import record_memory
+  from slurp.diagnostics import PLOTS, node_parts, plot_points
+  w = {"samples": [], "error": "", "misses": 0, "file": str(tmp_path / "w.csv"), "last": None}
+  gpus = [("jrc1", "0", "NVIDIA A100", 6 * 1024**3, 40 * 1024**3), ("jrc1", "1", "NVIDIA A100", 7 * 1024**3, 40 * 1024**3)]
+  kept = record_memory(w, {"cpu_bytes": None, "gpu_bytes": 0, "gpus": gpus, "gpu_partial": False, "gpu_errors": []})
+  gpu = next(index for key, _, index, _ in PLOTS if key == "gpu")
+  check("kept, with only the GPUs measured", kept and len(w["samples"]) == 1, w)
+  check("plotted: the GPUs' used memory, not the job's processes' 0", [v for _, v in plot_points(w["samples"], gpu)] == [13 * 1024**3])
+  d = {"cgroup": None, "events": None, "pss_kib": None, "cpu_kib": None, "node": None, "swap": None, "job_cpu": None,
+       "node_cpu": None, "gpus": [g[1:] for g in gpus], "gpu_load": [], "gpu_error": "", "gpu_bytes": 0, "amd_load": [],
+       "job_io": None, "disks": [], "procs": []}
+  text = "".join(t for t, _ in node_parts("jrc1", d))
+  check("diagnostics: all GPUs of the node, no 'job's processes: 0'",
+        "all GPUs of the node: 13.0 GiB of 80.0 GiB used (16%)" in text and "job's processes" not in text, text)
 
 
 def test_the_probe_script(check, tmp_path):

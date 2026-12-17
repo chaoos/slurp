@@ -67,9 +67,10 @@ measured over one second, with **Again** (`r`):
   available, available, buff/cache), and swap.
 - **CPU**: how many of the job's CPUs are busy (yellow when most are idle), and
   the node's use and load average.
-- **GPUs**: the memory of the job's processes (`nvidia-smi --query-compute-apps`;
-  where the driver does not report it per process, `[N/A]`, the used memory of
-  the GPUs they run on), and per GPU its memory, how busy it is (yellow: hardly),
+- **GPUs**: the used memory of all GPUs of the node, the memory of the job's
+  processes where known (`nvidia-smi --query-compute-apps`; where the driver does
+  not report it per process, `[N/A]`, the used memory of the GPUs they run on),
+  and per GPU its memory, how busy it is (yellow: hardly),
   memory bandwidth, temperature, power and its limit, and clock; `rocm-smi` on AMD.
 - **I/O** of the job (read and written per second), the **local disks** (`/tmp`,
   `/dev/shm`, which counts as memory, `$TMPDIR`), and its **busiest processes**
@@ -80,13 +81,13 @@ The diagnostics and the memory queries are the script `src/slurp/scripts/memory_
 run on every node of the job as a step (`srun --overlap --input=all … bash -s`)
 with the script on stdin, so nothing is copied to the cluster. Every query is
 kept: the dropdown next to it repeats it every 1, 5, 15, 30 or 60 minutes (also
-while the window is not shown), two sparklines plot CPU and GPU memory over
-time (bars from zero, with the largest value and the time span), and the
+while the window is not shown), two sparklines plot CPU memory (the job's) and
+GPU memory (all GPUs of its nodes) over time (bars from zero, with the largest value and the time span), and the
 measurements are appended to
 `~/.local/share/slurp/memory/<tab>-<job>.csv`. This query is on demand; the fields are empty until
-requested. GPU usage is gathered from the processes of the job reported by
-`nvidia-smi` (or `rocm-smi` on AMD nodes), together with the used and total
-memory of every GPU of the nodes. Completed and failed jobs show CPU peak memory from Slurm
+requested. GPU usage is the used and total memory of every GPU of the nodes
+(`nvidia-smi`, or `rocm-smi` on AMD nodes), with the memory of the job's
+processes on them where they are known. Completed and failed jobs show CPU peak memory from Slurm
 accounting, and GPU peak memory when the accounting database reports it.
 
 ![The window of a running job: Cancel and Restart, the accounting, the checks of its script, and its current memory on the GPUs of its node](../images/job-details.svg)

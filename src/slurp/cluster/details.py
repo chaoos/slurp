@@ -469,7 +469,7 @@ def read_last(path):
 
 def record_memory(watch, result):
   """Keep a query of current_memory_usage() and append it to the file of the watch. False: nothing was measured."""
-  if "error" in result or result.get("cpu_bytes") is None and result.get("gpu_bytes") is None:
+  if "error" in result or result.get("cpu_bytes") is None and result.get("gpu_bytes") is None and not result.get("gpus"):
     watch["misses"] += 1
     watch["error"] = result.get("error") or "nothing measured (has the job ended?)"
     return False
