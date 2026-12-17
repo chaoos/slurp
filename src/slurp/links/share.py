@@ -78,6 +78,8 @@ TAILSCALE = "tailscale" # (the user's tailnet: a web link's address in it, or a 
 STRAIGHT = ("direct", "pinggy", "sshreach", "cloudflare", "tailscale", "local") # (relay types the client connects to without a jump: a host and a port)
 DEFAULT_RELAY = PUBLIC_RELAY
 MAX_FAILURES = 5          # wrong passwords (or keys) until a link is locked
+FAREWELL = 3              # seconds a finished link's tunnel waits for its clients to go (an ended session's exit
+                          # status and close are still on their way to the client through it)
 LINK_USER = "slurp"       # the user name in the commands (any name is accepted)
 SFTP_SERVERS = ("/usr/lib/ssh/sftp-server", "/usr/libexec/openssh/sftp-server", "/usr/lib/openssh/sftp-server",
                 "/usr/lib64/ssh/sftp-server", "/usr/libexec/sftp-server")
@@ -258,6 +260,7 @@ class Session:
   bytes_out: int = 0
   ended: float | None = None
   conn: object = None
+  gone: bool = False             # its SSH connection is over (nothing of it is still on its way through the tunnel)
   proc: object = None            # subprocess.Popen (shell) or asyncio process (drive)
   web_ports: set = field(default_factory=set) # a web session: the local ports of its forwarded connections to the
                                               # web view (the holder knows the port of each browser: which one it is)
@@ -265,6 +268,10 @@ class Session:
   latency: float | None = None   # the round trip of the last heartbeat, seconds
   ping_sent: float | None = None # (monotonic) a heartbeat waits for its answer since then
   last_heard: float = float("-inf") # (monotonic) the client was last heard from: data or a heartbeat answer
+
+  def farewell_over(self):
+    """An ended session's client has nothing more on its way to it: its connection is over, or FAREWELL passed"""
+    return self.gone or self.conn is None or (self.ended is not None and time.time() - self.ended > FAREWELL)
 
   def responding(self):
     """Seconds the heartbeat waits for its answer (None: it is not waiting)"""
@@ -1069,7 +1076,10 @@ class ShareManager:
         audit(f"link {link.id} expired: its {len(link.live_sessions)} web session(s) ended")
         for s in link.live_sessions:
           s.close()
-      if link.finished and (link.kind != "web" or link.web_ended) and link.tunnel is not None and link.tunnel.returncode is None:
+      if (link.finished and (link.kind != "web" or link.web_ended) and link.tunnel is not None and link.tunnel.returncode is None
+          and all(s.farewell_over() for s in link.sessions)):
+        # (not at once when the last session ends: its exit status was sent, but the client hears it through the
+        # tunnel; ended with it, the client lost its connection instead: ssh's exit code 255, not the shell's)
         try:
           link.tunnel.terminate()
         except ProcessLookupError:
@@ -1612,6 +1622,9 @@ class _Server(asyncssh.SSHServer if asyncssh else object):
 
   def connection_lost(self, exc):
     for s in self.link.sessions:
+      if s.conn is self.conn:
+        s.gone = True
       if s.conn is self.conn and s.ended is None and s.proc is None: # logged in, but never ran anything
         s.ended = time.time()
         self.manager.events("ended", self.link, s, "")
+    self.manager.tick() # (a finished link's tunnel goes once its clients did)
