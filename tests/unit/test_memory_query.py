@@ -50,6 +50,25 @@ def test_gpu_memory_the_driver_does_not_report_per_process(check):
   check("…and the old format (pid, MiB) still reads", parse_gpu_probe(["GPU=100, 1234"], {"100"})[0] == 1234 * 1024**2)
 
 
+def test_gpu_memory_of_amd_processes(check):
+  """rocm-smi --showpids: its plain table, as its print2DArray writes it (each cell padded to its column and ended by
+  a tab; --csv leaves the processes out), VRAM in bytes; the devices from --showmeminfo vram --csv"""
+  table = [["PID", "PROCESS NAME", "GPU(s)", "VRAM USED", "SDMA USED", "CU OCCUPANCY"],
+           ["100", "python", "4", str(30 * 1024**3), "0", "UNKNOWN"], ["101", "my trainer", "1", str(2 * 1024**3), "0", "12"],
+           ["999", "other", "1", str(5 * 1024**3), "0", "0"]]
+  widths = [max(len(row[i]) for row in table) for i in range(len(table[0]))]
+  pids = ["=" * 24 + " ROCm System Management Interface " + "=" * 24, "=" * 30 + " KFD Processes " + "=" * 30,
+          "KFD process information:", *("".join(c.ljust(w) + "\t" for c, w in zip(row, widths)) for row in table), "=" * 80]
+  devices = ["device,Card Series,VRAM Total Memory (B),VRAM Total Used Memory (B)",
+             f"card0,AMD INSTINCT MI200,{64 * 1024**3},{31 * 1024**3}", f"card1,AMD INSTINCT MI200,{64 * 1024**3},{8 * 1024**3}"]
+  proc, gpus, how = parse_gpu_probe([f"AMDPROC={line}" for line in pids] + [f"AMDDEV={line}" for line in devices], {"100", "101"})
+  check("the VRAM of the job's processes (not pid 999's), also of a name with a space", proc == 32 * 1024**3 and how == "processes", proc)
+  check("every GPU, used and total", gpus == [("card0", "AMD INSTINCT MI200", 31 * 1024**3, 64 * 1024**3),
+                                             ("card1", "AMD INSTINCT MI200", 8 * 1024**3, 64 * 1024**3)], gpus)
+  none = parse_gpu_probe(["AMDPROC=No KFD PIDs currently running", *(f"AMDDEV={line}" for line in devices)], {"100"})
+  check("no processes on the GPUs: 0", none[0] == 0, none[0])
+
+
 def test_the_probe_script(check, tmp_path):
   bin_ = tmp_path / "bin"; bin_.mkdir()
   (bin_ / "scontrol").write_text(f"#!/bin/sh\necho 'PID JOBID STEPID LOCALID GLOBALID'\necho '{os.getpid()} 42 0 0 0'\n") # (this test's process)

@@ -72,8 +72,8 @@ if command -v nvidia-smi >/dev/null 2>&1; then
     echo "GPU_UNAVAILABLE=nvidia-smi query failed"
   fi
 elif command -v rocm-smi >/dev/null 2>&1; then
-  # AMD: the processes with their VRAM (bytes), and the VRAM of each GPU
-  rocm-smi --showpids --csv 2>/dev/null | sed 's/^/AMDPROC=/'
+  # AMD: the processes with their VRAM (bytes; its plain table: --csv leaves the processes out), and the VRAM of each GPU
+  rocm-smi --showpids 2>/dev/null | sed 's/^/AMDPROC=/'
   rocm-smi --showproductname --showmeminfo vram --csv 2>/dev/null | sed 's/^/AMDDEV=/'
 else
   echo "GPU_UNAVAILABLE=no nvidia-smi or rocm-smi on the node"

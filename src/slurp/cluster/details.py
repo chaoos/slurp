@@ -225,10 +225,12 @@ def run_script_on_nodes(job, script, *args, node=None, timeout=60):
   return tasks, other, err.strip()
 
 def amd_table(lines):
-  """rows of a rocm-smi --csv table (as dicts by lower-case header), from the line with a header on"""
+  """rows of a rocm-smi table (as dicts by lower-case header), from the line with a header on: --csv's (commas), or
+  its plain one (cells padded and ended by tabs: --showpids, whose processes --csv leaves out)"""
   rows, header = [], None
   for line in lines:
-    cells = [c.strip() for c in line.split(",")]
+    line = line.strip()
+    cells = [c.strip() for c in (line.split("\t") if "\t" in line else line.split(","))]
     if header is None:
       if len(cells) > 1 and any(c.lower() in ("pid", "device") for c in cells):
         header = [c.lower() for c in cells]
