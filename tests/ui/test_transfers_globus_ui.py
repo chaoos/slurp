@@ -65,7 +65,8 @@ def test_globus_endpoint_and_login(check, monkeypatch):
     async with app.run_test(size=(160, 45)) as pilot:
       await pilot.pause(0.5)
       await app.run_action("endpoints"); await pilot.pause(0.5)
-      app.screen.query_one("#ep-new").press(); await pilot.pause(0.3)
+      app.screen.query_one("#ep-new").press()
+      await until(pilot, lambda: isinstance(app.screen, NewEndpointScreen) and app.screen.query(".ne-globus")) # (once composed: pushed is not yet composed on a slow runner)
       check("New endpoint…: Globus can be made here", isinstance(app.screen, NewEndpointScreen)
             and not app.screen.query_one(".ne-globus").disabled)
       app.screen.query_one(".ne-globus").value = True; await pilot.pause(0.1)

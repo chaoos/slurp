@@ -48,7 +48,8 @@ async def until(pilot, cond, seconds=15):
 
 async def new_endpoint(app, pilot, kind):
   from slurp.ui.screens.transfers import NewEndpointScreen
-  app.screen.query_one("#ep-new").press(); await pilot.pause(0.3)
+  app.screen.query_one("#ep-new").press()
+  await until(pilot, lambda: isinstance(app.screen, NewEndpointScreen) and app.screen.query(f".ne-{kind}")) # (once composed: pushed is not yet composed on a slow runner)
   chooser = app.screen
   ok = isinstance(chooser, NewEndpointScreen) and not chooser.query_one(f".ne-{kind}").disabled
   chooser.query_one(f".ne-{kind}").value = True; await pilot.pause(0.1)
