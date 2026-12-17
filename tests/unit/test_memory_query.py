@@ -84,6 +84,24 @@ def test_the_probe_script(check, tmp_path):
   check("not in a job's cgroup here: none said", "CGROUP_KIB" not in lines)
 
 
+def test_the_jobs_processes_without_scontrol_listpids(check, tmp_path):
+  """Where Slurm lists none (ParaStation's psslurm): the processes with the job's SLURM_JOB_ID in their environment,
+  not those of the probe's own step"""
+  bin_ = tmp_path / "bin"; bin_.mkdir()
+  (bin_ / "scontrol").write_text("#!/bin/sh\necho 'PID JOBID STEPID LOCALID GLOBALID'\n"); (bin_ / "scontrol").chmod(0o755)
+  path = f"{bin_}:/usr/bin:/bin"
+  job = subprocess.Popen(["sleep", "30"], env={"PATH": path, "SLURM_JOB_ID": "4243", "SLURM_STEP_ID": "0"})
+  other = subprocess.Popen(["sleep", "30"], env={"PATH": path, "SLURM_JOB_ID": "42430", "SLURM_STEP_ID": "0"})
+  try:
+    env = {"PATH": path, "SLURM_JOB_ID": "4243", "SLURM_STEP_ID": "7"}
+    out = subprocess.run(["bash", "-s", "--", "4243"], stdin=open(PROBE), capture_output=True, text=True, env=env).stdout
+  finally:
+    job.kill(); other.kill(); job.wait(); other.wait()
+  lines = dict(l.split("=", 1) for l in out.splitlines() if "=" in l)
+  check("the job's process, not the probe's nor another job's", lines.get("JOB_PIDS") == str(job.pid), (lines.get("JOB_PIDS"), job.pid))
+  check("…and their memory", int(lines.get("CPU_KIB", "0")) > 0, out)
+
+
 def test_the_jobs_cgroup(check, tmp_path):
   """cgroup v2 (.../job_<id>/step_<n>/user/task_0) and v1 (the memory controller), as Slurm's cgroup plugin makes them"""
   def probe(proc_cgroup, root):
