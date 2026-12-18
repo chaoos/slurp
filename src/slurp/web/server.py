@@ -306,10 +306,10 @@ class WebServer:
   def end_link(self, link, message=SESSION_ENDED):
     """The pages that came through the web link say the message and stop reconnecting: before the link's transport is
     cut, else they stay on the screen trying to reconnect. Then they are gone from the web UI: a socket that still
-    comes for one finds nothing (a second fence, beside the holder's). Blocking (two seconds at most)."""
+    comes for one finds nothing (a second fence, beside the holder's). Blocking (three seconds at most)."""
     if self.running:
       try:
-        self.call(self._end_pages(link, message, delete=True), 3)
+        self.call(self._end_pages(link, message, delete=True), 4)
       except Exception as e:
         log.debug(f"ending the web pages of link {link}: {e!r}")
 
@@ -362,7 +362,7 @@ class WebServer:
     told = [c for c in clients if c.has_socket_connection] if message is not None else []
     script = END_PAGE % json.dumps(message)
     async def tell(client): # (NiceGUI's answer must be awaited right where it is made)
-      return await client.run_javascript(script, timeout=1.5)
+      return await client.run_javascript(script, timeout=3) # (a slow machine's WebKit took more than 1.5 s)
     if told: # (the answer: the browser has the message; its socket closes after it)
       got = await asyncio.gather(*(tell(c) for c in told), return_exceptions=True)
       self.told = (len(told), sum(1 for g in got if g is True))
