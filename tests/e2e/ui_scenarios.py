@@ -3641,8 +3641,10 @@ async def t_ssh_setup(app, pilot):
   # here, the release run of 0.10.0; "…Add: the dialog closes" above says whether it was that one)
   check("…Esc, Esc: back in the main screen", await until(pilot, lambda: isinstance(app.screen, MainScreen), 5),
         [type(s).__name__ for s in app.screen_stack])
-  while not isinstance(app.screen, MainScreen) and len(app.screen_stack) > 1:
-    await pilot.press("escape"); await pilot.pause(0.2)
+  for _ in range(5): # (what is left; bounded: a window that Esc does not close is told by the check above)
+    if isinstance(app.screen, MainScreen) or len(app.screen_stack) <= 1:
+      break
+    await pilot.press("escape"); await pilot.pause(0.3)
   await pilot.click("#cluster-add"); await until(pilot, lambda: isinstance(app.screen, AddClusterScreen), 5)
   app.screen.query_one("#cluster-destination").value = "no-such-host.invalid"
   app.screen.query_one("#cluster-confirm").press()
