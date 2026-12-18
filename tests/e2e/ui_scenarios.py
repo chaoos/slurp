@@ -354,9 +354,9 @@ async def t_connect_button(app, pilot):
   ok = await until(pilot, lambda: "passphrase" in term(app), 15)
   check("Connect: the login is in the pane", ok and app.shell is cluster.login_terminal)
   await pilot.pause(0.5); await pilot.press(*"pw123", "enter") # (after the prompt: ssh flushes what was typed before it)
-  ok = await until(pilot, lambda: app.ssh.ready, 20); await pilot.pause(0.5)
-  check("logged in: Connect is gone, the job list has the focus", ok and not panel.display and table.display
-        and isinstance(app.focused, ClickTable), type(app.focused).__name__)
+  ok = await until(pilot, lambda: app.ssh.ready, 20)
+  shown = await until(pilot, lambda: not panel.display and table.display and isinstance(app.focused, ClickTable), 10) # (as the app gets to it)
+  check("logged in: Connect is gone, the job list has the focus", ok and shown, type(app.focused).__name__)
   # the overview (no subtab open): Disconnect while connected, then Connect
   app.close_jobs(); await pilot.pause(0.5)
   ov = app.screen
