@@ -64,8 +64,11 @@ async def t_web_files(app, pilot):
       path = await saved.path()
       return saved.suggested_filename, open(path, "rb").read() if path else b"", await saved.failure()
     name, data, failure = await browser.run(download)
+    # (WebKit makes the space an underscore itself: the header has it, filename*=UTF-8''result%20%C3%BC.bin, and
+    # Chromium and Firefox keep it; the ü shows that it took that name, not the plain one, "result _.bin")
+    expected_name = "result_ü.bin" if BROWSER == "webkit" else "result ü.bin"
     check("Download: the browser saves the file of the lab, whole, under its name (not ASCII), through the holder",
-          name == "result ü.bin" and data == DATA and failure is None, (name, len(data), failure))
+          name == expected_name and data == DATA and failure is None, (name, len(data), failure))
     await browser.run(lambda: page.screenshot(path=os.path.join(uis.OUT, f"web_files-{BROWSER}.png")))
   finally:
     await browser.finish(keep=len(uis.CURRENT.failed) > failed_before, label="web_files")

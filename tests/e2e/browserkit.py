@@ -133,6 +133,12 @@ class BrowserThread:
       target.on(event, handler)
     await self.run(subscribe)
 
+  async def collect_errors(self, page, errors):
+    """The page's errors into errors, but the browser's notice that a ResizeObserver's notifications waited for the next
+    frame ('ResizeObserver loop completed with undelivered notifications'): the spec's, not an error of the page (WebKit
+    reports it as one)"""
+    await self.on(page, "pageerror", lambda e: None if str(e).startswith("ResizeObserver loop") else errors.append(str(e)))
+
   async def context(self, **options):
     """A new browser (its own cookies): a context of this browser, its trace recorded"""
     async def make():

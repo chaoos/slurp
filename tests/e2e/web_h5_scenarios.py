@@ -77,9 +77,14 @@ async def t_web_h5(app, pilot):
     first = table().get_by_role("row").filter(has=page.get_by_role("cell", name="200", exact=True))
     check("…the table starts at row 200", await visible(browser, lambda: first.get_by_role("cell", name=str(200 * 60), exact=True))
           and await absent(browser, lambda: table().get_by_role("cell", name="199", exact=True)))
-    await browser.run(lambda: table().locator(".q-table__middle").evaluate("e => e.scrollTop = e.scrollHeight"))
     last = table().get_by_role("row").filter(has=page.get_by_role("cell", name="299", exact=True))
-    check("…and ends at row 299 (the lab's file's values: its first cell 299 × 60)", await visible(browser, lambda: last.get_by_role("cell", name=str(299 * 60), exact=True)))
+    async def to_the_end(): # (again until the last row is there: the virtual scroll measures the rows it draws, and the
+      for _ in range(20): # table grows meanwhile; one jump to its height of then can stop short, on a slow runner)
+        await browser.run(lambda: table().locator(".q-table__middle").evaluate("e => e.scrollTop = e.scrollHeight"))
+        if await visible(browser, lambda: last.get_by_role("cell", name=str(299 * 60), exact=True), timeout=1000):
+          return True
+      return False
+    check("…and ends at row 299 (the lab's file's values: its first cell 299 × 60)", await to_the_end())
     check("…not past the end: Rows ↓ off", await browser.run(lambda: page.get_by_role("button", name="Rows ↓").filter(visible=True).is_disabled()))
     await shot(page, "rows-200")
 

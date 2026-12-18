@@ -55,7 +55,7 @@ async def t_web_links_flow(app, pilot):
     await browser.run(lambda: ctx.add_init_script(KEEP_HELPER if real else KEEP_COPIES + KEEP_HELPER))
     errors = []
     page, status = await open_page(browser, ctx, f"{base}/?token={first.web_token}")
-    await browser.on(page, "pageerror", lambda e: errors.append(str(e)))
+    await browser.collect_errors(page, errors)
     check("the browser opens the web UI with the link's token, on the lab's tab", status == 200 and "● SSH" in await row(browser, page, "lab", "● SSH"), status)
     async def clipboard(of=None):
       return await (of or page).evaluate("navigator.clipboard.readText()" if real else "window.slurpCopied[window.slurpCopied.length - 1] || ''")
@@ -211,7 +211,7 @@ async def t_web_links_flow(app, pilot):
     other = await browser.context()
     errors2 = []
     page2, status = await open_page(browser, other, base + url[len("http://localhost:8000"):]) # (what was copied: its path and token, at the holder)
-    await browser.on(page2, "pageerror", lambda e: errors2.append(str(e)))
+    await browser.collect_errors(page2, errors2)
     check("a second browser opens the web UI with the URL that was copied", status == 200 and "● SSH" in await row(browser, page2, "lab", "● SSH"), status)
     ok = await until(pilot, lambda: second.id in app.webui.server.pages.values(), 10)
     check("…its page came through the new link", ok, list(app.webui.server.pages.values()))

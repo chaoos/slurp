@@ -56,15 +56,38 @@ def shown_name(name):
   return name.replace("\r", " ").replace("\n", " ").replace("\t", " ")
 
 
+def connected_clients(app):
+  """The NiceGUI clients of the open page whose websocket is connected"""
+  from nicegui import Client
+  return [c for c in list(Client.instances.values()) if c.id in app.webui.server.pages and c.has_socket_connection]
+
+
+async def page_connected(app, seconds=30):
+  """The page's websocket connected, for a second without a break: WebKit's drops for a moment after the many pictures
+  of flows_drawn and comes back to the same client, and what is clicked meanwhile is lost (slurp's log: 'None is not
+  connected to namespace /'; then All transfers was never shown)"""
+  since = None
+  for _ in range(int(seconds / 0.1)):
+    if not connected_clients(app):
+      since = None
+    elif since is None:
+      since = asyncio.get_running_loop().time()
+    elif asyncio.get_running_loop().time() - since >= 1:
+      return True
+    await asyncio.sleep(0.1)
+  return False
+
+
 async def flows_drawn(app, browser, page, cases):
   """The flows drawn in the page that is open (web/flow.py's pictures, added to it at its end), as the browser's
   Mermaid made them -> [(what Mermaid says the drawing is: "error" for one it could not read; None: none, its text, its boxes)],
   in the order of the cases"""
   from playwright.async_api import expect
   async def draw():
-    from nicegui import Client, ui
+    from nicegui import ui
     from slurp.web.flow import flow_picture
-    client = next(c for c in Client.instances.values() if c.id in app.webui.server.pages and c.has_socket_connection)
+    await page_connected(app)
+    client = connected_clients(app)[0]
     with client.content, ui.column().classes("w-full").props('data-testid="flow-cases"'): # (as a subtab's box)
       for _, flow, how in cases:
         flow_picture(flow, **how)
@@ -167,8 +190,16 @@ async def t_web_transfers_tab(app, pilot):
     check("…everything the page loaded came through the holder (no other site: Mermaid is NiceGUI's own code)",
           hosts == {f"127.0.0.1:{h.web[1]}"}, hosts)
     await browser.run(lambda: page.screenshot(path=os.path.join(uis.OUT, f"web_transfers_tab-{BROWSER}.png")))
+    await page_connected(app)
     await browser.run(lambda: page.get_by_role("tab", name="All transfers").click())
-    await browser.run(lambda: page.get_by_role("button", name="Run now").filter(visible=True).click())
+    # (Run now of the list, once the transfer's subtab, which has one too, is gone: else the subtab's, still shown as
+    # the panels change, and then hidden; WebKit on CI waited 20 s for it)
+    run_now = lambda: page.get_by_role("button", name="Run now").filter(visible=True)
+    for _ in range(100):
+      if await visible(browser, lambda: page.get_by_test_id("transfers-summary"), timeout=200) and await browser.run(lambda: run_now().count()) == 1:
+        break
+      await asyncio.sleep(0.1)
+    await browser.run(lambda: run_now().click())
     check("Run now of the bar (the row chosen): the app runs it through the relay, done", await until(pilot, lambda: t.state == "done", 90),
           (t.state, t.message, t.log[-4:]))
     check("…the files are on this machine", same_tree(src, os.path.join(dst, "src")))
