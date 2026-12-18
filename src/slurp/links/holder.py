@@ -1706,7 +1706,7 @@ def start_holder(path, args):
                      stderr=err, start_new_session=True, env=os.environ | {"SLURP_HOLDER_SIZE": f"{cols}x{rows}"})
   deadline = time.time() + 10
   while time.time() < deadline:
-    if os.path.exists(path) and alive(path):
+    if os.path.exists(path) and alive(path, clean=False): # (not removed: the new holder may have bound it, not yet listening)
       return True
     time.sleep(0.05)
   return False

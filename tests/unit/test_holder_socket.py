@@ -52,7 +52,7 @@ def test_the_holder_makes_its_socket_again(check, tmp_path, monkeypatch):
     return False
 
   async def scenario(h):
-    check("the holder listens", await until(lambda: hd.alive(path), 5))
+    check("the holder listens", await until(lambda: hd.alive(path, clean=False), 5)) # (not removed: bound, maybe not yet listening)
     reader, writer = await asyncio.open_unix_connection(path) # (a connection of before: the app's, as it subscribes)
     writer.write(hd.frame(b"M", {"type": "subscribe"}))
     await hd.read_frame(reader)
@@ -78,7 +78,7 @@ def test_the_holder_makes_its_socket_again(check, tmp_path, monkeypatch):
     check("another holder's socket at the path: left as it is", os.lstat(path).st_ino == inode and reaches(other))
     other.close()
     os.unlink(path)
-    check("…once it is gone: this one's again", await until(lambda: hd.alive(path)))
+    check("…once it is gone: this one's again", await until(lambda: hd.alive(path, clean=False)))
     last = socket.socket(socket.AF_UNIX) # (and holds the path as this one ends)
     os.unlink(path)
     last.bind(path)
