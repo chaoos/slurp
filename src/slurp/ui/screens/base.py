@@ -47,7 +47,7 @@ class SplitScreen(Screen):
       yield Button(icons.label("jobs", "Jobs"), id="view-jobs", classes="view-tab", compact=True, tooltip="the job list")
       yield Button("✕", id="view-close-jobs", classes="view-close", compact=True, tooltip="close the job list (Ctrl-W)")
     if self.SHOW_NOTABS:
-      yield Static("No tabs. The + button above adds a connection (blank for this machine, or an SSH destination).", id="notabs")
+      yield Static("No tabs. The + button above adds a connection (blank for the machine slurp runs on, or an SSH destination).", id="notabs")
     with Horizontal(classes="split"):
       with Vertical(classes="left"):
         yield from self.compose_left()

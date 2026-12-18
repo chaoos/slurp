@@ -37,11 +37,12 @@ dependencies = [
 [project.optional-dependencies]
 links = ["asyncssh>=2.14"]                     # shells and drives from your own terminal
 hdf5 = ["h5py>=3", "numpy"]                    # the HDF5 view; without it slurp shows `h5dump -H`
-web = ["textual-serve>=1.1", "textual-web"]    # slurp --serve, and a public link to the app
+web = ["nicegui>=4.1", "textual-serve>=1.1", "textual-web"]  # the web UI (W, web links), the terminal page, slurp --serve,
+                                               # a public link to the app (nicegui 4.1: GHSA-3j25-8769-7hhq)
 transfers = ["keyring>=24", "globus-sdk>=3.40"] # endpoints with secrets (in the OS keyring), Globus collections
-all = ["asyncssh>=2.14", "h5py>=3", "numpy", "textual-serve>=1.1", "textual-web", "keyring>=24", "globus-sdk>=3.40"]  # (links, hdf5, web, transfers: listed, so that
+all = ["asyncssh>=2.14", "h5py>=3", "numpy", "nicegui>=4.1", "textual-serve>=1.1", "textual-web", "keyring>=24", "globus-sdk>=3.40"]  # (links, hdf5, web, transfers: listed, so that
                                                # it holds whatever the package is called on an index)
-dev = ["pytest>=8", "ruff", "pre-commit", "fonttools", "moto[server]>=5", "impacket"]  # with all: pip install -e ".[all,dev]" (fonttools: tools/make_icon_font.py; moto, impacket: S3 and SMB servers for the tests)
+dev = ["pytest>=8", "ruff", "pre-commit", "fonttools", "moto[server]>=5", "impacket", "playwright==1.65.2", "pytest-playwright==0.10.0"]  # with all: pip install -e ".[all,dev]" (fonttools: tools/make_icon_font.py; moto, impacket: S3 and SMB servers for the tests; playwright: the browser tests of the web UI, its browsers: python -m playwright install chromium)
 docs = ["mkdocs-material>=9.6,<10"]  # the documentation site: mkdocs serve, mkdocs build --strict
 
 [project.scripts]
@@ -64,7 +65,7 @@ include = ["src", "tests", "docs", "tools", "README.md", "CHANGELOG.md", "LICENS
 
 [tool.pytest.ini_options]
 minversion = "8.0"
-testpaths = ["tests/unit", "tests/ui", "tests/e2e"] # (in this order: the quick ones first)
+testpaths = ["tests/unit", "tests/ui", "tests/web", "tests/e2e"] # (in this order: the quick ones first)
 addopts = ["-ra", "--strict-markers"]
 filterwarnings = [
     # the e2e tests start ssh, sshfs and slurp in pseudo terminals from pytest's process, which has threads: the child

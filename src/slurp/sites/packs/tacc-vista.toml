@@ -1,11 +1,12 @@
 # TACC Vista (Austin): Grace-Grace CPU nodes (144 NVIDIA Grace cores, gg queue), Grace-Hopper GPU nodes (one 72-core
 # Grace CPU and one H200 GPU with 96 GB HBM3 per node, gh and gh-dev queues). Logins: vista.tacc.utexas.edu (login1, ...).
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "TACC Vista"
 scheduler = "slurm"
 match = ["vista*", "*.vista.tacc.utexas.edu", "vista.tacc.utexas.edu"]
 docs = "https://docs.tacc.utexas.edu/hpc/vista/"
+quota = ["/usr/local/etc/taccinfo"] # (Quota: the site's own quota commands, from its docs)
 status = "https://tacc.utexas.edu/news/user-updates/"
 scratch_purge_days = 10 # ($SCRATCH: files not accessed for ten days are subject to purge)
 parallel_fs = ["/work"]

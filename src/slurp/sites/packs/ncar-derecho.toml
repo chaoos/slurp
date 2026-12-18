@@ -1,11 +1,12 @@
 # NSF NCAR Derecho (HPE Cray EX): 2,488 CPU nodes (128 AMD Milan cores, 256 GB), 82 GPU nodes (4 NVIDIA
 # A100 40 GB, 64 Milan cores). Batch system: PBS (qsub, qstat), not Slurm. Logins: derecho.hpc.ucar.edu (6 login nodes).
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "NCAR Derecho"
 scheduler = "pbs"
 match = ["derecho*", "*.derecho.hpc.ucar.edu", "derecho.hpc.ucar.edu"]
 docs = "https://ncar-hpc-docs.readthedocs.io/en/latest/compute-systems/derecho/"
+quota = ["gladequota"] # (Quota: the site's own quota commands, from its docs)
 status = "https://arc.ucar.edu/system_status"
 scratch_purge_days = 180 # (/glade/derecho/scratch: files not accessed in more than 180 days are deleted)
 parallel_fs = ["/glade"]

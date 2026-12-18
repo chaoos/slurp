@@ -34,6 +34,8 @@ Keys (all optional):
   transfer_hosts = ["ela.cscs.ch"] # transfers: data mover nodes (shown in the check of a transfer)
   globus = "https://…"             # transfers: the site's Globus collection or its page (suggested for large transfers)
   login_node_limits = "…"          # transfers: what the site does to long processes on login nodes
+  quota = ["jutil user dataquota"] # Quota: the site's own quota commands (a login shell on the cluster runs each; its
+                                   # output is shown as it printed it); lfs quota, quota, … run as well
   [[advice]]                       # E03: a pattern in the script and what to say about it
   pattern = "conda activate"
   text = "..."

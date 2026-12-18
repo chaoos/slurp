@@ -3,11 +3,12 @@
 # Login: dardel.pdc.kth.se with an SSH key registered (with allowed IPs and an expiry date) in the PDC login portal,
 # or with Kerberos. Large transfers: dardel-ftn01.pdc.kth.se.
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "PDC Dardel"
 scheduler = "slurm"
 match = ["dardel*", "*.pdc.kth.se"]
 docs = "https://support.pdc.kth.se/doc/"
+quota = ["projinfo"] # (Quota: the site's own quota commands, from its docs)
 status = "https://support.pdc.kth.se/doc/external/system_status.html"
 scratch_purge_days = 30 # (/cfs/klemming/scratch: files not changed in 30 days are removed)
 parallel_fs = ["/cfs/klemming"]
@@ -29,7 +30,7 @@ setup = """Once, before the first login (your PDC account must be linked to your
 3. At the first connection check the host key fingerprint (SHA256): ED25519
    mFOhdtbmDt7lT8kAtx5KJvYzUrJzyg5dbytsMODF0EE, ECDSA qisSXP26ai1ZJuTywX+6eZia7W9RgqFhrnvRSx1fyLg,
    RSA 7sysEJ5Gbbjjr3ITLxNZR8IUXfxTqmJ+Y3p0gDhpyCI.
-Without a SUPR account, Kerberos is the supported login instead: kinit -f <username>@NADA.KTH.SE on your machine,
+Without a SUPR account, Kerberos is the supported login instead: kinit -f <username>@NADA.KTH.SE on the machine slurp runs on,
 then ssh with -o GSSAPIAuthentication=yes.
 Each login: your key passphrase (or ssh-agent)."""
 

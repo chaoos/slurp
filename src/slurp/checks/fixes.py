@@ -122,3 +122,35 @@ def apply_fixes(text, findings):
 def fixed_name(path):
   stem, ext = os.path.splitext(path)
   return f"{stem}.fixed{ext or '.sh'}"
+
+def fixed_copy_paths(job):
+  """Where the fixed copy of a job's script goes: (the script of its submit line, or <WorkDir>/<JobName>.sh; the copy
+  next to it)"""
+  from .engine import submit_options
+  _, script_arg = submit_options(job.rec.get("SubmitLine") or "")
+  workdir = job.rec.get("WorkDir") or ""
+  base = os.path.join(workdir, script_arg) if script_arg and not os.path.isabs(script_arg) else script_arg or \
+         os.path.join(workdir, f"{job.rec.get('JobName') or 'job'}.sh")
+  return base, fixed_name(base)
+
+def fixes_text(done):
+  """What a fixed copy changes, and what it leaves to the user"""
+  return ("\n".join(f"• {d}" for d in done) + "\n\nThe original stays as it is. Fixes that need your decision (memory units, "
+          "time limits, paths) are not made: see the findings.")
+
+def fixes_diff(path, target, old, new):
+  """The fixes as a unified diff, from the script (path) to its copy (target)"""
+  import difflib
+  return "".join(difflib.unified_diff(old.replace("\r", "").splitlines(True), new.splitlines(True), path, target))
+
+def write_copy(target, text):
+  """Write the fixed copy (in a worker, with the tab's connection): at target, or with a number if that exists -> the
+  path written"""
+  from ..cluster.remote import fs_exists, fs_write
+  path, n = target, 1
+  while fs_exists(path):
+    n += 1
+    stem, ext = os.path.splitext(target)
+    path = f"{stem}{n}{ext}"
+  fs_write(path, text, exclusive=True)
+  return path

@@ -2,11 +2,12 @@
 # node, whole nodes only; Early Access phase: one partition, booster). Logins: login.jupiter.fz-juelich.de (login01 to
 # login10), Arm Grace like the compute nodes.
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "JSC JUPITER"
 scheduler = "slurm"
 match = ["jupiter", "jupiter.fz-juelich.de", "*.jupiter.fz-juelich.de"]
 docs = "https://apps.fz-juelich.de/jsc/hps/jupiter/index.html"
+quota = ["jutil user dataquota"] # (Quota: the site's own quota commands, from its docs)
 status = "https://status.jsc.fz-juelich.de/"
 scratch_purge_days = 90 # ($SCRATCH: files after 90 days by modification and access date; $FSCRATCH: 30 days)
 # GPFS from EXAJUST (/p: JUST, /e: the exa file systems; use $HOME, $PROJECT, $SCRATCH, $FSCRATCH, $DATA)

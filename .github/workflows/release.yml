@@ -1,7 +1,8 @@
 name: release
 
-# A tag v<version> (the version of src/slurp/__init__.py, e.g. v0.8.1) builds the package, publishes it to PyPI as
-# slurp-ui and makes a GitHub release with the same files. PyPI takes it through trusted publishing (no token here).
+# A tag v<version> (the version of src/slurp/__init__.py, e.g. v0.8.1) builds the package, runs the tests (the web UI's
+# browser tests in Chromium, Firefox and WebKit), and only then publishes it to PyPI as slurp-ui and makes a GitHub
+# release with the same files. PyPI takes it through trusted publishing (no token here).
 # Once, on pypi.org: Your projects > Publishing > Add a pending publisher: project slurp-ui, owner chaoos, repository
 # slurp, workflow release.yml, environment pypi. Once, in the repository: Settings > Environments > New: pypi.
 
@@ -39,8 +40,14 @@ jobs:
           name: dist
           path: dist/
 
+  tests: # (all of tests.yml: GitHub calls whole workflows only)
+    name: tests (the web UI's e2e tests in Chromium, Firefox and WebKit)
+    uses: ./.github/workflows/tests.yml
+    with:
+      browsers: chromium firefox webkit
+
   pypi:
-    needs: build
+    needs: [build, tests]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:

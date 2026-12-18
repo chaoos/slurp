@@ -2,11 +2,12 @@
 # nodes, P100 and A100 GPU nodes; BeeGFS), Olivia (252 AMD CPU nodes and 112 nodes with 4 NVIDIA
 # GH200). Logins: betzy.sigma2.no, saga.sigma2.no, olivia.sigma2.no; password plus mandatory one-time code (2FA).
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "Sigma2 NRIS"
 scheduler = "slurm"
 match = ["betzy*", "saga", "olivia", "*.sigma2.no"]
 docs = "https://documentation.sigma2.no/"
+quota = ["dusage"] # (Quota: the site's own quota commands, from its docs)
 status = "https://opslog.sigma2.no/"
 parallel_fs = ["/cluster"]
 login_node_limits = "The login nodes are only for preparing jobs: production or heavy interactive runs there are stopped"

@@ -19,14 +19,14 @@ import threading
 import time
 
 from ..state import log
-from ..config import load_config, update_config
+from ..config import load_config, modify_config
 
 def available():
   """None if drives can be mounted here, else why not"""
   if not shutil.which("sshfs"):
-    return "needs sshfs on this machine (e.g. apt install sshfs, brew install macfuse sshfs)"
+    return "needs sshfs on the machine slurp runs on (e.g. apt install sshfs, brew install macfuse sshfs)"
   if sys.platform.startswith("linux") and not os.path.exists("/dev/fuse"):
-    return "needs FUSE on this machine (/dev/fuse is missing)"
+    return "needs FUSE on the machine slurp runs on (/dev/fuse is missing)"
   return None
 
 def default_path(cluster):
@@ -45,10 +45,43 @@ def saved_remote(cluster):
   entry = (load_config().get("drive_mounts") or {}).get(cluster.destination or "")
   return str(entry.get("remote") or "") if isinstance(entry, dict) else ""
 
-def save(cluster, path, read_only, remote=""):
-  mounts = dict(load_config().get("drive_mounts") or {})
-  mounts[cluster.destination or ""] = {"path": path, "read_only": read_only, **({"remote": remote} if remote else {})}
-  update_config(drive_mounts=mounts)
+def saved_keep(cluster):
+  """Keep mapped, as chosen for the tab's drive before (True: the default)"""
+  entry = (load_config().get("drive_mounts") or {}).get(cluster.destination or "")
+  return entry.get("keep", True) is not False if isinstance(entry, dict) else True
+
+def kept(cluster):
+  """(path, read_only, remote) of the tab's drive if it is to be mounted again as slurp starts: Keep mapped, and it
+  was mounted and not unmounted (by Unmount or by closing its tab) before slurp ended; else None"""
+  entry = (load_config().get("drive_mounts") or {}).get(cluster.destination or "")
+  if not (isinstance(entry, dict) and entry.get("path") and entry.get("keep", True) is not False and entry.get("mounted") is True):
+    return None
+  return entry["path"], bool(entry.get("read_only")), str(entry.get("remote") or "")
+
+def save(cluster, path, read_only, remote="", keep=None):
+  """Into the drives of the config as they are then (a browser's Forget in a thread meanwhile stays); keep: Keep
+  mapped (None: as before); whether it is mounted stays as it was (set_mounted)"""
+  def change(data):
+    drives = data.get("drive_mounts") or {}
+    before = drives.get(cluster.destination or "")
+    before = before if isinstance(before, dict) else {}
+    entry = {"path": path, "read_only": read_only, **({"remote": remote} if remote else {})}
+    if keep is not None or "keep" in before:
+      entry["keep"] = bool(before.get("keep", True) if keep is None else keep)
+    if "mounted" in before:
+      entry["mounted"] = before["mounted"]
+    data["drive_mounts"] = {**drives, cluster.destination or "": entry}
+  modify_config(change)
+
+def set_mounted(cluster, mounted):
+  """The tab's drive was mounted (True) or unmounted by the user (False): slurp mounts it again as it starts if it was
+  mounted and is kept mapped (kept)"""
+  def change(data):
+    drives = data.get("drive_mounts") or {}
+    entry = drives.get(cluster.destination or "")
+    if isinstance(entry, dict) and entry.get("mounted", False) != mounted:
+      data["drive_mounts"] = {**drives, cluster.destination or "": {**entry, "mounted": mounted}}
+  modify_config(change)
 
 def mount_table():
   """{mount point: (source, fs type)} of this machine"""
@@ -76,6 +109,23 @@ def unmount_argv(path, lazy=False):
     return [shutil.which("fusermount3") or "fusermount", "-u", *(["-z"] if lazy else []), path]
   return ["umount", *(["-f"] if lazy else []), path] # (macOS)
 
+def escaped(value):
+  """A value as one option of sshfs's -o takes it: libfuse splits the options at each comma that has no backslash
+  before it (a directory named "a,ssh_command=/tmp/x" would be a second option: a program run on this machine)"""
+  return str(value).replace("\\", "\\\\").replace(",", "\\,")
+
+def sshfs_argv(destination, home, path, link, read_only=False, sftp_server=""):
+  """The sshfs of a tab's drive: the directory home of destination at path, through the control socket link. Every
+  value in the options is escaped (escaped()); the remote directory and the mount point are arguments of their own
+  (destination does not start with "-": checked before; path is absolute)"""
+  ssh = f"ssh -S {link} -o ControlMaster=no -o BatchMode=yes"
+  options = ["reconnect", "ServerAliveInterval=15", f"fsname={escaped(f'slurp:{destination}:{home}')}", "subtype=slurp"]
+  if read_only:
+    options.append("ro")
+  if sftp_server:
+    options.append(f"sftp_server={escaped(sftp_server)}{' -R' if read_only else ''}")
+  return ["sshfs", "-f", "-o", f"ssh_command={escaped(ssh)}", "-o", ",".join(options), f"{destination}:{home}", path]
+
 class LocalDrive:
   """The drive of one tab on this machine"""
   _state = "unmounted"
@@ -94,6 +144,7 @@ class LocalDrive:
     self.cluster, self.events = cluster, events
     self.path, self.read_only = saved(cluster)
     self.remote = saved_remote(cluster) # the directory of the cluster it shows ("": the login directory)
+    self.keep = saved_keep(cluster) # Keep mapped: mounted again as slurp starts (if it was mounted when slurp ended)
     self.proc = None            # the sshfs process (asyncio)
     self.state = "unmounted"
     self.error = ""
@@ -112,16 +163,18 @@ class LocalDrive:
     self.link = None            # the control socket path sshfs uses: a symlink to the tab's current socket
 
   # ---- mount, unmount
-  async def mount(self, path, read_only, sftp_server="", remote=None):
+  async def mount(self, path, read_only, sftp_server="", remote=None, keep=None):
     """Mount (the tab must be connected) the directory remote of the cluster (None: the one chosen before; "": the
-    login directory) at path; returns an error text or ""."""
+    login directory) at path (keep: Keep mapped, None: as before); returns an error text or ""."""
     c = self.cluster.connection
     if self.proc is not None and self.proc.returncode is None:
       return "already mounted"
     if not self.cluster.destination:
-      return "the local tab: its files are already here"
+      return "the local tab: its files are already on the machine slurp runs on"
     if c is None or not c.ready:
       return f"{self.cluster.name}: not connected"
+    if self.cluster.destination.startswith("-"): # (sshfs gives the host to ssh as it is: it would be an option of ssh)
+      return f"cannot mount {self.cluster.destination}: sshfs would take it for an option"
     missing = available()
     if missing:
       return missing
@@ -142,18 +195,14 @@ class LocalDrive:
     self.path, self.read_only, self.server = path, read_only, sftp_server
     if remote is not None:
       self.remote = "" if remote == c.home else remote
+    if keep is not None:
+      self.keep = bool(keep)
     self.wanted = True
-    save(self.cluster, path, read_only, self.remote)
+    save(self.cluster, path, read_only, self.remote, self.keep)
     home = self.remote or c.home or "."
     self.source = f"{self.cluster.destination}:{home}"
     self.update_link()
-    ssh = f"ssh -S {self.link} -o ControlMaster=no -o BatchMode=yes"
-    options = ["reconnect", "ServerAliveInterval=15", f"fsname=slurp:{self.source}", "subtype=slurp"]
-    if read_only:
-      options.append("ro")
-    if sftp_server:
-      options.append(f"sftp_server={sftp_server}{' -R' if read_only else ''}")
-    argv = ["sshfs", "-f", "-o", f"ssh_command={ssh}", "-o", ",".join(options), f"{self.cluster.destination}:{home}", path]
+    argv = sshfs_argv(self.cluster.destination, home, path, self.link, read_only, sftp_server)
     log.debug(f"drive of {self.cluster.name}: {shlex.join(argv)}")
     from .share import die_with_parent
     self.state, self.error, self.messages, self.healthy = "mounting", "", [], None

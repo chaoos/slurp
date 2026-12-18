@@ -1,0 +1,297 @@
+"""The Checks of a job (the TUI's #checks-bar and FindingsView, ui/screens/job.py and ui/screens/checks.py): Check,
+Placement, Fixed copy…, What changed, Rule catalogue, the summary line and one entry per finding (slurp/findings.py
+says what they say). The script itself is not shown, as in the terminal's job window (its script view shows it, with
+Go to line).
+
+A job's check is shared by its views (ui/webcore_checks.py): this view shows the latest one, its own (on open and on
+Check, with the tab's connection) or another view's (the TUI's job window, another browser: the tab's topic "checks")."""
+
+from . import theme
+from .. import findings
+from ..checks import engine as checks
+from ..checks import placement
+from ..cluster import remote
+from ..cluster.jobs import FAILED_JOB_STATES
+from ..state import log
+from .findings_list import FindingsList, fix_preview, show_parts
+from .jobview import SECTION
+from .help import help_corner
+from .toast import toast
+
+NUMA_GUIDE = "numa-placement" # (the heading of the guides on NUMA placement: Placement's pointer, the terminal's "NUMA guide: F1")
+
+
+class ChecksSection:
+  """The checks of a job in one browser: the latest check of the job, this view's own or another view's, and the
+  script it checked"""
+
+  def __init__(self, view):
+    from nicegui import ui
+    self.view = view
+    self.shown = None    # the check shown (findings.Checked)
+    self.live = None     # Placement's result: the next checks see where the tasks run
+    self.running = None  # this view's own check while it runs (its results follow: other views' are not shown)
+    self.got = False     # …something of it came
+    self.opened = False  # the checks ran when the job opened
+    with ui.row().classes("items-center gap-2 w-full") as self.bar: # (also the place of the dialogs: they stay while it does)
+      ui.label("Checks").classes(SECTION)
+      ui.button("Check", icon=theme.icon("check"), on_click=lambda: self.run(asked=True)).props("no-caps dense") \
+        .tooltip("all checks of the script and the job: the record, paths, quota and logs, then the script's environment "
+                 "(its setup replayed after a fresh login, the programs' libraries)")
+      self.placement_button = ui.button("Placement", on_click=self.placement).props("no-caps dense") \
+        .tooltip("where the tasks and threads of the running job are: cores, NUMA domains, GPUs")
+      ui.button("Fixed copy…", on_click=self.fixed_copy).props("no-caps dense") \
+        .tooltip("the fixes that are safe to make, in a copy of the script next to the job (then Submit there)")
+      self.changed_button = ui.button("What changed", on_click=self.what_changed).props("no-caps dense") \
+        .tooltip("the script and the command line, compared with the last run of this job that worked")
+      ui.button("Rule catalogue", on_click=lambda: self.catalogue()).props("no-caps dense")
+    self.found = FindingsList(self.catalogue, self.copy, self.mute, None) # (no Go to line: no script shown)
+    self.summary, self.list = self.found.summary, self.found.list
+    self.unsubscribe = view.panel.view.hub.subscribe(view.client, view.uid, "checks", self.shared)
+
+  def update(self):
+    """After the job changed (it loaded): Placement while it runs, What changed for one that failed; the checks run when
+    the job opens (not on a reload, as in the TUI), the latest check of the job shown meanwhile"""
+    job = self.view.job
+    self.placement_button.visible = job.running
+    state = job.state.split()[0].rstrip("+") if job.state else ""
+    self.changed_button.visible = not job.queued and state in FAILED_JOB_STATES
+    if not self.opened:
+      self.opened = True
+      kept = findings.kept(self.view.uid, self.view.jid)
+      if kept is not None:
+        self.show(kept)
+      self.run()
+
+  def tick(self):
+    pass
+
+  def caption(self):
+    cluster = self.view.cluster()
+    return cluster.name if cluster is not None else None
+
+  def reachable(self, asked=True):
+    """The job's tab can be asked (this machine, or a connection: the work waits while it is not ready); else it says
+    so (asked: notified)"""
+    cluster = self.view.cluster()
+    if cluster is None or self.view.job is None:
+      return False
+    if cluster.destination and cluster.connection is None:
+      if asked:
+        toast(f"not connected to {cluster.destination}", type="warning", caption=cluster.name)
+      return False
+    return True
+
+  # ---- this view's check
+  def run(self, asked=False):
+    """All checks of the script and the job (the TUI's run_checks), with the tab's connection: the summary says so and
+    the entries stay until the first part comes (the record, paths, quota and logs), then the environment (replayed on
+    the login node, seconds later)"""
+    if not self.reachable(asked):
+      cluster = self.view.cluster()
+      if not asked and self.shown is None and cluster is not None and cluster.destination: # (opened: why nothing shows)
+        self.show_summary([(f"not connected to {cluster.destination}", "dim")])
+      return
+    view, job, live = self.view, self.view.job, self.live
+    sched = view.scheduler
+    token = self.running = object()
+    self.busy()
+    def body():
+      try:
+        first, ctx = checks.check_job(job, full=True, live=live)
+        remote.check_cancelled()
+        sched.deliver(lambda: self.checked(token, first, ctx, ctx.script is not None))
+        if ctx.script is None:
+          return
+        from ..checks.environment import replay_environment
+        ctx.replay = replay_environment(ctx)
+        second = checks.run_rules(ctx)
+        remote.check_cancelled()
+        sched.deliver(lambda: self.checked(token, second, ctx, False))
+      finally:
+        sched.deliver(lambda: self.ended(token))
+    remote.start_worker(sched, body, "checks", connection=view.connection(), name="check_worker")
+
+  def checked(self, token, found, ctx, environment_follows):
+    """A part of this view's check came: shown, and shared with the job's other views"""
+    from nicegui import background_tasks
+    if self.running is not token: # (a newer check runs)
+      return
+    self.got = True
+    checked = findings.Checked(found, ctx, environment_follows, by=id(self))
+    self.show(checked)
+    background_tasks.create(self.keep(checked), name="checks of a job kept")
+
+  async def keep(self, checked):
+    try:
+      await self.view.core.keep_checks(self.view.uid, self.view.jid, self.view.job, checked)
+    except Exception as e: # (slurp ends)
+      log.debug(f"the checks of job {self.view.jid} are not kept: {e!r}")
+
+  def ended(self, token):
+    """This view's check ended: other views' checks are shown again; one that brought nothing (it failed, the error is
+    told) leaves the summary of what is shown"""
+    if self.running is not token:
+      return
+    self.running = None
+    if not self.got:
+      self.show_summary(self.summary_parts())
+
+  def shared(self, data):
+    """A check of the tab's: this job's by another view is shown, unless this view's own runs (its results follow)"""
+    if self.summary.is_deleted: # (the job's subtab was closed)
+      self.unsubscribe()
+      return
+    jid, checked = data
+    if jid == self.view.jid and checked.by != id(self) and self.running is None:
+      self.show(checked)
+
+  # ---- the findings (the TUI's FindingsView)
+  def busy(self):
+    """A check runs: the summary says so, the entries stay (and open ones open) until its results"""
+    self.got = False
+    self.show_summary([(findings.CHECKING, "dim")])
+
+  def summary_parts(self):
+    return findings.summary_parts(self.shown.findings, self.shown.note) if self.shown is not None else []
+
+  @property
+  def entries(self):
+    """[(a finding's key, its entry)], as shown"""
+    return self.found.entries
+
+  def show_summary(self, parts):
+    self.found.show_summary(parts)
+
+  def show(self, checked):
+    """A check: its summary; its entries (the same findings again, e.g. its second part: they stay as they are, else
+    they are made anew, those that were open open again)"""
+    self.shown = checked
+    self.show_summary(self.summary_parts())
+    self.found.show(checked.findings, lines=False)
+
+  async def copy(self, f):
+    """The fix to this browser's clipboard (where the browser lets the page: else to copy by hand)"""
+    from .clipboard import copy_text
+    return await copy_text(f.snippet, f"the fix for {f.rule.id}", self.caption(), self.view.box) # (the entries are drawn anew)
+
+  async def mute(self, f):
+    """Mute … everywhere: the rule into the config (the app's: on its loop), then this job checked again"""
+    from .tabs import by
+    await self.view.core.mute_rule(f.rule.id, by=by(self.view.panel.view), page=self.view.client.id) # (every other view is told)
+    toast(findings.MUTED.format(f.rule.id), timeout=6000, caption=self.caption())
+    self.run()
+
+  # ---- the bar's other actions
+  async def placement(self):
+    """Placement (a running job): where its tasks and threads run; with its result the job is checked again (N05)"""
+    job = self.view.job
+    if not job.running:
+      toast("the job is not running", type="warning", caption=self.caption())
+      return
+    if not self.reachable():
+      return
+    dialog = PlacementDialog(self.view, job)
+    await dialog.dialog
+    if not dialog.dialog.is_deleted:
+      dialog.dialog.delete()
+    result = dialog.result
+    if result and not result.get("error"):
+      self.live = result
+      self.run()
+
+  async def fixed_copy(self):
+    """Fixed copy…: the fixes that are safe to make, as a diff of the script and its copy next to it; Write writes the
+    copy (with the tab's connection)"""
+    from ..checks import fixes
+    checked = self.shown
+    ctx = checked.ctx if checked is not None else None
+    if ctx is None or ctx.script is None:
+      toast("no batch script known for this job", type="warning", caption=self.caption())
+      return
+    new, done = fixes.apply_fixes(ctx.script.text, checked.findings)
+    if not done:
+      toast("none of the findings can be fixed automatically: see How to fix in each", timeout=6000, caption=self.caption())
+      return
+    base, target = fixes.fixed_copy_paths(self.view.job)
+    write = await fix_preview(base, target, ctx.script.text, new, done)
+    if write and self.reachable():
+      self.write_copy(target, new)
+
+  def write_copy(self, target, text):
+    """The copy written, then opened in the script view (the TUI's write_fixed_copy)"""
+    from .scriptview import write_fixed_copy
+    write_fixed_copy(self.view.panel, target, text)
+
+  def what_changed(self):
+    """What changed (a job that failed): its script and command line against the last run that worked, in the pager
+    (a subtab of its own)"""
+    from .files import open_text
+    if not self.reachable():
+      return
+    view, job = self.view, self.view.job
+    def done(text):
+      if text:
+        open_text(view.panel, f"{job.jid} what changed", f"{job.jid} · what changed", text, crumbs=["Jobs", job.jid])
+    remote.in_background(view.scheduler, lambda: checks.what_changed(job), done, group="changed", connection=view.connection())
+
+  def catalogue(self, rule_id=""):
+    """The rule catalogue of the tab (at a rule): its subtab (web/catalogue.py)"""
+    from .catalogue import open_catalogue
+    open_catalogue(self.view.panel, rule_id)
+
+
+class PlacementDialog:
+  """Placement of a running job (the TUI's PlacementScreen): placement.sh on its nodes, as a step of the job, with the
+  tab's connection; a map of each node (NUMA domains, cores, GPUs) coloured by task, and the problems. However it is
+  closed, its result is there (result)"""
+
+  def __init__(self, view, job):
+    from nicegui import ui
+    from .workers import PageScheduler
+    self.view, self.job, self.result = view, job, None
+    with ui.dialog() as self.dialog, ui.card().classes("w-full max-w-6xl"):
+      help_corner("PlacementScreen")
+      ui.label(f"Placement of job {job.jid}: where its tasks and threads run").classes("font-bold")
+      with ui.column().classes("w-full gap-2 no-wrap").style("max-height: 70vh; overflow: auto"):
+        self.problems = ui.element("div").classes("w-full")
+        self.map = ui.element("div").classes("w-full")
+        with ui.row().classes("items-baseline gap-0"):
+          ui.label(placement.LEGEND + ". ").classes("text-grey-6").style("white-space: pre-wrap")
+          ui.label("NUMA guide").classes("text-primary cursor-pointer underline").props('data-testid="numa-guide"') \
+            .on("click", self.numa_guide).tooltip("the guides at NUMA placement, in a subtab of the tab")
+      with ui.row().classes("w-full justify-end"):
+        ui.button("Refresh", icon=theme.icon("reload"), on_click=self.probe).props("no-caps flat")
+        ui.button("Close", on_click=self.dialog.close).props("no-caps")
+    self.scheduler = PageScheduler(view.client, self.dialog)
+    self.dialog.open()
+    self.probe()
+
+  def numa_guide(self):
+    """NUMA guide (the terminal's F1 there): the guides at NUMA placement (this dialog closes: they are a subtab)"""
+    from .guides import open_guides
+    self.dialog.close()
+    open_guides(self.view.panel, NUMA_GUIDE)
+
+  def fill(self, box, parts, mono=False):
+    box.clear()
+    with box:
+      show_parts(parts, mono=mono)
+
+  def probe(self):
+    """Ask the nodes (again: an earlier asking stops)"""
+    self.fill(self.problems, [(placement.ASKING, "dim")])
+    job, sched = self.job, self.scheduler
+    def body():
+      result = placement.probe(job)
+      remote.check_cancelled()
+      sched.deliver(lambda: self.show(result))
+    remote.start_worker(sched, body, "placement", connection=self.view.connection(), name="probe")
+
+  def show(self, result):
+    self.result = result
+    self.fill(self.problems, placement.problem_parts(result))
+    parts = []
+    for node in result["nodes"]:
+      parts += placement.node_map(node) + [("\n", "")]
+    self.fill(self.map, parts, mono=True)

@@ -1,0 +1,29 @@
+"""Run on the nodes of a running job, as both frontends do it (the TUI: ui/screens/job.py; the web UI:
+web/job_nodes.py): whether a command can run, what a run says, the title of its output; the output read only, cleaned
+of the terminal's codes. The run is cluster/details.py's run_on_nodes."""
+
+import re
+
+
+def why_not_run(cmd, job):
+  """Why the command cannot run on the nodes of the job now: (severity, text), None when it can"""
+  if not cmd:
+    return "warning", "enter a command first"
+  if not job.running:
+    return "error", "the job is not running"
+  return None
+
+def running_text(cmd, node):
+  """What a run says when it starts (node None: on all nodes)"""
+  return f"running '{cmd}' on {node or 'all nodes'} ..."
+
+def output_title(cmd, node):
+  """The title of a run's output (the last of its crumbs)"""
+  return f"{cmd} @ {node or 'all nodes'}"
+
+def clean(text):
+  """Remove terminal escape sequences and lines overwritten with carriage returns"""
+  # (linear in the text: from a line's start only, an OSC up to its BEL or the next ESC; a line of MBs without \r took
+  # minutes, quadratic, holding the UI's loop: the web UI's for every browser)
+  text = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*\x07', '', text)
+  return re.sub(r'(?m)^[^\n]*\r(?!\n)', '', text.replace("\r\n", "\n"))

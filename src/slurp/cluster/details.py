@@ -225,10 +225,12 @@ def run_script_on_nodes(job, script, *args, node=None, timeout=60):
   return tasks, other, err.strip()
 
 def amd_table(lines):
-  """rows of a rocm-smi --csv table (as dicts by lower-case header), from the line with a header on"""
+  """rows of a rocm-smi table (as dicts by lower-case header), from the line with a header on: --csv's (commas), or
+  its plain one (cells padded and ended by tabs: --showpids, whose processes --csv leaves out)"""
   rows, header = [], None
   for line in lines:
-    cells = [c.strip() for c in line.split(",")]
+    line = line.strip()
+    cells = [c.strip() for c in (line.split("\t") if "\t" in line else line.split(","))]
     if header is None:
       if len(cells) > 1 and any(c.lower() in ("pid", "device") for c in cells):
         header = [c.lower() for c in cells]
@@ -424,10 +426,11 @@ MEMORY_EVERY = [("no repeat", 0), ("every minute", 60), ("every 5 min", 300), ("
 def memory_dir():
   return os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "slurp", "memory")
 
-def memory_watch(jid, job=None):
-  """The memory watch of a job of the current tab (created on first use, with the measurements kept in its file and
-  the last query: still shown once the job has ended, also after slurp was restarted)"""
-  key = (tab_name(), jid)
+def memory_watch(jid, job=None, tab=None):
+  """The memory watch of a job of the current tab, or of the tab of that name (created on first use, with the
+  measurements kept in its file and the last query: still shown once the job has ended, also after slurp was
+  restarted)"""
+  key = (tab or tab_name(), jid)
   if key not in MEMORY:
     name = re.sub(r"[^\w.@-]+", "_", f"{key[0]}-{jid}")
     path = os.path.join(memory_dir(), f"{name}.csv")
@@ -466,7 +469,7 @@ def read_last(path):
 
 def record_memory(watch, result):
   """Keep a query of current_memory_usage() and append it to the file of the watch. False: nothing was measured."""
-  if "error" in result or result.get("cpu_bytes") is None and result.get("gpu_bytes") is None:
+  if "error" in result or result.get("cpu_bytes") is None and result.get("gpu_bytes") is None and not result.get("gpus"):
     watch["misses"] += 1
     watch["error"] = result.get("error") or "nothing measured (has the job ended?)"
     return False

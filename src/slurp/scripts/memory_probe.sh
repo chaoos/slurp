@@ -48,6 +48,13 @@ fi
 # the processes of the job on this node, without this step
 pids=$(scontrol listpids "$job" 2>/dev/null |
        awk -v self="$SLURM_STEP_ID" 'NR > 1 && $3 != self { printf "%s%s", sep, $1; sep = "," }')
+if [ -z "$pids" ]; then
+  # none from Slurm (ParaStation's psslurm, as on JURECA, does not list them): the processes with the job's
+  # SLURM_JOB_ID in their environment (the user's own are readable), without those of this step
+  pids=$(grep -lsxz "SLURM_JOB_ID=$job" /proc/[0-9]*/environ 2>/dev/null |
+         { if [ -n "$SLURM_STEP_ID" ]; then xargs -r grep -Lsxz "SLURM_STEP_ID=$SLURM_STEP_ID" 2>/dev/null; else cat; fi } |
+         awk -F/ -v me="$$" '$3 != me { printf "%s%s", sep, $3; sep = "," }')
+fi
 if [ -n "$pids" ]; then
   cpu_kib=$(ps -o rss= -p "$pids" 2>/dev/null | awk '{ sum += $1 } END { print sum + 0 }')
   echo "CPU_KIB=$cpu_kib"
@@ -72,8 +79,8 @@ if command -v nvidia-smi >/dev/null 2>&1; then
     echo "GPU_UNAVAILABLE=nvidia-smi query failed"
   fi
 elif command -v rocm-smi >/dev/null 2>&1; then
-  # AMD: the processes with their VRAM (bytes), and the VRAM of each GPU
-  rocm-smi --showpids --csv 2>/dev/null | sed 's/^/AMDPROC=/'
+  # AMD: the processes with their VRAM (bytes; its plain table: --csv leaves the processes out), and the VRAM of each GPU
+  rocm-smi --showpids 2>/dev/null | sed 's/^/AMDPROC=/'
   rocm-smi --showproductname --showmeminfo vram --csv 2>/dev/null | sed 's/^/AMDDEV=/'
 else
   echo "GPU_UNAVAILABLE=no nvidia-smi or rocm-smi on the node"

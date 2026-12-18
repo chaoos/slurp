@@ -216,7 +216,7 @@ def login_works(client, target, folder, key=False, master=None):
   """Can the cluster client log in to target by itself (no password, no question; master: through your open login)?
   -> (ok, rsync there or why not)"""
   if not target or target.get("error"):
-    return False, (target or {}).get("error") or "this machine cannot be reached from a cluster"
+    return False, (target or {}).get("error") or "the machine slurp runs on cannot be reached from a cluster"
   args = [*RN.ssh_options(target, folder, key, master), target["host"], LOGIN_REMOTE]
   result = client.sh(LOGIN_SCRIPT, target.get("known_hosts", ""), folder, *args, timeout=90)
   out = result.stdout or ""
@@ -451,12 +451,12 @@ def check(source, dest, transfer, source_cluster, dest_cluster, report=lambda pl
       continue
     step(route, "running", f"{client.name} logs in to {(other.name if other else '?')} by itself?")
     if client.local:
-      plan["routes"][route] = {"ok": False, "why": "this machine is an end: the relay is as direct"}
+      plan["routes"][route] = {"ok": False, "why": "the machine slurp runs on is an end: the relay is as direct"}
       step(route, "info", plan["routes"][route]["why"])
       continue
     target = target_of(other)
     if target is None:
-      plan["routes"][route] = {"ok": False, "why": f"{client.name} cannot reach this machine"}
+      plan["routes"][route] = {"ok": False, "why": f"{client.name} cannot reach the machine slurp runs on"}
       step(route, "info", plan["routes"][route]["why"])
       continue
     plan["routes"][route] = {"ok": False, "target": {k: v for k, v in target.items() if k != "known_hosts"}}

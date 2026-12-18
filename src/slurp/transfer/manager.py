@@ -2,9 +2,12 @@
 them (their progress, their end), pauses and continues them. A transfer runs only when the user says so (Run now):
 there are no schedules (Copy as a command gives the command for scrontab or cron).
 
-It needs of the app: clusters (the tabs), notify(message, title=, severity=, timeout=), call_from_thread(fn, *args),
-login(cluster, show=False), needs_login(cluster) and login_visible(cluster). Everything that waits for a cluster runs in threads of its own;
-tick() (every second, on the UI thread) only looks at the state."""
+It needs of the app: clusters (the tabs), notify(message, title=, severity=, timeout=), call_from_thread(fn, *args)
+and login_visible(cluster) (is a tab's login shown: endpoints.tab_state). Everything that waits for a cluster runs in
+threads of its own; tick() (every second, on the UI thread) only looks at the state.
+
+Several views show it (the terminal's, each browser's): what changed goes to listeners; what a click causes is said to
+who clicked (say with tell); what nobody caused (a run's end) to the app and to notices (announce)."""
 
 import os
 import posixpath
@@ -15,7 +18,7 @@ import time
 import types
 
 from ..state import log
-from . import endpoints as E, globus as G, model as M, plan as P, rclone as RC, relay as RL, rsync as R, runner as RN
+from . import endpoints as E, globus as G, model as M, plan as P, rclone as RC, relay as RL, rsync as R, runner as RN, secrets as S
 from .host import Host, NotConnected
 
 POLL_SHOWN = 3      # seconds between looks at a run on a cluster while its transfer is shown
@@ -37,6 +40,41 @@ def client_side(route):
   """Which end runs rsync: "source" or "dest" """
   return "dest" if route == "direct-pull" else "source"
 
+SETTINGS = ("name", "source", "dest", "route", "runs_on", "options", "plan", "secrets_to") # (what the wizard sets of a transfer)
+RUNNING = "pause it first: a running transfer cannot be changed" # (why its settings are not saved; Edit… says it too)
+CHECKED = "wait for its check to end: a transfer that is being checked cannot be changed" # (a check of it under way: Check
+                                                              # again, Run now's check first; Edit… says it too)
+CHECKED_DELETE = "wait for its check to end" # (why it is not deleted now)
+GONE = "it was deleted meanwhile: its settings are not saved"
+VERIFIED = "wait for its Verify to end" # (why it does not run and is not deleted now: Verify compares the two sides as
+                                        # they are, with the transfer's settings as they are)
+VERIFIED_SAVE = "wait for its Verify to end: a transfer that is being verified cannot be changed"
+
+class Shown:
+  """The ids of the transfers whose details are shown, counted: several views (the terminal's, each browser's) show
+  the same transfer, and it is shown until the last of them goes. As a set to its users: add, discard, in"""
+  def __init__(self):
+    self.views = {} # id -> how many views show it
+
+  def add(self, tid):
+    self.views[tid] = self.views.get(tid, 0) + 1
+
+  def discard(self, tid):
+    left = self.views.get(tid, 0) - 1
+    if left > 0:
+      self.views[tid] = left
+    else:
+      self.views.pop(tid, None)
+
+  def __contains__(self, tid):
+    return tid in self.views
+
+  def __iter__(self):
+    return iter(list(self.views))
+
+  def __len__(self):
+    return len(self.views)
+
 class Manager:
   def __init__(self, app, store=None, endpoints=None):
     self.app = app
@@ -50,10 +88,15 @@ class Manager:
     self.stopping = set()   # ids of runs on this machine being paused
     self.followed = {}      # id -> next time to look at its run on the cluster
     self.polling = set()    # ids being looked at now
-    self.shown = set()      # ids whose details (or the list) are shown: looked at more often
+    self.shown = Shown()    # ids whose details are shown (counted: by each view of them): looked at more often
     self.listeners = []     # fn(transfer or None) on the UI thread when something changed
+    self.notices = []       # fn(transfer, message, severity, seconds) on the UI thread: what a transfer says that nobody
+                            # caused (a run's end), for the frontends besides the app (announce)
     self.checking = set()   # ids being checked again (their details: Check again)
+    self.verifying = set()  # ids being verified (their details: Verify): one at a time, whichever view started it
     self.logins = {}        # id -> ((open, login node) or (None, why), when looked): your login of a direct route
+    self.reloaded = {}      # id (None: all of them) -> when a view last reloaded it (Reload): the views' automatic
+                            # reloads share it (reload_due)
     self.lock = threading.RLock()
     for t in self.store.transfers: # (runs that went on without slurp: followed again)
       if t.run and t.runs_on in ("detached", "job", "globus"):
@@ -117,8 +160,28 @@ class Manager:
     except RuntimeError: # (the app is gone)
       pass
 
-  def say(self, t, message, severity="information", timeout=8):
+  def say(self, t, message, severity="information", timeout=8, tell=None, title=None):
+    """What a transfer says to who caused it (a click): tell(message, severity, title, seconds), called on the UI
+    thread (a browser's click: that browser, which hands it over); None: the app's notification (the terminal's).
+    Titled with the transfer's name (or title)"""
+    if tell is not None:
+      tell(message, severity, title or t.name, timeout)
+    else:
+      self.app.notify(message, title=title or t.name, severity=severity, timeout=timeout)
+
+  def announce(self, t, message, severity="information", timeout=8):
+    """What a transfer says that nobody caused (a run ended: done, failed: …, paused): the app's notification, and
+    the notices (every other frontend shows it too, whatever it shows)"""
     self.app.notify(message, title=t.name, severity=severity, timeout=timeout)
+    for fn in list(self.notices):
+      try:
+        fn(t, message, severity, timeout)
+      except Exception as e:
+        log.debug(f"transfer notice: {e!r}")
+
+  def to_everyone(self, t):
+    """A tell (as say's) for what no one view caused: announced"""
+    return lambda message, severity, title, seconds: self.announce(t, message, severity, seconds)
 
   def add(self, t):
     self.store.add(t)
@@ -127,11 +190,58 @@ class Manager:
   def delete(self, t):
     if t.active:
       raise ValueError("pause it first")
+    if t.id in self.checking: # (its check ends with a run, after Run now: of a transfer that is gone)
+      raise ValueError(CHECKED_DELETE)
+    if t.id in self.verifying: # (its Verify reads it, and says its result of a transfer that is gone)
+      raise ValueError(VERIFIED)
     if M.login_of(t) == "you" and t.route in ("direct-push", "direct-pull"):
       self.close_login(t) # (your login: not left open)
     self.store.remove(t)
     self.followed.pop(t.id, None)
     self.changed(None)
+
+  # ---- the wizard's Add and Save, and Delete: the store's part (a view does its own after: its subtab opened, closed)
+  def save_transfer(self, new, tid=None):
+    """The wizard's result into the store: Add (tid None: new, not started: it runs on Run now; a draft whose id is
+    stored already was added before: that one is returned as it is, nothing is added or changed), or Save of the
+    transfer tid: its settings become new's (its state, its runs and its log stay). Save looks again, the transfer may
+    have changed while the wizard was open (another view's click): one that runs or is being checked (Check again, Run
+    now's check: its result is for the settings as they were) or verified is not changed, one deleted not put back;
+    else the last Save wins. -> (the stored transfer, "") or (None, why not)"""
+    if tid is None:
+      stored = self.get(new.id)
+      if stored is not None: # (added already: Add clicked twice, a page's copy of the same draft sent again)
+        return stored, ""
+      new.state, new.message = "new", ""
+      new.event("set up")
+      self.add(new)
+      return new, ""
+    t = self.get(tid)
+    if t is None:
+      return None, GONE
+    if t.active:
+      return None, RUNNING
+    if t.id in self.checking:
+      return None, CHECKED
+    if t.id in self.verifying:
+      return None, VERIFIED_SAVE
+    for key in SETTINGS:
+      setattr(t, key, getattr(new, key))
+    t.event("settings changed")
+    self.changed(t)
+    return t, ""
+
+  def delete_transfer(self, tid):
+    """Delete of the transfer tid from the store -> "" (it is gone: also one deleted before), or why not (it runs: pause
+    it first; it is being checked or verified)"""
+    t = self.get(tid)
+    if t is None:
+      return ""
+    try:
+      self.delete(t)
+    except ValueError as e:
+      return str(e)
+    return ""
 
   # ---- starting a run
   def start(self, t):
@@ -143,7 +253,7 @@ class Manager:
       return
     if t.route == "rclone-cluster" and not self.secrets_agreed(t):
       t.state, t.message = "failed", ("its run sends the secrets of its endpoint (keys, a password) to the cluster: agree to it first "
-                                      "(Edit…, Route), or run it through this machine")
+                                      "(Edit…, Route), or run it through the machine slurp runs on")
       t.event(t.message)
       self.changed(t)
       return
@@ -210,7 +320,7 @@ class Manager:
     t.event(f"submitted to Globus: task {task_id}")
     self.followed[t.id] = 0
     if t.state == "pausing": # (paused while it was submitted)
-      self.pause_globus(t, "starting")
+      self.pause_globus(t, "queued", tell=self.to_everyone(t)) # (who paused it is not known any more)
       return
     t.state, t.message = "queued", "submitted to Globus"
     self.changed(t)
@@ -255,16 +365,23 @@ class Manager:
     else:
       self.ended(t, None, f"Globus: {words}")
 
-  def pause_globus(self, t, prev):
+  def pause_globus(self, t, prev, message="submitted to Globus", tell=None):
     def work():
       try:
         G.cancel(G.client(), t.run["task"])
       except Exception as e:
-        self.from_thread(self.say, t, f"pausing did not work: {getattr(e, 'words', None) or e}", "error")
-        self.from_thread(self.set_state, t, prev)
+        self.from_thread(self.pause_failed, t, prev, message, getattr(e, "words", None) or e, tell)
         return
       self.followed[t.id] = 0
     threading.Thread(target=work, daemon=True).start()
+
+  def pause_failed(self, t, prev, message, why, tell=None):
+    """A pause that did not work: said (to who asked for it), and the run is what it was (its state and words before
+    the pause)"""
+    if t.state == "pausing":
+      t.state, t.message = prev, message
+      self.changed(t)
+    self.say(t, f"pausing did not work: {why}", "error", tell=tell)
 
   def endpoint_event(self, key, text, state=""):
     """A line of an endpoint's course (its window shows them): a test began or ended"""
@@ -316,7 +433,10 @@ class Manager:
   def reload(self, transfers=None):
     """Ask again now (Reload): the runs on clusters and at Globus of these transfers (None: all), and the S3 and Globus
     endpoints they use (None: all of them) tested again"""
+    S.forget() # (what the keyring has: read again)
     chosen = list(self.transfers if transfers is None else transfers)
+    now = time.time()
+    self.reloaded.update({None: now} if transfers is None else {t.id: now for t in chosen})
     for t in chosen:
       if t.id in self.followed:
         self.followed[t.id] = 0 # (looked at at the next tick)
@@ -326,6 +446,24 @@ class Manager:
         self.endpoint_status.pop(d.id, None)
         self.ensure_tested(E.resolve(self.app, self.endpoint_store, {"endpoint": d.id}, self.endpoint_status))
     self.changed(None, save=False)
+
+  def last_reload(self, tid=None):
+    """When the transfer tid (None: all of them) was last reloaded, by any view (0: not in this session)"""
+    return max(self.reloaded.get(None, 0.0), self.reloaded.get(tid, 0.0))
+
+  def reload_due(self, seconds, tids=None):
+    """A view's automatic reload: of these transfers (None: all) those not reloaded within the seconds, by any view
+    (several views that show the same do not each ask again: a Reload tests every endpoint) -> whether any was"""
+    now = time.time()
+    if tids is None:
+      if now - self.last_reload() < seconds:
+        return False
+      self.reload()
+      return True
+    due = [t for t in (self.get(tid) for tid in tids) if t is not None and now - self.last_reload(t.id) >= seconds]
+    if due:
+      self.reload(due)
+    return bool(due)
 
   def ensure_tested(self, endpoint):
     """A Globus, S3, SMB or WebDAV endpoint not tested yet in this session (that can be): tested now, once"""
@@ -521,7 +659,7 @@ class Manager:
       self.from_thread(self.ended, t, None, f"the run did not start: {e}")
       return
     over = [c.name for c in (self.end_cluster(ref) for ref in (t.source, t.dest) if E.ref_id(ref).startswith("tab:")) if c is not None]
-    self.from_thread(self.set_state, t, "running", "rclone on this machine" + (f", {over[0]} over slurp's SSH" if over else ""))
+    self.from_thread(self.set_state, t, "running", "rclone on slurp's machine" + (f", {over[0]} over slurp's SSH" if over else ""))
     done_bytes, done_files, errors, code = 0, 0, [], 0
     for argv, env in steps:
       if t.id in self.stopping:
@@ -619,7 +757,7 @@ class Manager:
     def work():
       try:
         if t.route != "rclone-here":
-          raise OSError("Verify runs on this machine: for rclone on a cluster, Check again says what remains")
+          raise OSError("Verify runs where slurp does: for rclone on a cluster, Check again says what remains")
         differ, missing, words = 0, 0, []
         for argv, env in self.rclone_steps(t):
           src, dst = argv[-2], argv[-1]
@@ -642,6 +780,24 @@ class Manager:
         result = (False, f"not verified: {e}")
       self.from_thread(done, result)
     threading.Thread(target=work, daemon=True, name=f"verify {t.name}").start()
+
+  def verify_now(self, t, tell=None):
+    """Verify, as a view starts it (its button): verifying while it goes on (every view of the transfer shows it, none
+    starts a second one), its events, and the result said to who clicked (tell: as say's). False: not now (one goes
+    on, or a run)"""
+    if t.id in self.verifying or t.active:
+      return False
+    self.verifying.add(t.id)
+    t.event("verifying (rclone check) …")
+    self.changed(t, save=False)
+    def verified(result):
+      ok, words = result
+      self.verifying.discard(t.id)
+      t.event(f"verified: {words}")
+      self.changed(t)
+      self.say(t, words, "information" if ok else "warning", 10, tell, title=f"{t.name}: Verify")
+    self.verify(t, verified)
+    return True
 
   def rclone_check(self, t, report):
     """The check of an rclone transfer (in a thread): rclone where it runs (with a tab: on its cluster, or here
@@ -676,14 +832,14 @@ class Manager:
         else:
           here = RC.version()
           if not here:
-            raise RC.RcloneError("rclone is not installed on this machine")
+            raise RC.RcloneError("rclone is not installed on the machine slurp runs on")
           if tab is not None and cluster is not None and cluster.destination:
             ok, words_ = RC.relay_ready()
             if not ok:
               raise RC.RcloneError(words_)
-            words.append(f"rclone {'.'.join(map(str, here))} on this machine, {cluster.name} over slurp's SSH")
+            words.append(f"rclone {'.'.join(map(str, here))} on the machine slurp runs on, {cluster.name} over slurp's SSH")
           else:
-            words.append(f"rclone {'.'.join(map(str, here))} on this machine")
+            words.append(f"rclone {'.'.join(map(str, here))} on the machine slurp runs on")
           runs[route] = ["slurp"]
       except (RC.RcloneError, OSError, NotConnected) as e:
         why[route] = str(e)
@@ -735,9 +891,17 @@ class Manager:
     plan["done"] = True
     return plan
 
+  def client_cluster(self, t):
+    """The tab whose cluster runs the mover (rsync: the source's, a pull: the destination's; rclone on the cluster: the
+    end that is a tab, whichever it is); None: that tab is not open (or the end is no tab)"""
+    if t.route == "rclone-cluster":
+      return self.end_cluster(self.tab_end(t))
+    src, dst = self.ends(t)
+    return dst if client_side(t.route) == "dest" else src
+
   def client(self, t):
     if t.route == "rclone-cluster":
-      cluster = self.end_cluster(self.tab_end(t))
+      cluster = self.client_cluster(t)
       if cluster is None:
         raise NotConnected("its tab is not open")
       return Host(cluster)
@@ -1017,14 +1181,14 @@ class Manager:
       t.progress["percent"] = 100.0
     self.changed(t)
     severity = {"done": "information", "done-errors": "warning", "paused": "information"}.get(state, "error")
-    self.say(t, {"done": "done", "done-errors": f"done, with errors ({t.progress.get('errors', 0)} files)",
-                 "paused": "paused", "failed": f"failed: {words}"}.get(state, state), severity, 10 if severity != "information" else 6)
+    self.announce(t, {"done": "done", "done-errors": f"done, with errors ({t.progress.get('errors', 0)} files)",
+                      "paused": "paused", "failed": f"failed: {words}"}.get(state, state), severity, 10 if severity != "information" else 6)
     return entry
 
   # ---- pause, continue
-  def pause(self, t):
+  def pause(self, t, tell=None):
     """Stop the run as a pause (a transfer job is cancelled: the UI warns first); one that waits for its tabs: it no
-    longer waits"""
+    longer waits. A pause that does not work is said to who asked for it (tell: as say's)"""
     if t.state == "waiting" and not t.run:
       t.state, t.message, t.pending = "new", "it no longer waits", None
       self.changed(t)
@@ -1032,7 +1196,7 @@ class Manager:
     if not t.active:
       return
     prev, t.state = t.state, "pausing"
-    t.message = "pausing …"
+    was, t.message = t.message, "pausing …"
     self.changed(t)
     proc = self.rclones.get(t.id)
     if proc is not None or (t.route == "rclone-here" and prev == "starting"):
@@ -1047,7 +1211,7 @@ class Manager:
     if prev == "starting":
       return # (it starts and is stopped once it has its handles)
     if t.runs_on == "globus" and t.run.get("task"):
-      self.pause_globus(t, prev)
+      self.pause_globus(t, prev, was, tell)
       return
     def work():
       try:
@@ -1061,8 +1225,7 @@ class Manager:
           if not RN.stop(client, lock):
             raise OSError("the run could not be reached (another login node?)")
       except Exception as e:
-        self.from_thread(self.say, t, f"pausing did not work: {e}", "error")
-        self.from_thread(self.set_state, t, prev)
+        self.from_thread(self.pause_failed, t, prev, was, e, tell)
         return
       self.followed[t.id] = 0
     threading.Thread(target=work, daemon=True).start()
@@ -1072,10 +1235,13 @@ class Manager:
     """Paused while a run went on (Pause, slurp's end, a broken connection): Continue goes on with it"""
     return t.state == "paused" and bool(t.runs) and t.runs[-1]["result"] in ("paused", "interrupted")
 
-  def resume(self, t):
+  def resume(self, t, tell=None):
     """Continue a paused transfer: a new run (rsync goes on where it stopped). Only a paused transfer continues: one
-    that ended runs anew (Run now)"""
+    that ended runs anew (Run now). Not while a Verify of it goes on: said to who clicked (tell: as say's)"""
     if t.state != "paused":
+      return
+    if t.id in self.verifying:
+      self.say(t, VERIFIED, "warning", tell=tell)
       return
     self.start(t)
 
@@ -1151,15 +1317,21 @@ class Manager:
     login = M.login_of(t)
     return bool(info.get("ok") or (info.get("keyable") and login == "key") or (info.get("askable") and login == "you"))
 
-  def run_now(self, t):
+  def run_now(self, t, tell=None):
     """Run now (the user's): a route that did not pass its last check (a manual transfer may be added so) is checked
-    first, and the run starts only if it passes"""
+    first, and the run starts only if it passes; why it does not is said to who clicked (tell: as say's). Not while
+    a Verify of it goes on (any view's: it compares the two sides as they are): said"""
     if t.active:
+      return
+    if t.id in self.verifying:
+      self.say(t, VERIFIED, "warning", tell=tell)
       return
     if self.route_passed(t):
       self.start(t)
       return
     def then():
+      if self.get(t.id) is not t: # (gone meanwhile: no run of a transfer that is not stored)
+        return
       if self.route_passed(t):
         self.start(t)
         return
@@ -1175,27 +1347,31 @@ class Manager:
                      + (f" ({info.get('why')})" if info.get("why") else "") + ": choose another route (Edit…), or Check again later")
       t.event(t.message)
       self.changed(t)
-      self.say(t, t.message, "error", 12)
-    if self.recheck(t, then=then):
+      self.say(t, t.message, "error", 12, tell)
+    if self.recheck(t, then=then, tell=tell):
       t.event("Run now: the route is checked first")
 
-  def recheck(self, t, then=None):
+  def recheck(self, t, then=None, tell=None):
     """Check a transfer again as it is set up (its paths, its options): its plan as the check goes (what remains, the
-    routes), then() after it (on the UI thread); False if it cannot be now (a run under way, a tab not connected)"""
+    routes), then() after it (on the UI thread); False if it cannot be now (a run under way; a tab not connected: said
+    to who clicked, tell: as say's)"""
     if t.id in self.checking or t.active:
       return False
     missing = self.not_ready(t)
     if missing:
-      self.say(t, "connect " + ", ".join(c.name if c else "its closed tab" for c in missing) + " first", "warning")
+      self.say(t, "connect " + ", ".join(c.name if c else "its closed tab" for c in missing) + " first", "warning", tell=tell)
       return False
     self.checking.add(t.id)
     t.event("checking …")
     def report(plan):
-      t.plan = plan
-      self.changed(t, save=False)
+      if self.get(t.id) is t:
+        t.plan = plan
+        self.changed(t, save=False)
     def done(plan):
-      t.plan = plan
       self.checking.discard(t.id)
+      if self.get(t.id) is not t: # (gone meanwhile, whichever way: its check is nobody's, and nothing follows it)
+        return
+      t.plan = plan
       remaining = plan.get("remaining_bytes")
       t.event("checked: " + ("in sync" if remaining == 0 and not plan.get("remaining_files") else
                               f"{P.human(remaining)} in {plan.get('remaining_files', '?')} file{'' if plan.get('remaining_files') == 1 else 's'} to copy"
@@ -1225,13 +1401,16 @@ class Manager:
       except Exception as e:
         log.debug(f"check of {t.name}: {e!r}")
         plan = {"done": True, "error": str(e), "steps": {}, "routes": {}}
-      if E.globus_possible(self.endpoint_store, t.source, t.dest) and not stop.is_set(): # (two linked tabs: Globus too)
-        extra = self.globus_check(t, lambda p: None)
-        plan["routes"]["globus"] = extra["routes"]["globus"]
-        for key in ("globus_items", "collections"):
-          if key in extra:
-            plan[key] = extra[key]
-        plan.setdefault("steps", {})["globus"] = extra["steps"]["globus"]
+      try:
+        if E.globus_possible(self.endpoint_store, t.source, t.dest) and not stop.is_set(): # (two linked tabs: Globus too)
+          extra = self.globus_check(t, lambda p: None)
+          plan.setdefault("routes", {})["globus"] = extra["routes"]["globus"]
+          for key in ("globus_items", "collections"):
+            if key in extra:
+              plan[key] = extra[key]
+          plan.setdefault("steps", {})["globus"] = extra["steps"]["globus"]
+      except Exception as e: # (a check always ends: a transfer stays "being checked" until done is called)
+        log.debug(f"check of {t.name} (Globus): {e!r}")
       self.from_thread(done, _copy(plan))
     threading.Thread(target=work, daemon=True, name=f"check {t.name}").start()
     return stop
@@ -1321,10 +1500,10 @@ class Manager:
                             *(["-l", target["user"]] if target.get("user") else []), *(["-J", target["jump"]] if target.get("jump") else [])])
           host = target["host"]
           if local_src:
-            body = ["# on this machine:", f"rsync {shlex.join(opts)} --rsh={shlex.quote(rsh)} -- {paths} {host}:{dest}"]
+            body = ["# on the machine slurp runs on:", f"rsync {shlex.join(opts)} --rsh={shlex.quote(rsh)} -- {paths} {host}:{dest}"]
           else:
             remote = " ".join(f"{host}:{arg(p)}" for p in t.source.get("paths", []))
-            body = ["# on this machine:", f"rsync {shlex.join(opts)} --rsh={shlex.quote(rsh)} -- {remote} {dest}"]
+            body = ["# on the machine slurp runs on:", f"rsync {shlex.join(opts)} --rsh={shlex.quote(rsh)} -- {remote} {dest}"]
       else:
         target, why = ssh_of(dst)
         body = ["# The relay passes the data through slurp: as a command it is no single line.",

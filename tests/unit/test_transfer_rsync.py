@@ -50,6 +50,10 @@ def test_progress_line(check):
   check("with thousands separators (older rsync)", R.parse_progress("  1,234,567  45%  1.00kB/s 0:00:02")["bytes"] == 1234567)
   check("the scan of an incremental recursion (ir-chk)", R.parse_progress("  10  1%  0.00kB/s 0:00:00 (xfr#1, ir-chk=1000/1002)")["left"] == 1000)
   check("a name is not a progress line", R.parse_progress("src/a.bin") is None)
+  p = R.parse_progress("      1,048,576B   3%    113,295B/s    0:00:27 (xfr#1, to-chk=2/3)")
+  check("rsync 3.5.2: the bytes and the rate labelled B", p == {"bytes": 1048576, "percent": 3, "rate": 113295.0, "eta": 27,
+                                                                "xfr": 1, "left": 2, "checked": 3}, p)
+  check("…a rate with a unit as before", R.rate_of("46.7MB/s") == 46.7 * 1024 ** 2 and R.rate_of("48.8MiB/s") == 48.8 * 1024 ** 2)
 
 
 def test_output(check):

@@ -1,10 +1,11 @@
 # Jülich Supercomputing Centre (JSC): JUWELS (Cluster and Booster). Logins: juwels.fz-juelich.de and its numbered login nodes.
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "JSC JUWELS"
 scheduler = "slurm"
 match = ["juwels*"]
 docs = "https://apps.fz-juelich.de/jsc/hps/juwels/index.html"
+quota = ["jutil user dataquota"] # (Quota: the site's own quota commands, from its docs)
 status = "https://status.jsc.fz-juelich.de/"
 
 # How to log in (apps.fz-juelich.de/jsc/hps/juwels/access.html): directly, with a key uploaded in JuDoor (with from=…).

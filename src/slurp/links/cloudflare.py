@@ -70,7 +70,7 @@ def download(progress=lambda done, total: None, installing=lambda: None):
   if it runs (cloudflared --version): installing() is called before that check."""
   name = asset()
   if name is None:
-    raise RuntimeError(available() or "no cloudflared to download here")
+    raise RuntimeError(available() or "no cloudflared to download for the machine slurp runs on")
   os.makedirs(data_dir(), exist_ok=True)
   path = os.path.join(data_dir(), "cloudflared")
   part = path + ".part"
@@ -88,7 +88,7 @@ def download(progress=lambda done, total: None, installing=lambda: None):
     installing()
     os.chmod(part, 0o755)
     if not version(part):
-      raise RuntimeError("the downloaded cloudflared does not run here")
+      raise RuntimeError("the downloaded cloudflared does not run on the machine slurp runs on")
     os.replace(part, path)
   finally:
     if os.path.exists(part):

@@ -2,11 +2,12 @@
 # (500 nodes, 2x AMD EPYC 7742, 128 cores), GPU nodes (17 with 4 NVIDIA A100 40 GB, 16 with 4 A100 80 GB).
 # Login: login.deucalion.acnca.pt (one of 4 login nodes; formerly login.deucalion.macc.fccn.pt), ed25519 or RSA-4096 key.
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "Deucalion"
 scheduler = "slurm"
 match = ["deucalion*", "*.deucalion.acnca.pt", "*.deucalion.macc.fccn.pt"]
 docs = "https://docs.deucalion.acnca.pt/"
+quota = ["quotahome", "quotaprojects"] # (Quota: the site's own quota commands, from its docs)
 parallel_fs = ["/projects", "/share"]
 cuda_arch = "sm_80"
 

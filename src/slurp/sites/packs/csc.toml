@@ -3,11 +3,12 @@
 # retired Puhti and Mahti in 2026. LUMI has its own pack. SSH needs a key registered in MyCSC plus a 24-hour SSH
 # certificate signed in MyCSC.
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "CSC Roihu"
 scheduler = "slurm"
 match = ["roihu*", "roihu-*.csc.fi"]
 docs = "https://docs.csc.fi/"
+quota = ["csc-workspaces"] # (Quota: the site's own quota commands, from its docs)
 status = "https://research.csc.fi/service-breaks/"
 scratch_purge_days = 180 # (/scratch: files not accessed for 180 days are removed; 90 days for projects with 5 TiB or more of scratch quota)
 parallel_fs = ["/users", "/projappl", "/scratch", "/dataset"]

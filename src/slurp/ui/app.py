@@ -4,7 +4,6 @@ import argparse
 import asyncio
 import math
 import os
-import re
 import threading
 import time
 from datetime import datetime
@@ -25,18 +24,19 @@ from textual.worker import get_current_worker
 
 from ..cluster import slurm as sl
 from ..cluster import sshsetup
+from .. import jobactions
 
 from ..state import ClusterSession, collector, is_local_destination, log, View
 from ..cluster.remote import (
-  command_exists, connection_health, CURRENT, fs_isdir, fs_isfile, HEALTH_STYLES, in_background, RemoteSSH, run, run_cmd, SLURM_ENV, start_worker
+  command_exists, connection_health, CURRENT, fs_isdir, fs_isfile, HEALTH_STYLES, in_background, RemoteSSH, run, start_worker
 )
 from ..cluster.jobs import (
-  annotate, array_task_id, collapse_arrays, COLLAPSE_MIN, compress_array_ids, duration_text, fmt_time, is_time, load_jobs, pace_eta, progress_for_job, slurm_accounts
+  annotate, array_task_id, collapse_arrays, COLLAPSE_MIN, fmt_time, is_time, load_jobs, progress_for_job, slurm_accounts
 )
 from ..cluster.details import current_memory_usage, MEMORY, record_memory
 from ..cluster.paths import job_vars
 from ..resources import icons
-from .widgets import ClickTable, err_text, SPINNING, STATE_STYLES, state_text, url_text
+from .widgets import ClickTable, err_text, SPINNING, state_text, url_text
 from .terminal import SWITCH_KEY, TerminalSession, TerminalView
 from .screens.dialogs import ConfirmScreen, InteractiveJobScreen
 from .screens.base import SplitScreen
@@ -50,36 +50,26 @@ from .screens.array import ArrayScreen
 from .screens.storage import QuotaScreen, ScratchScreen
 from ..cluster import remote
 from ..config import load_config, update_config
-from ..links.share import ShareManager, SFTP_SERVERS, MAX_FAILURES, available as share_available
+from ..links.share import audit, ShareManager, SFTP_SERVERS, available as share_available
 from .screens.links import ShellChoiceScreen, LinkSetupScreen, LinkScreen, DriveScreen
 from .screens.script import ScriptScreen # (registers the view of batch scripts)
 from .transfers_tab import CLUSTER_ACTIONS, TransfersTab
+from .workers import call_from_thread
 from ..links import mounts
-from ..checks.engine import check_jobs, counts as checks_counts, SEVERITY_ICON, SEVERITY_STYLE, ERROR, WARNING
+from ..checks.engine import check_jobs
+from .. import joblist
+from .. import connview as CV, linkview as LV, sshform as SF
+from ..joblist import job_has_problems # noqa: F401 (also the TUI's)
 
 LOGIN_CHECK_EVERY = 300 # seconds between the checks of your processes on the login nodes (B09)
 
-def job_has_problems(job):
-  c = checks_counts(job.checks)
-  return bool(c[ERROR] or c[WARNING])
-
 def category_cell(path):
   """A job's category in the job list: its own name bold, the categories it is in dimmed"""
-  if not path:
-    return ""
-  up, _, leaf = path.rpartition("/")
-  return Text.assemble((up + "/", "dim") if up else "", leaf)
+  return Text.assemble(*joblist.category_parts(path)) if path else ""
 
 def checks_cell(findings):
   """✖1 ⚠2 in the colours of the severities ('' without errors and warnings)"""
-  c = checks_counts(findings)
-  parts = []
-  for sev in (ERROR, WARNING):
-    if c[sev]:
-      if parts:
-        parts.append(" ")
-      parts.append((f"{SEVERITY_ICON[sev]}{c[sev]}", SEVERITY_STYLE[sev]))
-  return Text.assemble(*parts) if parts else Text("")
+  return Text.assemble(*joblist.checks_parts(findings))
 
 def new_session(cluster):
   """The SSH session of a tab (not started): its destination, with its full SSH settings if it has them"""
@@ -270,7 +260,7 @@ class Slurp(TransfersTab, App):
     Binding("i", "interactive_job", "Interactive job", show=False),
     Binding("C", "cluster_info", "Health", show=False),
     Binding("Q", "quota", "Quota", show=False),
-    Binding("X", "scratch", "Old scratch files", show=False),
+    Binding("X", "scratch", "Old files in scratch", show=False),
     Binding("a", "abort_load", "Abort loading"),
     Binding("ctrl+w", "close_view", "Close subtab"),
     Binding(SWITCH_KEY, "switch_side", "Shell ⇄", key_display="^]"),
@@ -288,6 +278,11 @@ class Slurp(TransfersTab, App):
     icons.set_style(None) # (the set of icons stored in the config, read again)
     self.main = None # the job list (MainScreen sets it when it is mounted; the timer of tick() may run before)
     self.link_manager = ShareManager(self.link_event) # shells and drives for the user's own terminal
+    self.drives_restored = set() # destinations whose drive kept mapped was mounted again as slurp started (restore_drives)
+    from .webui import WebUI
+    self.webui = WebUI(self) # slurp in a browser as a web page (slurp.web), with the web view
+    self.link_manager.end_web = self.webui.end_link # (a web link that ends: its pages say so first)
+    self.web_setup_pages = set() # the pages of the web UI that have the setup of a web link open (as web_setup_open)
     # the tabs of the last run (from the config; a local tab the first time)
     saved = load_config()
     from .restore import last_run_ended_badly, placeholders, session_started
@@ -313,6 +308,7 @@ class Slurp(TransfersTab, App):
     from ..cluster import jobcache
     for cluster in self.clusters: # (the list of the last load at once: until the cluster answers, or if it does not)
       jobcache.load(cluster)
+      joblist.assign_categories(cluster) # (its jobs' categories: a browser may draw a tab the TUI has not)
     self.shell = None # TerminalSession shown on the right of every window
     self.sort_column, self.sort_reverse = "jobid", True
     self.job_filter = ""
@@ -330,15 +326,11 @@ class Slurp(TransfersTab, App):
   # the title bar; a click there switches it off and on (kept in the config)
   @property
   def auto_refresh(self):
-    return load_config().get("auto_refresh", True) is not False
+    return joblist.auto_refresh()
 
   def refresh_seconds(self):
-    """Seconds between the automatic refreshes: "refresh_seconds" of the config (60; at least 10);
-    SLURP_REFRESH_SECONDS overrides it (the tests: nothing refreshes in the middle of a scenario)"""
-    try:
-      return max(10, int(os.environ.get("SLURP_REFRESH_SECONDS") or load_config().get("refresh_seconds") or 60))
-    except (TypeError, ValueError):
-      return 60
+    """Seconds between the automatic refreshes (joblist.refresh_seconds)"""
+    return joblist.refresh_seconds()
 
   def toggle_auto_refresh(self):
     on = not self.auto_refresh
@@ -430,6 +422,8 @@ class Slurp(TransfersTab, App):
     update_config(**{self.theme_key(): theme})
 
   async def on_unmount(self):
+    if self.webui.active: # (first: its pages say that slurp ended; it stops while this loop still runs; one being
+      await asyncio.to_thread(self.webui.stop) # started is waited for)
     self.shutdown()
     await self.end_links_and_drives() # (also when slurp ends without Quit, e.g. its terminal closed)
 
@@ -477,7 +471,10 @@ class Slurp(TransfersTab, App):
 
   def login(self, cluster, show=True):
     """Start the SSH session of a tab. Its prompts appear in the terminal pane: right away if show (the user selected
-    the tab), else only if the login takes more than a moment (an automatic reconnect that needs a password)."""
+    the tab), else only if the login takes more than a moment (an automatic reconnect that needs a password). A tab
+    that is closed (another view closed it under a window of it) logs in no more"""
+    if cluster not in self.clusters:
+      return
     if cluster.connection is None:
       cluster.connection = new_session(cluster)
     c = cluster.connection
@@ -489,6 +486,43 @@ class Slurp(TransfersTab, App):
     cluster.view.show_login = show
     cluster.attempts += 1
     cluster.ready_generation = None
+    self.webui.publish(cluster, "login", ("new", None)) # (a browser that shows the login shows this one now)
+
+  # ---- a tab's login from another view (a browser, through ui/webui.py): here, on Textual's loop, as the TUI's own
+  def connect_from_view(self, cluster):
+    """Connect: the login as Connect makes it. The TUI shows it only once it waits for input, as for an automatic
+    reconnect (a browser's Connect does not take the TUI's pane)."""
+    if not self.needs_login(cluster):
+      return False
+    cluster.attempts, cluster.broken_at = 0, None
+    self.login(cluster, show=False)
+    self.refresh_status()
+    self.webui.core.tabs_changed() # (every page shows "connecting" at once, not with the next second)
+    return True
+
+  def login_again_from_view(self, cluster):
+    """Log in again after a login ended (a wrong password), as Enter in the TUI's login pane"""
+    t = cluster.login_terminal
+    if t is None or not t.done or not cluster.destination:
+      return False
+    self.login(cluster, show=cluster.view.show_login)
+    if cluster is self.cluster:
+      remote.ssh_connection = cluster.connection
+      self.show_tab_shell()
+    self.refresh_status()
+    return True
+
+  def close_login_from_view(self, cluster):
+    """✕ on the login: gives up the connection, as closing it in the TUI's pane"""
+    if cluster.login_terminal is None:
+      return False
+    self.disconnect(cluster)
+    cluster.login_terminal = None
+    self.webui.publish(cluster, "login", ("gone", None))
+    if cluster is self.cluster:
+      self.show_tab_shell()
+    self.refresh_status()
+    return True
 
   def too_many_keys(self, c, lines):
     """The server ended the login after too many keys (ssh offers the agent's keys before the configured one, e.g. a
@@ -501,21 +535,20 @@ class Slurp(TransfersTab, App):
       return False
     c.ssh_options += ["-o", "IdentitiesOnly=yes"]
     c.event("too many authentication failures: logging in again with only the configured keys (IdentitiesOnly=yes)")
-    self.notify(f"{cluster.destination} refused after too many keys (the agent's are offered first): logging in again with "
-                f"only the configured key. To keep it so, add \"IdentitiesOnly yes\" to Host {cluster.destination} in "
-                "~/.ssh/config", title=cluster.name, severity="warning", timeout=15)
+    text = (f"{cluster.destination} refused after too many keys (the agent's are offered first): logging in again with "
+            f"only the configured key. To keep it so, add \"IdentitiesOnly yes\" to Host {cluster.destination} in ~/.ssh/config")
+    self.notify(text, title=cluster.name, severity="warning", timeout=15)
+    webui = getattr(self, "webui", None) # (nobody caused it: also to the browsers of the tab)
+    if webui is not None:
+      webui.publish(cluster, "notice", (cluster.name, text, "warning"))
     cluster.broken_at = None
     self.login(cluster, show=cluster.view.show_login)
     return True
 
   def needs_login(self, cluster):
     """A remote tab without a live session (none yet, closed, or broken with the login process gone)"""
-    if not cluster.destination:
-      return False
-    c = cluster.connection
-    if c is None or c.state in ("new", "closed"):
-      return True
-    return c.state == "broken" and (cluster.login_terminal is None or cluster.login_terminal.done)
+    from .. import overviewview
+    return overviewview.needs_login(cluster)
 
   def activate_cluster(self, index, connect=True):
     """Show the tab: its job list as loaded before (no reload), its shell, or its login while not logged in. connect:
@@ -572,12 +605,104 @@ class Slurp(TransfersTab, App):
 
   def connect_state(self, cluster):
     """A remote tab without a session the user wants: "idle" (Connect), "connecting" (after Connect), else None"""
-    c = cluster.connection
-    if not cluster.destination or c is None or c.ready:
-      return None
-    if c.state == "connecting":
-      return "connecting" if cluster.view.show_login else None
-    return "idle" if self.needs_login(cluster) and (c.state in ("new", "closed") or not c.wanted) else None
+    from .. import overviewview
+    return overviewview.connect_state(cluster, cluster.view.show_login)
+
+  overview_waiters = None # a tab's uid -> what waits for its load of the overview (load_overview's done)
+
+  def load_overview(self, cluster, force=False, done=None):
+    """What the overview of a tab shows of its cluster (cluster_info, kept in cluster.overview): ONE load per tab,
+    whoever asks (the terminal's overview and Health, a browser's), in a worker bound to the tab's connection; it
+    starts when the cluster can be asked and none runs, and (without force) the last answer is older than
+    overviewview.STALE (a tab without Slurm: the state of the machine only, hostinfo); done(info) when it ends (None: it failed, or none started) -> whether one runs"""
+    from .. import overviewview as OV
+    from ..clusterinfo import cluster_info
+    d = OV.data(cluster)
+    if done is not None:
+      self.overview_waiters = self.overview_waiters or {}
+      self.overview_waiters.setdefault(cluster.uid, []).append(done)
+    if d.get("loading"):
+      return True
+    if not OV.reachable(cluster) or not force and not OV.due(d):
+      for waiter in (self.overview_waiters or {}).pop(cluster.uid, []):
+        waiter(None)
+      return False
+    d["loading"] = True
+    def loaded(info):
+      d["loading"] = False
+      d["info"], d["info_at"] = info, time.time()
+      if info and info.get("no_slurm") and not cluster.slurm_found and not cluster.no_slurm:
+        # (found no Slurm before a load of the jobs did: a tab whose jobs were not loaded yet, e.g. Local shown only in a
+        # browser, says so as every other tab, not Jobs; as load_worker, a Reload looks again)
+        cluster.no_slurm = True
+        self.jobs_changed(cluster)
+        if cluster is self.cluster:
+          self.show_no_slurm(cluster)
+      for waiter in (self.overview_waiters or {}).pop(cluster.uid, []):
+        try:
+          waiter(info)
+        except Exception:
+          log.exception("showing the overview's answer")
+      self.overview_changed(cluster)
+    slurm = not cluster.no_slurm # (without Slurm: the machine only, hostinfo)
+    in_background(self, lambda: cluster_info(slurm), loaded, group=f"overview-{cluster.uid}", name="the overview of the cluster",
+                  connection=cluster.connection if cluster.destination else None)
+    self.overview_changed(cluster)
+    return True
+
+  scratch_searches = None # a tab's uid -> its search of old files in scratch (ui/scratchsearch.py), while a view shows it
+
+  def scratch_join(self, cluster, viewer, changed=None):
+    """A view shows the tab's old files in scratch: the tab's one search (started, with $SCRATCH looked up, when none
+    is there) -> it; changed() after each change of it"""
+    from .scratchsearch import ScratchSearch
+    self.scratch_searches = self.scratch_searches if self.scratch_searches is not None else {}
+    search = self.scratch_searches.get(cluster.uid)
+    if search is None or search.ended:
+      search = self.scratch_searches[cluster.uid] = ScratchSearch(self, cluster)
+      search.viewers[viewer] = changed
+      search.look_up()
+    else:
+      search.viewers[viewer] = changed
+    return search
+
+  def scratch_leave(self, uid, viewer):
+    """A view shows the tab's search no more: the last one gone, it stops (its find too) and is forgotten"""
+    search = (self.scratch_searches or {}).get(uid)
+    if search is None:
+      return
+    search.viewers.pop(viewer, None)
+    if not search.viewers:
+      search.end()
+      del self.scratch_searches[uid]
+
+  def scratch_abort(self, cluster, by=None, page=None):
+    """Abort of the tab's search (by: who, None: slurp's terminal; page: the browser's client id) -> whether one ran"""
+    search = (self.scratch_searches or {}).get(cluster.uid)
+    return search is not None and search.abort(by, page)
+
+  def scratch_changed(self, cluster):
+    """The tab's search changed: to the browsers (the topic "scratch" of the tab)"""
+    if self.webui.running and cluster in self.clusters:
+      from .webcore_storage import scratch_snapshot
+      self.webui.publish(cluster, "scratch", scratch_snapshot(self, cluster))
+
+  def scratch_touched(self, cluster, text, severity, by=None, page=None):
+    """A touch in the tab's scratch is done: told to every view (who did it, when not the terminal's own)"""
+    from ..optionsview import where_text
+    title = f"old files in scratch · {cluster.name}"
+    if by is None: # (the terminal's own: as it said it)
+      self.notify(text, severity=severity)
+    else:
+      self.notify(f"{text} {where_text(by)}", title=title, severity=severity)
+    if self.webui.running:
+      self.webui.publish(None, "tab-notice", (title, f"{text} {where_text(by)}", severity, 8))
+
+  def overview_changed(self, cluster):
+    """The tab's overview loads, or has its answer: to the browsers (the topic "overview" of the tab)"""
+    if self.webui.running and cluster in self.clusters:
+      from .webcore_overview import overview_snapshot
+      self.webui.publish(cluster, "overview", overview_snapshot(self, cluster))
 
   def login_visible(self, cluster):
     """The login is shown while it may need the user: one the user started, or an automatic reconnect that printed
@@ -762,6 +887,8 @@ class Slurp(TransfersTab, App):
     if not cluster.view.restoring:
       self.call_after_refresh(self.save_tabs)
     def remove():
+      if not self._running: # (slurp ends: Textual closes every subtab's windows itself, and a removal while it
+        return            # goes through them broke its loop: dictionary changed size during iteration)
       try:
         self.remove_mode(view.mode)
       except Exception as e:
@@ -844,27 +971,53 @@ class Slurp(TransfersTab, App):
     if not 0 <= index < len(self.clusters):
       return
     cluster = self.clusters[index]
-    what = ["its job list"]
-    if cluster.destination:
-      what.insert(0, "its SSH session")
-    shells = sum(v.session is not None and not v.session.done for v in cluster.view.views)
-    if shells:
-      what.append(f"its {shells} shell{'s' if shells > 1 else ''}")
-    if len(cluster.view.views) > shells:
-      what.append(f"its other subtabs ({len(cluster.view.views) - shells})")
-    moving = self.transfers_for_tab(cluster)
-    if moving:
-      what.append(f"the connection of {len(moving)} transfer{'s' if len(moving) > 1 else ''} under way (they wait for the tab)")
-    self.push_screen(ConfirmScreen(f"Close the tab {cluster.name}?", f"This ends {', '.join(what[:-1])} and {what[-1]}."
-                                   if len(what) > 1 else f"This ends {what[0]}.", "Close tab"),
+    self.push_screen(ConfirmScreen(*SF.close_question(cluster.name, **self.close_facts(cluster))),
                      lambda ok: self.close_cluster(cluster) if ok else None)
 
-  def close_cluster(self, cluster):
+  def close_facts(self, cluster):
+    """What closing a tab ends, as its question says it (sshform.close_question): its SSH session, the terminal's
+    shells and other subtabs of it, the transfers under way that wait for it then"""
+    shells = sum(v.session is not None and not v.session.done for v in cluster.view.views)
+    return {"remote": bool(cluster.destination), "shells": shells, "others": len(cluster.view.views) - shells,
+            "transfers": len(self.transfers_for_tab(cluster))}
+
+  def unsaved_in(self, cluster):
+    """The scripts with unsaved edits in the terminal's subtabs of a tab (their file names): another view cannot close
+    the tab then (the terminal cannot be asked from there)"""
+    return [os.path.basename(s.path) for v in cluster.view.views for s in self.unsaved_scripts(v.mode)]
+
+  def tab_said(self, name, said, by=None):
+    """What someone did to a tab (added it, saved its SSH settings, closed it; said: (message, severity, seconds),
+    sshform.py's notices; by None: here, in the terminal; else from a browser, by the web link its page came through,
+    "": not known): in the log with who did it, and to every view but the one that did it (the terminal shows what it
+    did itself; a browser: the notice is its answer) (decision R1 of M5)"""
+    text, severity, seconds = said
+    log.info(text)
+    audit(text)
+    if by is not None:
+      self.notify(text, title=name, severity=severity, timeout=seconds)
+    self.webui.core.tabs_changed() # (the pages have the tabs as they are now, then what was done to them)
+    self.webui.publish(None, "tab-notice", (name, text, severity, seconds))
+
+  def tab_told(self, cluster, said, by=None):
+    """What someone did to a tab's connection (Reconnect, Disconnect), to the views showing that tab (decision L1.8 of
+    M5): the browsers that show it, and the terminal when a browser did it. The terminal is told whichever tab it
+    shows, titled with the tab, as of everything else that happens to a tab (notice(): "connected to …", a link's
+    events); a browser only while it shows the tab"""
+    text, severity, seconds = said
+    if by is not None:
+      self.notify(text, title=cluster.name, severity=severity, timeout=seconds)
+    self.webui.publish(cluster, "notice", (cluster.name, text, severity))
+
+  def close_cluster(self, cluster, by=None):
     if cluster.drive is not None:
+      if cluster.drive.wanted and cluster in self.clusters:
+        self.drive_unmapped(cluster) # (closed: not mounted again as slurp starts)
       cluster.drive.stop() # (its session ends)
     """Close a tab: its loads, shells and SSH session end"""
     if cluster not in self.clusters:
       return
+    self.close_windows_of(cluster)
     index = self.clusters.index(cluster)
     current = cluster is self.cluster and not self.in_transfers
     if cluster.loader is not None:
@@ -902,6 +1055,22 @@ class Slurp(TransfersTab, App):
     self.main.set_class(not self.clusters, "-no-tabs")
     self.refresh_status()
     self.save_tabs()
+    self.tab_said(cluster.name, SF.closed_notice(cluster.name, by), by)
+
+  def close_windows_of(self, cluster):
+    """The terminal's windows of a tab that closes (its connection window, its SSH settings, its drive, …: a dialog
+    that holds the tab) close with it, with the dialogs over them (a check's command ends): a browser closes a tab
+    while the terminal has one open (before the web UI only the terminal's ✕ closed a tab, which no dialog leaves
+    reachable), and the window's buttons would act on a tab that no view has any more"""
+    stack = self.screen_stack
+    at = next((i for i, s in enumerate(stack) if i and isinstance(s, ModalScreen) and getattr(s, "cluster", None) is cluster), None)
+    if at is None:
+      return
+    for screen in reversed(stack[at:]):
+      session = getattr(screen, "session", None)
+      if isinstance(session, TerminalSession) and not session.done:
+        session.terminate()
+      screen.dismiss()
 
   def save_tabs(self):
     """The open tabs (and which one is shown, their choices, their subtabs) in the config, for the next start"""
@@ -930,11 +1099,13 @@ class Slurp(TransfersTab, App):
       except Exception as e:
         give_up(self, cluster, repr(e))
 
-  def add_cluster(self, destination):
+  def add_cluster(self, destination, activate=True, by=None):
     """A new tab: a destination (a Host of ~/.ssh/config, user@host; empty: this machine), or {"ssh": full settings}
-    (the add dialog's); it logs in right away"""
+    (the add dialog's); it logs in right away. activate False (another view opened it: a browser's + or Open its tab):
+    the tab is added, the terminal keeps showing what it shows, and nothing logs in here -> the tab. by: who added it
+    (tab_said: None: here)"""
     if destination is None:
-      return
+      return None
     settings = sshsetup.clean(destination.get("ssh")) if isinstance(destination, dict) else None
     pre_login = str(destination.get("pre_login") or "").strip() if isinstance(destination, dict) else ""
     fallback = bool(destination.get("pre_login_fallback")) and bool(pre_login) if isinstance(destination, dict) else False
@@ -954,42 +1125,44 @@ class Slurp(TransfersTab, App):
       self.clusters[-1].pre_login, self.clusters[-1].pre_login_fallback = pre_login, fallback
     from ..cluster import jobcache
     jobcache.load(self.clusters[-1])
+    joblist.assign_categories(self.clusters[-1])
     self.refresh_cluster_tabs()
-    self.activate_cluster(len(self.clusters) - 1) # (logs in right away: the user just asked for it)
+    if activate or len(self.clusters) == 1 and not self.in_transfers: # (the only tab is the one shown)
+      self.activate_cluster(len(self.clusters) - 1, connect=activate) # (logs in right away: the user just asked for it)
+    else:
+      self.refresh_status()
     self.save_tabs()
+    self.tab_said(self.clusters[-1].name, SF.added_notice(SF.facts(self.clusters[-1]), by), by)
+    return self.clusters[-1]
 
   def edit_ssh_settings(self, cluster):
     """The SSH settings of a tab, to see and change: its destination, or its full settings (the add dialog)"""
     from .screens.dialogs import AddClusterScreen
-    def saved(result):
-      if result is None or cluster not in self.clusters:
-        return
-      settings = sshsetup.clean(result.get("ssh")) if isinstance(result, dict) else None
-      pre_login = str(result.get("pre_login") or "").strip() if isinstance(result, dict) else ""
-      fallback = bool(result.get("pre_login_fallback")) and bool(pre_login) if isinstance(result, dict) else False
-      name = str(result.get("name") or "").strip() if isinstance(result, dict) else ""
-      if isinstance(result, dict) and not settings:
-        result = result.get("destination") or ""
-      destination = settings["host"] if settings else str(result or "").strip()
-      if not destination:
-        self.notify("a tab of a cluster needs a destination (this machine: add a tab with an empty one)", severity="warning")
-        return
-      changed = (destination, settings, pre_login, fallback) != (cluster.destination, cluster.ssh, cluster.pre_login, cluster.pre_login_fallback)
-      cluster.destination, cluster.ssh, cluster.pre_login, cluster.pre_login_fallback = destination, settings, pre_login, fallback
-      cluster.name = sshsetup.label(settings) if settings else (name or destination)
-      c = cluster.connection
-      if c is not None: # (the session takes them at its next login)
-        c.destination, c.ssh_options, c.pre_login, c.pre_login_fallback = destination, sshsetup.ssh_args(settings), pre_login, fallback
-      self.refresh_cluster_tabs()
-      self.save_tabs()
-      self.refresh_status()
-      if changed and c is not None and c.ready:
-        self.notify(f"{cluster.name}: the new SSH settings apply at the next login (Reconnect, R)", timeout=8)
-      elif changed:
-        self.notify(f"{cluster.name}: SSH settings saved", timeout=4)
-    self.push_screen(AddClusterScreen(cluster), saved)
+    self.push_screen(AddClusterScreen(cluster), lambda result: self.apply_ssh_settings(cluster, result))
 
-  RECONNECT_DELAYS = (0, 5, 15, 30, 60) # seconds before the 1st, 2nd, ... attempt to reconnect a broken session
+  def apply_ssh_settings(self, cluster, result, by=None):
+    """A tab takes the SSH settings of its form (result: sshform.result; None: the form was cancelled); its session
+    takes them at its next login -> "" or why not. by: who saved them (tab_said: None: here, the terminal is told how
+    it went; a browser: every view is told what changed)"""
+    if result is None or cluster not in self.clusters:
+      return "" if result is None else "its tab is closed"
+    done = SF.apply(cluster, result)
+    if "error" in done:
+      if by is None:
+        self.notify(done["error"], severity="warning")
+      return done["error"]
+    self.refresh_cluster_tabs()
+    self.save_tabs()
+    self.refresh_status()
+    if done["changed"] and by is None:
+      text, seconds = SF.saved_text(cluster.name, done["ready"])
+      self.notify(text, timeout=seconds)
+    said = SF.settings_notice(done["before"], done["after"], by, done["ready"] and done["changed"])
+    if said is not None:
+      self.tab_said(cluster.name, said, by)
+    return ""
+
+  RECONNECT_DELAYS = remote.RECONNECT_DELAYS # seconds before the 1st, 2nd, ... attempt to reconnect a broken session
 
   def action_connection(self):
     if not isinstance(self.screen, ConnectionScreen):
@@ -1000,24 +1173,41 @@ class Slurp(TransfersTab, App):
     if self.shell is not None and self.shell is self.cluster.login_terminal and not self.shell.done:
       self.call_after_refresh(self.focus_terminal)
 
-  def reconnect(self, cluster):
-    """End the session of a tab (if any) and log in again"""
+  def reconnect(self, cluster, show=True, by=None):
+    """End the session of a tab (if any) and log in again. show False (another view asked: a browser's Reconnect): the
+    login does not take the terminal's pane; it shows here once it waits for input, as an automatic reconnect's. The
+    views showing the tab are told (by: who asked, tab_told). A tab that is closed: nothing"""
+    if cluster not in self.clusters:
+      return
     if cluster.connection is not None:
       cluster.connection.event("reconnect requested")
     if cluster.login_terminal is not None:
       cluster.login_terminal.terminate()
     cluster.attempts, cluster.broken_at = 0, None
-    self.login(cluster, show=True)
+    self.login(cluster, show=show)
     if cluster is self.cluster:
       remote.ssh_connection = cluster.connection
       self.show_tab_shell()
     self.refresh_status()
+    self.tab_told(cluster, CV.reconnect_notice(cluster.name, by), by)
 
-  def disconnect(self, cluster):
-    """End the session of a tab; it stays disconnected until Connect or Reconnect is pressed"""
+  def reconnect_from_view(self, cluster, by=""):
+    """Reconnect from another view (a browser, through ui/webcore_tabs.py): the login shows in the browser that asked,
+    here only once it waits for input (decision L1.7 of M5) -> whether a login started"""
+    if not cluster.destination:
+      return False
+    self.reconnect(cluster, show=False, by=by)
+    return True
+
+  def disconnect(self, cluster, by=None, tell=False):
+    """End the session of a tab; it stays disconnected until Connect or Reconnect is pressed. tell: someone asked for
+    it (Disconnect): the views showing the tab are told (by: who, tab_told). A tab that is closed: nothing (its
+    session ended with it)"""
     c = cluster.connection
-    if c is None:
+    if c is None or cluster not in self.clusters:
       return
+    if tell:
+      self.tab_told(cluster, CV.disconnect_notice(cluster.name, by), by)
     c.wanted = False
     c.close()
     if cluster.login_terminal is not None:
@@ -1030,6 +1220,8 @@ class Slurp(TransfersTab, App):
 
   def tick(self):
     """Every 0.25 s (only reads state, never waits): notice logins and broken sessions, reconnect, update the status"""
+    if not self._running: # (slurp ends: Textual takes its windows apart while the timer still ticks; a window half
+      return              # taken apart has its toolbar but no job list any more: NoMatches '#jobs')
     try:
       self.screen
     except ScreenStackError: # (no window: the app is closing down)
@@ -1047,16 +1239,22 @@ class Slurp(TransfersTab, App):
     if self.spinner_frame % 4 == 0: # (each second) the transfers: their schedules, the runs on clusters
       self.transfers.tick()
     if self.spinner_frame % 4 == 0: # (each second) the drives on this machine
+      self.restore_drives()
       for c in self.clusters:
         if c.drive is not None:
           old = c.drive.state
           if c.drive.poll() != old:
             self.refresh_status()
+            self.webui.core.links_changed()
     if self.spinner_frame % (4 * LOGIN_CHECK_EVERY) == 4 * 30: # (every 5 minutes, first after 30 s) B09
       self.check_login_nodes()
     if self.spinner_frame % 8 == 0 and (self.web_port is not None or self.web_links()): # (every 2 s) the web view
       self.stop_web_if_unused()
       self.report_web_links()
+      for link in self.webui.links_to_tell(): # (a link's new end (Extend) or address: the holder learns it)
+        in_background(self, lambda l=link: self.webui.link_changed(l), lambda _: None, group="web-link", connection=None)
+    if self.spinner_frame % 4 == 0: # (each second) what the web UI's pages show
+      self.webui.tick()
     if self.screen is self.main and (getattr(self.cluster, "checking", False) or any(not job.annotated for job in self.cluster.jobs.values())):
       table = self.main.query_one("#jobs") # (turn the spinners of the cells still coming)
       clear = getattr(table, "_clear_caches", None)
@@ -1084,7 +1282,7 @@ class Slurp(TransfersTab, App):
       if c.ready and cluster.ready_generation != c.generation: # (re)connected
         cluster.ready_generation, cluster.attempts, cluster.view.show_login = c.generation, 0, False
         cluster.broken_at = None
-        self.notify(f"connected to {c.identity}", timeout=3)
+        self.notice(cluster, f"connected to {c.identity}", timeout=3)
         if not cluster.loaded and cluster.loader is None:
           self.reload_cluster(cluster)
         if any(v.pending for v in cluster.view.views): # (its kept subtabs: open now)
@@ -1092,7 +1290,7 @@ class Slurp(TransfersTab, App):
       elif c.state == "broken" and c.wanted and (cluster.login_terminal is None or cluster.login_terminal.done):
         if cluster.broken_at is None:
           cluster.broken_at = now
-          log.warning(f"session {c.destination} broke: {c.error}")
+          log.warning(f"session {c.destination} broke: {c.error}", extra={"tab": c.destination}) # (its tab's, not the TUI's)
         delay = self.RECONNECT_DELAYS[min(cluster.attempts, len(self.RECONNECT_DELAYS) - 1)]
         if now - cluster.broken_at >= delay:
           cluster.broken_at = now
@@ -1131,7 +1329,7 @@ class Slurp(TransfersTab, App):
     return "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"[self.spinner_frame % 10]
 
   def open_page(self, url):
-    """A web page (a site's status page, …): in the browser when slurp is shown in one, else with this machine's"""
+    """A web page (a site's status page, …): in the browser when slurp is shown in one, else with that of the machine slurp runs on"""
     if self.on_client():
       self.open_on_client(url, lambda ok, why: None if ok else self.notify(f"{url}: {why}", severity="warning"))
       return
@@ -1139,7 +1337,7 @@ class Slurp(TransfersTab, App):
       self.open_url(url)
     except Exception as e:
       log.debug(f"opening {url}: {e!r}")
-    self.notify(f"opening {url} with this machine's browser (none? in a terminal that knows links, Ctrl+click on it "
+    self.notify(f"opening {url} with the browser of the machine slurp runs on (none? in a terminal that knows links, Ctrl+click on it "
                 "opens it there; or copy it)", timeout=10)
 
   def status_hint(self, cluster):
@@ -1159,40 +1357,12 @@ class Slurp(TransfersTab, App):
     return text.append_text(hint) if hint is not None else text
 
   def connection_state_text(self, cluster):
-    if not cluster.destination:
-      return Text("local", style="dim")
-    c = cluster.connection
-    if c is None or c.state == "new":
-      return Text(f"SSH {cluster.destination}: not connected", style="dim")
-    if c.state == "closed":
-      return Text(f"SSH {cluster.destination}: closed · Connect in the job list", style="yellow")
-    if c.ready:
-      waiting = c.responding()
-      if waiting is not None and waiting > remote.PING_SLOW:
-        return Text(f"{self.spinner()} SSH {c.identity}: no answer for {waiting:.0f} s", style="bold red")
-      latency = f" · {c.latency * 1000:.0f} ms" if c.latency is not None else ""
-      level, words = connection_health(c)
-      return Text(f"● SSH {c.identity}{latency}" + ("" if level == "good" else f" · {words}"), style=HEALTH_STYLES[level])
-    if c.state == "connecting":
-      what = "log in on the right" if self.shell is cluster.login_terminal else "connecting"
-      attempt = f" (attempt {cluster.attempts})" if cluster.attempts > 1 else ""
-      return Text(f"{self.spinner()} SSH {cluster.destination}: {what}{attempt}", style="yellow")
-    # broken
-    reason = f" ({c.error[:60] + '…' if len(c.error) > 60 else c.error})" if c.error else "" # (short: the status page follows)
-    if not c.wanted:
-      return Text(f"SSH {cluster.destination}: disconnected{reason} · Connect in the job list", style="red")
-    delay = self.RECONNECT_DELAYS[min(cluster.attempts, len(self.RECONNECT_DELAYS) - 1)]
-    left = max(0, delay - (time.monotonic() - (cluster.broken_at or time.monotonic())))
-    return Text(f"{self.spinner()} SSH {cluster.destination}: connection lost{reason}, reconnecting"
-                + (f" in {left:.0f} s" if left >= 1 else ""), style="bold red")
+    return Text(*remote.connection_status(cluster, self.shell is cluster.login_terminal, self.spinner()))
 
   def load_text(self, cluster):
     if cluster.loader is None:
       return Text("")
-    waiting = " (waiting for the connection)" if cluster.connection and not cluster.connection.ready else ""
-    what = "reading the files of the jobs" if cluster.listed else "loading jobs"
-    return Text(f"{self.spinner()} {what} {time.monotonic() - cluster.load_started:.0f} s{waiting} · a: abort",
-                style="yellow")
+    return Text(joblist.load_text(cluster, self.spinner()), style="yellow")
 
   def tab_label(self, cluster):
     """Its icon (this machine or a cluster over SSH), its name, for a cluster a dot coloured by the health of its
@@ -1277,11 +1447,7 @@ class Slurp(TransfersTab, App):
     """▲ (ascending) or ▼ (descending) after the label of the column the list is sorted by"""
     labels = dict(COLUMNS)
     for key, column in table.columns.items():
-      label = labels.get(key.value, str(column.label))
-      if key.value == self.sort_column:
-        label += " ▼" if self.sort_reverse else " ▲"
-      elif key.value == "jobid" and self.sort_column == "arrayid": # by array index: hollow marks
-        label += " ▽ array" if self.sort_reverse else " △ array"
+      label = joblist.header_label(key.value, labels.get(key.value, str(column.label)), self.sort_column, self.sort_reverse)
       if str(column.label) != label:
         column.label = Text(label)
       # the width again from the label: the rows added next widen it as needed (DataTable never narrows a column, so
@@ -1320,31 +1486,45 @@ class Slurp(TransfersTab, App):
   def shell_changed(self):
     self.shell_version += 1
 
+  def shell_ended(self, session):
+    """A subtab's shell ended by itself (exit, Ctrl-D): its subtab goes (shells.closes_when_ended: not when ssh lost
+    the connection or it failed at once; then it stays, with its last words and Enter to start again) -> whether it went"""
+    from ..shells import closes_when_ended
+    seconds = None if session.started is None else time.monotonic() - session.started
+    if not closes_when_ended(session.code, seconds):
+      return False
+    for cluster in self.clusters:
+      view = next((v for v in cluster.view.views if v.session is session), None)
+      if view is not None:
+        self.close_view(view, cluster)
+        self.shell_changed()
+        return True
+    return False
+
   def refresh_terminal(self):
     for view in self.screen.query(TerminalView):
       view.refresh()
 
   def open_shell(self, args, title, focus=True, via=CURRENT):
     """A shell in a subtab of its own. It runs on the cluster of the active tab, over its SSH connection."""
+    from ..shells import numbered
     via = self.ssh if via is CURRENT else via
     if via is not None and not via.ready:
       self.notify("log in first", severity="warning")
       return
-    same = sum(v.kind == "shell" and v.title.split(" (")[0] == title for v in self.cluster.view.views)
-    title = f"{title} ({same + 1})" if same else title
+    title = numbered(title, [v.title for v in self.cluster.view.views if v.kind == "shell"])
     session = TerminalSession(self, args, title, via=via)
     self.open_view(title, lambda: TerminalScreen(session), kind="shell", session=session, icon="shell")
 
   def action_cluster_shell(self):
     """A shell on the cluster of the tab: in slurp, or from the user's own terminal (asked every time)"""
+    from ..shells import shell_place, tab_shell
     cluster = self.cluster
-    name = cluster.connection.identity if cluster.destination and cluster.connection else cluster.destination or "this machine"
+    name = shell_place(cluster)
+    args, title = tab_shell(cluster)
     def chosen(where):
       if where == "slurp":
-        if cluster.destination:
-          self.open_shell([], f"shell on {name}", focus=True)
-        else:
-          self.open_shell([os.environ.get("SHELL") or "bash", "-l"], "local shell", focus=True)
+        self.open_shell(args, title, focus=True)
       elif where == "own":
         self.open_link_setup("shell", f"shell on {name}", cluster, self.link_argv(cluster))
     self.push_screen(ShellChoiceScreen(f"Shell on {name}"), chosen)
@@ -1369,19 +1549,37 @@ class Slurp(TransfersTab, App):
       if link is not None:
         if dirs:
           link.dirs = list(dirs)
-        if kind == "drive": # (its name on the user's machine: user@cluster:/path)
-          import getpass
-          import socket
-          user = (cluster.connection.user if cluster.destination and cluster.connection else "") or getpass.getuser()
-          where = cluster.name.split("@")[-1] if cluster.destination else socket.gethostname().split(".")[0]
-          link.origin = f"{user}@{where}"
+        if kind == "drive":
+          link.origin = self.link_origin(cluster)
         self.push_screen(LinkScreen(link))
         self.refresh_status()
     self.push_screen(LinkSetupScreen(kind, title, cluster.name, argv, path=path, read_only_argv=read_only_argv), created)
 
+  def link_origin(self, cluster):
+    """A drive link's name on the user's machine: user@cluster (the drive: user@cluster:/path)"""
+    import getpass
+    import socket
+    user = (cluster.connection.user if cluster.destination and cluster.connection else "") or getpass.getuser()
+    where = cluster.name.split("@")[-1] if cluster.destination else socket.gethostname().split(".")[0]
+    return f"{user}@{where}"
+
+  def drive_argv(self, cluster, path, home, read_only):
+    """() -> the argv of a drive link's session on the tab's cluster: its sftp-server at path, starting in home (read
+    only: -R), or without one found the cluster's standard SFTP (no read only, no start directory)"""
+    if path:
+      return self.link_argv(cluster, [path, *(["-R"] if read_only else []), "-d", home], interactive=False)
+    def subsystem():
+      c = cluster.connection
+      if c is None or not c.ready:
+        raise RuntimeError(f"the connection to {cluster.name} is not ready")
+      return c.subsystem_argv("sftp")
+    return subsystem
+
   def action_cluster_drive(self, cluster=None):
     """The login directory of the tab (None: the current one) as a drive for the user's own machine (SFTP)"""
     cluster = cluster or self.cluster
+    if cluster not in self.clusters:
+      return
     if cluster.destination and (cluster.connection is None or not cluster.connection.ready):
       self.notify(f"{cluster.name}: log in first", severity="warning")
       return
@@ -1391,26 +1589,17 @@ class Slurp(TransfersTab, App):
       out, dirs = result or ("", [])
       path = (out or "").strip().splitlines()[0] if (out or "").strip() else ""
       cluster.sftp_server = path
-      local_reason = ("this is the local tab: its files are already here" if not cluster.destination else mounts.available())
+      local_reason = LV.local_reason(cluster) # (the local tab: the words every view says it in)
       def chosen(where):
         if where == "link":
           link_setup(path, dirs)
       self.push_screen(DriveScreen(cluster, home, local_reason), chosen)
     def link_setup(path, dirs):
       if not path and not cluster.destination:
-        self.notify("no sftp-server on this machine: a drive is not possible", severity="error")
+        self.notify(LV.NO_SFTP, severity="error")
         return
-      def make(read_only):
-        if path:
-          return self.link_argv(cluster, [path, *(["-R"] if read_only else []), "-d", home], interactive=False)
-        def subsystem(): # (the cluster's standard SFTP: no read only, no start directory)
-          c = cluster.connection
-          if c is None or not c.ready:
-            raise RuntimeError(f"the connection to {cluster.name} is not ready")
-          return c.subsystem_argv("sftp")
-        return subsystem
-      self.open_link_setup("drive", f"{cluster.name} {home}", cluster, make(False), path=home,
-                           read_only_argv=make(True) if path else None, dirs=dirs)
+      self.open_link_setup("drive", f"{cluster.name} {home}", cluster, self.drive_argv(cluster, path, home, False), path=home,
+                           read_only_argv=self.drive_argv(cluster, path, home, True) if path else None, dirs=dirs)
     def probe_all(): # the sftp-server, and the folders the helper offers ($HOME, $SCRATCH, ...)
       from ..cluster.storage import drive_dirs
       out = run(["sh", "-c", probe, "sh", *SFTP_SERVERS])
@@ -1423,24 +1612,34 @@ class Slurp(TransfersTab, App):
 
   def link_event(self, kind, link, session, message):
     """Logins, wrong passwords and the state of the links, as notifications (they must not go unnoticed)"""
-    what = f"link {link.id} ({link.title})"
-    if kind == "login":
-      self.notify(f"{session.kind} opened through {what}" + (f", key {session.key}" if session.key else ""),
-                  title=link.tab, timeout=8)
-    elif kind == "failure":
-      self.notify(f"{what}: {message}", title=link.tab, severity="warning", timeout=8)
-    elif kind == "locked":
-      self.notify(f"{what} locked after {MAX_FAILURES} wrong passwords", title=link.tab, severity="error", timeout=15)
-    elif kind == "ended" and session is not None and session.kind:
-      self.notify(f"{session.kind} through {what} ended", title=link.tab, timeout=4)
-    elif kind == "relay":
-      if link.relay_state == "broken" and not getattr(link, "warned", False):
+    self.webui.core.links_changed() # (the web UI's pages show the links: ui/webcore_links.py)
+    if kind in LV.CHANGES:
+      # someone made, extended or revoked it, or gave it a new password (message: who, share.by_whom): every view hears
+      # it but the one that did it (the terminal: it shows what it did; a browser: the notice is its answer)
+      text, severity, seconds = LV.change_notice(kind, link, message)
+      if message is not None:
+        self.notify(text, title=link.tab, severity=severity, timeout=seconds)
+      self.webui.publish(None, "link-notice", (link.tab, text, severity, seconds))
+      self.refresh_status()
+      return
+    cluster = next((c for c in self.clusters if c.name == link.tab), None) # (its tab: the browsers showing it hear it too)
+    said = LV.link_notice(kind, link, session, message)
+    if kind == "relay":
+      if link.relay_state == "broken" and getattr(link, "warned", False):
+        said = None # (said once per loss)
+      elif link.relay_state == "broken":
         link.warned = True
-        self.notify(f"{what}: relay lost: {message}", title=link.tab, severity="warning", timeout=10)
       elif link.relay_state == "ready":
         link.warned = False
-    elif kind == "closed" and message != "revoked":
-      self.notify(f"{what} takes no more logins: {message}", title=link.tab, timeout=5)
+        if link.by_address: # (its address, new with each tunnel (Cloudflare): the holder takes it)
+          in_background(self, lambda: self.webui.link_changed(link), lambda _: None, group="web-link", connection=None)
+    if said is not None and link.kind == "web": # (a web link is of no tab, the whole slurp's: to every browser)
+      text, severity, seconds = said
+      self.notify(text, title=link.tab, severity=severity, timeout=seconds)
+      self.webui.publish(None, "link-notice", (link.tab, text, severity, seconds))
+    elif said is not None:
+      text, severity, seconds = said
+      self.notice(cluster, text, title=link.tab, severity=severity, timeout=seconds)
     self.refresh_status()
 
   # ---- the login directory as a drive on this machine (links/mounts.py)
@@ -1449,8 +1648,9 @@ class Slurp(TransfersTab, App):
       cluster.drive = mounts.LocalDrive(cluster, self.drive_event)
     return cluster.drive
 
-  def drive_task(self, cluster, coro, done=None, quiet=False):
-    """Run a mount or unmount on the event loop; its error as a notification (quiet: only logged)"""
+  def drive_task(self, cluster, coro, done=None, quiet=False, tell=None):
+    """Run a mount or unmount on the event loop; its error as a notification (quiet: only logged), also to the
+    browser that asked for it (tell: ui/webcore_links.py)"""
     async def run():
       try:
         err = await coro
@@ -1460,54 +1660,123 @@ class Slurp(TransfersTab, App):
       if err and quiet:
         log.debug(f"drive of {cluster.name}: {err}")
       elif err:
-        self.notify(f"drive of {cluster.name}: {err}", title=cluster.name, severity="error", timeout=10)
+        self.drive_said(cluster, LV.drive_error(cluster.name, err), "error", 10, tell)
       elif done:
         done()
+      drive = cluster.drive
+      if tell is not None and drive is not None and getattr(drive, "asked_by", None) is tell and (err or drive.proc is None and drive.state != "mounted"):
+        drive.asked_by = None # (refused, or nothing runs that would say how it ended: the asked work is over)
       self.refresh_status()
+      self.webui.core.links_changed()
     asyncio.ensure_future(run())
 
-  def mount_drive(self, cluster, path, read_only, remote=None):
-    """remote: the directory of the cluster (None: as before; "": the login directory)"""
-    self.drive_task(cluster, self.drive_of(cluster).mount(path, read_only, getattr(cluster, "sftp_server", ""), remote))
+  def drive_said(self, cluster, message, severity, seconds, tell):
+    """What a mount or unmount someone asked for says: here, and to the browser that asked (tell)"""
+    self.notify(message, title=cluster.name, severity=severity, timeout=seconds)
+    if tell is not None:
+      try:
+        tell(message, severity, cluster.name, seconds)
+      except Exception: # (its page may be gone: what the terminal was told stands)
+        log.exception(f"drive of {cluster.name}: telling the browser that asked failed")
 
-  def unmount_drive(self, cluster, lazy=False):
-    self.drive_task(cluster, self.drive_of(cluster).unmount(lazy))
+  def drive_asked(self, drive, tell, until):
+    """A mount or unmount was asked for (tell: of the browser that asked, None: in the terminal): how it ends is said
+    there too, until the event that ends it (until: "mounted" or "ended"); what happens to the drive later, by itself
+    or as slurp quits, is not that browser's any more"""
+    drive.asked_by, drive.asked_until = tell, until
 
-  def remount_drive(self, cluster):
-    self.drive_task(cluster, self.drive_of(cluster).remount())
+  def drive_asker(self, drive, kind, failed=False):
+    """-> the tell of the browser that asked for what this event (kind) reports, None: nobody did; forgotten once the
+    asked work has ended (its event came, or it failed)"""
+    tell = getattr(drive, "asked_by", None)
+    if failed or kind == getattr(drive, "asked_until", kind):
+      drive.asked_by = None
+    return tell
+
+  def mount_drive(self, cluster, path, read_only, remote=None, tell=None, keep=None):
+    """remote: the directory of the cluster (None: as before; "": the login directory); tell: of the browser that
+    asked (how it went is said there too); keep: Keep mapped (None: as before). A tab that is closed mounts nothing
+    (its drive ended with it)"""
+    if cluster not in self.clusters:
+      return
+    drive = self.drive_of(cluster)
+    self.drive_asked(drive, tell, "mounted")
+    self.drive_task(cluster, drive.mount(path, read_only, getattr(cluster, "sftp_server", ""), remote, keep=keep), tell=tell)
+
+  def restore_drives(self):
+    """(each second) A drive kept mapped that was mounted when slurp ended (mounts.kept): mounted again once its tab
+    is connected, once per destination while slurp runs (a drive lost later comes back by itself: LocalDrive.poll)"""
+    restored = self.drives_restored
+    for c in self.clusters:
+      dest, conn = c.destination, c.connection
+      if not dest or dest in restored or conn is None or not conn.ready:
+        continue
+      restored.add(dest)
+      try:
+        entry = mounts.kept(c)
+      except Exception:
+        log.exception(f"drive of {c.name}: reading the config failed")
+        continue
+      if entry is None or (c.drive is not None and c.drive.state not in ("unmounted", "failed")):
+        continue
+      path, read_only, remote = entry
+      log.debug(f"drive of {c.name}: kept mapped, mounting it again at {path}")
+      self.mount_drive(c, path, read_only, remote)
+
+  def unmount_drive(self, cluster, lazy=False, tell=None):
+    self.drive_unmapped(cluster)
+    drive = self.drive_of(cluster)
+    self.drive_asked(drive, tell, "ended")
+    self.drive_task(cluster, drive.unmount(lazy), tell=tell)
+
+  def drive_unmapped(self, cluster):
+    """The user unmounted the tab's drive (Unmount, or its tab closed): slurp does not mount it again as it starts"""
+    try:
+      mounts.set_mounted(cluster, False)
+    except Exception:
+      log.exception(f"drive of {cluster.name}: writing the config failed")
+
+  def remount_drive(self, cluster, tell=None):
+    if cluster not in self.clusters:
+      return
+    drive = self.drive_of(cluster)
+    self.drive_asked(drive, tell, "mounted") # (its unmount is said there too, then its mount)
+    self.drive_task(cluster, drive.remount(), tell=tell)
 
   def drive_event(self, kind, drive, message):
+    # (what happens to a drive by itself: also to the browsers of its tab; mounted or unmounted as asked: here)
     if kind == "stuck":
-      self.notify(f"drive at {drive.path} did not answer for 30 s: mounting it again", title=drive.cluster.name,
-                  severity="warning", timeout=8)
+      self.notice(drive.cluster, f"drive at {drive.path} did not answer for 30 s: mounting it again", severity="warning",
+                  timeout=8)
       self.drive_task(drive.cluster, drive.remount())
     elif kind == "remount": # (lost before; the session of the tab is there again)
       self.drive_task(drive.cluster, drive.mount(drive.path, drive.read_only, drive.server), quiet=True)
     elif kind == "lost":
-      self.notify(f"drive at {drive.path} lost its connection: it is mounted again when the session of the tab is back",
-                  title=drive.cluster.name, severity="warning", timeout=8)
+      self.drive_asker(drive, kind, failed=True)
+      self.notice(drive.cluster, f"drive at {drive.path} lost its connection: it is mounted again when the session of the "
+                  "tab is back", severity="warning", timeout=8)
+    if kind == "mounted":
+      try:
+        mounts.set_mounted(drive.cluster, True) # (kept mapped: mounted again as slurp starts)
+      except Exception:
+        log.exception(f"drive of {drive.cluster.name}: writing the config failed")
+    if kind == "mounted" and message:
+      self.notice(drive.cluster, f"drive mounted again at {drive.path}", timeout=5)
     elif kind == "mounted":
-      self.notify(f"drive {'mounted again' if message else 'mounted'} at {drive.path}", title=drive.cluster.name, timeout=5)
+      self.drive_said(drive.cluster, f"drive mounted at {drive.path}", "information", 5, self.drive_asker(drive, kind))
     elif kind == "ended" and message:
-      self.notify(f"drive at {drive.path} ended: {message}", title=drive.cluster.name, severity="error", timeout=10)
+      self.drive_asker(drive, kind, failed=True)
+      self.notice(drive.cluster, f"drive at {drive.path} ended: {message}", severity="error", timeout=10)
     elif kind == "ended":
-      self.notify(f"drive at {drive.path} unmounted", title=drive.cluster.name, timeout=4)
+      self.drive_said(drive.cluster, f"drive at {drive.path} unmounted", "information", 4, self.drive_asker(drive, kind))
     self.refresh_status()
+    self.webui.core.links_changed()
 
   def links_text(self):
     """For the footer: open links and sessions (they must stay visible)"""
-    active, live = self.link_manager.active(), self.link_manager.live_sessions()
-    drives = [c.drive for c in self.clusters if c.drive is not None and c.drive.state in ("mounting", "mounted", "broken", "reconnecting")]
-    if not active and not drives:
-      return None
-    text = Text()
-    if active:
-      text.append(f" · ⇄ {len(active)} link{'s' if len(active) != 1 else ''}" + (f", {len(live)} session{'s' if len(live) != 1 else ''} open" if live else ""),
-                  style="bold magenta")
-    for d in drives:
-      text.append(f" · ⛁ {d.path}" + {"mounting": " …", "broken": " (not answering)", "reconnecting": " (reconnecting)"}.get(d.state, ""),
-                  style="bold red" if d.state in ("broken", "reconnecting") else "bold magenta")
-    return text
+    parts = LV.footer_parts(len(self.link_manager.active()), len(self.link_manager.live_sessions()),
+                            [(c.drive.path, c.drive.state) for c in self.clusters if c.drive is not None])
+    return Text.assemble(*parts) if parts else None
 
   @on(Button.Pressed, "#menu")
   def menu_pressed(self, event):
@@ -1546,13 +1815,22 @@ class Slurp(TransfersTab, App):
     if share_available() is not None:
       self.notify(f"remote web access {share_available()}", severity="warning", timeout=10)
       return
-    def start():
-      return holder.control("web_start")
-    def started(reply):
+    def started(result):
+      from .webui import NESTED
+      reply, why = result or (None, None)
       if not reply or not reply.get("port"):
         self.notify(f"the web view did not start: {(reply or {}).get('error', 'no answer from the session holder')}",
                     severity="error")
         return
+      if why == NESTED: # (its holder is the other slurp's: no web links from here, nothing stays started)
+        self.notify(f"remote web access: {NESTED}", severity="warning", timeout=10)
+        self.web_port = reply["port"]
+        self.stop_web_if_unused()
+        return
+      if why is not None and why != getattr(self, "web_ui_why", None): # (said once: the web links open the terminal page)
+        self.web_ui_why = why
+        self.notify(f"{why}: the web link opens the terminal page (this screen in the browser)", severity="warning",
+                    timeout=12)
       self.web_port = reply["port"]
       host = os.uname().nodename
       def created(link):
@@ -1565,7 +1843,7 @@ class Slurp(TransfersTab, App):
       self.web_setup_open = True
       self.push_screen(LinkSetupScreen("web", f"this slurp on {host}", self.cluster.name, lambda: [],
                                        web=(reply["port"], reply["token"])), created)
-    in_background(self, start, started, group="web")
+    in_background(self, self.webui.start, started, group="web")
 
   def format_title(self, title, sub_title):
     """The header: the logo's mark (in the theme's colours), then the title as Textual shows it"""
@@ -1636,31 +1914,23 @@ class Slurp(TransfersTab, App):
     return bool(self.active_view_port) and self.active_view_port in getattr(session, "web_ports", ())
 
   def this_view_link(self, link):
-    """The browser this slurp is on now came through the link (an SSH web link: one of its sessions; Cloudflare: its
-    address)"""
-    if link.cloudflare:
+    """The browser this slurp is on now came through the link (an SSH web link: one of its sessions; Cloudflare,
+    Tailscale: its address)"""
+    if link.by_address:
       return bool(self.active_view_host) and self.active_view_host == link.public_host
     return any(self.this_view(s) for s in link.live_sessions)
 
   def web_links(self):
     return [l for l in self.link_manager.links if l.kind == "web"]
 
-  WEB_WARN = 5 * 60 # seconds before a web link ends: the user is warned (and can extend it)
+  WEB_WARN = LV.WEB_WARN # seconds before a web link ends: the user is warned (and can extend it)
   web_warned = None # {(link id, what, deadline)} warned about already
 
   def web_deadline(self):
     """(seconds left, link, what) of the web link that ends first, None if none does: "expiry" (it takes no more
     logins; it can be extended) or "relay" (its relay ends the tunnel: a new address, e.g. pinggy's free hour). Only
     links that are open or have sessions."""
-    now, first = time.time(), None
-    for link in self.web_links():
-      if link.finished or not (link.open() or link.live_sessions):
-        continue
-      for when, what in ((link.expires if link.open() else None, "expiry"),
-                         (link.relay_until if link.relay_state == "ready" else None, "relay")):
-        if when and when > now and (first is None or when - now < first[0]):
-          first = (when - now, link, what)
-    return first
+    return LV.web_deadline(self.web_links())
 
   def show_web_timer(self):
     """The countdown in the title bar (left of ?), and the warning a few minutes before"""
@@ -1669,15 +1939,14 @@ class Slurp(TransfersTab, App):
       timer.display = deadline is not None
       if deadline is not None:
         left, link, what = deadline
-        text = f"⏱ {int(left) // 3600}:{int(left) % 3600 // 60:02d}:{int(left) % 60:02d}" if left >= 3600 else \
-               f"⏱ {int(left) // 60}:{int(left) % 60:02d}"
+        text = LV.timer_text(left)
         if timer.label != text:
           timer.label = text
         timer.set_class(left <= self.WEB_WARN, "-ending")
     if deadline is None:
       return
     left, link, what = deadline
-    key = (link.id, what, round(link.expires if what == "expiry" else link.relay_until))
+    key = LV.warn_key(link, what)
     self.web_warned = self.web_warned or set()
     if left <= self.WEB_WARN and key not in self.web_warned:
       self.web_warned.add(key)
@@ -1690,26 +1959,48 @@ class Slurp(TransfersTab, App):
     if not update.newer(version, __version__) or version == load_config().get("update_skip"):
       return
     self.new_version = version
-    self.notify(f"slurp {version} is available (this is {__version__}): ⬆ in the title bar says how to update", timeout=12)
+    self.update_changed()
+    self.notify(update.found_text(version), timeout=12)
 
   def action_check_updates(self):
     """Check for updates (the menu): PyPI asked now (also with the check at the start off); a newer slurp: how to
     update it (a skipped version too: asked for), else said"""
     from .. import update
-    self.notify("asking PyPI for the newest slurp …", timeout=4)
+    self.notify(update.ASKING, timeout=4)
     in_background(self, lambda: update.latest_version(timeout=10, force=True), self.updates_checked, group="update", connection=None)
 
   def updates_checked(self, version):
     from .. import update, __version__
     from .screens.dialogs import UpdateScreen
     if not version:
-      self.notify("PyPI did not answer (offline? a proxy?): try again later", title="Check for updates", severity="warning", timeout=8)
+      self.notify(update.NO_ANSWER, title=update.CHECK_TITLE, severity="warning", timeout=8)
     elif update.newer(version, __version__):
       self.new_version = version
+      self.update_changed()
       self.push_screen(UpdateScreen(version))
     else:
-      self.notify(f"slurp {__version__} is the newest" + (f" (PyPI has {version})" if version != __version__ else ""),
-                  title="Check for updates", timeout=6)
+      self.notify(update.newest_text(version), title=update.CHECK_TITLE, timeout=6)
+
+  def skip_version(self, version, by=None, page=None):
+    """Skip this version: no reminder of it until a newer one (the config's "update_skip", slurp's), told to every view
+    (by: who, None: slurp's terminal; a browser's Skip is logged with who and told to the terminal; page: the client id
+    of the browser's page, which says its own words)"""
+    from .. import update
+    from ..config import update_config
+    from ..optionsview import where_text
+    update_config(update_skip=version)
+    if self.new_version == version:
+      self.new_version = None
+    if by is not None:
+      log.info(f"slurp {version} skipped {where_text(by)}")
+      self.notify(update.skipped_text(version, where_text(by)), title=update.CHECK_TITLE, timeout=8)
+    self.update_changed(by, version, page)
+
+  def update_changed(self, by=None, skipped=None, page=None):
+    """A newer slurp is known, or it was skipped: to the browsers (the topic "update", of no tab)"""
+    if self.webui.running:
+      from .webcore_docs import update_snapshot
+      self.webui.publish(None, "update", dict(update_snapshot(self), by=by, skipped=skipped, page=page))
 
   def icon_font_updated(self, path):
     from ..resources.icons import RESTART
@@ -1730,11 +2021,12 @@ class Slurp(TransfersTab, App):
 
   def stop_web_if_unused(self):
     """No web link takes logins or has a session any more: the web view stops (the port closes)"""
-    from ..links import holder
-    if self.web_port is None or self.web_setup_open or any(l.open() or l.live_sessions for l in self.web_links()):
+    if self.web_port is None or self.web_setup_open or self.web_setup_pages or any(l.open() or l.live_sessions for l in self.web_links()):
+      return
+    if any(l.web_ending is not None and not l.web_ended for l in self.web_links()): # (its pages are told first)
       return
     self.web_port = None
-    in_background(self, lambda: holder.control("web_stop"), lambda _: None, group="web")
+    in_background(self, self.webui.stop, lambda _: None, group="web") # (the web UI's pages end first, then the web view)
 
   def report_web_links(self):
     """What the lock screens of the other views say about the web links (sent when it changes)"""
@@ -1745,6 +2037,8 @@ class Slurp(TransfersTab, App):
     for l in self.web_links():
       if l.open() or l.live_sessions:
         lines.append((f"web link {l.id} via Cloudflare ({l.public_host or 'starting'})" if l.cloudflare else
+                      f"web link {l.id} on this machine ({l.address()})" if l.local else
+                      f"web link {l.id} via Tailscale ({l.public_host or 'starting'})" if l.by_address else
                       f"web link {l.id} via {l.relay_host}: {l.logins} logins, {len(l.live_sessions)} open")
                      + (f", until {datetime.fromtimestamp(l.expires):%H:%M}" if l.expires else ""))
     text = "\n".join(lines)
@@ -1848,7 +2142,8 @@ class Slurp(TransfersTab, App):
     from ..links import holder
     status = holder.control("status", timeout=1) if holder.under_holder() and not getattr(self, "quit_confirmed", False) else None
     views = (status or {}).get("views", [])
-    if (live or drives or unsaved or len(views) > 1) and not getattr(self, "quit_confirmed", False):
+    pages = await asyncio.to_thread(self.webui.browsers) if self.webui.running and not getattr(self, "quit_confirmed", False) else 0
+    if (live or drives or unsaved or len(views) > 1 or pages) and not getattr(self, "quit_confirmed", False):
       def done(yes):
         if yes:
           self.quit_confirmed = True
@@ -1863,13 +2158,18 @@ class Slurp(TransfersTab, App):
         parts.append(f"Unsaved changes in {', '.join(os.path.basename(s.path) for s in unsaved)} are lost.")
       if len(views) > 1:
         parts.append(f"{len(views)} views show this slurp ({', '.join(v['label'] for v in views)}): they all close.")
+      if pages:
+        parts.append(f"The web UI is open in {pages} browser tab{'s' if pages != 1 else ''}: {'they end' if pages != 1 else 'it ends'}.")
       self.push_screen(ConfirmScreen("Quit slurp", " ".join(parts), "Quit"), done)
       return
     await self.end_links_and_drives()
     await self.real_quit()
 
   async def end_links_and_drives(self):
-    """The links' sessions and relays, the drives: ended, and waited for while the event loop still runs"""
+    """The links' sessions and relays, the drives: ended, and waited for while the event loop still runs (the web UI's
+    pages are told first: they say that slurp ended)"""
+    if self.webui.active:
+      await asyncio.to_thread(self.webui.stop)
     await self.link_manager.stopped()
     for c in self.clusters:
       if c.drive is not None:
@@ -1909,20 +2209,38 @@ class Slurp(TransfersTab, App):
     return True
 
   def show_warnings(self):
+    """The warnings slurp's threads logged, titled with their tab: all of them here, and to the browsers showing that
+    tab (the tab as tab_name() names it: the destination, or Local)"""
     for tab, msg in dict.fromkeys(collector.drain()):
-      self.notify(msg, title=tab, severity="warning", timeout=8)
+      self.notify(msg, title=tab or "web UI", severity="warning", timeout=8) # (None: of the web UI's loop, no tab's)
+      cluster = next((c for c in self.clusters if (c.destination or "Local") == tab), None)
+      if cluster is not None:
+        self.webui.publish(cluster, "notice", (tab, msg, "warning"))
+
+  def notice(self, cluster, message, severity="information", timeout=None, title=None, web=None):
+    """A notification nobody caused (an automatic reconnect, "connected to", a link event, a load's): here, titled with
+    the tab it is about, and to the browsers showing that tab (web: their text, when the TUI's names keys)"""
+    title = title or (cluster.name if cluster is not None else "")
+    self.notify(message, title=title, severity=severity, timeout=timeout)
+    if cluster is not None:
+      self.webui.publish(cluster, "notice", (title, web or message, severity))
 
   def notify(self, message, *, title="", severity="information", timeout=None, markup=True):
     """Every notification names its tab (the active one unless the caller says which)"""
     kwargs = {} if timeout is None else {"timeout": timeout}
     super().notify(message, title=title or self.cluster.name, severity=severity, markup=markup, **kwargs)
 
+  def call_from_thread(self, callback, *args, **kwargs):
+    """Textual's, but a call once the app's loop no longer runs (slurp ends) is dropped (ui/workers.py): Textual's left
+    its coroutine never awaited (a RuntimeWarning: the transfers' threads), or waited for that loop forever"""
+    return call_from_thread(self, callback, *args, **kwargs)
+
   def action_reload(self):
     self.reload_cluster(self.cluster)
 
   def reload_cluster(self, cluster):
     """Load the job list of a tab in the background; the list loaded before stays until the new one is there"""
-    value = self.since_value
+    value = cluster.since_value # (that tab's, not the one shown in the TUI)
     if value.lower() in ("", "0", "off", "no", "none"):
       since = None
     else:
@@ -1940,7 +2258,16 @@ class Slurp(TransfersTab, App):
     cluster.load_started = time.monotonic()
     cluster.loader = start_worker(self, lambda: self.load_worker(cluster, since, scope), f"jobs-{id(cluster)}",
                                   connection=cluster.connection, name=f"loading the jobs of {cluster.name}")
+    self.jobs_changed(cluster)
     self.refresh_status()
+
+  def jobs_changed(self, cluster):
+    """The job list of a tab changed (a load started, listed, loaded, checked or ended, its categories): to the browsers
+    that show it, each of which draws its own rows (web/joblist.py); the categories of the jobs first, here"""
+    joblist.assign_categories(cluster)
+    self.webui.publish(cluster, "jobs")
+    from .screens.job import categories_changed
+    categories_changed(cluster) # (the TUI's job windows of the tab)
 
   def load_worker(self, cluster, since, scope):
     worker = get_current_worker()
@@ -2006,7 +2333,7 @@ class Slurp(TransfersTab, App):
     if done:
       text = "; ".join(f"{len(jids)} job{'s' if len(jids) != 1 else ''} put in {path}" for path, jids in done.items())
       log.info(f"category rules of {cluster.name}: {text}")
-      self.call_from_thread(self.notify, f"by the rules of the categories: {text}", title=cluster.name, timeout=8)
+      self.call_from_thread(self.notice, cluster, f"by the rules of the categories: {text}", timeout=8)
 
   def write_pending_categories(self, cluster):
     """(in a worker of the tab) the changes to the categories made while the cluster could not be reached: on the
@@ -2031,16 +2358,16 @@ class Slurp(TransfersTab, App):
     done = len(ops) - len(skipped)
     text = (f"{done} change{'s' if done != 1 else ''} to the categories made while the cluster could not be reached: "
             "written to it now" + (f"; skipped (no longer possible): {'; '.join(skipped)}" if skipped else ""))
-    self.call_from_thread(self.notify, text, title=cluster.name, severity="warning" if skipped else "information", timeout=12)
+    self.call_from_thread(self.notice, cluster, text, severity="warning" if skipped else "information", timeout=12)
 
   def offline(self, cluster):
     """An SSH tab whose cluster cannot be reached now (not logged in, lost, closed)"""
-    return bool(cluster.destination) and (cluster.connection is None or not cluster.connection.ready)
+    return joblist.offline(cluster)
 
   def stale_text(self, cluster):
     """The job list may be outdated: kept from an earlier load, or the cluster cannot be reached (None: it is current)"""
-    if not cluster.loaded or cluster.updated is None:
-      return None
+    text = joblist.stale_text(cluster)
+    return Text(text, style="bold yellow") if text is not None else None
     when = f"{cluster.updated:%m-%d %H:%M}" if cluster.updated.date() != datetime.now().date() else f"{cluster.updated:%H:%M}"
     c = cluster.connection
     if self.offline(cluster):
@@ -2065,6 +2392,7 @@ class Slurp(TransfersTab, App):
     cluster.listed, cluster.from_cache = True, False
     if cluster is self.cluster:
       self.populate()
+    self.jobs_changed(cluster)
     self.refresh_status()
 
   def jobs_loaded(self, cluster, worker, jobs, since, accounts=None):
@@ -2089,6 +2417,7 @@ class Slurp(TransfersTab, App):
       self.check_jobs_later(cluster, jobs)
       from ..cluster import jobcache
       threading.Thread(target=jobcache.save, args=(cluster, jobs), daemon=True, name="keeping the job list").start()
+    self.jobs_changed(cluster)
     self.show_warnings()
     self.refresh_status()
     if any(v.pending for v in cluster.view.views) and (jobs is not None or cluster.no_slurm):
@@ -2106,9 +2435,9 @@ class Slurp(TransfersTab, App):
           for pid, cpu, minutes, comm in hogs or []:
             if pid not in told:
               told.add(pid)
-              self.notify(f"B09: {comm} (pid {pid}) uses {cpu:.0f}% CPU for {minutes} min on the login node: "
-                          "run heavy work as a job (i: interactive job). F2: the rule catalogue",
-                          title=cluster.name, severity="warning", timeout=15)
+              said = f"B09: {comm} (pid {pid}) uses {cpu:.0f}% CPU for {minutes} min on the login node: run heavy work as a job"
+              self.notice(cluster, f"{said} (i: interactive job). F2: the rule catalogue", severity="warning", timeout=15,
+                          web=said) # (the browsers: without the TUI's keys)
         in_background(self, login_hogs, done, group=f"login-{cluster.name}", connection=cluster.connection)
 
   def action_guides(self, anchor=""):
@@ -2190,6 +2519,7 @@ class Slurp(TransfersTab, App):
         self.populate() # (also when the checks failed: no spinners left)
       else:
         cluster.stale_list = True # (drawn again when the job list is shown)
+      self.jobs_changed(cluster)
     cluster.checking = True
     in_background(self, work, done, group=f"checks-{cluster.name}", name="checking the jobs",
                   connection=cluster.connection if cluster.destination else None)
@@ -2197,18 +2527,49 @@ class Slurp(TransfersTab, App):
   def action_options(self):
     """Options: the settings in config.json"""
     from .screens.options import OptionsScreen
+    screen = OptionsScreen()
     def saved(changes):
       if changes is None:
         return
       self.apply_theme() # (the theme of the kind of view that is active now)
-      same = (changes.get("icons") or "nerd") == icons.style()
+      same = "icons" not in changes or (changes["icons"] or "nerd") == icons.style() # (only what was changed is in changes)
       self.notify("options saved" + ("" if same else " · the icons change at the next start"), timeout=3 if same else 6)
       if "checks_muted" in changes:
-        for screen in self.screen_stack:
-          recheck = getattr(screen, "recheck", None)
-          if recheck:
-            recheck()
-    self.push_screen(OptionsScreen(), saved)
+        self.recheck_screens()
+      self.options_changed(screen.saved_keys)
+    self.push_screen(screen, saved)
+
+  def recheck_screens(self):
+    """The muted rules changed: the windows of the terminal that show findings check again"""
+    for screen in self.screen_stack:
+      recheck = getattr(screen, "recheck", None)
+      if recheck:
+        recheck()
+
+  def follow_options(self, said):
+    """A browser saved Options or muted a rule (said: what every view was told): the terminal's Options, open, follows"""
+    from .screens.options import OptionsScreen
+    for screen in self.screen_stack:
+      if isinstance(screen, OptionsScreen):
+        screen.follow(said)
+
+  def options_changed(self, keys, by=None, page=None, said=None):
+    """What a view saved of the options (keys: the config keys written; by None: the terminal, else a browser, by the
+    web link its page came through, "": not known; page: that page; said: the notice, else optionsview.saved_text):
+    to every browser (the topic "options": their dialogs and windows follow); a browser's: said here, the terminal's
+    open Options follows, and its windows check again when the muted rules changed (as after its own Save)"""
+    from .. import optionsview as OV
+    keys = sorted(keys or ())
+    if not keys:
+      return
+    said_web = said or OV.saved_text(keys, by, web=True) # (a page names the fields as its Options dialog does)
+    said = said or OV.saved_text(keys, by)
+    if by is not None:
+      self.notify(said, title="Options", timeout=6)
+      self.follow_options(said)
+      if "checks_muted" in keys:
+        self.recheck_screens()
+    self.webui.publish(None, "options", {"keys": keys, "by": by, "said": said, "said_web": said_web, "page": page})
 
   def action_toggle_problems(self):
     self.problems_only = not self.problems_only
@@ -2239,21 +2600,32 @@ class Slurp(TransfersTab, App):
     self.call_after_refresh(moved)
 
   def action_abort_load(self):
-    cluster = self.cluster
+    aborted = self.abort_load(self.cluster)
+    if aborted is not None:
+      self.notify(self.ABORTED[aborted], timeout=5 if aborted == "files" else 4)
+
+  ABORTED = {"files": "reading the files of the jobs aborted: commands, error files and progress of the new jobs are missing",
+             "list": "loading aborted: the list is the one loaded before"}
+
+  def abort_load(self, cluster):
+    """Abort the load of a tab's job list (one per tab, whoever started it) -> "files" (the new list is shown, its files
+    were not read), "list" (the list is the one loaded before), None (no load ran)"""
     if cluster.loader is None:
-      return
+      return None
     cluster.loader.abort.set()
     cluster.loader.cancel()
     cluster.loader = None
+    aborted = "list"
     if cluster.listed: # the new list is shown, only its files were not read: no spinners turning for ever
       cluster.listed = False
       for job in cluster.jobs.values():
         job.annotated = True
-      self.populate()
-      self.notify("reading the files of the jobs aborted: commands, error files and progress of the new jobs are missing", timeout=5)
-    else:
-      self.notify("loading aborted: the list is the one loaded before", timeout=4)
+      aborted = "files"
+      if cluster is self.cluster:
+        self.populate()
+    self.jobs_changed(cluster)
     self.refresh_status()
+    return aborted
 
   COLLAPSE_MIN = COLLAPSE_MIN # tasks of one array in the list from which they are shown as one row (one alone: its own row)
 
@@ -2262,25 +2634,12 @@ class Slurp(TransfersTab, App):
     task is (followed by the tasks if the row was opened)"""
     return collapse_arrays(ordered, cluster.view.expanded, self.COLLAPSE_MIN)
 
-  STATE_CODES = {"RUNNING": "R", "PENDING": "PD", "COMPLETED": "CD", "COMPLETING": "CG", "CONFIGURING": "CF",
-                 "FAILED": "F", "CANCELLED": "CA", "TIMEOUT": "TO", "OUT_OF_MEMORY": "OOM", "NODE_FAIL": "NF",
-                 "BOOT_FAIL": "BF", "DEADLINE": "DL", "PREEMPTED": "PR", "SUSPENDED": "S", "REQUEUED": "RQ"}
+  STATE_CODES = joblist.STATE_CODES
 
   def mixed_state(self, tasks):
     """How many tasks are in which state, with the short codes of Slurm in the colours of the states:
     30R 10PD 100CD 5F (running, pending, completed, failed first, then the others)"""
-    counts = {}
-    for j in tasks:
-      state = j.state.split()[0].rstrip("+") if j.state else "?"
-      counts[state] = counts.get(state, 0) + 1
-    order = ["RUNNING", "PENDING", "COMPLETED"]
-    parts = []
-    for state in sorted(counts, key=lambda s: (order.index(s) if s in order else len(order), s)):
-      if parts:
-        parts.append(" ")
-      style = {"RUNNING": "bold green", "COMPLETED": "green", "PENDING": "blue", "CANCELLED": "yellow"}.get(state)
-      parts.append((f"{counts[state]}{self.STATE_CODES.get(state, state[:3])}", style or STATE_STYLES.get(state, "red")))
-    return Text.assemble(*parts)
+    return Text.assemble(*joblist.mixed_state_parts(tasks))
 
   def job_id_cell(self, job, under_its_array=False):
     """The id of a job in the job list, after the icon of an array (a task of one) or room for it; the tasks under
@@ -2294,10 +2653,7 @@ class Slurp(TransfersTab, App):
   def group_row(self, key, tasks, cluster):
     """Cells of the row of the tasks of an array"""
     array_id = key
-    indices = sorted(int(t) for j in tasks if (t := array_task_id(j)) is not None)
-    ids = compress_array_ids(indices)
-    if len(ids) > 15: # interleaved states give long lists (1,3,5,...): they would make the column very wide
-      ids = f"{indices[0]}…{indices[-1]}"
+    ids = joblist.array_ids(key, tasks)
     opened = key in cluster.view.expanded
     first = tasks[0].rec
     values = [Text(icons.label("array", f"{array_id}_[{ids}] {'▾' if opened else '▸'} {len(tasks)} tasks"), style="bold"), first["JobName"]]
@@ -2368,10 +2724,10 @@ class Slurp(TransfersTab, App):
         self.call_after_refresh(self.focus_jobs)
     note.display = cluster.no_slurm and not connect
     if cluster.no_slurm and not connect:
-      where = cluster.destination or "this machine"
+      where = cluster.destination or "the machine slurp runs on"
       note.update(Text.assemble(
         (f"No Slurm on {where}\n\n", "bold"),
-        f"squeue is not found {'there' if cluster.destination else 'here'}, so there are no jobs to list.\n\n",
+        "squeue is not found there, so there are no jobs to list.\n\n",
         "Add a tab for a cluster with ", ("+", "bold"), " above (", ("user@login-node", "bold"), " or a ~/.ssh/config alias).\n",
         ("r", "bold"), " looks again (e.g. after module load slurm); the shell, the drive and the files work without Slurm.",
         style="", justify="center"))
@@ -2386,24 +2742,11 @@ class Slurp(TransfersTab, App):
       except Exception:
         pass
     all_jobs = list(cluster.jobs.values())
-    store = cluster.categories
-    for job in all_jobs:
-      job.category = store.category_of(job.jid) if store else ""
+    joblist.assign_categories(cluster)
     self.setup_job_columns()
-    pattern = self.job_filter.casefold()
-    from ..cluster.categories import within
-    only = self.job_filter.strip()[4:].strip().strip("/") if pattern.startswith("cat:") else None # (cat:a/b: that category)
     # (the jobs of hidden categories: left out, unless cat: asks for a category)
-    hidden = [job for job in all_jobs if store and job.category and store.hidden_by(job.category)] if only is None else []
-    hidden_ids = {job.jid for job in hidden}
-    visible_jobs = [job for job in all_jobs if job.jid not in hidden_ids and (not self.problems_only or job_has_problems(job)) and (
-      (not job.category if only == "-" else within(job.category, only) and (job.category or not only)) if only is not None else
-      not pattern or pattern in " ".join(str(value or "") for value in (
-      job.jid, job.rec.get("JobName"), job.state, job.rec.get("User"), job.rec.get("Account"),
-      job.rec.get("Partition"), job.rec.get("NodeList"), job.rec.get("WorkDir"), job.command,
-      job.rec.get("SubmitLine"), job.rec.get("ExitCode"), job.category,
-    )).casefold())]
-    cluster.view.marked &= {job.jid for job in all_jobs} | {"group|" + job.jid.partition("_")[0] for job in all_jobs} # (gone ones)
+    visible_jobs, hidden = joblist.select_jobs(all_jobs, cluster.categories, self.job_filter, self.problems_only)
+    cluster.view.marked &= joblist.known_marks(cluster.view.marked, all_jobs) # (gone ones)
     table.clear()
     self.mark_sort_column(table)
     ordered = sorted(visible_jobs, key=SORT_KEYS[self.sort_column], reverse=self.sort_reverse)
@@ -2419,9 +2762,7 @@ class Slurp(TransfersTab, App):
         continue
       job = item
       rec = job.rec
-      state = job.state if job.queued and job.state != "PENDING" else \
-              f"{job.state} ({job.reason})" if job.queued else f"{job.state} ({rec['ExitCode']})"
-      start = fmt_time(rec["Start"])
+      state = joblist.state_label(job)
       in_open_array = rows and job.jid.partition("_")[0] in rows and array_task_id(job) is not None # under its row
       values = [self.job_id_cell(job, in_open_array), rec["JobName"]]
       if job.jid in cluster.view.marked:
@@ -2435,15 +2776,11 @@ class Slurp(TransfersTab, App):
         progress = progress_for_job(job)
         values.append(RichProgressBar(total=max(progress.total, 1), completed=progress.current, width=8) if progress
                       else SPINNING if job.running and not job.annotated else "")
-        going = job.running and job.progress and job.progress.current < job.progress.total
         if job.running and not job.annotated:
           values.append(SPINNING)
         else:
-          eta = pace_eta(job.progress, "current") if going else None
-          values.append(Text(duration_text(eta - time.time()) if eta and eta > time.time() else "overdue" if eta
-                             else "-" if going else "", style="" if not eta or eta > time.time() else "yellow"))
-      values.extend((rec["NNodes"], f"{rec['Elapsed']} / {rec['Timelimit']}",
-                     ("~" + start) if start and job.state == "PENDING" else start, fmt_time(rec["End"]),
+          values.append(Text(*joblist.eta_parts(job)))
+      values.extend((rec["NNodes"], f"{rec['Elapsed']} / {rec['Timelimit']}", joblist.start_text(job), fmt_time(rec["End"]),
                      checks_cell(job.checks) if job.checks is not None else SPINNING if getattr(cluster, "checking", False) else "",
                      err_text(job.err) if job.annotated else SPINNING, job.command[:150] if job.annotated else SPINNING))
       table.add_row(*values, key=job.jid)
@@ -2454,35 +2791,7 @@ class Slurp(TransfersTab, App):
         pass
     self.show_no_slurm(cluster) # (first: a table hidden on a tab without Slurm cannot take the focus)
     self.focus_jobs()
-    if cluster.no_slurm:
-      cluster.summary = f"no Slurm on {cluster.destination or 'this machine'}"
-      self.refresh_status()
-      return
-    if not cluster.loaded:
-      cluster.summary = "no jobs loaded yet" if not cluster.destination or (cluster.connection and cluster.connection.ready) \
-                        else "press Connect to load the jobs"
-      self.refresh_status()
-      return
-    queued = [j for j in all_jobs if j.queued]
-    running = sum(j.running for j in queued)
-    finished = [j for j in all_jobs if not j.queued]
-    errors = sum(j.err[0] == "file" and j.err[1] > 0 for j in all_jobs)
-    status = f"{len(queued)} queued ({running} running, {len(queued)-running} pending)"
-    if cluster.since:
-      status += f" · {len(finished)} finished since {cluster.since:%m-%d %H:%M}, {sum(j.node_hours() for j in finished):.1f} node hours"
-    if pattern:
-      status += f" · {len(visible_jobs)} of {len(all_jobs)} jobs match '{self.job_filter}'"
-    if hidden:
-      tops = sorted({store.hidden_by(job.category) for job in hidden})
-      status += (f" · {len(hidden)} hidden job{'s' if len(hidden) != 1 else ''} (in {', '.join(tops[:3])}{' …' if len(tops) > 3 else ''}:"
-                 " K, Show in the job list)")
-    if self.problems_only:
-      status += f" · only the {len(visible_jobs)} jobs with problems (!: all)"
-    if errors:
-      status += f" · {errors} with output in their error file"
-    if cluster.view.marked:
-      status += f" · {len(cluster.view.marked)} marked (c: categorize, M: none)"
-    cluster.summary = status + f" · updated {cluster.updated:%H:%M:%S}"
+    cluster.summary = joblist.summary(cluster, all_jobs, visible_jobs, hidden, self.job_filter, self.problems_only, cluster.view.marked)
     self.refresh_status()
 
   @on(Button.Pressed, "#reload")
@@ -2517,25 +2826,22 @@ class Slurp(TransfersTab, App):
     if cluster.destination and not (cluster.connection and cluster.connection.ready):
       self.notify("log in first", severity="warning")
       return
-    explanation = ("The job runs 'sleep infinity' and so holds its nodes until its time limit or until it is cancelled. "
-                   "Once it runs, open it in the job list: Shell gives a shell on its node. Change the options as needed "
-                   "(partition, account, nodes, time, GPUs).")
-    self.push_screen(InteractiveJobScreen(f"Interactive job on {cluster.name}", explanation, cluster.accounts,
+    self.push_screen(InteractiveJobScreen(jobactions.interactive_title(cluster.name), jobactions.INTERACTIVE_EXPLANATION, cluster.accounts,
                                           cluster.connection if cluster.destination else None),
                      lambda args: self.submit_job(cluster, args) if args else None)
 
   def submit_job(self, cluster, args):
     home = cluster.connection.home if cluster.connection else os.path.expanduser("~")
     def submit():
-      return run_cmd(args, timeout=60, env=SLURM_ENV, cwd=home or None, retry=False) # never twice
+      return jobactions.submit_interactive(args, home) # (never twice)
     def submitted(res):
       if res is None:
         return
-      if res.returncode:
-        self.notify(f"sbatch failed: {(res.stderr or res.stdout).strip()[:300]}", title=cluster.name, severity="error", timeout=12)
+      message, severity = jobactions.submitted_text(res)
+      if severity == "error":
+        self.notify(message, title=cluster.name, severity="error", timeout=12)
         return
-      jid = (re.findall(r"\d+", res.stdout) or ["?"])[-1]
-      self.notify(f"submitted interactive job {jid}", title=cluster.name, timeout=6)
+      self.notify(message, title=cluster.name, timeout=6)
       if cluster is self.cluster:
         self.reload_cluster(cluster)
     in_background(self, submit, submitted, group="submit", connection=cluster.connection)
@@ -2631,15 +2937,7 @@ class Slurp(TransfersTab, App):
 
   @on(DataTable.HeaderSelected, "#jobs")
   def sort_by(self, event):
-    col = event.column_key.value
-    if col == "jobid": # four orders: job ID descending, ascending, array index ascending, descending
-      orders = [("jobid", True), ("jobid", False), ("arrayid", False), ("arrayid", True)]
-      current = (self.sort_column, self.sort_reverse)
-      self.sort_column, self.sort_reverse = orders[(orders.index(current) + 1) % 4] if current in orders else orders[0]
-    elif col == self.sort_column:
-      self.sort_reverse = not self.sort_reverse
-    else:
-      self.sort_column, self.sort_reverse = col, col in ("jobid", "start", "end", "err")
+    self.sort_column, self.sort_reverse = joblist.next_sort(event.column_key.value, self.sort_column, self.sort_reverse)
     self.populate(list(self.jobs.values()))
 
   def current_job(self):
@@ -2703,32 +3001,27 @@ class Slurp(TransfersTab, App):
 
   def category_targets(self):
     """The jobs c works on: the marked rows (an array's row: the array), else the row under the cursor; as job ids"""
-    keys = sorted(self.cluster.view.marked) or ([k] if (k := self.cursor_key()) else [])
-    jids = [k.partition("|")[2] if k.startswith("group|") else k for k in keys]
-    return list(dict.fromkeys(jids))
+    from ..jobactions import category_targets # (also the web UI's)
+    return category_targets(self.cluster.view.marked, self.cursor_key())
 
   def action_categorize(self):
     """c in the job list: the marked rows (else the row under the cursor) in a category"""
+    from ..jobactions import marked_arrays
     jids = self.category_targets()
     if not jids:
       self.notify("no job here to categorize", severity="warning")
       return
-    self.categorize_jobs(jids, {k.partition("|")[2] for k in self.cluster.view.marked if k.startswith("group|")})
+    self.categorize_jobs(jids, marked_arrays(self.cluster.view.marked))
 
   def categorize_jobs(self, jids, arrays=(), after=None):
     """Ask for the category of the jobs (ids; arrays: those that are whole arrays), then put them in it"""
+    from ..jobactions import categorize_request, categorized_text # (what it keeps and says: also the web UI's)
     from .screens.categories import CategorizeScreen, change_categories
     cluster = self.cluster
     if cluster.categories is None:
       self.notify("the categories are not read yet (they come with the job list)", severity="warning")
       return
-    names = {}
-    for jid in jids:
-      job = cluster.jobs.get(jid) or next((j for j in cluster.jobs.values() if j.jid.partition("_")[0] == jid), None)
-      if job is not None:
-        names[jid] = job.rec.get("JobName") or ""
-    shown = ", ".join(f"{j} (array)" if j in arrays else j for j in jids[:6]) + (" …" if len(jids) > 6 else "")
-    describe = f"{'job' if len(jids) == 1 else f'{len(jids)} jobs'}: {shown}"
+    names, describe = categorize_request(cluster.jobs, jids, arrays)
     def answered(result):
       if not result:
         return
@@ -2738,8 +3031,7 @@ class Slurp(TransfersTab, App):
         self.populate()
         if after is not None:
           after()
-        n = f"{len(jids)} job{'s' if len(jids) != 1 else ''}"
-        self.notify(f"{n} put in {path}" if what == "assign" else f"{n} taken out of their category", title=cluster.name)
+        self.notify(categorized_text(len(jids), what, path), title=cluster.name)
       op = ["assign", list(jids), path, names] if what == "assign" else ["unassign", list(jids)]
       change_categories(self, cluster, op, done, "categorizing jobs")
     self.push_screen(CategorizeScreen(cluster.categories, jids, describe), answered)

@@ -12,35 +12,28 @@ from textual.screen import ModalScreen
 from textual.widgets import Button, Input, Markdown, Static, TextArea, Tree
 from ...resources import icons
 
+from ... import categoryview as CV
 from ...cluster import categories as cat
 from ...cluster.remote import in_background
-from ...cluster.jobs import fmt_time, is_time, load_jobs
 from ..widgets import ClickTable, state_text
 from .base import SplitScreen
 from .dialogs import ConfirmScreen
-from .cancel import short_reason
 from ..notes import open_link, show_notes
 
 def category_text(path, style=""):
   """a/b/c with the categories it is in dimmed"""
-  if not path:
-    return Text("")
-  up = cat.parent(path)
-  return Text.assemble((up + "/", "dim") if up else "", (cat.leaf(path), style))
+  return Text.assemble(*CV.category_parts(path, style)) if path else Text("")
 
 def fill_tree(tree, store, counts=True):
   """The categories as the nodes of a tree (data: the path; the root: "" for all of them)"""
+  from ...jobactions import category_nodes # (the tree as data: also the web UI's)
   tree.clear()
   tree.root.data = ""
-  def add(node, path):
-    for child in store.children(path):
-      n = store.count(child)
-      hidden = child in store.hidden
-      label = Text.assemble((cat.leaf(child), "dim" if hidden else ""), (f"  {n}", "dim") if counts and n else "",
-                            ("  hidden", "dim italic") if hidden and counts else "")
-      sub = node.add(label, data=child, expand=True)
-      add(sub, child)
-  add(tree.root, "")
+  def add(node, children):
+    for child in children:
+      sub = node.add(Text.assemble(*child["parts"]), data=child["path"], expand=True)
+      add(sub, child["children"])
+  add(tree.root, category_nodes(store, counts))
   tree.root.expand()
 
 def find_node(tree, path):
@@ -59,7 +52,7 @@ def change_categories(app, cluster, op, done, what="changing the categories"):
   import threading
   from ...cluster import jobcache
   if app.offline(cluster) and cluster.categories is None: # (no connection: the commands would run on this machine)
-    app.notify("the cluster cannot be reached, and no categories of it are kept here yet", severity="error")
+    app.notify("the cluster cannot be reached, and no categories of it are kept on the machine slurp runs on yet", severity="error")
     return
   if app.offline(cluster):
     store = cat.Store(cluster.categories.cluster, cluster.categories.to_data())
@@ -70,8 +63,9 @@ def change_categories(app, cluster, op, done, what="changing the categories"):
       return
     cluster.categories = store
     cluster.pending_categories.append(list(op))
+    app.jobs_changed(cluster) # (the browsers that show its list)
     threading.Thread(target=jobcache.save_pending, args=(cluster,), daemon=True, name="keeping the categories").start()
-    app.notify("the cluster cannot be reached: the change is kept here and written to the cluster with the next load",
+    app.notify("the cluster cannot be reached: the change is kept on the machine slurp runs on and written to the cluster with the next load",
                title=cluster.name, severity="warning", timeout=8)
     done(store, result)
     return
@@ -84,6 +78,7 @@ def change_categories(app, cluster, op, done, what="changing the categories"):
       return
     cluster.categories = res[0]
     threading.Thread(target=jobcache.save_pending, args=(cluster,), daemon=True, name="keeping the categories").start()
+    app.jobs_changed(cluster) # (the browsers that show its list)
     done(*res)
   in_background(app, work, changed, group="categories", name=what, connection=cluster.connection)
 
@@ -107,7 +102,7 @@ class NameScreen(ModalScreen[str | None]):
   def compose(self) -> ComposeResult:
     with Vertical(id="nm-dialog"):
       yield Static(self.title_text, id="nm-title", markup=False)
-      yield Input(self.value, id="nm-path", placeholder="project X/production runs")
+      yield Input(self.value, id="nm-path", placeholder=CV.NAME_PLACEHOLDER)
       yield Static(self.note, id="nm-note", markup=False)
       yield Static(id="nm-error")
       with Horizontal(id="nm-buttons"):
@@ -154,8 +149,7 @@ class NotesScreen(ModalScreen[str | None]):
   def compose(self) -> ComposeResult:
     with Vertical(id="nt-dialog"):
       yield Static(f"Notes of {self.path}", id="nt-title", markup=False)
-      yield Static(f"Markdown: # headings, **bold**, - lists, `code`, [links](https://…). Shown {self.shown}. "
-                   "Empty: no notes. Ctrl+S saves.", id="nt-note", markup=False)
+      yield Static(CV.notes_note(self.shown), id="nt-note", markup=False)
       yield TextArea(self.text, id="nt-text", language="markdown", soft_wrap=True, show_line_numbers=False)
       with Horizontal(id="nt-buttons"):
         yield Button("Cancel", id="nt-cancel", compact=True)
@@ -197,20 +191,16 @@ class CategorizeScreen(ModalScreen[tuple | None]):
     self.store, self.jids, self.describe = store, list(jids), describe
 
   def compose(self) -> ComposeResult:
-    now = {}
-    for jid in self.jids:
-      c = self.store.category_of(jid)
-      now[c] = now.get(c, 0) + 1
-    self.current = [c for c in now if c]
+    from ...jobactions import CATEGORIZE_NOTE, CATEGORIZE_PLACEHOLDER, categorize_now # (also the web UI's)
+    now, self.current = categorize_now(self.store, self.jids)
     with Vertical(id="cz-dialog"):
       yield Static(f"Categorize {self.describe}", id="cz-title", markup=False)
-      yield Static("now in: " + ", ".join(f"{c or 'no category'}" + (f" ({n})" if len(now) > 1 else "") for c, n in sorted(now.items())),
-                   id="cz-now", markup=False)
+      yield Static(now, id="cz-now", markup=False)
       tree = Tree("all categories", id="cz-tree")
       tree.show_root = False
       yield tree
-      yield Input(self.current[0] if len(self.current) == 1 else "", id="cz-path", placeholder="a category: pick one above, or type a new one (project X/production runs)")
-      yield Static("A new name makes the category (a/b: b in a). An array goes in as a whole, with all its tasks.", id="cz-note")
+      yield Input(self.current[0] if len(self.current) == 1 else "", id="cz-path", placeholder=CATEGORIZE_PLACEHOLDER)
+      yield Static(CATEGORIZE_NOTE, id="cz-note")
       yield Static(id="cz-error")
       with Horizontal(id="cz-buttons"):
         yield Button("Cancel", id="cz-cancel", compact=True)
@@ -254,10 +244,8 @@ class CategorizeScreen(ModalScreen[tuple | None]):
       event.stop()
     self.dismiss(None)
 
-NONE = "\x00none" # (the tree's "not categorized": the jobs of the job list that are in no category)
-
-def hours_text(h):
-  return f"{h:,.1f}" if h < 10_000 else f"{h:,.0f}"
+NONE = CV.NONE # (the tree's "not categorized": the jobs of the job list that are in no category)
+hours_text = CV.hours_text
 
 class CategoriesScreen(SplitScreen):
   """The categories of the tab's cluster as a tree; the one selected (with the ones in it): its numbers and its jobs"""
@@ -293,9 +281,7 @@ class CategoriesScreen(SplitScreen):
   #cat-hide-row { height: auto; }
   #cat-jobs { height: 1fr; }
   """
-  COLUMNS = [("job", "Job"), ("name", "Name"), ("category", "Category"), ("state", "State"), ("nodes", "Nodes"),
-             ("elapsed", "Elapsed"), ("node_h", "Node h"), ("gpu_h", "GPU h"), ("submit", "Submit"), ("end", "End"),
-             ("cancelled", "Cancelled because")]
+  COLUMNS = CV.COLUMNS
 
   def __init__(self, path=""):
     super().__init__()
@@ -313,7 +299,7 @@ class CategoriesScreen(SplitScreen):
 
   @property
   def store(self):
-    return self.cluster.categories or cat.Store(self.cluster.slurm_cluster or "default")
+    return CV.store_of(self.cluster)
 
   def compose_left(self):
     with Horizontal(id="cat-body"):
@@ -321,23 +307,22 @@ class CategoriesScreen(SplitScreen):
         tree = Tree("all categories", id="cat-tree")
         yield tree
         with Horizontal(id="cat-side-buttons"):
-          yield Button("New", id="cat-new", tooltip="a new category in the one selected (n)", compact=True)
-          yield Button("Rename", id="cat-rename", tooltip="rename or move it, with what is in it (e)", compact=True)
-          yield Button("Delete", id="cat-delete", variant="error", tooltip="its jobs go to the category it is in (Del)", compact=True)
+          yield Button("New", id="cat-new", tooltip=CV.tip("new"), compact=True)
+          yield Button("Rename", id="cat-rename", tooltip=CV.tip("rename"), compact=True)
+          yield Button("Delete", id="cat-delete", variant="error", tooltip=CV.tip("delete"), compact=True)
       with Vertical(id="cat-main"):
         yield Static(id="cat-info")
         with VerticalScroll(id="cat-notes-box", classes="-empty"):
           yield Markdown(id="cat-notes", open_links=False)
         with Horizontal(id="cat-main-buttons"):
-          yield Button(icons.label("reload", "Reload"), id="cat-reload", variant="primary", tooltip="ask Slurm again (r)", compact=True)
-          yield Button("In the job list", id="cat-list", tooltip="the job list filtered to this category (l)", compact=True)
-          yield Button("Categorize…", id="cat-categorize", tooltip="the marked jobs (m), else the one selected, in a category, another or a new one (c)", compact=True)
-          yield Button("Take job out", id="cat-take-out", variant="warning", tooltip="the marked jobs (m), else the one selected, leave their category (x)", compact=True)
-          yield Button("Notes…", id="cat-notes-edit", tooltip="notes of the category, in Markdown (o)", compact=True)
-          yield Button("Rules…", id="cat-rules", tooltip="rules that put jobs in categories by their name (u)", compact=True)
+          yield Button(icons.label("reload", "Reload"), id="cat-reload", variant="primary", tooltip=CV.tip("reload"), compact=True)
+          yield Button("In the job list", id="cat-list", tooltip=CV.tip("list"), compact=True)
+          yield Button("Categorize…", id="cat-categorize", tooltip=CV.tip("categorize"), compact=True)
+          yield Button("Take job out", id="cat-take-out", variant="warning", tooltip=CV.tip("take_out"), compact=True)
+          yield Button("Notes…", id="cat-notes-edit", tooltip=CV.tip("notes"), compact=True)
+          yield Button("Rules…", id="cat-rules", tooltip=CV.tip("rules"), compact=True)
         with Horizontal(id="cat-hide-row"):
-          yield Button("Hide jobs in this category in the job list", id="cat-hide", compact=True,
-                       tooltip="the job list leaves out the jobs of this category and of those in it (h)")
+          yield Button(CV.BUTTONS["hide"][0], id="cat-hide", compact=True, tooltip=CV.tip("hide"))
         yield ClickTable(id="cat-jobs", cursor_type="row", zebra_stripes=True)
 
   def on_mount(self):
@@ -355,14 +340,11 @@ class CategoriesScreen(SplitScreen):
   def refresh_tree(self, select=None):
     tree = self.query_one("#cat-tree", Tree)
     store = self.store
-    tree.root.set_label(Text.assemble("all categories", (f"  {len(store.jobs)}", "dim") if store.jobs else ""))
+    shown = CV.tree(store, self.uncategorized())
+    tree.root.set_label(Text.assemble(*shown["parts"]))
     fill_tree(tree, store)
-    loose = self.uncategorized()
-    tree.root.add_leaf(Text.assemble(("not categorized", "italic"), (f"  {len(loose)}", "dim") if loose else ""), data=NONE)
-    path = self.path if select is None else select
-    if path and path != NONE and path not in store.paths:
-      path = cat.parent(path) if cat.parent(path) in store.paths else ""
-    self.path = path
+    tree.root.add_leaf(Text.assemble(*shown["children"][-1]["parts"]), data=NONE)
+    self.path = CV.shown_path(store, self.path if select is None else select)
     # (the new nodes have their lines only once the tree is drawn: the cursor goes there then; until then the tree's
     # own move to its first line must not change what is shown)
     self.refilling = True
@@ -386,12 +368,7 @@ class CategoriesScreen(SplitScreen):
 
   def uncategorized(self):
     """The jobs of the job list (queued, and those finished since …) in no category: {job id or array id: [jobs]}"""
-    store = self.store
-    out = {}
-    for job in self.cluster.jobs.values():
-      if not store.category_of(job.jid):
-        out.setdefault(cat.array_of(job.jid) if "_" in job.jid else job.jid, []).append(job)
-    return dict(sorted(out.items(), key=lambda kv: [int(x) for x in kv[0].split("_") if x.isdigit()], reverse=True))
+    return CV.uncategorized(self.store, self.cluster.jobs.values())
 
   # ---- the category shown
   def show_category(self):
@@ -414,11 +391,7 @@ class CategoriesScreen(SplitScreen):
     """The jobs of the category from Slurm (sacct -j: also old ones), in chunks; an array id gives all its tasks"""
     self.fetching, self.load_started = True, time.monotonic()
     def work():
-      found = {}
-      for i in range(0, len(ids), 200):
-        for job in load_jobs(None, jids=ids[i:i + 200]):
-          found.setdefault(cat.array_of(job.jid) if cat.array_of(job.jid) in ids else job.jid, []).append(job)
-      return found
+      return CV.fetch_jobs(ids)
     def loaded(found):
       self.fetching = False
       self.asked.update(ids)
@@ -429,97 +402,12 @@ class CategoriesScreen(SplitScreen):
 
   def jobs_of(self, jid):
     """What Slurm reported for a job id of the store: the job, or the tasks of an array (or one task)"""
-    if self.path == NONE:
-      return self.loose.get(jid, [])
-    jobs = self.known.get(jid)
-    if jobs is None and "_" in jid: # a single task of an array
-      jobs = [j for j in self.known.get(cat.array_of(jid), []) if j.jid == jid]
-    if not jobs and jid not in self.asked: # (not asked yet, or the cluster cannot be reached: those of the job list)
-      jobs = [j for j in self.cluster.jobs.values() if j.jid == jid or "_" not in jid and cat.array_of(j.jid) == jid]
-    return jobs or []
+    return CV.jobs_of(jid, self.known, self.asked, self.cluster.jobs.values(), self.loose if self.path == NONE else None)
 
   def show_info(self, ids):
-    store = self.store
-    jobs = []
-    for jid in ids:
-      jobs.extend(self.jobs_of(jid))
-    # (a task that is in another category than its array: counted there, not twice)
-    jobs = list({j.jid: j for j in jobs if not ("_" in j.jid and j.jid not in ids and store.category_of(j.jid) != store.category_of(cat.array_of(j.jid)))}.values())
-    m = cat.summary(jobs)
-    out = Text()
-    none = self.path == NONE
-    title = "not categorized" if none else self.path or "all categories"
-    out.append(title + "\n", style="bold")
-    subs = [] if none else store.children(self.path)
-    if none:
-      since = f"those finished since {self.cluster.since:%m-%d %H:%M}" if self.cluster.since else "no finished ones"
-      out.append(f"{len(ids)} job{'s' if len(ids) != 1 else ''} of the job list in no category (queued, and {since}: "
-                 "older ones are not known here)" + (f", {m['tasks']} with their array tasks" if m["tasks"] > m["jobs"] else "") + "\n")
-    else:
-      out.append(f"{len(ids)} job{'s' if len(ids) != 1 else ''} put in it" + (f" (with the {len([p for p in store.paths if cat.within(p, self.path) and p != self.path])} categories in it)" if subs else "")
-               + (f", {m['tasks']} with their array tasks" if m["tasks"] > m["jobs"] else "") + "\n")
-    if self.fetching:
-      out.append(f"asking Slurm … {time.monotonic() - self.load_started:.0f} s\n", style="yellow")
-    elif self.app.offline(self.cluster) and not none:
-      out.append("the cluster cannot be reached: the numbers are of the jobs kept with the job list; the others when it "
-                 "is back (r)\n", style="bold yellow")
-    unknown = [j for j in ids if j in self.asked and not self.jobs_of(j)]
-    states = m["states"]
-    if jobs:
-      parts = [(f"{states[k]} {k}", style) for k, style in (("running", "green"), ("pending", "yellow"), ("completed", ""),
-               ("failed", "red"), ("cancelled", "dim"), ("other", "dim")) if states.get(k)]
-      for i, (text, style) in enumerate(parts):
-        out.append(("  ·  " if i else ""), style="dim")
-        out.append(text, style=style)
-      if m["success"] is not None:
-        out.append(f"   ({m['success'] * 100:.0f} % of those that ended completed)", style="dim")
-      out.append("\n")
-      out.append("Node hours ", style="bold")
-      out.append(hours_text(m["node_hours"]))
-      out.append("   CPU hours ", style="bold")
-      out.append(hours_text(m["cpu_hours"]))
-      if m["gpu_hours"]:
-        out.append("   GPU hours ", style="bold")
-        out.append(hours_text(m["gpu_hours"]))
-      out.append("   run time ", style="bold")
-      out.append(hours_text(m["elapsed_hours"]) + " h\n")
-      if m["first_submit"]:
-        out.append("From ", style="bold")
-        out.append(m["first_submit"].replace("T", " ")[:16])
-        out.append(" (first submit)")
-        if m["last_end"]:
-          out.append(" to ", style="bold")
-          out.append(m["last_end"].replace("T", " ")[:16] + " (last end)")
-        out.append("\n")
-      for label, counter in (("Partitions", m["partitions"]), ("Accounts", m["accounts"])):
-        out.append(f"{label} ", style="bold")
-        out.append(", ".join(f"{k} {v}" for k, v in counter.most_common(6)) + "\n")
-      if len(m["users"]) > 1:
-        out.append("Users ", style="bold")
-        out.append(", ".join(f"{k} {v}" for k, v in m["users"].most_common(6)) + "\n")
-    elif not ids and none:
-      out.append("Every job of the job list is in a category.\n", style="dim")
-    elif not ids:
-      out.append("No jobs in it yet: in the job list, mark jobs (m) and categorize them (c).\n" if store.paths else
-                 "No categories yet. In the job list: mark jobs (m), then c puts them in a category (a new one is made); "
-                 "or New here.\n", style="dim")
-    by = "" if none else store.hidden_by(self.path)
-    if by:
-      out.append("Hidden in the job list" + ("" if by == self.path else f", with {by}") + ": its jobs are left out there "
-                 f"(cat:{self.path} in its filter shows them)\n", style="bold yellow")
-    rules = [] if none or not self.path else store.rules_of(self.path)
-    if rules:
-      from .category_rules import job_pairs
-      pairs = job_pairs(self.cluster)
-      out.append("Rules ", style="bold")
-      for i, rule in enumerate(rules):
-        n = store.rule_count(rule, pairs)["match"]
-        out.append(("; " if i else "") + rule["pattern"] + (" (off)" if not rule["on"] else "") + f": matches {n} of the job list")
-      out.append("  (u)\n", style="dim")
-    if unknown:
-      out.append(f"{len(unknown)} no longer known to Slurm (accounting kept only so long): {', '.join(unknown[:8])}"
-                 + (" …" if len(unknown) > 8 else "") + "\n", style="dim")
-    self.query_one("#cat-info", Static).update(out)
+    parts = CV.info_parts(self.store, self.path, ids, self.jobs_of, self.cluster, self.fetching, getattr(self, "load_started", 0.0),
+                          self.app.offline(self.cluster), self.asked)
+    self.query_one("#cat-info", Static).update(Text.assemble(*parts))
 
   def show_jobs(self, ids):
     table = self.query_one("#cat-jobs", ClickTable)
@@ -532,26 +420,13 @@ class CategoriesScreen(SplitScreen):
         pass
     table.clear()
     self.marked &= set(ids) # (marks of jobs no longer shown: gone)
+    offline = self.app.offline(self.cluster)
     for jid in ids:
-      jobs = self.jobs_of(jid)
-      where = store.jobs[jid]["category"] if jid in store.jobs else ""
-      rel = "" if self.path == NONE else where[len(self.path) + 1:] if self.path and where != self.path else "" if self.path else where
-      if not jobs:
-        state = (Text("not known to Slurm", style="dim") if jid in self.asked else Text("cluster not reachable", style="yellow")
-                 if self.app.offline(self.cluster) else Text("asking Slurm …", style="yellow"))
-        table.add_row(self.job_cell(jid, False), store.jobs[jid].get("name") or "", category_text(rel), state, "", "", "", "", "", "",
-                      short_reason(store.cancel_reason_of(jid)), key=jid)
-        continue
-      array = len(jobs) > 1 or "_" in jobs[0].jid and "_" not in jid
-      first = jobs[0].rec
-      m = cat.summary(jobs)
-      ends = [j.rec["End"] for j in jobs if is_time(j.rec.get("End") or "")]
-      table.add_row(self.job_cell(jid, array, len(jobs)), first.get("JobName") or "",
-                    category_text(rel), self.app.mixed_state(jobs) if array else state_text(jobs[0].state),
-                    first.get("NNodes") or "", "" if array else first.get("Elapsed") or "", hours_text(m["node_hours"]),
-                    hours_text(m["gpu_hours"]) if m["gpu_hours"] else "",
-                    fmt_time(min(j.rec["Submit"] for j in jobs)) if is_time(first.get("Submit") or "") else "",
-                    fmt_time(max(ends)) if ends else "", short_reason(store.cancel_reason_of(jid)), key=jid)
+      row = CV.job_row(jid, store, self.path, self.jobs_of(jid), self.asked, offline)
+      kind, state = row["state"]
+      state = state_text(state) if kind == "job" else Text.assemble(*state) # (an array's: the app's mixed_state)
+      table.add_row(self.job_cell(jid, row["array"], row["tasks"]), row["name"], Text.assemble(*row["category"]), state,
+                    *(row[k] for k in ("nodes", "elapsed", "node_h", "gpu_h", "submit", "end", "cancelled")), key=jid)
     if current is not None:
       try:
         table.move_cursor(row=table.get_row_index(current))
@@ -569,12 +444,12 @@ class CategoriesScreen(SplitScreen):
   def show_marked(self):
     """The buttons say what they work on: the marked jobs, or the one selected"""
     n = len(self.marked)
-    self.query_one("#cat-categorize", Button).label = f"Categorize {n} job{'s' if n != 1 else ''}…" if n else "Categorize…"
-    self.query_one("#cat-take-out", Button).label = f"Take {n} job{'s' if n != 1 else ''} out" if n else "Take job out"
+    self.query_one("#cat-categorize", Button).label = CV.categorize_label(n)
+    self.query_one("#cat-take-out", Button).label = CV.take_out_label(n)
 
   def refresh_row(self, jid):
     jobs = self.jobs_of(jid)
-    array = len(jobs) > 1 or bool(jobs) and "_" in jobs[0].jid and "_" not in jid
+    array = CV.whole_array(jid, jobs)
     self.query_one("#cat-jobs", ClickTable).update_cell(jid, "job", self.job_cell(jid, array, len(jobs)), update_width=True)
 
   def action_mark(self):
@@ -629,34 +504,29 @@ class CategoriesScreen(SplitScreen):
   def show_hide_button(self):
     """Hide …, or Show … for a hidden one; hidden with a category it is in: that one says so"""
     button = self.query_one("#cat-hide", Button)
-    path = "" if self.path == NONE else self.path
-    by = self.store.hidden_by(path)
-    button.disabled = not path or bool(by and by != path)
-    button.label = ("Show jobs in this category in the job list" if by == path and path else
-                    f"Hidden with {by}" if by else "Hide jobs in this category in the job list")
-    button.variant = "warning" if by == path and path else "default"
+    label, enabled, hidden = CV.hide_button(self.store, self.path)
+    button.disabled = not enabled
+    button.label = label
+    button.variant = "warning" if hidden else "default"
 
   @on(Button.Pressed, "#cat-hide")
   def action_hide(self, event=None):
-    path = "" if self.path == NONE else self.path
-    store = self.store
-    if not path or store.hidden_by(path) not in ("", path):
-      if not path:
-        self.notify("select a category in the tree first", severity="warning")
+    op = CV.hide_op(self.store, self.path)
+    if op is None:
+      if self.path in ("", NONE):
+        self.notify(CV.SELECT_FIRST, severity="warning")
       return
-    hide = path not in store.hidden
+    _, path, hide, _there = op
     def done(st, p):
       self.changed(p)
-      n = sum(1 for job in self.cluster.jobs.values() if cat.within(st.category_of(job.jid), path))
-      self.notify(f"the {n} job{'s' if n != 1 else ''} of {path} in the job list: " + ("hidden (the status line counts them)" if hide else "shown again"),
-                  title=self.cluster.name)
-    change_categories(self.app, self.cluster, ["hide", path, hide], done, "hiding a category" if hide else "showing a category")
+      self.notify(CV.hidden_text(st, path, hide, self.cluster.jobs.values()), title=self.cluster.name)
+    change_categories(self.app, self.cluster, op, done, "hiding a category" if hide else "showing a category")
 
   def show_notes(self):
     """The notes of the category selected, rendered (none: the box is hidden)"""
     text = self.store.notes_of(self.path) if self.path and self.path != NONE else ""
     box = self.query_one("#cat-notes-box", VerticalScroll)
-    box.border_title = f"notes of {cat.leaf(self.path)}" if text else ""
+    box.border_title = CV.notes_title(self.path, text)
     box.set_class(not text, "-empty")
     self.query_one("#cat-notes-edit", Button).disabled = not self.path or self.path == NONE
     self.show_hide_button()
@@ -679,11 +549,11 @@ class CategoriesScreen(SplitScreen):
   def action_notes(self, event=None):
     path = self.path
     if not path or path == NONE:
-      self.notify("select a category in the tree first", severity="warning")
+      self.notify(CV.SELECT_FIRST, severity="warning")
       return
     def saved(text):
       if text is not None and text.strip() != self.store.notes_of(path):
-        change_categories(self.app, self.cluster, ["note", path, text], lambda st, p: self.changed(p), "writing notes")
+        change_categories(self.app, self.cluster, ["note", path, text, True], lambda st, p: self.changed(p), "writing notes")
     self.app.push_screen(NotesScreen(path, self.store.notes_of(path)), saved)
 
   def changed(self, select=None):
@@ -699,8 +569,7 @@ class CategoriesScreen(SplitScreen):
     if not jids:
       return
     def whole(jid):
-      jobs = self.jobs_of(jid)
-      return len(jobs) > 1 or bool(jobs) and "_" in jobs[0].jid and "_" not in jid
+      return CV.whole_array(jid, self.jobs_of(jid))
     def after():
       self.marked.clear()
       self.changed()
@@ -712,41 +581,29 @@ class CategoriesScreen(SplitScreen):
     def made(path):
       if path:
         change_categories(self.app, self.cluster, ["add", path], lambda st, p: self.changed(p), "making a category")
-    self.app.push_screen(NameScreen("New category" + (f" in {base}" if base else ""), base + "/" if base else "",
-                                    "a/b: b in the category a (made too, if it is new)", "Make it"), made)
+    self.app.push_screen(NameScreen(*CV.new_name(base)), made)
 
   @on(Button.Pressed, "#cat-rename")
   def action_rename(self, event=None):
     old = self.path
     if not old or old == NONE:
-      self.notify("select a category in the tree first", severity="warning")
+      self.notify(CV.SELECT_FIRST, severity="warning")
       return
     def renamed(new):
       if new and new != old:
         change_categories(self.app, self.cluster, ["rename", old, new], lambda st, p: self.changed(p), "renaming a category")
-    self.app.push_screen(NameScreen(f"Rename or move {old}", old, "With all it has (jobs, categories). Another path moves it "
-                                    "(into a category that exists: they are merged).", "Rename"), renamed)
+    self.app.push_screen(NameScreen(*CV.rename_name(old)), renamed)
 
   @on(Button.Pressed, "#cat-delete")
   def action_delete(self, event=None):
     path = self.path
     if not path or path == NONE:
-      self.notify("select a category in the tree first", severity="warning")
+      self.notify(CV.SELECT_FIRST, severity="warning")
       return
-    store = self.store
-    n = store.count(path)
-    up = cat.parent(path)
-    inner = len([p for p in store.paths if cat.within(p, path) and p != path])
-    rules = len([r for r in store.rules if cat.within(r["category"], path)])
     def done(yes):
       if yes:
         change_categories(self.app, self.cluster, ["delete", path], lambda st, p: self.changed(p), "deleting a category")
-    self.app.push_screen(ConfirmScreen(f"Delete the category {path}?",
-                                       (f"The {inner} categories in it go too. " if inner else "")
-                                       + (f"Its {rules} rule{'s' if rules != 1 else ''} go too. " if rules else "")
-                                       + (f"Its {n} job{'s' if n != 1 else ''} go to {up}." if n and up else
-                                          f"Its {n} job{'s' if n != 1 else ''} are in no category then (the jobs stay as they are)." if n else
-                                          "It has no jobs."), "Delete"), done)
+    self.app.push_screen(ConfirmScreen(*CV.delete_question(self.store, path)), done)
 
   @on(Button.Pressed, "#cat-take-out")
   def action_take_out(self, event=None):
@@ -771,14 +628,14 @@ class CategoriesScreen(SplitScreen):
   def action_in_list(self, event=None):
     """The job list, filtered to this category (the jobs it lists: queued, and those that finished since ...)"""
     if not self.path:
-      self.notify("select a category in the tree first", severity="warning")
+      self.notify(CV.SELECT_FIRST, severity="warning")
       return
     app = self.app
     app.show_view(None)
     def filtered():
       search = app.main.query_one("#jfilter", Input)
       search.add_class("visible")
-      search.value = "cat:-" if self.path == NONE else f"cat:{self.path}"
+      search.value = CV.list_filter(self.path)
       app.job_filter = search.value
       app.populate()
     app.call_after_refresh(filtered)
@@ -788,7 +645,7 @@ class CategoriesScreen(SplitScreen):
     """The categories from the file again (another slurp may have changed them), and the jobs from Slurm"""
     cluster = self.cluster
     if self.app.offline(cluster): # (no connection: the commands would run on this machine, not the cluster)
-      self.notify("the cluster cannot be reached: showing what is kept here", severity="warning")
+      self.notify(CV.RELOAD_OFFLINE, severity="warning")
       self.refresh_tree()
       self.show_category()
       return
@@ -796,6 +653,7 @@ class CategoriesScreen(SplitScreen):
       self.app.load_categories(cluster)
       return True
     def done(_):
+      self.app.jobs_changed(cluster) # (every view of the tab: the job list's categories, the job windows, the browsers)
       self.known, self.asked = {}, set()
       self.refresh_tree()
       self.show_category()

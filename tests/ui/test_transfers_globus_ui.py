@@ -65,7 +65,8 @@ def test_globus_endpoint_and_login(check, monkeypatch):
     async with app.run_test(size=(160, 45)) as pilot:
       await pilot.pause(0.5)
       await app.run_action("endpoints"); await pilot.pause(0.5)
-      app.screen.query_one("#ep-new").press(); await pilot.pause(0.3)
+      app.screen.query_one("#ep-new").press()
+      await until(pilot, lambda: isinstance(app.screen, NewEndpointScreen) and app.screen.query(".ne-globus")) # (once composed: pushed is not yet composed on a slow runner)
       check("New endpoint…: Globus can be made here", isinstance(app.screen, NewEndpointScreen)
             and not app.screen.query_one(".ne-globus").disabled)
       app.screen.query_one(".ne-globus").value = True; await pilot.pause(0.1)
@@ -173,8 +174,9 @@ def test_globus_wizard_and_run(check, monkeypatch, tmp_path):
       check("its details", isinstance(app.screen, TransferScreen))
       run = app.screen.query_one("#xd-run")
       check("Run now ready (no tab needed)", await until(pilot, lambda: not run.disabled), run.tooltip)
-      card = str(app.screen.query_one("#xd-src-end").render())
-      check("the source card: Globus, connected", "CSCS scratch" in card and "Globus" in card and "connected" in card, card)
+      card = lambda: str(app.screen.query_one("#xd-src-end").render()) # (drawn once the details are: empty before)
+      check("the source card: Globus, connected", await until(pilot, lambda: all(w in card() for w in ("CSCS scratch", "Globus", "connected"))),
+            card())
       run.press()
       check("submitted to Globus", await until(pilot, lambda: t.run.get("task") == "task-1"), (t.state, t.message))
       check("its item", fake.submitted and fake.submitted[0]["DATA"][0]["destination_path"] == "/in/run1", fake.submitted)

@@ -80,7 +80,7 @@ def test_from_a_site(check, monkeypatch, tmp_path, home):
       info = str(dlg.query_one("#cluster-site-info").render())
       check("…what it is, the pack's version, what is missing here and where to get it, what to do once",
             dlg.query_one("#cluster-site-info").display and "CSCS Alps" in info and "site pack 2026." in info
-            and "through the jump host ela.cscs.ch" in info and "✖ cscs-key is not installed here" in info
+            and "through the jump host ela.cscs.ch" in info and "✖ cscs-key is not installed on the machine slurp runs on" in info
             and "docs.cscs.ch/access/ssh" in info and "ssh-keygen -t ed25519 -f ~/.ssh/cscs-key" in info, info)
       dlg.query_one("#ssh-user").value = "rgruber"; await pilot.pause(0.2)
       check("the user: the jump host logs in as that user too", value("jump") == "rgruber@ela.cscs.ch", value("jump"))
@@ -184,7 +184,7 @@ def test_identity_files(check, monkeypatch, home):
       field.value = "~/.ssh/nokey"; await pilot.pause(0.3)
       check("an identity file that is not there: red at once (no site needed), one line high, said below it",
             field.has_class("-missing") and field.region.height == 1 and hint.display
-            and str(hint.render()) == "↑ ~/.ssh/nokey does not exist (here, on this machine)", str(hint.render()))
+            and str(hint.render()) == "↑ ~/.ssh/nokey does not exist on the machine slurp runs on", str(hint.render()))
       dlg.query_one("#cluster-confirm").press(); await pilot.pause(0.3)
       check("…Add: not yet, said; Add anyway", not got and any("~/.ssh/nokey does not exist" in str(n.message) for n in app._notifications)
             and str(dlg.query_one("#cluster-confirm").label) == "Add anyway")

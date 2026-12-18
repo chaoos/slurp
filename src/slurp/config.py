@@ -1,6 +1,7 @@
 """The settings slurp keeps between runs, in ~/.config/slurp/config.json ($XDG_CONFIG_HOME): the theme, the tabs,
 and the files chosen for the progress of jobs"""
 
+import copy
 import json
 import os
 import tempfile
@@ -13,13 +14,25 @@ _lock = threading.Lock()
 def config_path():
   return os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "slurp", "config.json")
 
+_cache = {} # path: ((inode, mtime, size), the settings read): the file is read again only when it changed
+
 def load_config():
-  """The stored settings ({} if there are none or the file cannot be read)"""
+  """The stored settings ({} if there are none or the file cannot be read); a copy of their own for the caller. The
+  file is read again only when it changed (the views ask for settings every second: on NFS a read is slow)"""
+  path = config_path()
   try:
-    with open(config_path()) as f:
+    st = os.stat(path)
+    key = (st.st_ino, st.st_mtime_ns, st.st_size)
+    cached = _cache.get(path)
+    if cached is not None and cached[0] == key:
+      return copy.deepcopy(cached[1])
+    with open(path) as f:
       data = json.load(f)
-    return data if isinstance(data, dict) else {}
+    data = data if isinstance(data, dict) else {}
+    _cache[path] = (key, data)
+    return copy.deepcopy(data)
   except FileNotFoundError:
+    _cache.pop(path, None)
     return {}
   except (OSError, ValueError) as e:
     log.warning(f"cannot read {config_path()}: {e}")
@@ -27,9 +40,14 @@ def load_config():
 
 def update_config(**changes):
   """Store settings (the others stay); written atomically, errors only logged"""
+  modify_config(lambda data: data.update(changes))
+
+def modify_config(change):
+  """change(data) on the stored settings as they are now, written at once (another writer of this process waits
+  meanwhile: what it wrote stays); written atomically, errors only logged"""
   with _lock:
     data = load_config()
-    data.update(changes)
+    change(data)
     path = config_path()
     try:
       os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -39,3 +57,21 @@ def update_config(**changes):
       os.replace(tmp, path)
     except OSError as e:
       log.warning(f"cannot write {path}: {e}")
+
+# How long a shell of a browser (the web UI) keeps running after its page went, so that the same browser tab gets it
+# back: "web_shell_minutes" (default, smallest, largest; 0: it ends with its page)
+WEB_SHELL_MINUTES = (5, 0, 1440)
+
+def web_shell_seconds():
+  """How long a browser's shell is kept after its page went, in seconds ("web_shell_minutes" of the config;
+  SLURP_WEB_SHELL_SECONDS overrides it: the tests wait seconds, not minutes)"""
+  default, low, high = WEB_SHELL_MINUTES
+  try:
+    return max(float(os.environ["SLURP_WEB_SHELL_SECONDS"]), 0.0)
+  except (KeyError, ValueError):
+    pass
+  try:
+    minutes = int(load_config().get("web_shell_minutes", default))
+  except (TypeError, ValueError):
+    minutes = default
+  return min(max(minutes, low), high) * 60.0

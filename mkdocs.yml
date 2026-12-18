@@ -65,6 +65,7 @@ nav:
       - Shells and drives: remote/links.md
       - The slurp helper: remote/helper.md
       - One slurp, several views: remote/web-access.md
+      - The web UI: remote/web-ui.md
       - Browser access: remote/browser.md
   - Development: development.md
   - Changelog: changelog.md

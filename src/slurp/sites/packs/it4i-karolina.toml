@@ -2,11 +2,12 @@
 # 2x AMD EPYC 7763), 1 data analytics node (qfat, 768 cores), 2 visualization nodes (qviz, Quadro RTX 6000).
 # Logins: karolina.it4i.cz (round robin over login1-4.karolina.it4i.cz), SSH key only.
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "IT4I Karolina"
 scheduler = "slurm"
 match = ["karolina", "karolina-*", "karolina.it4i.cz", "*.karolina.it4i.cz"]
 docs = "https://docs.it4i.cz/en/docs/clusters/karolina/introduction"
+quota = ["it4ifsusage"] # (Quota: the site's own quota commands, from its docs)
 status = "https://status.it4i.cz/status/it4i"
 scratch_purge_days = 90 # (/scratch: files not accessed for more than 90 days are automatically deleted)
 parallel_fs = ["/scratch"]

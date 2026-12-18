@@ -2,11 +2,12 @@
 # 141 GB; batch system Altair PBS Professional. Access server as.v3.abci.ai (from outside); interactive nodes "login"
 # (5 nodes, reached only through the access server).
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "AIST ABCI 3.0"
 scheduler = "pbs"
 match = ["abci*", "*.abci.ai"]
 docs = "https://docs.abci.ai/v3/en/"
+quota = ["show_quota"] # (Quota: the site's own quota commands, from its docs)
 status = "https://abci.ai/en/about_abci/info.html"
 parallel_fs = ["/home", "/groups", "/groups_s3"]
 login_node_limits = "No GPUs on the interactive nodes; high-load tasks there are forcibly terminated by the system."

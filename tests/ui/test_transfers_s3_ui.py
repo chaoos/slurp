@@ -53,7 +53,8 @@ def test_s3_endpoint_and_transfer(check, s3, tmp_path):
     async with app.run_test(size=(160, 45)) as pilot:
       await pilot.pause(0.5)
       await app.run_action("endpoints"); await pilot.pause(0.5)
-      app.screen.query_one("#ep-new").press(); await pilot.pause(0.3)
+      app.screen.query_one("#ep-new").press()
+      await until(pilot, lambda: isinstance(app.screen, NewEndpointScreen) and app.screen.query(".ne-s3")) # (once composed: pushed is not yet composed on a slow runner)
       check("New endpoint…: S3 can be made here", isinstance(app.screen, NewEndpointScreen) and not app.screen.query_one(".ne-s3").disabled)
       app.screen.query_one(".ne-s3").value = True; await pilot.pause(0.1)
       app.screen.query_one("#ne-next").press(); await pilot.pause(0.4)

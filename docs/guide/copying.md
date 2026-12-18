@@ -12,8 +12,8 @@ selection works; Enter comes back), **Save to a file** (`~/.cache/slurp/copied.t
 and **It arrived, don't ask again** (stored as `"copy": "terminal"` for a
 terminal and `"copy_web": "terminal"` for a browser view, the kind that is
 active; Options, `F3`, changes them back). While a browser is the active view,
-this machine's clipboard tool is not used: it would fill the clipboard of the
-machine slurp runs on, not the browser's.
+the clipboard tool of the machine slurp runs on is not used: it would fill
+that machine's clipboard, not the browser's.
 
 **Text you mark** with the mouse (in a window, a file, a script, a dialog's
 text) is copied with `Ctrl+C` (`Cmd+C` on a Mac), as Textual does: in a

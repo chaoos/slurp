@@ -1,0 +1,93 @@
+"""Tabs moved with the mouse in a real browser (web/tabmove.py's MOVE_JS; Playwright: Chromium, and the others with
+--browser): a tab dragged along its row goes where it is dropped (the mark shows where while it is dragged), a pinned
+tab stays first and nothing goes before it, a click still chooses a tab and its ✕ still closes it, Esc gives up a
+drag. On a page of its own (tabmove_page.py); the page's side in the app's views: tests/web/test_tabmove.py."""
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+
+import pytest
+
+pytest.importorskip("nicegui")
+pytest.importorskip("playwright")
+
+from linkkit import free_port  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+@pytest.fixture
+def served():
+  port = free_port()
+  env = dict(os.environ, PYTHONPATH=os.pathsep.join([os.path.join(HERE, "..", "..", "src"), os.environ.get("PYTHONPATH", "")]))
+  env.pop("PYTEST_CURRENT_TEST", None) # (with it, NiceGUI's ui.run takes its port from its own test setup)
+  proc = subprocess.Popen([sys.executable, os.path.join(HERE, "tabmove_page.py"), str(port)], env=env,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+  try:
+    for _ in range(200):
+      try:
+        urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=1)
+        break
+      except OSError:
+        time.sleep(0.1)
+    yield f"http://127.0.0.1:{port}/"
+  finally:
+    proc.terminate()
+    proc.wait(10)
+
+
+def drag(page, name, onto, frac, before_drop=None):
+  """Drag a tab onto another, at frac of its width; before_drop(): while it is dragged -> the page's order then"""
+  a = page.locator(".q-tab", has_text=name).bounding_box()
+  b = page.locator(".q-tab", has_text=onto).bounding_box()
+  y = a["y"] + a["height"] / 2
+  page.mouse.move(a["x"] + 15, y)
+  page.mouse.down()
+  page.mouse.move(b["x"] + b["width"] * frac, y, steps=10)
+  seen = before_drop() if before_drop else None
+  page.mouse.up()
+  return seen
+
+def order(page, was=None):
+  if was is not None:
+    page.wait_for_function("was => document.querySelector('#order').textContent !== was", arg=was, timeout=3000)
+  return page.text_content("#order")
+
+
+def test_tabs_move_with_the_mouse(served, page, check):
+  page.goto(served)
+  page.wait_for_function("document.querySelector('#order').textContent.length > 0")
+  start = order(page)
+  check("the row as made", start == "Transfers,alpha,beta,gamma,delta", start)
+  marks = drag(page, "alpha", "gamma", 0.8, lambda: page.evaluate(
+    "[...document.querySelectorAll('.slurp-dragging, .slurp-drop-before, .slurp-drop-after')].map(t => t.textContent.replace('close', '').trim() + ' ' + t.className.match(/slurp-(dragging|drop-\\w+)/)[0])"))
+  check("while dragged: the tab follows, a mark where it goes", sorted(marks) == ["alpha slurp-dragging", "delta slurp-drop-before"], marks)
+  check("dropped after gamma: it is there", order(page, start) == "Transfers,beta,gamma,alpha,delta", order(page))
+  check("…the drag chose no tab", page.text_content("#said") == "", page.text_content("#said"))
+  was = order(page)
+  drag(page, "delta", "beta", 0.2)
+  check("dropped before beta: it is there", order(page, was) == "Transfers,delta,beta,gamma,alpha", order(page))
+  was = order(page)
+  drag(page, "beta", "Transfers", 0.2)
+  check("dropped before the pinned Transfers: it goes after it", order(page, was) == "Transfers,beta,delta,gamma,alpha", order(page))
+  was = order(page)
+  drag(page, "Transfers", "gamma", 0.8)
+  page.wait_for_timeout(400)
+  check("the pinned Transfers does not move", order(page) == was, order(page))
+  page.locator(".q-tab", has_text="gamma").click()
+  page.wait_for_timeout(300)
+  check("a click still chooses a tab", page.text_content("#said") == "chose gamma", page.text_content("#said"))
+  page.locator(".q-tab", has_text="alpha").locator(".q-btn").click()
+  page.wait_for_timeout(300)
+  check("…its ✕ still closes it (no drag)", page.text_content("#said") == "closed alpha" and order(page) == was, page.text_content("#said"))
+  a = page.locator(".q-tab", has_text="gamma").bounding_box()
+  page.mouse.move(a["x"] + 10, a["y"] + 10)
+  page.mouse.down()
+  page.mouse.move(a["x"] + 250, a["y"] + 10, steps=5)
+  page.keyboard.press("Escape")
+  page.mouse.up()
+  page.wait_for_timeout(400)
+  check("Esc while dragged: it stays where it was, no mark left", order(page) == was and page.locator(".slurp-dragging, .slurp-drop-before, .slurp-drop-after").count() == 0,
+        order(page))

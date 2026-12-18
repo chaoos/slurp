@@ -1,11 +1,12 @@
 # LUMI (CSC, Kajaani, EuroHPC): LUMI-G (4 AMD MI250X, 8 GCDs, per node), LUMI-C (2x 64-core AMD EPYC per node).
 # Logins: lumi.csc.fi (one of four login nodes, lumi-uan01 to lumi-uan04.csc.fi).
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "LUMI"
 scheduler = "slurm"
 match = ["lumi*", "lumi.csc.fi", "lumi-uan*.csc.fi"]
 docs = "https://docs.lumi-supercomputer.eu"
+quota = ["lumi-workspaces"] # (Quota: the site's own quota commands, from its docs)
 status = "https://lumi-supercomputer.eu/lumi-service-status/"
 # home, project, scratch (LUMI-P) and flash (LUMI-F) are all Lustre: environments of many small files are slow there
 parallel_fs = ["/users", "/project", "/scratch", "/flash", "/pfs"]

@@ -134,7 +134,7 @@ def smb(settings):
   rows.append(("Largest read", human(n["max_read"])))
   if n["time"]:
     skew = n["time"] - time.time()
-    rows.append(("Its clock", f"{datetime.fromtimestamp(n['time']):%Y-%m-%d %H:%M:%S}" + (f" ({skew:+.0f} s from this machine's)" if abs(skew) > 5 else "")))
+    rows.append(("Its clock", f"{datetime.fromtimestamp(n['time']):%Y-%m-%d %H:%M:%S}" + (f" ({skew:+.0f} s from that of the machine slurp runs on)" if abs(skew) > 5 else "")))
   return rows
 
 def space(definition, keys):

@@ -17,6 +17,7 @@ rule that matches a job (in their order) has it."""
 import json
 import os
 import re
+import threading
 from collections import Counter
 from datetime import datetime
 
@@ -240,8 +241,16 @@ class Store:
     return self.job_notes.get(str(jid), "")
 
   # ---- changes (on a store just read from the file: see change())
-  def note(self, path, text):
-    """Notes of a category (Markdown; empty: none)"""
+  def there(self, path):
+    """(there=True of a change: of a category a view showed) another view or slurp deleted it meanwhile: not made
+    again, said"""
+    if normalize(path) not in self.paths:
+      raise ValueError(f"the category {path} was deleted or moved meanwhile (elsewhere)")
+
+  def note(self, path, text, there=False):
+    """Notes of a category (Markdown; empty: none; there: of one that is there, see there())"""
+    if there:
+      self.there(path)
     path = self.add(path)
     text = (text or "").strip()
     if text:
@@ -271,8 +280,11 @@ class Store:
       self.cancelled[jid] = cancel_entry(jid, entry)
     return jid
 
-  def hide(self, path, hidden=True):
-    """Hide the jobs of a category (and of those in it) in the job list, or show them again"""
+  def hide(self, path, hidden=True, there=False):
+    """Hide the jobs of a category (and of those in it) in the job list, or show them again (there: of one that is
+    there, see there())"""
+    if there:
+      self.there(path)
     path = self.add(path)
     if hidden:
       self.hidden.add(path)
@@ -280,9 +292,12 @@ class Store:
       self.hidden.discard(path)
     return path
 
-  def set_rule(self, entry):
-    """Add a rule, or change the one with its id (in its place)"""
+  def set_rule(self, entry, there=False):
+    """Add a rule, or change the one with its id (in its place; there: only one that is there: deleted meanwhile, it
+    is not made again, said)"""
     rule = rule_entry(entry)
+    if there and self.rule(rule["id"]) is None:
+      raise ValueError(f"the rule {rule_text(rule)} was deleted meanwhile (elsewhere)")
     self.paths.update(lineage(rule["category"]))
     for i, r in enumerate(self.rules):
       if r["id"] == rule["id"]:
@@ -323,7 +338,7 @@ class Store:
     also those in another one. [jids] put in"""
     rule = self.rule(rid)
     if rule is None:
-      raise ValueError("the rule is gone (deleted meanwhile?)")
+      raise ValueError("the rule was deleted meanwhile (elsewhere)")
     done = []
     for jid, name in {array_of(j): n for j, n in jobs if job_number(j) is not None}.items():
       now = self.category_of(jid)
@@ -472,13 +487,26 @@ def apply_op(store, op):
     raise ValueError(f"no change {name!r}")
   return getattr(store, name)(*args)
 
+_changing = {} # the destination of a file's machine ("": this machine) -> its lock: one change at a time
+_changing_lock = threading.Lock()
+
 def change(cluster, fn):
-  """Apply fn(store) to the categories as the file has them now and write them back; returns (store, fn's result)"""
-  data = read_all()
-  store = Store(cluster, data["clusters"].get(cluster))
-  result = fn(store)
-  data["clusters"][cluster] = store.to_data()
-  write_all(data)
+  """Apply fn(store) to the categories as the file has them now and write them back; returns (store, fn's result).
+  One change at a time per file (in a worker: the file of its tab's machine): two at once (two views, a reason and a
+  category, a load writing the changes kept meanwhile) each wrote back the file without the other's change."""
+  from .remote import check_cancelled, conn
+  with _changing_lock:
+    lock = _changing.setdefault(getattr(conn(), "destination", None) or "", threading.Lock())
+  while not lock.acquire(timeout=0.2): # (an aborted worker stops waiting)
+    check_cancelled()
+  try:
+    data = read_all()
+    store = Store(cluster, data["clusters"].get(cluster))
+    result = fn(store)
+    data["clusters"][cluster] = store.to_data()
+    write_all(data)
+  finally:
+    lock.release()
   log.info(f"categories of {cluster}: {len(store.paths)} categories, {len(store.jobs)} jobs")
   return store, result
 

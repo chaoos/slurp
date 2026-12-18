@@ -1,11 +1,12 @@
 # DKRZ Levante (Hamburg): CPU nodes (2x AMD EPYC 7763, 128 cores), GPU nodes (4 NVIDIA A100, 40 or 80 GB, per node).
 # Logins: levante.dkrz.de (login nodes levante0 to levante6).
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "DKRZ Levante"
 scheduler = "slurm"
 match = ["levante*"]
 docs = "https://docs.dkrz.de/doc/levante/index.html"
+quota = ["quo"] # (Quota: the site's own quota commands, from its docs)
 status = "https://status.dkrz.de/"
 scratch_purge_days = 14 # (/scratch: files are deleted 14 days after their last access)
 # WORK and SCRATCH are Lustre (HOME and SHARED are VAST, not listed)

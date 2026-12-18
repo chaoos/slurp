@@ -3,11 +3,12 @@
 # driven through the TGCC wrappers ccc_msub / ccc_mprun with #MSUB directives. The login host names are not given in
 # the public documentation (only in TGCC's private documentation): fill in the host your TGCC account mail gives.
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "TGCC Irene"
 scheduler = "slurm"
 match = ["irene*", "*.ccc.cea.fr"]
 docs = "https://www-hpc.cea.fr/tgcc-public/en/html/tgcc-public.html"
+quota = ["ccc_quota"] # (Quota: the site's own quota commands, from its docs)
 scratch_purge_days = 60 # (SCRATCH: files not accessed for 60 days are purged automatically; see ccc_will_purge)
 parallel_fs = ["/ccc/scratch", "/ccc/work", "/ccc/store"]
 login_node_limits = "Processes using more CPU or memory than a basic personal computer are automatically throttled or killed on the login nodes"

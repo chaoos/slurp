@@ -510,7 +510,7 @@ def test_route_says_the_tool(check):
   """The route in the list (and in the runs): what moves the data first, then the route, then where it runs"""
   from slurp.ui.screens.transfers import how_text
   for route, runs_on, want in (("relay", "slurp", "rsync · relay · in slurp"), ("direct-push", "job", "rsync · direct · transfer job"),
-                               ("same-fs", "detached", "rsync · same filesystem · login node"), ("rclone-here", "slurp", "rclone · here · in slurp"),
+                               ("same-fs", "detached", "rsync · same filesystem · login node"), ("rclone-here", "slurp", "rclone · on slurp's machine · in slurp"),
                                ("rclone-cluster", "job", "rclone · on the cluster · transfer job"), ("globus", "globus", "Globus · at Globus")):
     check(f"{route}: {want}", how_text(route, runs_on) == want, how_text(route, runs_on))
   from slurp.transfer import model as M
@@ -519,7 +519,7 @@ def test_route_says_the_tool(check):
                     route="rclone-here", runs_on="slurp")
   check("rclone here with a cluster tab: relayed", route_text(over) == "rclone · relay · in slurp", route_text(over))
   here = M.Transfer(M.new_id(), "y", {"endpoint": "s3a", "paths": ["/a"]}, {"endpoint": "local", "path": "/b"}, route="rclone-here", runs_on="slurp")
-  check("…with this machine: here", route_text(here) == "rclone · here · in slurp", route_text(here))
+  check("…with this machine: here", route_text(here) == "rclone · on slurp's machine · in slurp", route_text(here))
 
 
 def test_job_client(check):
@@ -753,7 +753,7 @@ def test_endpoints_subtab(check, tmp_path):
             isinstance(app.screen, EndpointsScreen) and app.in_transfers and app.screen.query("#transfers-tab"))
       table = app.screen.query_one("#ep-list")
       first = [str(c) for c in table.get_row_at(0)]
-      check("this machine: Local, always connected", first[0] == "Local" and first[1] == "this machine" and "connected" in first[3], first)
+      check("this machine: Local, always connected", first[0] == "Local" and first[1] == "slurp's machine" and "connected" in first[3], first)
       ref = M.tab_ref(app.clusters[0])
       app.transfers.add(M.Transfer(M.new_id(), "uses it", {"endpoint": "local", "tab": ref, "paths": ["/x"]},
                                    {"endpoint": "local", "tab": ref, "path": "/y"}))
@@ -763,8 +763,9 @@ def test_endpoints_subtab(check, tmp_path):
       check("this machine cannot be deleted: said", any("as long as they are open" in str(n.message) for n in app._notifications))
       bar = app.screen.query_one("#view-tabs")
       check("the subtabs: All transfers and Endpoints", bar.query("#view-transfers") and bar.query_one("#view-endpoints").variant == "primary")
-      app.screen.query_one("#ep-new").press(); await pilot.pause(0.3)
-      check("New endpoint…: which kind", isinstance(app.screen, NewEndpointScreen))
+      app.screen.query_one("#ep-new").press()
+      check("New endpoint…: which kind", await until(pilot, lambda: isinstance(app.screen, NewEndpointScreen) and app.screen.query("#ne-next")),
+            type(app.screen).__name__) # (its Next once it is composed: pushed is not yet composed on a slow runner)
       app.screen.query_one("#ne-next").press(); await pilot.pause(0.4)
       check("SSH: the + dialog (a tab)", isinstance(app.screen, AddClusterScreen))
       app.screen.dismiss(None); await pilot.pause(0.2)
@@ -926,21 +927,24 @@ def test_reload(check):
       timer = app.screen.query_one("#refresh-timer")
       check("the list: the countdown in the title bar", isinstance(app.screen, TransfersScreen) and timer.display and "⟳" in str(timer.label),
             str(timer.label))
-      app.screen.query_one("#xfer-reload").press(); await pilot.pause(0.3)
-      check("Reload: all asked again", calls and calls[-1] is None, calls)
+      app.screen.query_one("#xfer-reload").press()
+      check("Reload: all asked again", await until(pilot, lambda: calls and calls[-1] is None, 5), calls)
       app.open_transfer(t)
       shown = lambda: isinstance(app.screen, TransferScreen) and any("⟳" in str(b.label) for b in app.screen.query("#refresh-timer"))
       check("its details: the countdown too", await until(pilot, shown, 5))
       calls.clear()
-      await pilot.press("r"); await pilot.pause(0.3)
-      check("r: this transfer asked again", calls and calls[-1] == [t], calls)
-      app.screen.query_one("#xd-reload").press(); await pilot.pause(0.3)
-      check("…and its Reload button", len(calls) == 2, calls)
-      await app.run_action("endpoints"); await pilot.pause(0.6)
+      await pilot.press("r") # (the reloads: when the press is handled, which a slow runner takes its time for)
+      check("r: this transfer asked again", await until(pilot, lambda: calls and calls[-1] == [t], 5), calls)
+      app.screen.query_one("#xd-reload").press()
+      check("…and its Reload button", await until(pilot, lambda: len(calls) == 2, 5), calls)
+      await app.run_action("endpoints")
+      timer = lambda: next(iter(app.screen.query("#refresh-timer")), None)
+      counts = await until(pilot, lambda: isinstance(app.screen, EndpointsScreen) and app.screen.query("#ep-reload")
+                           and timer() is not None and timer().display and "⟳" in str(timer().label), 5)
       calls.clear()
-      app.screen.query_one("#ep-reload").press(); await pilot.pause(0.3)
-      check("the endpoints: the countdown, Reload", isinstance(app.screen, EndpointsScreen) and app.screen.query_one("#refresh-timer").display
-            and calls == [None], calls)
+      app.screen.query_one("#ep-reload").press()
+      reloaded = await until(pilot, lambda: calls == [None], 5)
+      check("the endpoints: the countdown, Reload", counts and reloaded, (counts, list(calls)))
       await pilot.press("q")
 
   asyncio.run(main())

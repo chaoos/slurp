@@ -48,7 +48,8 @@ async def until(pilot, cond, seconds=15):
 
 async def new_endpoint(app, pilot, kind):
   from slurp.ui.screens.transfers import NewEndpointScreen
-  app.screen.query_one("#ep-new").press(); await pilot.pause(0.3)
+  app.screen.query_one("#ep-new").press()
+  await until(pilot, lambda: isinstance(app.screen, NewEndpointScreen) and app.screen.query(f".ne-{kind}")) # (once composed: pushed is not yet composed on a slow runner)
   chooser = app.screen
   ok = isinstance(chooser, NewEndpointScreen) and not chooser.query_one(f".ne-{kind}").disabled
   chooser.query_one(f".ne-{kind}").value = True; await pilot.pause(0.1)
@@ -195,7 +196,7 @@ def test_endpoint_window(check, webdav):
       check("its server: what it says of itself (rclone serve webdav)", await until(pilot, lambda: "rclone/" in shown(w.query_one("#epd-server"))),
             shown(w.query_one("#epd-server")))
       connection = shown(w.query_one("#epd-connection"))
-      check("its connection: rclone here", "rclone" in connection and "on this machine" in connection, connection)
+      check("its connection: rclone here", "rclone" in connection and "on the machine slurp runs on" in connection, connection)
       await pilot.press("t")
       check("Test: connected, in the course, the last test", await until(pilot, lambda: "connected" in shown(w.query_one("#epd-course"))
                                                                        and "took" in shown(w.query_one("#epd-connection"))),

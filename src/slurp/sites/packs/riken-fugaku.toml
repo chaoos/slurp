@@ -2,11 +2,12 @@
 # Logins: login.fugaku.r-ccs.riken.jp (Intel login nodes; the Arm login node arm1 is reached from there);
 # cloud storage gateway (data transfer, HPCI shared storage): csgw.fugaku.r-ccs.riken.jp.
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "RIKEN Fugaku"
 scheduler = "tcs"
 match = ["fugaku*", "*.fugaku.r-ccs.riken.jp"]
 docs = "https://www.r-ccs.riken.jp/en/fugaku/user-guide/"
+quota = ["accountd"] # (Quota: the site's own quota commands, from its docs)
 status = "https://www.r-ccs.riken.jp/en/fugaku/opp-status/"
 parallel_fs = ["/home", "/data", "/share", "/2ndfs"]
 transfer_hosts = ["csgw.fugaku.r-ccs.riken.jp"]

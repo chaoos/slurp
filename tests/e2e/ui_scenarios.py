@@ -251,7 +251,7 @@ async def t_titles(app, pilot):
   if app.cluster.no_slurm: # (this machine has no Slurm, as in the CI)
     note = app.main.query_one("#no-slurm")
     check("no Slurm on this machine: the job list says so, instead of errors", note.display and not app.main.query_one("#jobs").display
-          and "No Slurm on this machine" in str(note.render()) and not any(t == "Local" and "squeue" in m for t, m in notes(app)), notes(app)[-3:])
+          and "No Slurm on the machine slurp runs on" in str(note.render()) and not any(t == "Local" and "squeue" in m for t, m in notes(app)), notes(app)[-3:])
   app.notify("y"); await pilot.pause(0.2)
   check("a notification on the local tab is titled Local", ("Local", "y") in notes(app), notes(app)[-2:])
   app.select_cluster(1); await pilot.pause(0.3)
@@ -354,9 +354,9 @@ async def t_connect_button(app, pilot):
   ok = await until(pilot, lambda: "passphrase" in term(app), 15)
   check("Connect: the login is in the pane", ok and app.shell is cluster.login_terminal)
   await pilot.pause(0.5); await pilot.press(*"pw123", "enter") # (after the prompt: ssh flushes what was typed before it)
-  ok = await until(pilot, lambda: app.ssh.ready, 20); await pilot.pause(0.5)
-  check("logged in: Connect is gone, the job list has the focus", ok and not panel.display and table.display
-        and isinstance(app.focused, ClickTable), type(app.focused).__name__)
+  ok = await until(pilot, lambda: app.ssh.ready, 20)
+  shown = await until(pilot, lambda: not panel.display and table.display and isinstance(app.focused, ClickTable), 10) # (as the app gets to it)
+  check("logged in: Connect is gone, the job list has the focus", ok and shown, type(app.focused).__name__)
   # the overview (no subtab open): Disconnect while connected, then Connect
   app.close_jobs(); await pilot.pause(0.5)
   ov = app.screen
@@ -1142,7 +1142,7 @@ async def t_about(app, pilot):
   md = app.screen.markdown if ok else ""
   check("it opens About slurp: the version, how slurp works", ok and f"About slurp {slurp.VERSION_TEXT}" in md and "The job list" in md, md[:200])
   check("the machine slurp runs on: host, system, CPUs, memory, user", all(x in md for x in (socket.getfqdn(), "kernel", "| CPUs |", "GiB", "uid"))
-        and "This machine (slurp runs here)" in md, md[-1500:])
+        and "The machine slurp runs on" in md, md[-1500:])
   check("this slurp: process, how it runs, the active tab, Python and libraries", all(x in md for x in ("pid ", "| runs |", "| active tab |", "textual ", "Python")), md[-900:])
   check("Copy details: the same as text", app.screen.query("#vh-copy") and slurp.__version__ in app.screen.details and socket.getfqdn() in app.screen.details)
   await pilot.pause(0.5); app.save_screenshot(filename="about.svg", path=OUT)
@@ -1642,7 +1642,7 @@ async def t_offline(app, pilot):
     cz.query_one("#cz-path").value = "offline/test"; await pilot.press("enter"); await pilot.pause(0.5)
   check("categorize while it cannot be reached: done here, the change kept for later", down.categories is not None
         and down.categories.category_of("9001") == "offline/test" and down.pending_categories == [["assign", ["9001"], "offline/test", {"9001": "run01"}]]
-        and any("kept here" in m for _, m in notes(app)), (down.pending_categories, notes(app)[-1:]))
+        and any("kept on the machine slurp runs on" in m for _, m in notes(app)), (down.pending_categories, notes(app)[-1:]))
   after = open(CATEGORIES_FILE).read() if os.path.exists(CATEGORIES_FILE) else None
   check("…and the cluster's file is not touched (nor this machine's in its place)", after == before
         and not os.path.exists(os.path.join(os.environ["XDG_CONFIG_HOME"], "slurp", "categories.json")))
@@ -2394,6 +2394,43 @@ async def t_large_log(app, pilot):
     for v in list(app.cluster.view.views): app.close_view(v)
     await pilot.pause(0.3)
 
+async def t_cancel_step(app, pilot):
+  """Cancel one step of a running job: the cell in its row, x; asks with the command; only scancel of that step"""
+  calls = os.path.join(LAB, "scancel_calls")
+  if os.path.exists(calls): os.unlink(calls)
+  js = await open_job(app, pilot, "9001")
+  table = js.query_one("#steps")
+  await until(pilot, lambda: "9001.0" in table.rows, 10)
+  cell = lambda step: str(table.get_cell(step, "cancel"))
+  check("Cancel in the row of the srun that runs, not of the batch script", "Cancel" in cell("9001.0") and cell("9001.batch") == "",
+        (cell("9001.0"), cell("9001.batch")))
+  js.query_one("#files").focus(); await pilot.pause(0.2)
+  await pilot.press("x"); await pilot.pause(0.2)
+  check("x elsewhere in the window: goes to the step, asks nothing yet", app.screen is js and table.has_focus
+        and js.step_at_cursor()["JobID"] == "9001.0")
+  await pilot.press("x")
+  ok = await until(pilot, lambda: isinstance(app.screen, ConfirmScreen), 5)
+  check("x on it: asks, with the step and the command", ok and "srun ./app --input in9001.dat" in app.screen.dialog_message
+        and "scancel 9001.0" in app.screen.dialog_message, getattr(app.screen, "dialog_message", None))
+  await pilot.press("escape"); await pilot.pause(0.3)
+  check("No: nothing runs, the job window again", app.screen is js and not os.path.exists(calls))
+  table.scroll_visible(animate=False); await pilot.pause(0.3)
+  row = table.get_row_index("9001.0")
+  column = [c.key.value for c in table.ordered_columns].index("cancel")
+  x = sum(c.get_render_width(table) for c in table.ordered_columns[:column]) + 2
+  await pilot.click("#steps", offset=(x, row + 1))
+  ok = await until(pilot, lambda: isinstance(app.screen, ConfirmScreen), 5)
+  check("a click on Cancel asks too (not the step's fields)", ok, type(app.screen).__name__)
+  if ok:
+    await pilot.click("#confirm-yes")
+  ok = await until(pilot, lambda: os.path.exists(calls), 10)
+  check("scancel of the step alone", ok and open(calls).read().strip() == "9001.0", ok and open(calls).read())
+  ok = await until(pilot, lambda: any("Cancellation requested for step 9001.0" in str(m) for _, m in notes(app)), 5)
+  check("…said", ok, notes(app)[-3:])
+  await until(pilot, lambda: not js.query_one("#reload-job").disabled, 10)
+  check("…the job loaded again, the cursor still on the step", js.step_at_cursor() and js.step_at_cursor()["JobID"] == "9001.0")
+  os.unlink(calls)
+
 async def t_cancel_reason(app, pilot):
   """Cancel a job: the dialog asks why (a list, or in your words), proposes the jobs that look like it for a
   duplicate, shows the guide for a dependency; the reason is kept with the job, shown in its window and in the
@@ -2605,7 +2642,7 @@ async def t_memory(app, pilot):
   calls = os.path.join(LAB, "srun_calls")
   if os.path.exists(calls): os.unlink(calls)
   js = await open_job(app, pilot, "9001")
-  js.query_one("#diagnostics").scroll_visible(); await pilot.pause(0.3)
+  js.query_one("#diagnostics").scroll_visible(animate=False); await pilot.pause(0.3)
   await pilot.click("#diagnostics")
   ok = await until(pilot, lambda: isinstance(app.screen, NodeChoiceScreen), 5)
   radios = [str(b.label) for b in app.screen.query("RadioButton")] if ok else []
@@ -2688,7 +2725,7 @@ async def t_memory_watch(app, pilot):
         bottom.strip() and tops.rstrip().endswith("█") and tops[0] == " " and "3.73 GiB" in lines[0] and ":" in lines[-1], lines)
   from slurp.ui.screens.diagnostics import DiagnosticsScreen, NodeChoiceScreen
   b = js.query_one("#diagnostics")
-  b.scroll_visible(); await pilot.pause(0.3)
+  b.scroll_visible(animate=False); await pilot.pause(0.3)
   await pilot.click("#diagnostics"); await until(pilot, lambda: isinstance(app.screen, NodeChoiceScreen), 5)
   await pilot.click("#nc-ok")
   ok = await until(pilot, lambda: len(w["samples"]) == 3, 30)
@@ -2850,7 +2887,7 @@ async def t_array_window(app, pilot):
   real_write = app._driver.write
   app._driver.write = lambda data: (writes.append(data), real_write(data))[1]
   button = next(b for b in scr.query(".arr-head Button") if b.parent.group == "FAILED (exit 2:0)")
-  button.scroll_visible(); await pilot.pause(0.2); await pilot.click(button); await pilot.pause(0.5)
+  button.scroll_visible(animate=False); await pilot.pause(0.2); await pilot.click(button); await pilot.pause(0.5)
   import base64
   osc = "\x1b]52;c;" + base64.b64encode(b"132,134,136,138,140").decode() + "\x07"
   check("Copy ids without a clipboard tool: sent to the terminal (OSC 52), a window with ways to get it by hand",
@@ -2865,13 +2902,13 @@ async def t_array_window(app, pilot):
   check("Save to a file", open(dlg.copied_file()).read() == "132,134,136,138,140\n" and any(dlg.copied_file() in m for _, m in notes(app)))
   await pilot.click("#copy-arrived"); await pilot.pause(0.3)
   check("It arrived: stored, the window closes", not isinstance(app.screen, CopyScreen) and load_config().get("copy") == "terminal")
-  button.scroll_visible(); await pilot.pause(0.2); await pilot.click(button); await pilot.pause(0.5)
+  button.scroll_visible(animate=False); await pilot.pause(0.2); await pilot.click(button); await pilot.pause(0.5)
   check("after that: only a notice", not isinstance(app.screen, CopyScreen) and any("through the terminal" in m for _, m in notes(app)))
   update_config(copy=None)
   clip = os.path.join(HERE, "clipbin")
   os.environ["PATH"] = clip + ":" + os.environ["PATH"]; os.environ["SSH_CONNECTION"] = "1.2.3.4 5 6.7.8.9 22"
   if os.path.exists(os.path.join(clip, "clipboard.txt")): os.unlink(os.path.join(clip, "clipboard.txt"))
-  button.scroll_visible(); await pilot.pause(0.2); await pilot.click(button); await pilot.pause(0.5)
+  button.scroll_visible(animate=False); await pilot.pause(0.2); await pilot.click(button); await pilot.pause(0.5)
   check("over SSH, pbcopy of the remote machine is not used", isinstance(app.screen, CopyScreen)
         and not os.path.exists(os.path.join(clip, "clipboard.txt")))
   await pilot.press("escape"); await pilot.pause(0.3)
@@ -2940,7 +2977,7 @@ async def t_array_window(app, pilot):
   # an id in By state opens the job window of its task
   group = next(g for g in scr.query(".arr-group") if g.query_one(".arr-head").group == "FAILED (exit 2:0)")
   ids = group.query_one(".arr-ids")
-  ids.scroll_visible(); await pilot.pause(0.3)
+  ids.scroll_visible(animate=False); await pilot.pause(0.3)
   text = str(ids.render()).split("\n")[0]
   await pilot.click(ids, offset=(text.index("134") + 1, 0))
   ok = await until(pilot, lambda: isinstance(app.screen, JobScreen), 10)
@@ -2977,7 +3014,7 @@ async def t_array_window(app, pilot):
   jinfo = rendered(js.query_one("#info").content)
   check("the job window: total node hours, so far for a running job", re.search(r"Node hours \(total\) +[0-9.]+ +\d+ nodes? × [0-9.]+ h +so far", jinfo), jinfo)
   views = len(app.cluster.view.views)
-  b.scroll_visible(); await pilot.pause(0.2); await pilot.click("#array-window")
+  b.scroll_visible(animate=False); await pilot.pause(0.2); await pilot.click("#array-window")
   ok = await until(pilot, lambda: isinstance(app.screen, ArrayScreen) and app.screen.groups, 20)
   check("it opens the window of its array, in a subtab of its own", ok and app.screen.array_id == "9500" and len(app.cluster.view.views) == views + 1
         and {g: len(i) for g, i in app.screen.groups.items()} == {"RUNNING": 4, "COMPLETED (exit 0:0)": 1, "PENDING (Priority)": 1},
@@ -3011,7 +3048,7 @@ async def t_array_window(app, pilot):
   ok = await until(pilot, lambda: isinstance(app.screen, JobScreen), 10)
   js3 = app.screen; views = len(app.cluster.view.views)
   await until(pilot, lambda: "(task " in rendered(js3.query_one("#info").content) and js3.query_one("#info").region.height > 3, 10)
-  js3.query_one("#info").scroll_visible(); await pilot.pause(0.3)
+  js3.query_one("#info").scroll_visible(animate=False); await pilot.pause(0.3)
   lines = rendered(js3.query_one("#info").content).split("\n")
   y = next((i for i, line in enumerate(lines) if "(task " in line), 0)
   await pilot.click("#info", offset=(lines[y].index("9500") + 1, y))
@@ -3210,8 +3247,8 @@ async def t_links(app, pilot):
   warning = str(scr.query_one("#setup-warning").render()) if isinstance(scr, LinkSetupScreen) else ""
   check("From your own terminal: the setup panel, with the public relay and its warning", isinstance(scr, LinkSetupScreen)
         and scr.chosen() == "sshj" and scr.query_one("#setup-relay-sshj").value and "PUBLIC relay" in warning and "third party" in warning, warning[:120])
-  check("the relays to choose from: direct, ssh-j.com, serveo.net, pinggy.io, sshreach.me, custom; each with a line on what it is",
-        [b.id for b in scr.query("#setup-relays RadioButton")] == [f"setup-relay-{r}" for r in ("direct", "sshj", "serveo", "pinggy", "sshreach", "custom")]
+  check("the relays to choose from: direct, Tailscale, ssh-j.com, serveo.net, pinggy.io, sshreach.me, custom; each with a line on what it is",
+        [b.id for b in scr.query("#setup-relays RadioButton")] == [f"setup-relay-{r}" for r in ("direct", "tailscale", "sshj", "serveo", "pinggy", "sshreach", "custom")]
         and all(len(str(b.label)) > 30 for b in scr.query("#setup-relays RadioButton")))
   shown = lambda: [r.display for r in scr.query(".setup-for-direct, .setup-for-sshreach, .setup-for-custom")]
   check("ssh-j.com: no fields of the others", shown() == [False] * 4, shown())
@@ -3383,7 +3420,9 @@ async def t_drive(app, pilot):
   listing = await asyncio.get_running_loop().run_in_executor(None, lambda: sorted(os.listdir(mnt)) if ok else [])
   check("Mount here: sshfs through the tab's session, the login directory at the path", ok and listing == sorted(os.listdir(home)),
         (drive.state if drive else None, drive.error if drive else None, drive.messages if drive else None))
-  check("the path and read only are remembered for the tab", (load_config().get("drive_mounts") or {}).get("lab") == {"path": mnt, "read_only": True})
+  remembered = dict((load_config().get("drive_mounts") or {}).get("lab") or {})
+  check("the path and read only are remembered for the tab (with Keep mapped and whether it is mapped)",
+        {k: v for k, v in remembered.items() if k not in ("keep", "mounted")} == {"path": mnt, "read_only": True}, remembered)
   await until(pilot, lambda: "mounted at" in str(scr.query_one("#drive-state").render()), 5) # (the dialog refreshes on a timer)
   state = str(scr.query_one("#drive-state").render())
   check("the dialog shows the state, Unmount instead of Mount", "mounted at" in state and scr.query_one("#drive-unmount").display
@@ -3578,6 +3617,7 @@ async def t_ssh_setup(app, pilot):
   before = len(open(calls).read().splitlines()) if os.path.exists(calls) else 0
   dlg.query_one("#cluster-confirm").press()
   ok = await until(pilot, lambda: len(app.clusters) == n + 1 and app.cluster.connection is not None and app.cluster.connection.ready, 30)
+  check("…Add: the dialog closes", await until(pilot, lambda: dlg not in app.screen_stack, 5), [type(s).__name__ for s in app.screen_stack])
   cluster = app.cluster
   new = open(calls).read().splitlines()[before:] if os.path.exists(calls) else []
   master = next((l for l in new if " -M " in l), "")
@@ -3597,7 +3637,14 @@ async def t_ssh_setup(app, pilot):
   await until(pilot, lambda: app.screen.session.done, 10); await pilot.pause(0.5)
   await pilot.press("escape"); await pilot.pause(0.3)
   await pilot.press("escape"); await pilot.pause(0.3)
-  # a tab can be added unchecked, also one that does not work
+  # a tab can be added unchecked, also one that does not work (from the main screen: CI once had a + dialog still open
+  # here, the release run of 0.10.0; "…Add: the dialog closes" above says whether it was that one)
+  check("…Esc, Esc: back in the main screen", await until(pilot, lambda: isinstance(app.screen, MainScreen), 5),
+        [type(s).__name__ for s in app.screen_stack])
+  for _ in range(5): # (what is left; bounded: a window that Esc does not close is told by the check above)
+    if isinstance(app.screen, MainScreen) or len(app.screen_stack) <= 1:
+      break
+    await pilot.press("escape"); await pilot.pause(0.3)
   await pilot.click("#cluster-add"); await until(pilot, lambda: isinstance(app.screen, AddClusterScreen), 5)
   app.screen.query_one("#cluster-destination").value = "no-such-host.invalid"
   app.screen.query_one("#cluster-confirm").press()

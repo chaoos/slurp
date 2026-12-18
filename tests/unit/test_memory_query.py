@@ -37,8 +37,12 @@ def test_the_numbers_of_a_node(check):
         and "the processes: 17.0 GiB PSS, 24.0 GiB RSS" in cpu
         and "nid001 (as free): used 120.7 GiB of 503.3 GiB" in cpu, cpu)
   gpu = gpu_memory_text(result)
-  check("GPU: the job's processes, and the devices with nvidia-smi's numbers in MiB-based units",
-        gpu.startswith("40.0 GiB (processes of the job)") and "nid001 GPU 0 NVIDIA H100: 39.6 GiB / 79.6 GiB" in gpu, gpu)
+  check("GPU: all GPUs of the nodes first, then the job's processes, and the devices with nvidia-smi's numbers in MiB-based units",
+        gpu.startswith("46.4 GiB of 238.9 GiB used (19%, all GPUs of the nodes, as nvidia-smi)\n40.0 GiB (processes of the job)")
+        and "nid001 GPU 0 NVIDIA H100: 39.6 GiB / 79.6 GiB" in gpu, gpu)
+  unknown = gpu_memory_text({**result, "gpu_bytes": 0})
+  check("the job's processes not found on the GPUs (no 0 B said): the GPUs of the nodes",
+        unknown.startswith("46.4 GiB of 238.9 GiB used") and "processes of the job" not in unknown, unknown)
 
 
 def test_gpu_memory_the_driver_does_not_report_per_process(check):
@@ -48,6 +52,44 @@ def test_gpu_memory_the_driver_does_not_report_per_process(check):
   proc, devices, how = parse_gpu_probe(lines, {"100", "101"})
   check("[N/A] per process: the used memory of the GPUs the job's processes are on (not 0)", proc == 50000 * 1024**2 and how == "its GPUs", (proc, how))
   check("…and the old format (pid, MiB) still reads", parse_gpu_probe(["GPU=100, 1234"], {"100"})[0] == 1234 * 1024**2)
+
+
+def test_gpu_memory_of_amd_processes(check):
+  """rocm-smi --showpids: its plain table, as its print2DArray writes it (each cell padded to its column and ended by
+  a tab; --csv leaves the processes out), VRAM in bytes; the devices from --showmeminfo vram --csv"""
+  table = [["PID", "PROCESS NAME", "GPU(s)", "VRAM USED", "SDMA USED", "CU OCCUPANCY"],
+           ["100", "python", "4", str(30 * 1024**3), "0", "UNKNOWN"], ["101", "my trainer", "1", str(2 * 1024**3), "0", "12"],
+           ["999", "other", "1", str(5 * 1024**3), "0", "0"]]
+  widths = [max(len(row[i]) for row in table) for i in range(len(table[0]))]
+  pids = ["=" * 24 + " ROCm System Management Interface " + "=" * 24, "=" * 30 + " KFD Processes " + "=" * 30,
+          "KFD process information:", *("".join(c.ljust(w) + "\t" for c, w in zip(row, widths)) for row in table), "=" * 80]
+  devices = ["device,Card Series,VRAM Total Memory (B),VRAM Total Used Memory (B)",
+             f"card0,AMD INSTINCT MI200,{64 * 1024**3},{31 * 1024**3}", f"card1,AMD INSTINCT MI200,{64 * 1024**3},{8 * 1024**3}"]
+  proc, gpus, how = parse_gpu_probe([f"AMDPROC={line}" for line in pids] + [f"AMDDEV={line}" for line in devices], {"100", "101"})
+  check("the VRAM of the job's processes (not pid 999's), also of a name with a space", proc == 32 * 1024**3 and how == "processes", proc)
+  check("every GPU, used and total", gpus == [("card0", "AMD INSTINCT MI200", 31 * 1024**3, 64 * 1024**3),
+                                             ("card1", "AMD INSTINCT MI200", 8 * 1024**3, 64 * 1024**3)], gpus)
+  none = parse_gpu_probe(["AMDPROC=No KFD PIDs currently running", *(f"AMDDEV={line}" for line in devices)], {"100"})
+  check("no processes on the GPUs: 0", none[0] == 0, none[0])
+
+
+def test_the_gpu_plot_shows_all_gpus_of_the_nodes(check, tmp_path):
+  """The watch's GPU plot: the used memory of all GPUs of the job's nodes, also where its processes are not known (no
+  job PIDs, as on psslurm; CPU unavailable there too: the measurement is kept)"""
+  from slurp.cluster.details import record_memory
+  from slurp.diagnostics import PLOTS, node_parts, plot_points
+  w = {"samples": [], "error": "", "misses": 0, "file": str(tmp_path / "w.csv"), "last": None}
+  gpus = [("jrc1", "0", "NVIDIA A100", 6 * 1024**3, 40 * 1024**3), ("jrc1", "1", "NVIDIA A100", 7 * 1024**3, 40 * 1024**3)]
+  kept = record_memory(w, {"cpu_bytes": None, "gpu_bytes": 0, "gpus": gpus, "gpu_partial": False, "gpu_errors": []})
+  gpu = next(index for key, _, index, _ in PLOTS if key == "gpu")
+  check("kept, with only the GPUs measured", kept and len(w["samples"]) == 1, w)
+  check("plotted: the GPUs' used memory, not the job's processes' 0", [v for _, v in plot_points(w["samples"], gpu)] == [13 * 1024**3])
+  d = {"cgroup": None, "events": None, "pss_kib": None, "cpu_kib": None, "node": None, "swap": None, "job_cpu": None,
+       "node_cpu": None, "gpus": [g[1:] for g in gpus], "gpu_load": [], "gpu_error": "", "gpu_bytes": 0, "amd_load": [],
+       "job_io": None, "disks": [], "procs": []}
+  text = "".join(t for t, _ in node_parts("jrc1", d))
+  check("diagnostics: all GPUs of the node, no 'job's processes: 0'",
+        "all GPUs of the node: 13.0 GiB of 80.0 GiB used (16%)" in text and "job's processes" not in text, text)
 
 
 def test_the_probe_script(check, tmp_path):
@@ -63,6 +105,24 @@ def test_the_probe_script(check, tmp_path):
         total == meminfo["MemTotal"] and abs(available - meminfo["MemAvailable"]) < 200000, lines.get("NODE_KIB"))
   check("the processes: RSS and PSS", int(lines["CPU_KIB"]) > 0 and int(lines.get("CPU_PSS_KIB", "0")) > 0, out)
   check("not in a job's cgroup here: none said", "CGROUP_KIB" not in lines)
+
+
+def test_the_jobs_processes_without_scontrol_listpids(check, tmp_path):
+  """Where Slurm lists none (ParaStation's psslurm): the processes with the job's SLURM_JOB_ID in their environment,
+  not those of the probe's own step"""
+  bin_ = tmp_path / "bin"; bin_.mkdir()
+  (bin_ / "scontrol").write_text("#!/bin/sh\necho 'PID JOBID STEPID LOCALID GLOBALID'\n"); (bin_ / "scontrol").chmod(0o755)
+  path = f"{bin_}:/usr/bin:/bin"
+  job = subprocess.Popen(["sleep", "30"], env={"PATH": path, "SLURM_JOB_ID": "4243", "SLURM_STEP_ID": "0"})
+  other = subprocess.Popen(["sleep", "30"], env={"PATH": path, "SLURM_JOB_ID": "42430", "SLURM_STEP_ID": "0"})
+  try:
+    env = {"PATH": path, "SLURM_JOB_ID": "4243", "SLURM_STEP_ID": "7"}
+    out = subprocess.run(["bash", "-s", "--", "4243"], stdin=open(PROBE), capture_output=True, text=True, env=env).stdout
+  finally:
+    job.kill(); other.kill(); job.wait(); other.wait()
+  lines = dict(l.split("=", 1) for l in out.splitlines() if "=" in l)
+  check("the job's process, not the probe's nor another job's", lines.get("JOB_PIDS") == str(job.pid), (lines.get("JOB_PIDS"), job.pid))
+  check("…and their memory", int(lines.get("CPU_KIB", "0")) > 0, out)
 
 
 def test_the_jobs_cgroup(check, tmp_path):

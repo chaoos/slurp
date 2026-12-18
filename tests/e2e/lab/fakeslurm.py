@@ -55,6 +55,15 @@ if os.path.exists(os.path.join(S, "arrays")): # array jobs: 9500 (6 tasks) and 9
       else:
         state = "RUNNING" if t <= 30 else "COMPLETED" if t <= 130 else "FAILED" if t <= 140 else "PENDING"
       jobs.append(task(f"{base}_{t}", str(base * 1000 + t), state, wd, now - timedelta(hours=1, minutes=t)))
+STATES = os.path.join(S, "states") # (a test's: a job in another state from now on, "<jid> <STATE> [<exit code>]" per line)
+if os.path.exists(STATES):
+  changed = {w[0]: w[1:] for w in (line.split() for line in open(STATES)) if len(w) >= 2}
+  for j in jobs:
+    if j["JobID"] in changed:
+      state, *exit_code = changed[j["JobID"]]
+      j["State"], j["Reason"] = state, "None"
+      if state not in ("RUNNING", "PENDING"): # (it ended now: no longer queued, a finished job)
+        j["End"], j["ExitCode"] = now.isoformat(), exit_code[0] if exit_code else "0:0"
 args = sys.argv[1:]
 with open(os.path.join(S, "slurm_calls"), "a") as f:
   f.write(prog + " " + " ".join(args) + "\n")

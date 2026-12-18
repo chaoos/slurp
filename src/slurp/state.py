@@ -1,11 +1,12 @@
 """Logging, settings shared by the modules, and the data of the tabs and subtabs"""
 
+import itertools
 import logging
 import re
+import sys
 from dataclasses import dataclass, field
 
-
-
+from .private import private_file
 
 
 log = logging.getLogger("slurp")
@@ -38,18 +39,21 @@ PRESETS = {
 
 class Collector(logging.Handler):
   """The warnings, with the tab of the thread that logs each; tab_of() names that tab (cluster/remote.py sets it: it knows the
-  connections, this module is below it)"""
+  connections, this module is below it). A warning about a tab logged outside its work (the heartbeat's thread, the
+  TUI's loop) names it: log.warning(…, extra={"tab": destination})"""
   def __init__(self):
     super().__init__(logging.WARNING)
     self.messages = []
     self.tab_of = lambda: "Local"
   def emit(self, record):
-    self.messages.append((self.tab_of(), record.getMessage()))
+    self.messages.append((getattr(record, "tab", None) or self.tab_of(), record.getMessage()))
   def drain(self):
     msgs, self.messages = self.messages, []
     return msgs
 
 collector = Collector()
+
+TAB_IDS = itertools.count(1)
 
 @dataclass
 class ClusterState:
@@ -87,6 +91,8 @@ class ClusterState:
   no_slurm: bool = False               # the last load found no Slurm there: the job list says so
   pending_categories: list = field(default_factory=list) # changes to the categories made while the cluster could not
                                                          # be reached: [op, args...], written to it with the next load
+  uid: int = field(default_factory=lambda: next(TAB_IDS), compare=False, repr=False) # names the tab for a frontend
+                                                         # (its place in the list changes when another one closes)
 
 @dataclass
 class ViewState:
@@ -129,7 +135,15 @@ class View:
 def is_local_destination(destination):
   return destination.lower() in {"localhost", "127.0.0.1", "::1"}
 
+_not_private = set() # the log files said to be readable by others (once each)
+
 def setup_logging(logfile):
+  why = None
+  if logfile: # (only for the user: it has hostnames, commands, paths, job ids; also a file of an earlier run)
+    try:
+      why = private_file(logfile)
+    except OSError: # (one that cannot be opened: FileHandler says so)
+      pass
   for name in ("slurp", "asyncssh"): # asyncssh: the logger of links
     lg = logging.getLogger(name)
     lg.handlers.clear()
@@ -140,3 +154,8 @@ def setup_logging(logfile):
       fh = logging.FileHandler(logfile)
       fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s [%(funcName)s] %(message)s"))
       lg.addHandler(fh)
+  if why and logfile not in _not_private: # (in the log, the app shows it; on stderr, before the app)
+    _not_private.add(logfile)
+    message = f"the log file {logfile} is not only for you ({why}): others may read the hostnames, commands, paths and job ids in it"
+    print(f"slurp: {message}", file=sys.stderr)
+    log.warning(message)

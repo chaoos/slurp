@@ -3,11 +3,12 @@
 # Slurm, node type chosen with --constraint=MI250|GENOA|HPDA. Logins: adastra.cines.fr (adastraN.cines.fr for a given
 # login node); password only, SSH keys are not accepted; access filtered by registered IP address.
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "CINES Adastra"
 scheduler = "slurm"
 match = ["adastra*", "*.cines.fr"]
 docs = "https://dci.dci-gitlab.cines.fr/webextranet/index.html"
+quota = ["module load ccfr >/dev/null 2>&1; ccfr_quota"] # (Quota: the site's own quota commands, from its docs)
 status = "https://dci.dci-gitlab.cines.fr/webextranet/other/machine_status.html"
 scratch_purge_days = 30 # (scratch: files not accessed or modified for 30 days are purged)
 parallel_fs = ["/lus"]

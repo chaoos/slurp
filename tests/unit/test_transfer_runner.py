@@ -64,6 +64,28 @@ def test_detached_run(check, tmp_path):
   check("the log has the statistics", "Number of regular files transferred" in last["log"], last["log"][-500:])
 
 
+def test_progress_of_rsync_352(check, tmp_path):
+  """rsync 3.5.2 labels the bytes and a rate without a unit with B ("1,048,576B  3%  113,295B/s"): progress.json has them
+  while it copies, not only at the end"""
+  src, dst = tmp_path / "src", tmp_path / "dst"
+  src.mkdir()
+  (src / "a.txt").write_text("alpha")
+  dst.mkdir()
+  end = local()
+  t = transfer(src, dst)
+  folder = RN.prepare(end, t, RN.command(t, "same-fs", None, (3, 5, 2)))
+  with open(os.path.join(folder, "command"), "w") as f: # (rsync 3.5.2's progress, then it waits: progress.json as it copies)
+    f.write("printf '      1,048,576B   3%%    113,295B/s    0:00:27 (xfr#1, to-chk=2/3)\r'\nsleep 30\n")
+  RN.start_detached(end, folder)
+  try:
+    p = until(lambda: (q := RN.progress_of(RN.status(end, folder)["progress"])).get("phase") == "copying" and q)
+    check("copying: its bytes, percent, rate, files to check", p and p["bytes"] == 1048576 and p["percent"] == 3
+          and p["rate"] == 113295.0 and p["checked"] == 3 and p["left"] == 2, p)
+  finally:
+    RN.stop(end, RN.status(end, folder)["lock"])
+    until(lambda: RN.status(end, folder)["result"])
+
+
 def test_job_script(check):
   t = M.Transfer("abc", "run42", {"paths": ["/s/x"]}, {"path": "/d"}, options={"partition": "xfer", "time": "12:00:00", "account": "g1"})
   script = RN.job_script(t, "/h/.cache/slurp/transfers/abc")

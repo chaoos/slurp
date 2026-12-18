@@ -8,37 +8,11 @@ from textual.widgets import (
 )
 
 
-from ...cluster.jobs import array_task_id, is_time, job_id_key, pace_eta, progress_for_job
 from ...resources import icons
 from ..widgets import ClickTable
 from .base import SplitScreen
-from ...checks.engine import counts as checks_counts
 
-COLUMNS = [("jobid", "Job ID"), ("name", "Name"), ("category", "Category"), ("user", "User"), ("state", "State"), ("progress", "Progress"),
-           ("eta_now", "Done: current pace"),
-           ("nodes", "Nodes"), ("time", "Elapsed / Limit"),
-           ("start", "Start"), ("end", "End"), ("checks", "Checks"), ("err", "Err"), ("cmd", "Command")]
-
-SINCE_CHOICES = [("only queued", "off"), ("1 hour", "1h"), ("6 hours", "6h"), ("12 hours", "12h"), ("1 day", "1d"),
-                 ("2 days", "2d"), ("1 week", "1w"), ("2 weeks", "2w"), ("1 month", "1mo"), ("custom …", "custom")]
-
-SORT_KEYS = {
-  "arrayid": lambda j: (int(t) if (t := array_task_id(j)) is not None else -1, job_id_key(j.jid)), # array index first
-  "jobid": lambda j: job_id_key(j.jid),
-  "name":  lambda j: j.rec["JobName"],
-  "category": lambda j: (not j.category, j.category.casefold()), # (those in none last)
-  "user":  lambda j: j.rec["User"].casefold(),
-  "state": lambda j: j.state,
-  "progress": lambda j: (p.current / p.total if (p := progress_for_job(j)) and p.total else 0),
-  "eta_now": lambda j: pace_eta(j.progress, "current") or float("inf"),
-  "nodes": lambda j: int(j.rec["NNodes"] or 0),
-  "checks": lambda j: tuple(-v for v in checks_counts(j.checks).values()),
-  "time":  lambda j: j.node_hours() / max(int(j.rec["NNodes"] or 1), 1),
-  "start": lambda j: j.rec["Start"] if is_time(j.rec["Start"]) else "",
-  "end":   lambda j: j.rec["End"] if is_time(j.rec["End"]) else "",
-  "err":   lambda j: (j.err[0] == "file", j.err[1]),
-  "cmd":   lambda j: j.command,
-}
+from ...joblist import COLUMNS, SINCE_CHOICES, SORT_KEYS, refresh_waits # noqa: F401 (the job list as data)
 
 class MainScreen(SplitScreen):
   AUTO_REFRESH = True # (the app reloads the job list every refresh_seconds while it is shown; the title bar counts down)
@@ -53,18 +27,8 @@ class MainScreen(SplitScreen):
     return self.__dict__.setdefault("_shown_at", time.time()) # (never loaded yet: from when it was shown)
 
   def refresh_waits(self):
-    """Why the refresh that is due does not start (the countdown says it instead of 0:00): "loading" (a load runs),
-    "connecting" (the tab is not connected yet), "not loaded" (the first load has not ended); None: it can start"""
-    cluster = self.app.cluster if self.app.clusters else None
-    if cluster is None:
-      return "no tab"
-    if cluster.loader is not None:
-      return "loading"
-    if cluster.destination and not (cluster.connection and cluster.connection.ready):
-      return "connecting"
-    if not cluster.loaded:
-      return "not loaded"
-    return None
+    """Why the refresh that is due does not start (the countdown says it instead of 0:00): joblist.refresh_waits"""
+    return refresh_waits(self.app.cluster if self.app.clusters else None)
 
   def auto_reload(self):
     if self.refresh_waits() is None:

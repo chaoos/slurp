@@ -38,7 +38,14 @@ def tab_name():
   c = conn()
   return c.destination if c is not None else "Local"
 
-collector.tab_of = tab_name # (the warnings collected for the UI are titled with their tab)
+def warning_tab():
+  """The tab a warning logged now is about: the work's; None on the web UI's loop outside a worker (its pages show
+  any tab: not the one the TUI shows)"""
+  if not hasattr(_thread, "conn") and threading.get_ident() in ui_threads:
+    return None
+  return tab_name()
+
+collector.tab_of = warning_tab # (the warnings collected for the UI are titled with their tab)
 
 def check_cancelled():
   event = getattr(_thread, "cancel", None)
@@ -88,8 +95,18 @@ def start_worker(target, fn, group, exclusive=True, connection=CURRENT, name="")
     finally:
       del _thread.conn, _thread.cancel
   worker = sched.submit(body, group, exclusive, name or group)
-  worker.abort = abort
+  if worker is not None: # (None: the receiver's app has ended, nothing started)
+    worker.abort = abort
   return worker
+
+def run_with(connection, fn, abort=None):
+  """fn() on this thread with a tab's connection, as a worker started with it runs it: for a thread that is no
+  worker's (asyncio.to_thread's: a download's parts); abort: an event that stops the command it waits for (Cancelled)"""
+  _thread.conn, _thread.cancel = connection, abort or threading.Event()
+  try:
+    return fn()
+  finally:
+    del _thread.conn, _thread.cancel
 
 def in_background(target, work, done, group="io", name="", connection=CURRENT):
   """Run work() in a worker (remote file access and commands never run on the UI thread), then done(result) on the
@@ -136,13 +153,21 @@ def run_local(cmd, timeout=60, env=None, cwd=None, text=True):
       try:
         check_cancelled()
       except Cancelled:
-        proc.kill()
-        proc.communicate()
+        stop_local(proc)
         raise
       if expired:
-        proc.kill()
-        proc.communicate()
+        stop_local(proc)
         raise subprocess.TimeoutExpired(cmd, timeout)
+
+def stop_local(proc):
+  """End a command run_local started: TERM first (a script ends what it started: cluster/storage.py's STOP_CHILDREN),
+  then KILL"""
+  proc.terminate()
+  try:
+    proc.communicate(timeout=2)
+  except subprocess.TimeoutExpired:
+    proc.kill()
+    proc.communicate()
 
 def run_cmd(cmd, timeout=60, env=None, cwd=None, text=True, retry=True):
   """Run a command on the cluster of the current tab (worker) and return the CompletedProcess. retry=False for
@@ -192,6 +217,7 @@ class RemoteScandir(list):
   def __exit__(self, *exc): return False
 
 ui_thread_remote_calls = [] # remote commands run on the UI thread (they block it): must stay empty
+ui_threads = set() # threads of other UI loops (the web UI's, NiceGUI: a command there would hold every browser)
 
 # stderr of the ssh process is the terminal of the login pane, which becomes its controlling terminal (/dev/tty, where
 # ssh asks for passwords); stdin and stdout are the command channel of the app
@@ -465,7 +491,7 @@ class RemoteSSH:
     """[(argv, env, cwd)] -> [(exit code, stdout bytes, stderr bytes)], all sent in one go. Waits for the session
     while it (re)connects; with retry, commands lost with a broken session are sent again after the reconnect (only
     for commands that may run twice). Raises TimeoutError, EOFError (session lost) or Cancelled (worker aborted)."""
-    if threading.current_thread() is threading.main_thread():
+    if threading.current_thread() is threading.main_thread() or threading.get_ident() in ui_threads:
       ui_thread_remote_calls.append(requests[0][0])
       log.warning(f"remote command on the UI thread (blocks it): {shlex.join(map(str, requests[0][0][:4]))}")
     wait_until = time.monotonic() + max(timeout, 300) # for a reconnect (it may need a password)
@@ -539,7 +565,7 @@ class RemoteSSH:
         self.latencies.append(self.latency)
       except TimeoutError:
         if generation == self.generation and self.ready:
-          log.warning(f"session {self.destination}: no answer for {PING_DEAD} s, reconnecting")
+          log.warning(f"session {self.destination}: no answer for {PING_DEAD} s, reconnecting", extra={"tab": self.destination})
           self.event(f"session {generation}: no answer to the heartbeat for {PING_DEAD} s, giving it up")
           self.error = f"no answer for {PING_DEAD} s"
           self.kill_session()
@@ -685,6 +711,39 @@ class RemoteSSH:
 
 HEALTH_STYLES = {"good": "bold green", "warn": "bold yellow", "bad": "bold red"}
 SLOW_ROUND_TRIP = 1.0 # seconds: a heartbeat round trip longer than this is slow
+
+RECONNECT_DELAYS = (0, 5, 15, 30, 60) # seconds before the 1st, 2nd, ... attempt to reconnect a broken session
+
+def connection_status(cluster, shows_login=False, spinner="", login_where="on the right"):
+  """The state of a tab's SSH session, as the footer says it -> (text, style); shows_login: this view shows the tab's
+  login (it says to log in there, login_where); spinner: a frame of the view's own (a turning one while it waits)"""
+  import time
+  sp = spinner + " " if spinner else ""
+  if not cluster.destination:
+    return "local", "dim"
+  c = cluster.connection
+  if c is None or c.state == "new":
+    return f"SSH {cluster.destination}: not connected", "dim"
+  if c.state == "closed":
+    return f"SSH {cluster.destination}: closed · Connect in the job list", "yellow"
+  if c.ready:
+    waiting = c.responding()
+    if waiting is not None and waiting > PING_SLOW:
+      return f"{sp}SSH {c.identity}: no answer for {waiting:.0f} s", "bold red"
+    latency = f" · {c.latency * 1000:.0f} ms" if c.latency is not None else ""
+    level, words = connection_health(c)
+    return f"● SSH {c.identity}{latency}" + ("" if level == "good" else f" · {words}"), HEALTH_STYLES[level]
+  if c.state == "connecting":
+    what = f"log in {login_where}" if shows_login else "connecting"
+    attempt = f" (attempt {cluster.attempts})" if cluster.attempts > 1 else ""
+    return f"{sp}SSH {cluster.destination}: {what}{attempt}", "yellow"
+  # broken
+  reason = f" ({c.error[:60] + '…' if len(c.error) > 60 else c.error})" if c.error else "" # (short: the status page follows)
+  if not c.wanted:
+    return f"SSH {cluster.destination}: disconnected{reason} · Connect in the job list", "red"
+  delay = RECONNECT_DELAYS[min(cluster.attempts, len(RECONNECT_DELAYS) - 1)]
+  left = max(0, delay - (time.monotonic() - (cluster.broken_at or time.monotonic())))
+  return f"{sp}SSH {cluster.destination}: connection lost{reason}, reconnecting" + (f" in {left:.0f} s" if left >= 1 else ""), "bold red"
 
 def connection_health(connection):
   """("good" | "warn" | "bad", in words) of an SSH connection (None: the local machine)"""

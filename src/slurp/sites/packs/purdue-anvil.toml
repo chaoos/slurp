@@ -2,11 +2,12 @@
 # 1 TB, highmem partition), G (16 nodes, 4 NVIDIA A100 40 GB, gpu partition), H (21 nodes, 96 Xeon 8468 cores, 4 NVIDIA
 # H100 80 GB, ai partition). Logins: anvil.rcac.purdue.edu (8 login nodes).
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "Purdue Anvil"
 scheduler = "slurm"
 match = ["anvil", "*.anvil.rcac.purdue.edu", "anvil.rcac.purdue.edu"]
 docs = "https://docs.rcac.purdue.edu/userguides/anvil/"
+quota = ["myquota"] # (Quota: the site's own quota commands, from its docs)
 status = "https://www.rcac.purdue.edu/news"
 scratch_purge_days = 30 # (/anvil/scratch: files older than 30 days by access time are purged)
 parallel_fs = ["/anvil"]

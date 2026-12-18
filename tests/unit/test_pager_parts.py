@@ -1,0 +1,86 @@
+"""What both frontends' pagers share (slurp/files.py): the part of a large file a jump reads (its start, its end, a
+byte, a line, a percentage: whole lines, never the whole file), a search in the text shown, the status line"""
+from slurp import files
+
+
+def a_log(tmp_path, monkeypatch, n=3000):
+  path = tmp_path / "big.log"
+  path.write_text("".join(f"line {i:06d} " + "." * 87 + "\n" for i in range(1, n + 1))) # (100 bytes a line)
+  monkeypatch.setattr(files, "CHUNK", 20000) # (a part: 200 lines)
+  return str(path)
+
+
+def test_part_at(check, tmp_path, monkeypatch):
+  path = a_log(tmp_path, monkeypatch)
+  size, start, end, data, at = files.part_at(path, "top")
+  check("top: the first part, from the start", (size, start, end, at) == (300000, 0, 20000, None) and data.startswith(b"line 000001"),
+        (size, start, end, at))
+  size, start, end, data, at = files.part_at(path, "end")
+  check("end: the last part, up to the end", (start, end) == (280000, 300000) and data.endswith(b"." * 87 + b"\n"), (start, end))
+  size, start, end, data, at = files.part_at(path, "line", 1500)
+  check("a line: the part around it, whole lines, where it starts", at == 149900 and start < at < end and start % 100 == 0
+        and data[at - start:].startswith(b"line 001500"), (start, end, at))
+  size, start, end, data, at = files.part_at(path, "percent", 50)
+  check("a percentage: there", at == 150000 and start <= at < end, (start, end, at))
+  size, start, end, data, at = files.part_at(path, "offset", 299950)
+  check("near the end: the last part", end == size and at == 299950, (start, end, at))
+  try:
+    files.part_at(str(tmp_path / "gone"), "top")
+    check("a file that is not there: OSError", False)
+  except OSError:
+    check("a file that is not there: OSError", True)
+
+
+def test_find_in(check):
+  lines = ["alpha", "beta Needle", "gamma", "needle and needle", ""]
+  get = lines.__getitem__
+  check("forward from the start: the first match", files.find_in(get, 5, 0, 0, "needle", True, False) == (1, 5))
+  check("forward after a match: the next one", files.find_in(get, 5, 1, 11, "needle", True, False) == (3, 0))
+  check("…and in the same line", files.find_in(get, 5, 3, 6, "needle", True, False) == (3, 11))
+  check("past the end shown: none (the rest of the file is searched on the cluster)",
+        files.find_in(get, 5, 3, 17, "needle", True, False) is None)
+  check("around (the whole file shown): from the start again", files.find_in(get, 5, 3, 17, "needle", True, True) == (1, 5))
+  check("backward: the one before", files.find_in(get, 5, 3, 11, "needle", False, False) == (3, 0))
+  check("backward past the top shown: none", files.find_in(get, 5, 1, 5, "needle", False, False) is None)
+
+
+def test_pager_status(check):
+  head, parts = files.pager_status("/w/big.log", 6_000_000, False, 30001, 10001, 3_000_000, 4_000_000, False, False, True, None, False)
+  check("a part of a file: its path and size, the lines and the share shown, following", head == "/w/big.log  6.0 MB"
+        and parts == ["showing lines 30,001–40,000, 50%–67% of it (scrolling reads on; g / G: start / end, :: a line or %)",
+                      "following"], (head, parts))
+  hints = {"window": "", "not following": "not following", "rerun": ""}
+  head, parts = files.pager_status("/w/big.log", None, False, None, 1, 0, 0, True, True, False, None, False, hints)
+  check("loading, reading; the web's words (no keys)", head == "/w/big.log · loading …" and parts == ["reading …", "not following"],
+        (head, parts))
+  head, parts = files.pager_status(None, None, False, 1, 3, 0, 0, True, False, False, lambda: "", True)
+  check("a text run again: no head, watching", head == "" and parts == ["watching every 5 s"], (head, parts))
+  head, parts = files.pager_status(None, None, False, 1, 3, 0, 0, True, False, False, lambda: "", False, hints)
+  check("…not watching, without a hint: nothing", parts == [], parts)
+
+
+def test_the_part_before_a_long_line(check, tmp_path, monkeypatch):
+  """Reading the part before the one shown when a line longer than a part crosses their border: the part up to it,
+  whole (it was cut at its last line end: the text between went missing)"""
+  from slurp import files
+  monkeypatch.setattr(files, "CHUNK", 2000)
+  data = b"short\n" + b"B" * 5000 + b"\nend\n"
+  path = tmp_path / "f"
+  path.write_bytes(data)
+  end = 3000 # (where the part shown starts: inside the long line)
+  start, got_end, got = files.read_part(str(path), max(0, end - files.CHUNK), end, end)
+  check("up to the part shown, whole", got_end == end and data[start:end] == got and got.endswith(b"B" * 100), (start, got_end))
+
+def test_the_search_wraps_backward(check):
+  """Previous, the whole file shown: from the start round to the end"""
+  from slurp.files import find_in
+  lines = ["a", "b", "c needle", "d", "e"]
+  check("before the first match: round to the last one", find_in(lambda i: lines[i], 5, 1, 0, "needle", False, True) == (2, 2),
+        find_in(lambda i: lines[i], 5, 1, 0, "needle", False, True))
+  check("…not round when only a part is shown", find_in(lambda i: lines[i], 5, 1, 0, "needle", False, False) is None)
+
+def test_submit_with_the_scripts_own_range(check):
+  """Submit with the range the script has (#SBATCH --array): no --array option added"""
+  from slurp.scriptview import submit_array
+  args, _ = submit_array(None, "/w/a.sh", "0-9", "0-9", True)
+  check("the command as it is", args == ["sbatch", "/w/a.sh"], args)

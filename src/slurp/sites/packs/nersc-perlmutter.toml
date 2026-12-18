@@ -1,11 +1,12 @@
 # NERSC Perlmutter (Berkeley Lab): GPU nodes (1 AMD EPYC 7763 + 4 NVIDIA A100 40 GB or 80 GB), CPU nodes
 # (2 AMD EPYC 7763, 128 cores). Logins: perlmutter.nersc.gov (alias saul.nersc.gov); data transfer nodes dtn01-04.nersc.gov.
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "NERSC Perlmutter"
 scheduler = "slurm"
 match = ["perlmutter*", "perlmutter*.nersc.gov", "saul.nersc.gov", "saul*.nersc.gov"]
 docs = "https://docs.nersc.gov/systems/perlmutter/"
+quota = ["showquota"] # (Quota: the site's own quota commands, from its docs)
 status = "https://www.nersc.gov/live-status/motd/"
 scratch_purge_days = 56 # ($SCRATCH /pscratch: files not read or changed for 8 weeks may be purged; runs when scratch is full)
 parallel_fs = ["/pscratch", "/global/pscratch"]

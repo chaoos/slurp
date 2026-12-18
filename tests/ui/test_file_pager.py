@@ -55,8 +55,9 @@ def test_a_large_file_like_less(check, home):
       await pilot.pause(0.3)
       check("opens at its start: one part only", ok and f.start_pos == 0 and f.file_pos <= files.CHUNK and a.text.startswith("line 000001"), f.chunks)
       rows = a.document.line_count
-      # scrolling down past the end of what is shown reads on
-      a.move_cursor((rows - 1, 0)); a.scroll_end(animate=False)
+      # scrolling down past the end of what is shown reads on (the scroll first: Textual makes it at the next refresh,
+      # which a quick read would beat, the view then going to the end of the next part too and reading on again)
+      a.scroll_end(animate=False); await pilot.pause(); a.move_cursor((rows - 1, 0))
       ok = await until(pilot, lambda: a.document.line_count > rows and not f.reading)
       check("past the end shown: the next part is read", ok and len(f.chunks) == 2, f.chunks)
       check("the line numbers stay the file's", number_at_cursor(f)[0] == number_at_cursor(f)[1], number_at_cursor(f))

@@ -2,11 +2,12 @@
 # 4 NVIDIA H100 SXM5 94 GB; batch system Altair Grid Engine (qsub, qrsh). Logins: login.t4.gsic.titech.ac.jp
 # (round robin over login1/login2.t4.gsic.titech.ac.jp); files are transferred through the same login nodes (SFTP).
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "TSUBAME4.0"
 scheduler = "sge"
 match = ["tsubame*", "*.t4.gsic.titech.ac.jp"]
 docs = "https://www.t4.cii.isct.ac.jp/docs/handbook.en/"
+quota = ["t4-user-info disk home"] # (Quota: the site's own quota commands, from its docs)
 status = "https://www.t4.cii.isct.ac.jp/en"
 parallel_fs = ["/home", "/work", "/gs/fs", "/gs/bs"]
 login_node_limits = "4 GB of memory per process on the login nodes; no programs over 10 minutes (except file transfers), no parallel or multiple simultaneous processes, no server programs such as VSCode Server or Jupyter; overloading programs are terminated without notice."

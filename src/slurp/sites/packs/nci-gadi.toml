@@ -1,11 +1,12 @@
 # NCI Gadi (Canberra, Australia): batch system PBS Pro (queues such as normal and copyq; copyq is the only one with
 # internet access). Logins: gadi.nci.org.au (gadi-login-01..10); data movers: gadi-dm.nci.org.au.
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "NCI Gadi"
 scheduler = "pbs"
 match = ["gadi", "gadi-login-*", "gadi-dm*", "*.nci.org.au"]
 docs = "https://opus.nci.org.au/spaces/Help/pages/236880325/Gadi+User+Guide"
+quota = ["lquota"] # (Quota: the site's own quota commands, from its docs)
 status = "https://nci.org.au/our-systems/status"
 scratch_purge_days = 100 # (/scratch: files not accessed for 100 days are quarantined, then deleted after 14 more days)
 parallel_fs = ["/scratch", "/g/data"]

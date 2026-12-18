@@ -11,7 +11,7 @@ def link(**kw):
 
 
 def test_started_and_valid(check):
-  now = time.time()
+  now = time.mktime(time.localtime()[:3] + (12, 0, 0, 0, 0, -1)) # (noon: a link started ten minutes ago started today at any time of day)
   l = link(); l.created, l.expiry = now - 600, 600 + 41 * 60 + 23
   started, valid = link_times(l, now)
   check("started: the time of day and how long ago", started.plain.endswith("(10:00 ago)") and ":" in started.plain[:5], started.plain)

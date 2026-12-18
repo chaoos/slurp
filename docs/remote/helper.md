@@ -49,7 +49,8 @@ and the helper's own settings: *Start with Windows*, *Known slurps*, the
 folder with the logs, *Uninstall* and *Quit*.
 
 **Set it up once** (no admin rights): **Set up the helper…** in a link
-window. **Download the setup** (with slurp in your browser) gives
+window (the terminal's, or the web UI's: there **Open on my computer** hands the link to the browser the page is in,
+and **Download the setup** is a download of that browser). **Download the setup** (with slurp in your browser) gives
 `slurp-helper-setup.cmd` to run (Windows may warn about a file from the
 internet: *More info → Run anyway*); **Copy the setup command** is the same as
 a command to paste into PowerShell. It puts the helper into

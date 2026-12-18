@@ -1,11 +1,12 @@
 # LRZ SuperMUC-NG (Garching): Phase 1 (Intel Skylake CPU nodes), Phase 2 (4 Intel Data Center GPU Max 1550 per node,
 # whole nodes only). Logins: skx.supermuc.lrz.de (IPv6: skx6), skx-arch.supermuc.lrz.de (tape archive), pvc.supermuc.lrz.de.
 schema = 1
-version = "2026.11.23"
+version = "2026.12.04"
 name = "LRZ SuperMUC-NG"
 scheduler = "slurm"
 match = ["supermuc*", "*.supermuc.lrz.de"]
 docs = "https://doku.lrz.de/high-performance-computing-10613431.html"
+quota = ["module load lrztools >/dev/null 2>&1; lrz-full_quota"] # (Quota: the site's own quota commands, from its docs)
 status = "https://doku.lrz.de/high-performance-computing-10613431.html"
 # HOME, WORK, SCRATCH and DSS are IBM Spectrum Scale (GPFS) on Lenovo DSS-G. SCRATCH is cleaned by a high watermark
 # deletion ("usually 3-4 weeks", may be only days when the file system is full): no fixed day count, so no purge key.

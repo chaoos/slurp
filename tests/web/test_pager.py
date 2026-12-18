@@ -1,0 +1,204 @@
+"""The pager in the web UI (web/pager.py, NiceGUI's simulated browser: what the browser says, its scrolling and its
+clicks, is emitted here; the page's side is tests/e2e/web_pager_scenarios.py): a large log, like less (the TUI's
+tests/ui/test_file_pager.py): a window of it shown, never the whole file, read on past its ends, Top and Bottom, Go to
+a line or a %, the search in the rest of the file; the line numbers are the file's. Following a growing log, a click on
+a path in it."""
+import asyncio
+
+import pytest
+
+from nicekit import emit, of_page
+
+pytest.importorskip("nicegui")
+
+from slurp.state import ClusterState  # noqa: E402
+
+N = 3000 # lines of the log: "line 000001 ……" (100 bytes each); parts of 200 lines, a window of 4 parts
+
+
+async def until(cond, t=5):
+  for _ in range(int(t / 0.05)):
+    if cond():
+      return True
+    await asyncio.sleep(0.05)
+  return cond()
+
+
+@pytest.fixture
+def small(monkeypatch):
+  """Parts of 20 kB, a window of 80 kB (the real ones: 1 MiB, 4 MiB)"""
+  from slurp import files
+  monkeypatch.setattr(files, "CHUNK", 20000)
+  monkeypatch.setattr(files, "WINDOW", 80000)
+
+
+def a_log(path, n=N, needle=None):
+  with open(path, "w") as f:
+    for i in range(1, n + 1):
+      f.write(f"line {i:06d} " + ("needle " if i == needle else "x" * 7) + "." * 80 + "\n")
+  return str(path)
+
+
+def numbers(p, row):
+  """(the line number the pager shows at a row, the number written in that line)"""
+  text = p.lines[row]
+  return (p.first_line + row if p.first_line is not None else None), (int(text[5:11]) if text.startswith("line ") else None)
+
+
+def local_tab(core):
+  core.rows[0] = dict(core.rows[0], in_tui=True)
+  core.clusters[10] = ClusterState("Local")
+
+
+async def opened(user, path, **how):
+  """The Local tab's panel, the path opened in it -> (panel, its view)"""
+  from slurp.web.view import TabPanel
+  await user.open("/")
+  await user.should_see("Jobs")
+  panel = of_page(TabPanel)
+  panel.open_path(path, **how)
+  key = f"path {path}"
+  await until(lambda: key in panel.views and panel.views[key][2] is not None)
+  return panel, panel.views[key][2]
+
+
+def view(p, top, bottom, at_top=False, at_end=False):
+  """The browser says where one reads (it has every piece)"""
+  emit(p.area, "view", {"gen": p.seq, "top": top, "bottom": bottom, "at_top": at_top, "at_end": at_end})
+
+
+def test_a_large_file_like_less(check, core, small, tmp_path):
+  from slurp import files
+  log = a_log(tmp_path / "big.log", needle=2345)
+  local_tab(core)
+  async def scenario(user, server):
+    panel, p = await opened(user, log)
+    ok = await until(lambda: p.file_size is not None and not p.reading)
+    check("opens at its start: one part only, numbered from 1", ok and p.start_pos == 0 and p.file_pos <= files.CHUNK
+          and p.lines[0].startswith("line 000001") and p.first_line == 1 and p.where == "top", p.chunks)
+    check("the status: the file, its size, what is shown of it (the controls named, not keys)", p.head.text == f"{log}  300.0 kB"
+          and p.state.text == "showing lines 1–200, 0%–7% of it (scrolling reads on; Top / Bottom: start / end, Go to: a line or %)"
+          " · not following", (p.head.text, p.state.text))
+    rows = len(p.lines)
+    emit(p.area, "view", {"gen": p.seq - 1, "top": rows - 30, "bottom": rows - 1, "at_top": False, "at_end": True})
+    await asyncio.sleep(0.3)
+    check("a browser that does not have the latest piece yet: nothing read", len(p.chunks) == 1, p.chunks)
+    view(p, rows - 30, rows - 1, at_end=True)
+    ok = await until(lambda: len(p.chunks) == 2 and not p.reading)
+    check("near the end shown: the next part is read (appended, not sent again whole)", ok and len(p.lines) > rows
+          and numbers(p, rows) == (rows + 1, rows + 1), (p.chunks, numbers(p, rows)))
+    for _ in range(6): # (on and on: the window stays bounded, the first parts go)
+      pos = p.file_pos
+      view(p, len(p.lines) - 30, len(p.lines) - 1, at_end=True)
+      await until(lambda: p.file_pos > pos and not p.reading)
+    check("a bounded window: the parts before went", p.file_pos - p.start_pos <= files.WINDOW and p.start_pos > 0, (p.start_pos, p.file_pos))
+    check("…and the numbers still fit", numbers(p, 0)[0] == numbers(p, 0)[1] and numbers(p, len(p.lines) - 2)[0] == numbers(p, len(p.lines) - 2)[1]
+          and p.first_line > 1, (numbers(p, 0), p.first_line))
+    p.bottom()
+    ok = await until(lambda: p.file_pos == p.file_size and p.first_line is not None and not p.reading)
+    check("Bottom: the file's end, its line numbers counted (wc -l of what comes before)", ok and p.where == "end"
+          and numbers(p, len(p.lines) - 2) == (N, N), numbers(p, len(p.lines) - 2))
+    before, line = p.start_pos, numbers(p, 10)[1]
+    view(p, 0, 30, at_top=True)
+    ok = await until(lambda: p.start_pos < before and not p.reading)
+    row = next(r for r in range(len(p.lines)) if numbers(p, r)[1] == line)
+    check("near the top shown: the part before is read, the line seen stays numbered", ok and numbers(p, row) == (line, line)
+          and p.view[0] > 0, (numbers(p, row), p.view))
+    p.top()
+    ok = await until(lambda: p.start_pos == 0 and not p.reading)
+    check("Top: the file's start", ok and p.where == "top" and p.first_line == 1)
+    p.goto_field.set_value("1,500")
+    p.goto()
+    ok = await until(lambda: p.mark is not None and not p.reading)
+    check("Go to 1,500: that line, centred, numbered", ok and numbers(p, p.mark[0]) == (1500, 1500)
+          and p.where == {"row": p.mark[0], "col": 0, "len": 0}, (p.mark, p.where))
+    p.goto_field.set_value("75%")
+    p.goto()
+    ok = await until(lambda: p.mark is not None and abs(numbers(p, p.mark[0])[1] - 2250) < 3 and p.first_line is not None and not p.reading)
+    check("Go to 75%: three quarters into the file", ok, p.mark and numbers(p, p.mark[0]))
+    p.goto_field.set_value("twelve")
+    with p.box: # (as a click on Go to: in the page)
+      p.goto()
+    await user.should_see("a line number (12000) or a place in the file (50%)")
+    p.top()
+    await until(lambda: p.start_pos == 0 and not p.reading)
+    p.search_field.set_value("NEEDLE")
+    with p.box:
+      p.find(True)
+    await user.should_see("searching the rest of the file for 'NEEDLE' …")
+    ok = await until(lambda: p.mark is not None and p.mark[2] == 6 and p.first_line is not None and not p.reading)
+    check("Next: a term far below what is shown, found in the file, shown and marked, numbered", ok
+          and numbers(p, p.mark[0]) == (2345, 2345) and p.lines[p.mark[0]][p.mark[1]:p.mark[1] + 6] == "needle", p.mark)
+    p.bottom()
+    await until(lambda: p.file_pos == p.file_size and not p.reading)
+    with p.box:
+      p.find(False)
+    ok = await until(lambda: p.mark is not None and p.mark[2] == 6 and not p.reading)
+    check("Previous from the end: the match above, in the file", ok and numbers(p, p.mark[0])[1] == 2345, p.mark)
+    view(p, max(0, p.mark[0] - 10), p.mark[0] + 10)
+    with p.box:
+      p.find(True)
+    await user.should_see("'NEEDLE' not found below")
+    check("Next: none below, said so (the end of the file shown)", numbers(p, p.mark[0])[1] == 2345)
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
+def test_following_a_growing_log(check, core, small, tmp_path):
+  log = tmp_path / "growing.out"
+  a_log(log, n=100)
+  local_tab(core)
+  async def scenario(user, server):
+    panel, p = await opened(user, str(log), follow=True, at_end=True)
+    ok = await until(lambda: p.file_size is not None and not p.reading)
+    check("a followed log: at its end, following", ok and p.where == "end" and p.state.text == "following"
+          and p.follow_button.text == "Stop following", (p.where, p.state.text))
+    n = 100
+    for _ in range(8): # (about 100 kB appended, a part each time: the window stays bounded)
+      with open(log, "a") as out:
+        out.write("".join(f"line {i:06d} " + "x" * 7 + "." * 80 + "\n" for i in range(n + 1, n + 151)))
+      n += 150
+      await until(lambda: p.file_pos == log.stat().st_size, 5)
+    check("what is written comes, each second (sent as it comes)", p.file_pos == log.stat().st_size and numbers(p, len(p.lines) - 2) == (n, n),
+          (p.file_pos, log.stat().st_size, numbers(p, len(p.lines) - 2)))
+    from slurp import files
+    check("…the window stays bounded", p.file_pos - p.start_pos <= files.WINDOW + files.CHUNK and p.start_pos > 0, (p.start_pos, p.chunks))
+    panel.subtabs.set_value("jobs")
+    panel.show_subtab("jobs")
+    with open(log, "a") as out:
+      out.write("not shown yet\n")
+    await asyncio.sleep(2.5)
+    check("not while its subtab is not shown", "not shown yet" not in p.lines)
+    panel.subtabs.set_value(f"path {log}")
+    panel.show_subtab(f"path {log}")
+    ok = await until(lambda: "not shown yet" in p.lines)
+    check("…shown again: it comes", ok)
+    log.write_text("line 000001 anew\n")
+    ok = await until(lambda: p.lines[0] == "line 000001 anew" and p.start_pos == 0)
+    check("truncated (written anew): read again", ok and p.file_pos == log.stat().st_size, p.lines[:2])
+    p.toggle_follow()
+    check("Follow off: said", p.state.text == "not following" and p.follow_button.text == "Follow", p.state.text)
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
+def test_a_path_in_it_and_the_browser_asking(check, core, tmp_path):
+  (tmp_path / "run").mkdir()
+  (tmp_path / "run" / "result.txt").write_text("42\n")
+  out = tmp_path / "slurm-1.out"
+  out.write_text("starting\nwrote run/result.txt (ok)\ndone\n")
+  local_tab(core)
+  async def scenario(user, server):
+    panel, p = await opened(user, str(out))
+    await until(lambda: p.file_size is not None and not p.reading)
+    seq = p.seq
+    emit(p.area, "ready", {})
+    check("the browser (re)made the text: all of it sent again", p.seq == seq + 1)
+    emit(p.area, "word", {"row": 1, "col": 1}) # (on "wrote": no such file)
+    emit(p.area, "word", {"row": 1, "col": 10}) # (in run/result.txt: relative to the file's directory)
+    key = f"path {tmp_path}/run/result.txt"
+    ok = await until(lambda: key in panel.views and panel.views[key][2] is not None)
+    check("a click on a path in it: opened (relative to the file's directory), in its own subtab; a word that is no "
+          "path: nothing", ok and len(panel.views) == 2 and panel.views[key][2].lines[0] == "42", list(panel.views))
+  from test_pages import simulate
+  simulate(core, scenario)
