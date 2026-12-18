@@ -2642,7 +2642,7 @@ async def t_memory(app, pilot):
   calls = os.path.join(LAB, "srun_calls")
   if os.path.exists(calls): os.unlink(calls)
   js = await open_job(app, pilot, "9001")
-  js.query_one("#diagnostics").scroll_visible(); await pilot.pause(0.3)
+  js.query_one("#diagnostics").scroll_visible(animate=False); await pilot.pause(0.3)
   await pilot.click("#diagnostics")
   ok = await until(pilot, lambda: isinstance(app.screen, NodeChoiceScreen), 5)
   radios = [str(b.label) for b in app.screen.query("RadioButton")] if ok else []
@@ -2725,7 +2725,7 @@ async def t_memory_watch(app, pilot):
         bottom.strip() and tops.rstrip().endswith("█") and tops[0] == " " and "3.73 GiB" in lines[0] and ":" in lines[-1], lines)
   from slurp.ui.screens.diagnostics import DiagnosticsScreen, NodeChoiceScreen
   b = js.query_one("#diagnostics")
-  b.scroll_visible(); await pilot.pause(0.3)
+  b.scroll_visible(animate=False); await pilot.pause(0.3)
   await pilot.click("#diagnostics"); await until(pilot, lambda: isinstance(app.screen, NodeChoiceScreen), 5)
   await pilot.click("#nc-ok")
   ok = await until(pilot, lambda: len(w["samples"]) == 3, 30)
@@ -2887,7 +2887,7 @@ async def t_array_window(app, pilot):
   real_write = app._driver.write
   app._driver.write = lambda data: (writes.append(data), real_write(data))[1]
   button = next(b for b in scr.query(".arr-head Button") if b.parent.group == "FAILED (exit 2:0)")
-  button.scroll_visible(); await pilot.pause(0.2); await pilot.click(button); await pilot.pause(0.5)
+  button.scroll_visible(animate=False); await pilot.pause(0.2); await pilot.click(button); await pilot.pause(0.5)
   import base64
   osc = "\x1b]52;c;" + base64.b64encode(b"132,134,136,138,140").decode() + "\x07"
   check("Copy ids without a clipboard tool: sent to the terminal (OSC 52), a window with ways to get it by hand",
@@ -2902,13 +2902,13 @@ async def t_array_window(app, pilot):
   check("Save to a file", open(dlg.copied_file()).read() == "132,134,136,138,140\n" and any(dlg.copied_file() in m for _, m in notes(app)))
   await pilot.click("#copy-arrived"); await pilot.pause(0.3)
   check("It arrived: stored, the window closes", not isinstance(app.screen, CopyScreen) and load_config().get("copy") == "terminal")
-  button.scroll_visible(); await pilot.pause(0.2); await pilot.click(button); await pilot.pause(0.5)
+  button.scroll_visible(animate=False); await pilot.pause(0.2); await pilot.click(button); await pilot.pause(0.5)
   check("after that: only a notice", not isinstance(app.screen, CopyScreen) and any("through the terminal" in m for _, m in notes(app)))
   update_config(copy=None)
   clip = os.path.join(HERE, "clipbin")
   os.environ["PATH"] = clip + ":" + os.environ["PATH"]; os.environ["SSH_CONNECTION"] = "1.2.3.4 5 6.7.8.9 22"
   if os.path.exists(os.path.join(clip, "clipboard.txt")): os.unlink(os.path.join(clip, "clipboard.txt"))
-  button.scroll_visible(); await pilot.pause(0.2); await pilot.click(button); await pilot.pause(0.5)
+  button.scroll_visible(animate=False); await pilot.pause(0.2); await pilot.click(button); await pilot.pause(0.5)
   check("over SSH, pbcopy of the remote machine is not used", isinstance(app.screen, CopyScreen)
         and not os.path.exists(os.path.join(clip, "clipboard.txt")))
   await pilot.press("escape"); await pilot.pause(0.3)
@@ -2977,7 +2977,7 @@ async def t_array_window(app, pilot):
   # an id in By state opens the job window of its task
   group = next(g for g in scr.query(".arr-group") if g.query_one(".arr-head").group == "FAILED (exit 2:0)")
   ids = group.query_one(".arr-ids")
-  ids.scroll_visible(); await pilot.pause(0.3)
+  ids.scroll_visible(animate=False); await pilot.pause(0.3)
   text = str(ids.render()).split("\n")[0]
   await pilot.click(ids, offset=(text.index("134") + 1, 0))
   ok = await until(pilot, lambda: isinstance(app.screen, JobScreen), 10)
@@ -3014,7 +3014,7 @@ async def t_array_window(app, pilot):
   jinfo = rendered(js.query_one("#info").content)
   check("the job window: total node hours, so far for a running job", re.search(r"Node hours \(total\) +[0-9.]+ +\d+ nodes? × [0-9.]+ h +so far", jinfo), jinfo)
   views = len(app.cluster.view.views)
-  b.scroll_visible(); await pilot.pause(0.2); await pilot.click("#array-window")
+  b.scroll_visible(animate=False); await pilot.pause(0.2); await pilot.click("#array-window")
   ok = await until(pilot, lambda: isinstance(app.screen, ArrayScreen) and app.screen.groups, 20)
   check("it opens the window of its array, in a subtab of its own", ok and app.screen.array_id == "9500" and len(app.cluster.view.views) == views + 1
         and {g: len(i) for g, i in app.screen.groups.items()} == {"RUNNING": 4, "COMPLETED (exit 0:0)": 1, "PENDING (Priority)": 1},
@@ -3048,7 +3048,7 @@ async def t_array_window(app, pilot):
   ok = await until(pilot, lambda: isinstance(app.screen, JobScreen), 10)
   js3 = app.screen; views = len(app.cluster.view.views)
   await until(pilot, lambda: "(task " in rendered(js3.query_one("#info").content) and js3.query_one("#info").region.height > 3, 10)
-  js3.query_one("#info").scroll_visible(); await pilot.pause(0.3)
+  js3.query_one("#info").scroll_visible(animate=False); await pilot.pause(0.3)
   lines = rendered(js3.query_one("#info").content).split("\n")
   y = next((i for i, line in enumerate(lines) if "(task " in line), 0)
   await pilot.click("#info", offset=(lines[y].index("9500") + 1, y))
