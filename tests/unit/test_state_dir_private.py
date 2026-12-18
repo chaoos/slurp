@@ -98,7 +98,7 @@ def test_the_holders_errors(check, monkeypatch, tmp_path):
     def __init__(self, command, stdout=None, **kwargs):
       started.append(stdout.name)
   monkeypatch.setattr(holder.subprocess, "Popen", Popen)
-  monkeypatch.setattr(holder, "alive", lambda path: True)
+  monkeypatch.setattr(holder, "alive", lambda path, clean=True: True)
   sock = tmp_path / "sock"
   sock.write_text("")
   check("started", holder.start_holder(str(sock), []))
