@@ -6,6 +6,8 @@ version may need the helper of the same version).
 
 ## Unreleased
 
+## 0.10.0 (beta), 2026-12-18
+
 - **The web UI**: This slurp in your browser (`W`) and its web links open slurp as a web page, beside the terminal:
   both work at the same time, and so do several browsers, each with its own view (no lock screen). It has the tabs
   with their connections (Connect, the tab's login typed in the browser), the job list as the terminal's (each
@@ -273,6 +275,15 @@ version may need the helper of the same version).
   shared login node (hostnames, commands, paths, job ids). If it cannot be made so (a file of another user), slurp
   says so. So are its other logs (`holder.log`, `holder.err`, `links.log`) and their directory `~/.local/state/slurp`
   (0700; the folders above it that slurp makes too).
+- Diagnostics and the memory watch: GPU memory is that of all GPUs of the job's nodes, as `nvidia-smi` shows each GPU,
+  plotted and said first; the job's own processes follow only where any of their memory was found. The plot stayed at
+  0 while the GPUs were in use where the job's processes are not known (ParaStation's psslurm, as on JURECA) or not
+  read (AMD nodes). Measurements already recorded show the nodes' GPUs too.
+- Query current memory on AMD nodes reads the job's processes from `rocm-smi --showpids`' table: its `--csv` leaves
+  them out, so the job's processes counted 0.
+- Where Slurm lists no processes of a job (`scontrol listpids` empty, as with psslurm), its processes are those with
+  its `SLURM_JOB_ID` in their environment: the job window's CPU memory (it said *unavailable*) and the busiest
+  processes of the diagnostics are there again.
 
 ## 0.9.0 (beta), 2026-11-24
 
