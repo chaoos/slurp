@@ -3617,6 +3617,7 @@ async def t_ssh_setup(app, pilot):
   before = len(open(calls).read().splitlines()) if os.path.exists(calls) else 0
   dlg.query_one("#cluster-confirm").press()
   ok = await until(pilot, lambda: len(app.clusters) == n + 1 and app.cluster.connection is not None and app.cluster.connection.ready, 30)
+  check("…Add: the dialog closes", await until(pilot, lambda: dlg not in app.screen_stack, 5), [type(s).__name__ for s in app.screen_stack])
   cluster = app.cluster
   new = open(calls).read().splitlines()[before:] if os.path.exists(calls) else []
   master = next((l for l in new if " -M " in l), "")
@@ -3636,7 +3637,12 @@ async def t_ssh_setup(app, pilot):
   await until(pilot, lambda: app.screen.session.done, 10); await pilot.pause(0.5)
   await pilot.press("escape"); await pilot.pause(0.3)
   await pilot.press("escape"); await pilot.pause(0.3)
-  # a tab can be added unchecked, also one that does not work
+  # a tab can be added unchecked, also one that does not work (from the main screen: CI once had a + dialog still open
+  # here, the release run of 0.10.0; "…Add: the dialog closes" above says whether it was that one)
+  check("…Esc, Esc: back in the main screen", await until(pilot, lambda: isinstance(app.screen, MainScreen), 5),
+        [type(s).__name__ for s in app.screen_stack])
+  while not isinstance(app.screen, MainScreen) and len(app.screen_stack) > 1:
+    await pilot.press("escape"); await pilot.pause(0.2)
   await pilot.click("#cluster-add"); await until(pilot, lambda: isinstance(app.screen, AddClusterScreen), 5)
   app.screen.query_one("#cluster-destination").value = "no-such-host.invalid"
   app.screen.query_one("#cluster-confirm").press()
