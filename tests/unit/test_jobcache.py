@@ -74,3 +74,9 @@ def test_the_scripts_once(check, tmp_path, monkeypatch):
   d = ClusterSession("daint", "daint-alps"); jobcache.load(d)
   check("every queued task has it again", {jid: j.script for jid, j in d.jobs.items()} == {"7_1": script, "7_2": script, "7_3": None, "8": None},
         {jid: j.script for jid, j in d.jobs.items()})
+  data = json.load(open(jobcache.path_of(c)))
+  del data["scripts"]
+  data["jobs"][0]["script"] = script
+  json.dump(data, open(jobcache.path_of(c), "w"))
+  d = ClusterSession("daint", "daint-alps"); jobcache.load(d)
+  check("a list kept by a version before: the script in the job", d.jobs["7_1"].script == script and d.jobs["8"].script is None)

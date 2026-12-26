@@ -35,7 +35,9 @@ def job_from(data, scripts=None):
   p = data.get("progress")
   return Job(rec=dict(data["rec"]), steps=list(data.get("steps") or []), queued=bool(data.get("queued")),
              reason=data.get("reason") or "", command=data.get("command") or "", err=tuple(data.get("err") or (None, 0)),
-             script=(scripts or {}).get(script_id(data["rec"]["JobID"])) if data.get("queued") else None, annotated=True,
+             # (a list kept by a version before: the script in each job)
+             script=((scripts or {}).get(script_id(data["rec"]["JobID"])) or data.get("script")) if data.get("queued") else None,
+             annotated=True,
              progress=JobProgress(p["current"] if p.get("percent") else int(p["current"]), int(p["total"]), p.get("line") or "",
                                   percent=bool(p.get("percent"))) if p else None)
 

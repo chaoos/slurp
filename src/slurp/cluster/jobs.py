@@ -579,13 +579,16 @@ def fetch_scripts(jids):
   marker = f"==slurp-script-{os.urandom(6).hex()}=="
   results = run_many([["sh", "-c", SCRIPTS_COMMAND, marker, *(jid for _, jid in chunk)] for chunk in chunks]) if chunks else []
   for chunk, res in zip(chunks, results):
+    if res.returncode == 255:
+      log.warning(f"batch scripts of {len(chunk)} job{'s' if len(chunk) != 1 else ''} not read: {(res.stderr or '').strip()[:300]}")
+    down = "Unable to contact slurm controller" in (res.stderr or "")
     parts = res.stdout.split(marker)[1:] # ["\n<script>\n", " <exit code>\n", ...]
     answers = dict(zip((key for key, _ in chunk), zip(parts[::2], parts[1::2])))
     for key, _ in chunk:
       text, code = answers.get(key, ("", ""))
       if code.strip() == "0" and text[1:-1]:
         SCRIPTS[(tab, key)] = text[1:-1]
-      else:
+      elif key in answers and not down: # (no answer: asked for again after the next load)
         NO_SCRIPT[(tab, key)] = time.monotonic()
 
 def give_scripts(jobs):
