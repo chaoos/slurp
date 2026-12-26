@@ -6,6 +6,20 @@ version may need the helper of the same version).
 
 ## Unreleased
 
+- **Long job lists** (thousands of jobs, big arrays) load much faster and ask far less of Slurm:
+    - The batch scripts are no longer loaded with the list (one `scontrol` for each queued job). Those of your own jobs
+      are fetched when their row is in sight, once per array, and kept. Until then a queued job shows its `sbatch` line
+      and has no findings about its script; other users' jobs stay like that. See
+      [The job list](guide/job-list.md).
+    - The pending tasks of an array come from `squeue` in one line, and `sacct` is asked again only for the jobs its first
+      answer leaves out. Pending tasks now have their accounting too (their `sbatch` line, their log's path).
+    - The checks of the list take seconds instead of hours for very long lists, and a new load stops those of the load
+      before. The pending tasks of an array that differ only in their id are checked once: a path with the task's id in
+      it is looked up for the first of them (the job window checks its own task).
+    - Over SSH, big answers are read much faster, at most 20 commands of one request run at a time, and one that does not
+      answer in time no longer costs the others their results (error files were shown as missing, progress was gone).
+- The check G05 (each run in its own directory) no longer takes `> out_$SLURM_ARRAY_TASK_ID.txt` for a fixed file name.
+
 ## 0.10.0 (beta), 2026-12-18
 
 - **The web UI**: This slurp in your browser (`W`) and its web links open slurp as a web page, beside the terminal:

@@ -30,7 +30,7 @@ says the same, with the link).
 The session runs a shell on the cluster that the app sends its commands to:
 a reload (or opening a file, a directory, the job details) only sends lines
 into the open session and costs a round trip; no ssh process is started for
-it. Several commands can run at the same time, so a slow `sacct` does not hold
+it. Several commands can run at the same time (at most 20 of one request), so a slow `sacct` does not hold
 up browsing, and aborting one stops only that command. The login scripts of
 the cluster run once, when the session starts, and what they print is
 ignored. Interactive shells (Shell, node shells, GDB) open as extra channels
