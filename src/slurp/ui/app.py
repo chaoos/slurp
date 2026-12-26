@@ -2525,7 +2525,8 @@ class Slurp(TransfersTab, App):
       if cluster.checking is not this: # (a newer check runs)
         return
       cluster.checking = False # (on the UI thread, with the redraw: no moment with results but without them shown)
-      if cluster is self.cluster and cluster.loader is None and self.screen is self.main:
+      # (while a load runs too, until it has listed its jobs: it may be aborted, or fail)
+      if cluster is self.cluster and (cluster.loader is None or not cluster.listed) and self.screen is self.main:
         self.populate() # (also when the checks failed: no spinners left)
       else:
         cluster.stale_list = True # (drawn again when the job list is shown)
