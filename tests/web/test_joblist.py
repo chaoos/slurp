@@ -155,3 +155,29 @@ def test_custom_since_and_marks_the_filter_hides(check, core):
     marked = sorted(r["key"] for r in table.selected)
     check("a mark the filter hid stays marked", marked == ["8000"], marked)
   simulate(core, scenario)
+
+
+def test_the_scripts_of_the_rows_in_sight(check, core):
+  """The batch scripts that are not here yet: asked for the rows this page shows, not for the others; for all when what
+  is listed depends on them (only problems); none while the list loads"""
+  cluster = lab_tab()
+  cluster.jobs |= {j.jid: j for j in [job(str(n), "PENDING") for n in range(3000, 3300)]}
+  cluster.scriptless = {"9002": "9002", "100": "100_2", "3000": "3000", "3299": "3299"}
+  cluster.loader = object()
+  core.rows[1] = dict(core.rows[1], in_tui=True)
+  core.clusters[11] = cluster
+  asked = lambda: [set(c[2]) for c in core.calls if c[0] == "fetch_scripts"]
+  async def scenario(user, server):
+    await user.open("/")
+    await user.should_see("304 queued")
+    await asyncio.sleep(1.5)
+    check("while the list loads: none", asked() == [], asked())
+    cluster.loader = None
+    check("the rows at the top", await until(lambda: asked()) and asked()[0] == {"9002", "3299"}, asked())
+    emit(the_table(user), "virtualScroll", {"from": 250, "to": 304})
+    core.calls.clear()
+    check("scrolled down: those there (an array's row: the array)", await until(lambda: asked()) and asked()[-1] == {"3000", "100"}, asked())
+    cluster.scriptless.clear()
+    await asyncio.sleep(0.3); core.calls.clear(); await asyncio.sleep(1.5)
+    check("all here: nothing asked", asked() == [], asked())
+  simulate(core, scenario)

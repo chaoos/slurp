@@ -56,6 +56,9 @@ class FakeCore(FakeCheckCommands, FakeDiagnosticCommands, FakeActionCommands, Fa
   async def refresh_due(self, uid):
     self.calls.append(("refresh_due", uid))
 
+  async def fetch_scripts(self, uid, ids):
+    self.calls.append(("fetch_scripts", uid, ids))
+
   async def abort(self, uid):
     self.calls.append(("abort", uid))
     return "list"

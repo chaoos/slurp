@@ -156,6 +156,10 @@ class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands,
         self.app.reload_cluster(cluster)
     await self.call(self.on_tab, uid, due)
 
+  async def fetch_scripts(self, uid, ids):
+    """A view shows these jobs and arrays, whose batch scripts are not here (app.fetch_scripts)"""
+    await self.call(self.on_tab, uid, self.app.fetch_scripts, ids)
+
   async def abort(self, uid):
     """Abort the tab's load -> "files", "list" (app.abort_load), None"""
     return await self.call(self.on_tab, uid, self.app.abort_load)

@@ -145,6 +145,7 @@ class JobList:
     self.shown_rows = None
     self.shown_columns = None
     self.shown_at = time.time()
+    self.in_sight = (0, 60) # the rows this page shows (first, last): until it is scrolled, the first ones
     self.on_open = None # fn(row) when a row is opened (the job, the array)
     self.on_screen = True # its subtab and its tab are shown in this page (shown_changed)
     self.dirty = False    # it changed while hidden: drawn when it is shown again
@@ -207,6 +208,7 @@ class JobList:
     self.table.add_slot("header-cell", HEADER_CELL)
     self.table.on("sort", lambda e: self.sort_by(e.args))
     self.table.on("toggle", lambda e: self.toggle(e.args))
+    self.table.on("virtualScroll", self.scrolled, args=["from", "to"], throttle=0.3)
     self.table.on("rowClick", lambda e: self.opened(e.args[1] if len(e.args) > 1 else None))
     panel.view.hub.subscribe(self.client, self.uid, "jobs", lambda _: self.refresh())
     with self.box:
@@ -330,6 +332,26 @@ class JobList:
       from nicegui import background_tasks
       background_tasks.create(self.core.refresh_due(self.uid), name="job list refresh")
     theme.show_countdown(self.countdown, on, every, last, now, waits if due else None)
+
+    self.want_scripts(cluster)
+
+  def scrolled(self, e):
+    if isinstance(e.args, dict) and e.args.get("to") is not None:
+      self.in_sight = (int(e.args.get("from") or 0), int(e.args["to"]))
+
+  def want_scripts(self, cluster):
+    """The batch scripts of the rows in sight, where they are not here yet (they tell the job's command and are checked);
+    all of the user's while what is listed, or its order, depends on them"""
+    if not cluster.scriptless or cluster.loader is not None or not self.on_screen:
+      return
+    if self.problems or self.filter or self.sort[0] in ("cmd", "checks"):
+      ids = list(cluster.scriptless)
+    else:
+      first, last = self.in_sight
+      ids = [i for row in (self.shown_rows or [])[first:last + 1] if (i := joblist.script_id_of(row["key"])) in cluster.scriptless]
+    if ids:
+      from nicegui import background_tasks
+      background_tasks.create(self.core.fetch_scripts(self.uid, list(dict.fromkeys(ids))), name="batch scripts of the jobs shown")
 
   # ---- this browser's view of it
   def sort_by(self, key):

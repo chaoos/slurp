@@ -1,5 +1,6 @@
 """Slurm queries, the jobs of the job list, their progress and the estimates when they finish, array jobs"""
 
+import functools
 import getpass
 import os
 import re
@@ -328,7 +329,7 @@ class Job:
   err: tuple = (None, 0)                 # ("file"|"merged"|"missing"|None, size)
   progress: JobProgress | None = None      # latest n/N progress entry from a running job's output
   annotated: bool = True                 # False while command, error file and progress are still being read
-  script: str | None = None              # the batch script as submitted (queued jobs, fetched by annotate)
+  script: str | None = None              # the batch script as submitted (queued jobs, once it was needed: fetch_scripts)
   checks: list | None = None             # findings of the checks (None: not checked yet)
   category: str = ""                     # its category (categories.py), set when the list is drawn
 
@@ -453,26 +454,89 @@ def step_commands(job):
     cmds = [job.rec["SubmitLine"]]
   return cmds
 
-def command_of(job, cache):
+@functools.lru_cache(maxsize=256)
+def srun_lines(script):
+  return tuple(sl.srun_lines(script))
+
+def command_of(job):
   """srun line of the latest step, the job's own srun line, the srun lines of
-  the batch script of a queued job or the sbatch/salloc line"""
+  the batch script of a queued job (if it was fetched) or the sbatch/salloc line"""
   cmds = step_commands(job)
-  if not cmds and job.queued:
-    cmds = [expand_vars(line, job_vars(job)) for line in sl.srun_lines(batch_script(job.jid, cache))]
+  if not cmds and job.queued and job.script and (lines := srun_lines(job.script)):
+    env = job_vars(job)
+    cmds = [expand_vars(line, env) for line in lines]
   cmds = list(dict.fromkeys(cmds))
   if cmds:
     return cmds[-1] + (f"  [+{len(cmds)-1} more]" if len(cmds) > 1 else "")
   return job.rec["SubmitLine"]
 
-def batch_script(jid, cache=None):
+# ---- batch scripts: Slurm gives one per command, only to the job's owner (or an administrator), and only while the job
+# is known to the controller. So the job list does not ask for them; a view asks for those of the user's jobs it shows
+# (fetch_scripts), once for all tasks of an array and once for all time: a submitted script does not change.
+SCRIPTS = {}       # (tab, id of the job or array) -> its script
+NO_SCRIPT = {}     # (tab, id) -> when Slurm had none to give (time.monotonic())
+SCRIPT_AGAIN = 600 # s: until it is asked for one of those again
+SCRIPT_CHUNK = 20  # scripts per command: it asks for one after the other
+# (for each id: a marker, the script, the marker with scontrol's exit code)
+SCRIPTS_COMMAND = 'for j; do printf "%s\\n" "$0"; scontrol write batch_script "$j" -; printf "\\n%s %s\\n" "$0" "$?"; done'
+
+def script_id(jid):
+  return jid.split("_")[0] # (all tasks of an array share the script)
+
+def needs_script(job):
+  """Its script is what tells the job's command, and it is not here: queued, no srun step yet, not an salloc or srun"""
+  return job.queued and not job.script and not step_commands(job) and not (job.rec.get("SubmitLine") or "").startswith("salloc")
+
+def scriptless(jobs):
+  """(worker) The user's jobs whose script is not here -> {id of the job or array: id of a job to ask for}; without
+  those Slurm had none for lately"""
+  user, tab, now = current_user(), tab_name(), time.monotonic()
+  out = {}
+  for job in jobs:
+    if job.rec.get("User") == user and needs_script(job):
+      out.setdefault(script_id(job.jid), job.jid)
+  return {key: jid for key, jid in out.items() if now - NO_SCRIPT.get((tab, key), -SCRIPT_AGAIN) >= SCRIPT_AGAIN}
+
+def fetch_scripts(jids):
+  """(worker) Ask Slurm for the batch scripts of jobs (SCRIPTS, NO_SCRIPT), in one round trip and few commands"""
+  tab = tab_name()
+  wanted = {script_id(jid): jid for jid in jids if (tab, script_id(jid)) not in SCRIPTS}
+  ids = list(wanted.items())
+  chunks = [ids[i:i + SCRIPT_CHUNK] for i in range(0, len(ids), SCRIPT_CHUNK)]
+  marker = f"==slurp-script-{os.urandom(6).hex()}=="
+  results = run_many([["sh", "-c", SCRIPTS_COMMAND, marker, *(jid for _, jid in chunk)] for chunk in chunks]) if chunks else []
+  for chunk, res in zip(chunks, results):
+    parts = res.stdout.split(marker)[1:] # ["\n<script>\n", " <exit code>\n", ...]
+    answers = dict(zip((key for key, _ in chunk), zip(parts[::2], parts[1::2])))
+    for key, _ in chunk:
+      text, code = answers.get(key, ("", ""))
+      if code.strip() == "0" and text[1:-1]:
+        SCRIPTS[(tab, key)] = text[1:-1]
+      else:
+        NO_SCRIPT[(tab, key)] = time.monotonic()
+
+def give_scripts(jobs):
+  """The scripts that are here to the queued ones of jobs, with the command they tell -> the jobs that got one"""
+  tab, got = tab_name(), []
+  for job in jobs:
+    script = SCRIPTS.get((tab, script_id(job.jid))) if job.queued else None
+    if script and script != job.script:
+      job.script = script
+      job.command = command_of(job)
+      got.append(job)
+  return got
+
+def batch_script(jid):
   """Batch script as submitted, only available while the job is known to the controller"""
-  key = jid.split("_")[0] # all tasks of an array share the script
-  if cache is not None and key in cache:
-    return cache[key]
-  out = run(["scontrol", "write", "batch_script", jid, "-"]) if jid else ""
-  if cache is not None:
-    cache[key] = out
-  return out
+  if not jid:
+    return ""
+  key = (tab_name(), script_id(jid))
+  if key not in SCRIPTS:
+    out = run(["scontrol", "write", "batch_script", jid, "-"])
+    if not out:
+      return ""
+    SCRIPTS[key] = out
+  return SCRIPTS[key]
 
 def array_task_id(job):
   """Array task index from a selected Slurm array element ID (for example 12345_7)"""
@@ -873,15 +937,20 @@ def parse_progress_tails(chunks, results, marker):
 ERR_SIZES = {} # (tab, path) -> size of the error file of an ended job: it no longer changes, it is not asked again
 STAT_CHUNK = 200 # paths per stat command
 
-def annotate(jobs):
-  """Command, error file and progress of the jobs. On a remote cluster the sizes of the error files, the tails of
-  the output files and the batch scripts are fetched together, in one round trip."""
+def annotate(jobs, scripts="all"):
+  """Command, error file and progress of the jobs; on a remote cluster the sizes of the error files and the tails of the
+  output files are fetched together, in one round trip. scripts: fetch the batch scripts of "all" the jobs that need
+  one (a job that is opened), of the user's "own", or of none (None: the job list, see fetch_scripts). What cannot be
+  asked (a command that failed) stays as it is."""
   guess_array_progress(jobs) # progress files of array tasks, from the pattern of their array
+  if scripts:
+    fetch_scripts(list(scriptless(jobs).values()) if scripts == "own" else [job.jid for job in jobs if needs_script(job)])
+  give_scripts(jobs)
+  for job in jobs:
+    job.script = job.script if job.queued else None
+    job.command = command_of(job)
   if conn() is None:
-    cache = {}
     for job in jobs:
-      job.command = command_of(job, cache)
-      job.script = cache.get(job.jid.split("_")[0]) if job.queued else None
       job.err = err_status(job)
       job.progress = record_progress(job, output_progress(progress_path(job), job=job)) if job.running else None
       job.annotated = True
@@ -892,30 +961,31 @@ def annotate(jobs):
   sizes = {p: ERR_SIZES[(tab, p)] for p in ended if (tab, p) in ERR_SIZES}
   err_paths = sorted({p for job in jobs if err_status(job, {})[0] == "missing" and (p := job.stderr_path())} - set(sizes))
   out_paths = sorted({p for job in jobs if job.running and (p := progress_path(job))})
-  scripts = sorted({job.jid.split("_")[0]: job.jid for job in jobs if job.queued and not step_commands(job)}.items())
   chunks = [err_paths[i:i + STAT_CHUNK] for i in range(0, len(err_paths), STAT_CHUNK)]
   out_chunks, progress_cmds, marker = progress_tails(out_paths)
-  cmds = ([["stat", "-L", "-c", "%s|%n", "--", *chunk] for chunk in chunks] + progress_cmds +
-          [["scontrol", "write", "batch_script", jid, "-"] for _, jid in scripts])
+  cmds = [["stat", "-L", "-c", "%s|%n", "--", *chunk] for chunk in chunks] + progress_cmds
   results = run_many(cmds) if cmds else [] # (all in one round trip)
-  for p in err_paths:
-    sizes[p] = None
-  for res in results[:len(chunks)]: # (stat says on stderr what it cannot read, and reports the others)
+  unknown = set() # (error files nobody could look at)
+  for chunk, res in zip(chunks, results): # (stat says on stderr what it cannot read, and reports the others)
+    if res.returncode not in (0, 1):
+      unknown.update(chunk)
+      continue
+    sizes.update(dict.fromkeys(chunk))
     for line in res.stdout.splitlines():
       size, _, path = line.partition("|")
       if path in sizes and size.isdigit():
         sizes[path] = int(size)
   for p in ended & set(err_paths):
-    if sizes[p] is not None:
+    if sizes.get(p) is not None:
       ERR_SIZES[(tab, p)] = sizes[p]
-  results = results[len(chunks):]
-  tails = parse_progress_tails(out_chunks, results[:len(progress_cmds)], marker)
-  cache = {key: res.stdout for (key, _), res in zip(scripts, results[len(progress_cmds):])}
+  tails = parse_progress_tails(out_chunks, results[len(chunks):], marker)
   for job in jobs:
-    job.command = command_of(job, cache)
-    job.script = cache.get(job.jid.split("_")[0]) if job.queued else None
-    job.err = err_status(job, sizes)
-    path = progress_path(job)
-    job.progress = record_progress(job, output_progress(path, tails.get(path), job=job)) if job.running and tails.get(path) is not None else None
+    if job.stderr_path() not in unknown:
+      job.err = err_status(job, sizes)
+    path = progress_path(job) if job.running else None
+    if path in tails:
+      job.progress = record_progress(job, output_progress(path, tails[path], job=job))
+    elif path is None:
+      job.progress = None
     job.annotated = True
   return jobs

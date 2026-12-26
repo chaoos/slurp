@@ -87,6 +87,8 @@ class ClusterState:
   categories: object | None = None     # categories.Store of its Slurm cluster (None: not read yet)
   slurm_cluster: str | None = None     # Slurm's name of the cluster (ClusterName; the categories are kept by it)
   from_cache: bool = False             # the job list is the one kept from an earlier load (jobcache.py), not loaded now
+  scriptless: dict = field(default_factory=dict) # the user's queued jobs whose batch script is not here yet (jobs.scriptless)
+  script_worker: object | None = None  # fetches those a view shows (one at a time)
   slurm_found: bool = False            # squeue was found on the machine of the tab (it is not looked for again)
   no_slurm: bool = False               # the last load found no Slurm there: the job list says so
   pending_categories: list = field(default_factory=list) # changes to the categories made while the cluster could not

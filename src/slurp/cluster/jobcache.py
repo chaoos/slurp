@@ -2,8 +2,9 @@
 reached, a start shows the list at once (marked as possibly outdated) until the cluster answers.
 
 ~/.cache/slurp/joblists/<tab>.json (only for the user): the jobs as Slurm last reported them (accounting, steps, the
-command, the error file), when, the finished-since and scope of that load; the categories of the cluster as they were
-then, and the changes to them made while the cluster could not be reached (written to it with the next load)."""
+command, the error file; the batch scripts that were fetched), when, the finished-since and scope of that load; the
+categories of the cluster as they were then, and the changes to them made while the cluster could not be reached
+(written to it with the next load)."""
 
 import json
 import os
@@ -11,7 +12,7 @@ import re
 import tempfile
 import time
 
-from .jobs import Job, JobProgress
+from .jobs import Job, JobProgress, script_id
 from ..state import log
 
 VERSION = 1
@@ -26,15 +27,15 @@ def path_of(cluster):
 def job_data(job):
   progress = job.progress
   return {"rec": job.rec, "steps": job.steps, "queued": job.queued, "reason": job.reason, "command": job.command,
-          "err": list(job.err), "script": job.script,
+          "err": list(job.err),
           "progress": None if progress is None else {"current": progress.current, "total": progress.total, "line": progress.line,
                                                    "percent": progress.percent}}
 
-def job_from(data):
+def job_from(data, scripts=None):
   p = data.get("progress")
   return Job(rec=dict(data["rec"]), steps=list(data.get("steps") or []), queued=bool(data.get("queued")),
              reason=data.get("reason") or "", command=data.get("command") or "", err=tuple(data.get("err") or (None, 0)),
-             script=data.get("script"), annotated=True,
+             script=(scripts or {}).get(script_id(data["rec"]["JobID"])) if data.get("queued") else None, annotated=True,
              progress=JobProgress(p["current"] if p.get("percent") else int(p["current"]), int(p["total"]), p.get("line") or "",
                                   percent=bool(p.get("percent"))) if p else None)
 
@@ -47,6 +48,7 @@ def save(cluster, jobs=None):
           "scope": cluster.scope, "slurm_cluster": cluster.slurm_cluster,
           "categories": cluster.categories.to_data() if cluster.categories is not None else None,
           "pending": cluster.pending_categories,
+          "scripts": {script_id(j.jid): j.script for j in jobs if j.script}, # (once for all tasks of an array)
           "jobs": [job_data(j) for j in jobs]}
   path = path_of(cluster)
   try:
@@ -92,7 +94,8 @@ def load(cluster):
   if not isinstance(data, dict) or data.get("version") != VERSION:
     return False
   try:
-    jobs = [job_from(j) for j in data.get("jobs") or []]
+    scripts = data.get("scripts") or {}
+    jobs = [job_from(j, scripts) for j in data.get("jobs") or []]
   except (KeyError, TypeError, ValueError) as e:
     log.warning(f"the kept job list of {cluster.name} is not usable: {e}")
     return False

@@ -59,3 +59,18 @@ def test_jobcache(check, tmp_path, monkeypatch):
   try: cat.apply_op(store, ["__init__", "x"]); refused = False
   except ValueError: refused = True
   check("only the known changes (a kept file cannot call anything else)", refused)
+
+
+def test_the_scripts_once(check, tmp_path, monkeypatch):
+  """The batch scripts that were fetched are kept: once for all the tasks of an array"""
+  monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+  script = "#!/bin/bash\nsrun ./a\n"
+  def job(jid, queued=True, script=None):
+    return Job(dict.fromkeys(SACCT_FIELDS, "") | {"JobID": jid, "State": "PENDING"}, queued=queued, script=script)
+  c = ClusterSession("daint", "daint-alps")
+  c.jobs = {j.jid: j for j in (job("7_1", script=script), job("7_2", script=script), job("7_3", queued=False), job("8"))}
+  jobcache.save(c)
+  check("once in the file", open(jobcache.path_of(c)).read().count("srun ./a") == 1)
+  d = ClusterSession("daint", "daint-alps"); jobcache.load(d)
+  check("every queued task has it again", {jid: j.script for jid, j in d.jobs.items()} == {"7_1": script, "7_2": script, "7_3": None, "8": None},
+        {jid: j.script for jid, j in d.jobs.items()})

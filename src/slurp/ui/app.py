@@ -31,7 +31,8 @@ from ..cluster.remote import (
   command_exists, connection_health, CURRENT, fs_isdir, fs_isfile, HEALTH_STYLES, in_background, RemoteSSH, run, scheduler_of, start_worker
 )
 from ..cluster.jobs import (
-  annotate, array_task_id, collapse_arrays, COLLAPSE_MIN, fmt_time, is_time, load_jobs, progress_for_job, slurm_accounts
+  annotate, array_task_id, collapse_arrays, COLLAPSE_MIN, fetch_scripts, fmt_time, give_scripts, is_time, load_jobs, progress_for_job,
+  script_id, scriptless, slurm_accounts
 )
 from ..cluster.details import current_memory_usage, MEMORY, record_memory
 from ..cluster.paths import job_vars
@@ -1232,6 +1233,8 @@ class Slurp(TransfersTab, App):
     if self.spinner_frame % 4 == 0: # (each second) the countdown of a web link that ends, and its warning
       self.show_web_timer()
       self.show_refresh_timer()
+      if self.screen is self.main:
+        self.fetch_scripts(self.cluster, self.shown_scriptless())
       for button in self.screen.query("#update").results(Button): # (a newer slurp: in the title bar)
         button.display = bool(self.new_version)
         if self.new_version and str(button.label) != f"⬆ slurp {self.new_version}":
@@ -2291,12 +2294,14 @@ class Slurp(TransfersTab, App):
         old = known.get(job.jid)
         if old is not None and old.annotated: # (not one of a load replaced before its files were read)
           job.command, job.err = old.command, old.err
+          job.script = old.script if job.queued else None
           job.progress = old.progress if job.running else None
           job.checks = old.checks
         else:
           job.annotated = False
       self.call_from_thread(self.jobs_listed, cluster, worker, jobs, since, accounts)
-      annotate(jobs)
+      annotate(jobs, scripts=None)
+      cluster.scriptless = scriptless(jobs)
     finally:
       self.call_from_thread(self.jobs_loaded, cluster, worker, jobs, since, accounts)
 
@@ -2528,6 +2533,68 @@ class Slurp(TransfersTab, App):
     scheduler_of(self).cancel_group(group)
     in_background(self, work, done, group=group, name="checking the jobs",
                   connection=cluster.connection if cluster.destination else None)
+
+  # ---- the batch scripts of the jobs shown
+  SCRIPTS_AT_ONCE = 60 # of one fetch
+
+  def shown_scriptless(self):
+    """(on the main screen) The jobs and arrays whose batch script the job list needs: those in sight; all of the user's
+    while what is listed, or its order, depends on it (only problems, a filter, sorted by the command or the checks)"""
+    cluster = self.cluster
+    if not cluster.scriptless:
+      return []
+    if self.problems_only or self.job_filter or self.sort_column in ("cmd", "checks"):
+      return list(cluster.scriptless)
+    table = self.main.query_one("#jobs", ClickTable)
+    first = int(table.scroll_y)
+    keys = [table.coordinate_to_cell_key(Coordinate(row, 0)).row_key.value
+            for row in range(first, min(first + table.size.height, table.row_count))]
+    return list(dict.fromkeys(joblist.script_id_of(key) for key in keys))
+
+  def fetch_scripts(self, cluster, ids):
+    """The batch scripts of the jobs and arrays (ids) a view shows, if they are not here: fetched for all views, then the
+    command and the checks of these jobs. One fetch at a time per tab, none while the list loads: the view asks again."""
+    wanted = [i for i in ids if i in cluster.scriptless][:self.SCRIPTS_AT_ONCE]
+    if not wanted or cluster.loader is not None or self.offline(cluster) or cluster.script_worker is not None and cluster.script_worker.is_running:
+      return
+    asked, missing = {i: cluster.scriptless[i] for i in wanted}, cluster.scriptless
+    def work():
+      fetch_scripts(list(asked.values()))
+      jobs = list(cluster.jobs.values())
+      got = give_scripts([job for job in jobs if job.queued and script_id(job.jid) in asked])
+      where = {job.rec.get("WorkDir") for job in got}
+      check_jobs(got, others=[job for job in jobs if job.queued and job.rec.get("WorkDir") in where])
+      return got
+    def done(got):
+      if cluster.scriptless is missing: # (else a load made it anew: what it still names is asked for again, from here)
+        for i in asked:
+          missing.pop(i, None)
+      if not got:
+        return
+      if cluster is self.cluster and self.screen is self.main:
+        self.show_scripts(cluster, asked)
+      else:
+        cluster.stale_list = True
+      self.jobs_changed(cluster)
+    cluster.script_worker = in_background(self, work, done, group=f"scripts-{cluster.uid}", name="reading the batch scripts",
+                                          connection=cluster.connection if cluster.destination else None)
+
+  def show_scripts(self, cluster, ids):
+    """The scripts of these jobs and arrays came: their cells (the list keeps its place), or the list anew where they
+    decide what it shows"""
+    if self.problems_only or self.job_filter or self.sort_column in ("cmd", "checks"):
+      self.populate()
+      return
+    table = self.main.query_one("#jobs", ClickTable)
+    tasks = {}
+    for job in cluster.jobs.values():
+      if script_id(job.jid) in ids:
+        tasks.setdefault("group|" + script_id(job.jid), []).append(job)
+        tasks[job.jid] = [job]
+    for key, jobs in tasks.items():
+      if key in table.rows:
+        table.update_cell(key, "cmd", jobs[0].command[:150], update_width=True)
+        table.update_cell(key, "checks", checks_cell([f for job in jobs for f in (job.checks or [])]))
 
   def action_options(self):
     """Options: the settings in config.json"""
