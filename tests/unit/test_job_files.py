@@ -106,9 +106,10 @@ def test_no_answer_is_not_none(check, lab):
   check("still missing", J.scriptless(jobs) == {"7": "7_1", "8": "8"} and J.NO_SCRIPT == {}, J.NO_SCRIPT)
   lab.down = set()
   answer = lab.answer
-  lab.answer = lambda argv: (0, f"{argv[3]}\n\n{argv[3]} 1\n" * 2, "scontrol: error: Unable to contact slurm controller (connect failure)")
-  J.fetch_scripts(J.scriptless(jobs).values())
-  check("the controller is down: the same", len(J.scriptless(jobs)) == 2, J.NO_SCRIPT)
+  for said in ("Unable to contact slurm controller (connect failure)", "job script retrieval failed: Socket timed out on send/recv operation"):
+    lab.answer = lambda argv: (0, f"{argv[3]}\n\n{argv[3]} 1\n" * 2, f"scontrol: error: {said}")
+    J.fetch_scripts(J.scriptless(jobs).values())
+    check(f"{said[:25]}…: the same", len(J.scriptless(jobs)) == 2, J.NO_SCRIPT)
   lab.answer = answer
   J.fetch_scripts(J.scriptless(jobs).values())
   check("then: the one there is, and that there is none of the other", ("lab", "7") in J.SCRIPTS and J.scriptless(jobs) == {"7": "7_1"}, J.scriptless(jobs))

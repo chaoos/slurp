@@ -57,7 +57,7 @@ class Slurm:
     ids = argv[argv.index("-j") + 1].split(",") if "-j" in argv else None
     jobs = [(jid, r) for jid, r in self.jobs.items() if ids is None or jid in ids or jid.partition("_")[0] in ids]
     if argv[0] == "squeue":
-      queued = [(jid, r) for jid, r in jobs if r["State"] in ("PENDING", "RUNNING")]
+      queued = [(jid, r) for jid, r in jobs if r["State"] in ("PENDING", "RUNNING", "SPECIAL_EXIT")]
       return "".join("|".join(str(r[k]) for k in J.SQUEUE_FIELDS) + "\n" for r in self.rows(queued, "-r" in argv))
     if ids is not None:
       jobs = [(jid, r) for jid, r in jobs if r["State"] != "PENDING" or jid.partition("_")[0] in ids]
@@ -70,7 +70,7 @@ class Slurm:
     out = []
     for r in self.rows(kept):
       out.append(r)
-      if "-X" not in argv and r["State"] != "PENDING":
+      if "-X" not in argv and r["State"] not in ("PENDING", "SPECIAL_EXIT"):
         steps = [("batch", ""), ("0", "srun ./first")] + ([("1", "srun ./second")] if r["Start"] < "2026-11-05" else [])
         out += [dict(r, JobID=f"{r['JobID']}.{n}", SubmitLine=line, JobName=f"step{n}") for n, line in steps
                 if n != "0" or ids is not None or r["Start"] >= since] # (a step that ended before -S: left out)
@@ -152,7 +152,7 @@ def test_tasks_not_named_in_full(check, slurm):
   check("asked for one by one: all there", sorted(jobs) == sorted(f"5_{t}" for t in range(1, 100, 7)), sorted(jobs))
 
 
-def test_no_accounting(check, slurm):
+def test_no_accounting(check, slurm, monkeypatch):
   slurm.add("1", "RUNNING", start="2026-11-12T10:00:00")
   slurm.add("7_1"); slurm.add("7_2")
   slurm.down = {"sacct": 1}
@@ -161,6 +161,17 @@ def test_no_accounting(check, slurm):
   slurm.down = {"sacct": 255}
   with pytest.raises(RuntimeError, match="sacct failed: no answer"): # (else the jobs that finished would leave the list)
     J.load_jobs(SINCE)
+  monkeypatch.setattr(J, "conn", lambda: None) # (slurp on the login node)
+  for why, stays in (("Command '['sacct', …]' timed out after 300 seconds", True), ("[Errno 2] No such file or directory: 'sacct'", False)):
+    monkeypatch.setattr(J, "run_many", lambda cmds, timeout=60: [subprocess.CompletedProcess(c, 255 * (c[0] == "sacct"), "" if c[0] == "sacct" else
+                                                                                            slurm.answer(c), why) for c in cmds])
+    try:
+      listed = len(J.load_jobs(SINCE))
+    except RuntimeError:
+      listed = None
+    check(f"here: {why[:12]}…", listed == (None if stays else 3), listed)
+  monkeypatch.undo()
+  monkeypatch.setattr(J, "conn", lambda: slurm); monkeypatch.setattr("slurp.cluster.remote.conn", lambda: slurm)
   check("only queued jobs asked for: the queue", len(J.load_jobs(None)) == 3)
   slurm.down = {"squeue": 1}
   with pytest.raises(RuntimeError, match="squeue failed"):
@@ -175,6 +186,11 @@ def test_requeued(check, slurm):
     slurm.add(jid, reason="BeginTime", eligible=False)
   slurm.jobs["7"]["eligible"] = True
   slurm.add("6_2")
+  slurm.add("8", "SPECIAL_EXIT", start="N/A", eligible=False)
+  slurm.before["8"] = dict(slurm.jobs["5"], JobID="8", State="FAILED", End="2026-11-12T11:00:00")
+  held = by_id(J.load_jobs(SINCE)).get("8")
+  check("one held after a requeue: no steps of the run before", held is not None and held.queued and not held.steps, held)
+  del slurm.jobs["8"], slurm.before["8"]
   jobs = by_id(J.load_jobs(SINCE))
   check("all wait", {j.state for j in jobs.values()} == {"PENDING"} and sorted(jobs) == ["5", "6_1", "6_2", "7"], sorted(jobs))
   check("nothing of the run before", all(j.rec["Elapsed"] == "00:00:00" and j.rec["End"] == "Unknown" and not j.steps for j in jobs.values()),

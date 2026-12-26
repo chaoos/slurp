@@ -441,7 +441,8 @@ def ask_accounting(ids, *args):
 def of_this_run(rows, queued):
   """sacct's rows without those of the run before of a job that was requeued and waits again: sacct -S leaves out its new
   record until it is eligible, and has the old one (when it ended, its steps) instead"""
-  old = {row["JobID"] for row in rows if is_time(row["End"]) and queued.get(row["JobID"], {}).get("State") == "PENDING"}
+  waits = ("PENDING", "SPECIAL_EXIT", "REQUEUE_HOLD") # (scontrol requeuehold: squeue says so while it is held)
+  old = {row["JobID"] for row in rows if is_time(row["End"]) and queued.get(row["JobID"], {}).get("State") in waits}
   return [row for row in rows if row["JobID"].partition(".")[0] not in old] if old else rows
 
 def missing_accounting(queued, known, since):
@@ -477,7 +478,7 @@ def load_jobs(since, scope="me", accounts=(), jids=None):
       log.warning(f"{brief(cmd)} ... failed: {(res.stderr or '').strip()[:300]}")
   if results[0].returncode and not jids:
     raise RuntimeError(f"squeue failed: {(results[0].stderr or '').strip()[:300]}")
-  if len(results) > 1 and results[1].returncode == 255 and conn() is not None:
+  if len(results) > 1 and results[1].returncode == 255 and (conn() is not None or "timed out" in (results[1].stderr or "")):
     # (no answer in time: the list as it was is better than one without the jobs that finished. A sacct that fails, on a
     # cluster without accounting: the queue alone)
     raise RuntimeError(f"sacct failed: {(results[1].stderr or '').strip()[:300]}")
@@ -581,7 +582,7 @@ def fetch_scripts(jids):
   for chunk, res in zip(chunks, results):
     if res.returncode == 255:
       log.warning(f"batch scripts of {len(chunk)} job{'s' if len(chunk) != 1 else ''} not read: {(res.stderr or '').strip()[:300]}")
-    down = "Unable to contact slurm controller" in (res.stderr or "")
+    down = re.search(r"unable to contact|timed out|zero bytes|communication|connection", res.stderr or "", re.I)
     parts = res.stdout.split(marker)[1:] # ["\n<script>\n", " <exit code>\n", ...]
     answers = dict(zip((key for key, _ in chunk), zip(parts[::2], parts[1::2])))
     for key, _ in chunk:
