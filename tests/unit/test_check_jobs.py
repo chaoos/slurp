@@ -8,7 +8,7 @@ import time
 import pytest
 
 from slurp.checks import engine
-from slurp.checks.rules import fixed_outputs
+from slurp.checks.rules import fixed_outputs, JobIndex
 from slurp.cluster import remote
 from slurp.cluster.jobs import Job, SACCT_FIELDS
 
@@ -104,6 +104,37 @@ def test_what_is_at_a_path_of_one_task(check, monkeypatch):
   check("looked up once", not any("run_2" in r for r in asked), asked)
 
 
+def test_many_arrays_with_paths_of_their_tasks(check, monkeypatch):
+  """(each array copied what was found at the paths of all of them)"""
+  monkeypatch.setattr(engine, "run_probe", lambda requests: {r: engine.PathInfo(True, True, True, True) for r in requests})
+  def spent(arrays):
+    jobs = [job(f"{a}_{t}", WorkDir=f"/w/{a}", script="#!/bin/bash\n#SBATCH -o %a.out\n./a\n") for a in range(arrays) for t in (1, 2)]
+    t = time.process_time()
+    engine.check_jobs(jobs)
+    return time.process_time() - t
+  spent(100)
+  few, many = spent(500), spent(4000)
+  check("eight times the arrays: about eight times the time", many < 14 * few, (few, many))
+
+
+def test_compared_again(check, monkeypatch):
+  """A script came that writes a file the script of another job writes: that one is told too, and only it is looked at"""
+  script = "#!/bin/bash\n./a > {}\n"
+  jobs = [job(str(n), script=script.format("done.txt"), SubmitLine=f"sbatch {n}.sh") for n in range(300)] + [job("400", script=script.format("x.txt")), job("401"), job("402")]
+  engine.check_jobs(jobs)
+  kept = [f.rule.id for f in jobs[300].checks]
+  jobs[301].script, jobs[302].script = script.format("x.txt"), script.format("done.txt")
+  engine.check_jobs(new := jobs[301:], others=(index := JobIndex(jobs)))
+  asked = []
+  monkeypatch.setattr(engine, "run_rules", lambda ctx, only=None, real=engine.run_rules: (asked.append(ctx.job.jid), real(ctx, only))[1])
+  told = engine.compare_again(new, index)
+  check("of 301 that write one of the files: the one that did not know", [j.jid for j in told] == asked == ["400"], asked)
+  check("told, beside what was found before", said(jobs[300], "G05") == ["job 401 writes the same file: x.txt (in /w)"]
+        and [f.rule.id for f in jobs[300].checks if f.rule.id != "G05"] == kept, [f.rule.id for f in jobs[300].checks])
+  monkeypatch.setattr(engine, "muted_rules", lambda: {"G05"})
+  check("a muted rule: nothing to do", engine.compare_again(new, index) == [])
+
+
 def test_a_long_list(check):
   """(B11 and G18 compared each of the jobs with all: 20,000 jobs took minutes)"""
   jobs = [job(f"{n // 2000}_{n % 2000}", StdOut="s-%j.out") for n in range(20_000)] + [job(str(50_000 + n), JobName=str(n)) for n in range(3000)]
@@ -140,5 +171,6 @@ def test_a_name_with_a_variable_is_no_fixed_one(check):
   check("fixed names", files("./a > r.txt 2>>/x/e.log; ./b >c") == ["/w/c", "/w/r.txt", "/x/e.log"], files("./a > r.txt 2>>/x/e.log; ./b >c"))
   check("one before a } or the end of `…`", files("awk '{print $1 > \"res.txt\"}' in; x=`./a > l1`; y=`./b > l2`") == ['/w/"res.txt"', "/w/l1", "/w/l2"],
         files("awk '{print $1 > \"res.txt\"}' in; x=`./a > l1`; y=`./b > l2`"))
+  check("no format of Python", files('python -c \'print(f"{name:>10} {v + 1:>8.3f} {w:_>9}")\'; { :>x; }') == ["/w/x"], files('python -c \'print(f"{name:>10} {v + 1:>8.3f} {w:_>9}")\'; { :>x; }'))
   check("one that goes on with a variable: another file for each job", not files("./a > out_$SLURM_ARRAY_TASK_ID.txt; ./b > run_${SLURM_JOB_ID}/x > t`date`"),
         files("./a > out_$SLURM_ARRAY_TASK_ID.txt; ./b > run_${SLURM_JOB_ID}/x > t`date`"))

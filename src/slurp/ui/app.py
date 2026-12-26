@@ -58,8 +58,8 @@ from .screens.script import ScriptScreen # (registers the view of batch scripts)
 from .transfers_tab import CLUSTER_ACTIONS, TransfersTab
 from .workers import call_from_thread
 from ..links import mounts
-from ..checks.engine import check_jobs
-from ..checks.rules import fixed_outputs
+from ..checks.engine import check_jobs, compare_again
+from ..checks.rules import JobIndex
 from .. import joblist
 from .. import connview as CV, linkview as LV, sshform as SF
 from ..joblist import job_has_problems # noqa: F401 (also the TUI's)
@@ -1237,6 +1237,9 @@ class Slurp(TransfersTab, App):
       self.show_refresh_timer()
       if self.screen is self.main:
         self.fetch_scripts(self.cluster, self.shown_scriptless())
+      for cluster in self.clusters: # (whether or not the view that asked for them still does)
+        if cluster.scripts_came and now - cluster.scripts_shown >= self.SCRIPTS_REDRAW:
+          self.show_came(cluster)
       for button in self.screen.query("#update").results(Button): # (a newer slurp: in the title bar)
         button.display = bool(self.new_version)
         if self.new_version and str(button.label) != f"⬆ slurp {self.new_version}":
@@ -2301,7 +2304,7 @@ class Slurp(TransfersTab, App):
           job.checks = old.checks
         else:
           job.annotated = False
-      self.call_from_thread(self.jobs_listed, cluster, worker, jobs, since, accounts)
+      self.call_from_thread(self.jobs_listed, cluster, worker, jobs, since, accounts, scriptless(jobs))
       annotate(jobs, scripts=None)
       cluster.scriptless = scriptless(jobs)
     finally:
@@ -2386,7 +2389,7 @@ class Slurp(TransfersTab, App):
                   ": it may be outdated, the current one did not load (r: reload) · "), style="bold yellow")
     return None
 
-  def jobs_listed(self, cluster, worker, jobs, since, accounts):
+  def jobs_listed(self, cluster, worker, jobs, since, accounts, missing):
     """The jobs from Slurm, before their files are read"""
     if accounts is not None and cluster.accounts is None:
       cluster.accounts = accounts
@@ -2397,6 +2400,7 @@ class Slurp(TransfersTab, App):
     cluster.jobs = {job.jid: job for job in jobs}
     cluster.since, cluster.loaded, cluster.updated = since, True, datetime.now()
     cluster.listed, cluster.from_cache = True, False
+    cluster.scriptless = missing # (also if the load is aborted from here on)
     if cluster is self.cluster:
       self.populate()
     self.jobs_changed(cluster)
@@ -2570,31 +2574,30 @@ class Slurp(TransfersTab, App):
         return set()
       jobs = list(listed.values())
       got = give_scripts([job for job in jobs if job.queued and script_id(job.jid) in asked])
-      where, given = {job.rec.get("WorkDir") for job in got}, {id(job) for job in got}
-      others = [job for job in jobs if job.queued and job.rec.get("WorkDir") in where]
-      # (also those that write a file one of them writes: both are told)
-      files = {(job.rec.get("WorkDir"), path) for job in got for path in fixed_outputs(job)}
-      got += [job for job in others if id(job) not in given and any((job.rec.get("WorkDir"), path) in files for path in fixed_outputs(job))]
+      where = {job.rec.get("WorkDir") for job in got}
+      others = JobIndex(job for job in jobs if job.queued and job.rec.get("WorkDir") in where)
       check_jobs(got, others=others)
-      return {script_id(job.jid) for job in got}
+      return {script_id(job.jid) for job in got + compare_again(got, others)}
     def done(got):
       if cluster.scriptless is missing: # (else a load made it anew: what it still names is asked for again, from here)
         for i in asked:
           missing.pop(i, None)
       cluster.scripts_came |= got or set()
-      if not cluster.scripts_came:
-        return
-      if len(wanted) > len(asked) and time.monotonic() - cluster.scripts_shown < self.SCRIPTS_REDRAW:
-        cluster.stale_list = True # (more come; each time the views draw the whole list)
-        return
-      came, cluster.scripts_came, cluster.scripts_shown = cluster.scripts_came, set(), time.monotonic()
-      if cluster is self.cluster and self.screen is self.main:
-        self.show_scripts(cluster, came)
-      else:
-        cluster.stale_list = True
-      self.jobs_changed(cluster)
+      if len(wanted) <= len(asked): # (else more come, and each time the views draw the whole list: tick shows them)
+        self.show_came(cluster)
     cluster.script_worker = in_background(self, work, done, group=f"scripts-{cluster.uid}", name="reading the batch scripts",
                                           connection=cluster.connection if cluster.destination else None)
+
+  def show_came(self, cluster):
+    """The views show the scripts that came"""
+    if not cluster.scripts_came:
+      return
+    came, cluster.scripts_came, cluster.scripts_shown = cluster.scripts_came, set(), time.monotonic()
+    if cluster is self.cluster and self.screen is self.main:
+      self.show_scripts(cluster, came)
+    else:
+      cluster.stale_list = True
+    self.jobs_changed(cluster)
 
   def show_scripts(self, cluster, ids):
     """The scripts of these jobs and arrays came: their cells (the list keeps its place), or the list anew where they

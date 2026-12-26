@@ -194,3 +194,23 @@ def test_none_while_the_list_is_checked(check, monkeypatch, tmp_path):
       app.cluster.checking = False
       check("then", await until(pilot, lambda: cell(app, "100") == "srun ./sim", 5) and asked == [["100"]], asked)
   asyncio.run(main())
+
+
+def test_scripts_nobody_waits_for_any_more(check, monkeypatch, tmp_path):
+  """A browser with a filter asked for many, and closed while more were to come: the terminal shows those that came"""
+  lab_slurm(tmp_path, monkeypatch)
+  scripts_of(monkeypatch, lambda jid: "#!/bin/bash\nsrun ./sim\n")
+  monkeypatch.setattr(Slurp, "SCRIPTS_AT_ONCE", 2)
+  monkeypatch.setattr(Slurp, "SCRIPTS_REDRAW", 2)
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(200, 22)) as pilot:
+      await started(app, pilot)
+      monkeypatch.setattr(app, "shown_scriptless", lambda: [])
+      listed(app, [waiting(str(n)) for n in range(100, 107)])
+      app.cluster.scripts_shown = J.time.monotonic()
+      app.fetch_scripts(app.cluster, list(app.cluster.scriptless))
+      await until(pilot, lambda: app.cluster.scripts_came)
+      check("not at once: more could come", app.cluster.scripts_came == {"100", "101"} and cell(app, "100").startswith("sbatch"), app.cluster.scripts_came)
+      check("a little later", await until(pilot, lambda: cell(app, "100") == "srun ./sim", 6) and app.cluster.scripts_came == set(), cell(app, "100"))
+  asyncio.run(main())

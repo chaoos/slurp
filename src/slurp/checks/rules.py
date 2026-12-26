@@ -1765,6 +1765,8 @@ def redirections(script, wd):
   out = set()
   # (out_$SLURM_ARRAY_TASK_ID.txt, t`date`: another file each; the } of awk '{print > "x"}' and the ` that ends `./a > x`: fixed)
   for m in re.finditer(r">>?\s*([^\s<>&|;$`%{}]++)(?![$%{]|`[\w./~$])", script):
+    if script[m.end():m.end() + 1] == "}" and re.search(r"\{[^{}\n]*:.?$", script[max(0, m.start() - 200):m.start()]):
+      continue # (f"{value:>10}": Python in the script)
     target = m.group(1)
     if target not in ("/dev/null", "&1", "&2") and not target.startswith("&"):
       out.add(os.path.normpath(target if target.startswith("/") else os.path.join(wd, target)))

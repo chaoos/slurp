@@ -17,6 +17,7 @@ import string
 import threading
 import time
 import urllib.parse
+from collections import ChainMap
 from dataclasses import dataclass, field, replace
 
 from ..codetext import code_markdown
@@ -1386,6 +1387,14 @@ def alike(job):
   return (job.jid.partition("_")[0], job.reason, getattr(job, "script", None),
           *(v for k, v in job.rec.items() if k not in ("JobID", "JobIDRaw", "Start")))
 
+def facts_if_any():
+  try:
+    return gather_facts()
+  except Exception as e:
+    from ..state import log
+    log.debug(f"facts for the checks failed: {e!r}")
+    return None
+
 def check_jobs(jobs, others=None):
   """Light checks of the jobs of the list (worker): the script (queued jobs, if it was fetched), the record, and one
   probe for all of them; no logs, no quota. Of the pending tasks of an array that differ only in their id one is
@@ -1394,13 +1403,8 @@ def check_jobs(jobs, others=None):
   from .rules import JobIndex
   if not jobs:
     return
-  try:
-    facts = gather_facts()
-  except Exception as e:
-    from ..state import log
-    log.debug(f"facts for the checks failed: {e!r}")
-    facts = None
-  others = JobIndex(jobs if others is None else others)
+  facts = facts_if_any()
+  others = others if isinstance(others, JobIndex) else JobIndex(jobs if others is None else others)
   muted = muted_rules()
   checked = [] # [(context, [the other tasks it stands for])]
   groups = {}
@@ -1430,7 +1434,7 @@ def check_jobs(jobs, others=None):
         other.script_dir = ctx.script_dir
         own[n] = set(paths) - {f"{k}:{p}" for k, p in interesting_paths(other)}
   probes = run_probe(requests) if requests else {}
-  compare = [r.id for r in RULES.values() if r.needs == "list"]
+  compare = comparing_rules()
   for n, (ctx, tasks) in enumerate(checked):
     if n % 100 == 0:
       check_cancelled()
@@ -1439,13 +1443,36 @@ def check_jobs(jobs, others=None):
     findings = run_rules(ctx)
     keep_findings(ctx, ctx.job, findings)
     if own.get(n): # (what was found at these paths is of this task alone)
-      findings = run_rules(replace(ctx, probes={k: v for k, v in probes.items() if k not in own[n]}))
+      findings = run_rules(replace(ctx, probes=ChainMap(dict.fromkeys(own[n]), probes)))
     compared = bool(tasks) and bool(others.writes(ctx.job)) # (a rule that names the other job: each task its own)
     common = [f for f in findings if f.rule.needs != "list"] if compared else findings
     for task in tasks:
       if compared:
         findings = sorted(common + run_rules(replace(ctx, job=task), only=compare), key=Finding.sort_key)
       keep_findings(ctx, task, findings)
+
+def comparing_rules():
+  return [r.id for r in RULES.values() if r.needs == "list"]
+
+def compare_again(jobs, others):
+  """(worker) The scripts of `jobs` came: the checked jobs of others (a JobIndex) that write a file one of them writes, and
+  were not told so yet, are compared again (only that: the rest of their findings stays) -> those told now"""
+  muted, given = muted_rules(), {id(job) for job in jobs}
+  if "G05" in muted or not jobs:
+    return []
+  facts = facts_if_any()
+  files = {(job.rec.get("WorkDir"), path) for job in jobs for path in others.writes(job)}
+  told = []
+  for job in others:
+    if (id(job) in given or job.checks is None or not any((job.rec.get("WorkDir"), path) in files for path in others.writes(job))
+        or any(f.rule.id == "G05" for f in job.checks)):
+      continue
+    ctx = make_context(getattr(job, "script", None) or None, "", job=job, facts=facts, muted=muted)
+    ctx.others = others
+    if found := run_rules(ctx, only=comparing_rules()):
+      job.checks = sorted([f for f in job.checks if f.rule.needs != "list"] + found, key=Finding.sort_key)
+      told.append(job)
+  return told
 
 def keep_findings(ctx, job, findings):
   if (getattr(job, "script", None) or "") == (ctx.script.text if ctx.script else ""): # (else it came meanwhile: that check is newer)
