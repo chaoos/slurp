@@ -23,6 +23,8 @@ ssh_connection = None # RemoteSSH of the active tab, None: the local machine
 # running commands, locally or on the cluster of a tab
 
 SLURM_ENV = {"SLURM_TIME_FORMAT": "standard"}
+QUERY_ENV = SLURM_ENV | {"SLURM_BITSTR_LEN": "0"} # (squeue, sacct: the tasks of an array in full, 123_[1,3,5,…], not cut after 64
+                                                  # characters; not for sbatch: the job would inherit it)
 
 AT_ONCE = 20 # commands of one request that run at the same time: each is a process on the login node and waits for its
              # turn to write its result (200 at once took 6 s, 800 had not ended after 80 s)
@@ -191,7 +193,7 @@ def brief(cmd):
 def run(cmd, timeout=60, quiet=False):
   """Run a command, return its stdout ('' on failure, with a warning unless quiet)"""
   log.debug(f"running command: {shlex.join(cmd)}")
-  res = run_cmd(cmd, timeout, SLURM_ENV)
+  res = run_cmd(cmd, timeout, QUERY_ENV)
   if res.returncode != 0 and not quiet:
     log.warning(f"{brief(cmd)} ... failed: {(res.stderr or '').strip()[:300]}")
   return res.stdout or ""
@@ -202,8 +204,8 @@ def run_many(cmds, timeout=60):
     log.debug(f"running command: {shlex.join(cmd)}")
   c = conn()
   if c is not None:
-    return c.run_many([(cmd, SLURM_ENV, None) for cmd in cmds], timeout=timeout, quiet=True)
-  return [run_cmd(cmd, timeout, SLURM_ENV) for cmd in cmds]
+    return c.run_many([(cmd, QUERY_ENV, None) for cmd in cmds], timeout=timeout, quiet=True)
+  return [run_cmd(cmd, timeout, QUERY_ENV) for cmd in cmds]
 
 class RemoteDirEntry:
   """Small os.DirEntry-compatible record returned by remote scandir."""

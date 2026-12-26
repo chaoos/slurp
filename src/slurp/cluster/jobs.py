@@ -31,8 +31,9 @@ SQUEUE_FMT = "%i|%j|%u|%a|%P|%T|%r|%D|%M|%l|%S|%V|%Z|%N"
 def sacct_cmd(args):
   return ["sacct", *args, "-P", "-n", f"--format={','.join(SACCT_FIELDS)}"]
 
-def squeue_cmd(args):
-  return ["squeue", *args, "-r", "-h", f"--format={SQUEUE_FMT}"]
+def squeue_cmd(args, each=True):
+  """each: the pending tasks of an array one by one (else in one row: each_task)"""
+  return ["squeue", *args, *(["-r"] if each else []), "-h", f"--format={SQUEUE_FMT}"]
 
 def sacct(args):
   return parsable(run(sacct_cmd(args)), SACCT_FIELDS)
@@ -400,37 +401,98 @@ def slurm_accounts():
   out = run(["sacctmgr", "-nP", "show", "associations", f"user={current_user()}", "format=account"])
   return sorted({line.strip() for line in out.splitlines() if line.strip()})
 
+def each_task(rows):
+  """squeue's rows with the pending tasks of an array one by one: squeue lists them in one row, 123_[4-7,9%2] (one by one
+  with -r: 143,000 of them are 40 MB). Tasks that wait for different reasons are in one row too ("Priority,JobHeldUser"):
+  these arrays are asked for with -r, as is one whose tasks squeue does not name in full"""
+  out, again = {}, []
+  for row in rows:
+    m = re.fullmatch(r"(\d+)_\[(.*)", row["JobID"])
+    if m is None:
+      out[row["JobID"]] = row
+      continue
+    array, spec = m.groups()
+    try:
+      if not spec.endswith("]"):
+        raise ValueError("cut")
+      out.update((jid, {**row, "JobID": jid}) for jid in (f"{array}_{task}" for task in expand_array_spec(spec[:-1])))
+      complete = True
+    except ValueError:
+      complete = False
+    if not complete or re.search(r",[A-Z][A-Za-z]+(?:,|$)", row["Reason"]):
+      again.append(array)
+  if again:
+    out.update((row["JobID"], row) for row in squeue(["-j", ",".join(dict.fromkeys(again))]))
+  return list(out.values())
+
+SACCT_CHUNK = 1000 # ids per sacct command
+
+def ask_accounting(ids, *args):
+  """The rows of sacct for these ids"""
+  cmds = [sacct_cmd([*args, "-j", ",".join(ids[i:i + SACCT_CHUNK])]) for i in range(0, len(ids), SACCT_CHUNK)]
+  rows = []
+  for cmd, res in zip(cmds, run_many(cmds) if cmds else []):
+    if res.returncode:
+      log.warning(f"{brief(cmd)} ... failed: {(res.stderr or '').strip()[:300]}")
+    rows += parsable(res.stdout, SACCT_FIELDS)
+  return rows
+
+def missing_accounting(queued, known, since):
+  """The queued jobs sacct is still to be asked for, after its rows since `since` (known) -> (ids of jobs that began, ids
+  of pending jobs and arrays). Slurm leaves out the pending ones that are not eligible yet (held, waiting for a
+  dependency); of a job that began before since the steps that ended before it are missing."""
+  here = {row["JobID"] for row in known} | {script_id(row["JobID"]) for row in known if "[" in row["JobID"]}
+  first = since.isoformat() if since else ""
+  began, pending = [], set()
+  for jid, row in queued.items():
+    if row["State"] == "PENDING":
+      if jid not in here and script_id(jid) not in here:
+        pending.add(script_id(jid))
+    elif jid not in here or not is_time(row["Start"]) or row["Start"] < first:
+      began.append(jid)
+  return sorted(began), sorted(pending)
+
 def load_jobs(since, scope="me", accounts=(), jids=None):
   """Queued jobs plus jobs that finished after `since` (datetime or None), or only the given job ids.
   scope: "me" (the user's jobs), "all" (the jobs of all the user's accounts) or the name of one account."""
   accts = ",".join(accounts) if scope == "all" else scope
   by_account = scope != "me" and bool(accts)
-  # squeue and the finished jobs together (one round trip on a remote cluster), then the accounting of the queued jobs
-  cmds = [squeue_cmd(["-j", ",".join(jids)] if jids else ["-A", accts] if by_account else ["--me"])]
-  if since and not jids:
-    cmds.append(sacct_cmd([*(["-a", "-A", accts] if by_account else ["-u", current_user()]), "-S", since.isoformat(), "-E", "now"]))
+  # squeue and the finished jobs together (one round trip on a remote cluster), then what is missing of the accounting
+  if jids:
+    cmds = [squeue_cmd(["-j", ",".join(jids)])]
+  else:
+    cmds = [squeue_cmd(["-A", accts] if by_account else ["--me"], each=False)]
+    if since:
+      cmds.append(sacct_cmd([*(["-a", "-A", accts] if by_account else ["-u", current_user()]), "-S", since.isoformat(), "-E", "now"]))
   results = run_many(cmds)
   for cmd, res in zip(cmds, results):
     if res.returncode and not (jids and cmd[0] == "squeue"): # finished jobs are unknown to squeue
       log.warning(f"{brief(cmd)} ... failed: {(res.stderr or '').strip()[:300]}")
   if results[0].returncode and not jids:
     raise RuntimeError(f"squeue failed: {(results[0].stderr or '').strip()[:300]}")
-  queued = {row["JobID"]: row for row in parsable(results[0].stdout, SQUEUE_FIELDS)}
+  queued = {row["JobID"]: row for row in each_task(parsable(results[0].stdout, SQUEUE_FIELDS))}
+  rows = parsable(results[1].stdout, SACCT_FIELDS) if len(results) > 1 else []
+  if jids:
+    rows = ask_accounting(sorted(set(jids)))
+  else:
+    began, pending = missing_accounting(queued, rows, since)
+    rows = ask_accounting(began) + rows
+    # (an array once, for all its pending tasks; not its tasks that ended, and of those that run only what is known above)
+    rows += [row for row in ask_accounting(pending, "-X", "-S", "now-5minutes") if "[" in row["JobID"] or row["JobID"] in queued]
 
-  rows = []
-  ids = set(queued) | set(jids or [])
-  if ids:
-    rows += sacct(["-j", ",".join(sorted(ids))])
-  if len(results) > 1:
-    rows += parsable(results[1].stdout, SACCT_FIELDS)
-
-  jobs, steps = {}, {}
+  jobs, steps, arrays = {}, {}, {}
   for row in rows:
     base, dot, _ = row["JobID"].partition(".")
     if dot:
-      steps.setdefault(base, {})[row["JobID"]] = row
-    elif "[" not in base: # pending array tasks like 123_[4-7]: squeue -r lists them one by one
+      steps.setdefault(base, {}).setdefault(row["JobID"], row)
+    elif "[" in base: # the pending tasks of an array, in one row: 123_[4-7]
+      arrays.setdefault(base.partition("_")[0], row)
+    else:
       jobs.setdefault(base, Job(row))
+  for jid, row in queued.items(): # (a pending task: what the row of its array says)
+    if jid not in jobs and (common := arrays.get(script_id(jid))) is not None:
+      rec = record_from_squeue(row)
+      jobs[jid] = Job({k: rec[k] or common[k] for k in SACCT_FIELDS})
 
   for jid, row in queued.items():
     job = jobs.setdefault(jid, Job(record_from_squeue(row)))
@@ -957,7 +1019,7 @@ def annotate(jobs, scripts="all"):
     return jobs
   tab = tab_name()
   ended = {p for job in jobs if not job.queued and (p := job.stderr_path())} # (not one a queued job writes too)
-  ended -= {p for job in jobs if job.queued and (p := job.stderr_path())}
+  ended -= {p for job in jobs if job.queued and job.state != "PENDING" and (p := job.stderr_path())}
   sizes = {p: ERR_SIZES[(tab, p)] for p in ended if (tab, p) in ERR_SIZES}
   err_paths = sorted({p for job in jobs if err_status(job, {})[0] == "missing" and (p := job.stderr_path())} - set(sizes))
   out_paths = sorted({p for job in jobs if job.running and (p := progress_path(job))})
