@@ -1010,7 +1010,9 @@ def parse_progress_tails(chunks, results, marker):
       tails[path] = text
   return tails
 
-ERR_SIZES = {} # (tab, path) -> size of the error file of an ended job: it no longer changes, it is not asked again
+# (tab, path) -> (size, when the last job that writes it ended) of the error file of an ended job: it no longer changes, it
+# is not asked again (until another job that writes it ended)
+ERR_SIZES = {}
 STAT_CHUNK = 200 # paths per stat command
 
 def annotate(jobs, scripts="all"):
@@ -1032,9 +1034,14 @@ def annotate(jobs, scripts="all"):
       job.annotated = True
     return jobs
   tab = tab_name()
-  ended = {p for job in jobs if not job.queued and (p := job.stderr_path())} # (not one a queued job writes too)
-  ended -= {p for job in jobs if job.queued and job.state != "PENDING" and (p := job.stderr_path())}
-  sizes = {p: ERR_SIZES[(tab, p)] for p in ended if (tab, p) in ERR_SIZES}
+  ended = {} # error file: when the last job that writes it ended (not one a job that runs writes too)
+  for job in jobs:
+    if not job.queued and (p := job.stderr_path()):
+      ended[p] = max(ended.get(p, ""), job.rec["End"])
+  for job in jobs:
+    if job.queued and job.state != "PENDING" and (p := job.stderr_path()):
+      ended.pop(p, None)
+  sizes = {p: known[0] for p, end in ended.items() if (known := ERR_SIZES.get((tab, p))) and known[1] == end}
   err_paths = sorted({p for job in jobs if err_status(job, {})[0] == "missing" and (p := job.stderr_path())} - set(sizes))
   out_paths = sorted({p for job in jobs if job.running and (p := progress_path(job))})
   chunks = [err_paths[i:i + STAT_CHUNK] for i in range(0, len(err_paths), STAT_CHUNK)]
@@ -1051,9 +1058,9 @@ def annotate(jobs, scripts="all"):
       size, _, path = line.partition("|")
       if path in sizes and size.isdigit():
         sizes[path] = int(size)
-  for p in ended & set(err_paths):
+  for p in ended.keys() & set(err_paths):
     if sizes.get(p) is not None:
-      ERR_SIZES[(tab, p)] = sizes[p]
+      ERR_SIZES[(tab, p)] = (sizes[p], ended[p])
   tails = parse_progress_tails(out_chunks, results[len(chunks):], marker)
   for job in jobs:
     if job.stderr_path() not in unknown:

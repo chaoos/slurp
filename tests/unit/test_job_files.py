@@ -97,6 +97,39 @@ def test_fetched_once(check, lab):
   check("batch_script (the job's window): from here", J.batch_script("7_4") == text and len(lab.sent) == 1)
 
 
+def test_no_answer_is_not_none(check, lab):
+  """A lost connection, or a controller that does not answer: the scripts are asked for again with the next load"""
+  jobs = [job("7_1"), job("8")]
+  lab.scripts = {"7": "#!/bin/sh\nsrun ./a\n"}
+  lab.down = {"script"}
+  J.fetch_scripts(J.scriptless(jobs).values())
+  check("still missing", J.scriptless(jobs) == {"7": "7_1", "8": "8"} and J.NO_SCRIPT == {}, J.NO_SCRIPT)
+  lab.down = set()
+  answer = lab.answer
+  lab.answer = lambda argv: (0, f"{argv[3]}\n\n{argv[3]} 1\n" * 2, "scontrol: error: Unable to contact slurm controller (connect failure)")
+  J.fetch_scripts(J.scriptless(jobs).values())
+  check("the controller is down: the same", len(J.scriptless(jobs)) == 2, J.NO_SCRIPT)
+  lab.answer = answer
+  J.fetch_scripts(J.scriptless(jobs).values())
+  check("then: the one there is, and that there is none of the other", ("lab", "7") in J.SCRIPTS and J.scriptless(jobs) == {"7": "7_1"}, J.scriptless(jobs))
+  J.give_scripts(jobs)
+  check("nothing left", J.scriptless(jobs) == {})
+
+
+def test_an_error_file_of_two_jobs(check, lab):
+  """The size of an ended job's error file is asked once, until another job that writes it ended too"""
+  def load(b_state, b_end="Unknown"):
+    return [j.err for j in J.annotate([job("1", "COMPLETED", End="2026-11-01T11:00:00", **files), job("2", b_state, End=b_end, **files)], scripts=None)]
+  files = dict(StdOut="s-%j.out", StdErr="err.log")
+  lab.sizes = {"/w/err.log": 0}
+  check("the first ended, the second waits", load("PENDING")[0] == ("file", 0))
+  sent = len(lab.sent)
+  load("PENDING")
+  check("not asked for again", len(lab.sent) == sent, lab.sent)
+  lab.sizes = {"/w/err.log": 5000}
+  check("the second ran and failed: what it wrote", load("FAILED", "2026-11-01T12:00:00") == [("file", 5000)] * 2)
+
+
 def test_many_scripts_few_commands(check, lab):
   lab.scripts = {str(n): f"#!/bin/sh\n./a {n}\n" for n in range(261)}
   J.fetch_scripts([str(n) for n in range(261)])
