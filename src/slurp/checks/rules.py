@@ -1763,7 +1763,7 @@ def fixed_outputs(job):
 def redirections(script, wd):
   """The files the lines of a script write with > and >> under fixed names (kept: the tasks of an array share the script)"""
   out = set()
-  for m in re.finditer(r">>?\s*([^\s<>&|;$`%{}]+)", script):
+  for m in re.finditer(r">>?\s*([^\s<>&|;$`%{}]++)(?![$`%{}])", script): # (out_$SLURM_ARRAY_TASK_ID.txt: another file each)
     target = m.group(1)
     if target not in ("/dev/null", "&1", "&2") and not target.startswith("&"):
       out.add(os.path.normpath(target if target.startswith("/") else os.path.join(wd, target)))

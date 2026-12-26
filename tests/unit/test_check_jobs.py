@@ -113,3 +113,11 @@ def test_a_script_that_came_meanwhile(check, monkeypatch):
   monkeypatch.setattr(engine, "run_rules", rules)
   engine.check_jobs([j])
   check("not overwritten", j.checks == ["newer"], j.checks)
+
+
+def test_a_name_with_a_variable_is_no_fixed_one(check):
+  def files(line):
+    return sorted(fixed_outputs(job("1", script=f"#!/bin/bash\n{line}\n")))
+  check("fixed names", files("./a > r.txt 2>>/x/e.log; ./b >c") == ["/w/c", "/w/r.txt", "/x/e.log"], files("./a > r.txt 2>>/x/e.log; ./b >c"))
+  check("one that goes on with a variable: another file for each job", not files("./a > out_$SLURM_ARRAY_TASK_ID.txt; ./b > run_${SLURM_JOB_ID}/x > t`date`"),
+        files("./a > out_$SLURM_ARRAY_TASK_ID.txt; ./b > run_${SLURM_JOB_ID}/x > t`date`"))
