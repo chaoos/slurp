@@ -383,33 +383,34 @@ class RemoteSSH:
 
   def reader(self, proc, generation, token):
     """Thread: wait for the shell (what the login scripts print before is dropped), then hand out the results"""
-    fd, buf = proc.stdout.fileno(), b""
+    fd, buf = proc.stdout.fileno(), bytearray() # (grows in place: bytes would be copied whole with every chunk of a big result)
     def more():
-      nonlocal buf
       chunk = os.read(fd, 1 << 16)
       if not chunk:
         raise EOFError("the session ended")
       self.bytes_received += len(chunk)
-      buf += chunk
+      buf.extend(chunk)
+    def take(n):
+      data = bytes(buf[:n])
+      del buf[:n]
+      return data
     def line():
-      nonlocal buf
       while b"\n" not in buf:
         more()
-      head, _, buf = buf.partition(b"\n")
-      return head
+      head = take(buf.index(b"\n") + 1)
+      return head[:-1]
     def exact(n):
-      nonlocal buf
       while len(buf) < n:
         more()
-      data, buf = buf[:n], buf[n:]
-      return data
+      return take(n)
     error = "the session ended"
     try:
       marker = f"\n{token} ready\n".encode()
       while marker not in buf:
-        buf = buf[-len(marker):] if len(buf) > 1 << 20 else buf
+        if len(buf) > 1 << 20:
+          del buf[:-len(marker)]
         more()
-      buf = buf.partition(marker)[2]
+      del buf[:buf.index(marker) + len(marker)]
       user, groups, home, hostname = (line().decode(errors="replace").strip() for _ in range(4))
       with self.lock:
         if generation != self.generation or self.state == "closed":
