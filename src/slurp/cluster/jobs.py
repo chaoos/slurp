@@ -404,7 +404,8 @@ def slurm_accounts():
 def each_task(rows):
   """squeue's rows with the pending tasks of an array one by one: squeue lists them in one row, 123_[4-7,9%2] (one by one
   with -r: 143,000 of them are 40 MB). Tasks that wait for different reasons are in one row too ("Priority,JobHeldUser"):
-  these arrays are asked for with -r, as is one whose tasks squeue does not name in full"""
+  these arrays are asked for with -r, as is one whose tasks squeue does not name in full. (A task changed by itself, e.g.
+  its time limit, is in the row too, with the array's values: its own come from the accounting, if there is one)"""
   out, again = {}, []
   for row in rows:
     m = re.fullmatch(r"(\d+)_\[(.*)", row["JobID"])
@@ -437,6 +438,12 @@ def ask_accounting(ids, *args):
     rows += parsable(res.stdout, SACCT_FIELDS)
   return rows
 
+def of_this_run(rows, queued):
+  """sacct's rows without those of the run before of a job that was requeued and waits again: sacct -S leaves out its new
+  record until it is eligible, and has the old one (when it ended, its steps) instead"""
+  old = {row["JobID"] for row in rows if is_time(row["End"]) and queued.get(row["JobID"], {}).get("State") == "PENDING"}
+  return [row for row in rows if row["JobID"].partition(".")[0] not in old] if old else rows
+
 def missing_accounting(queued, known, since):
   """The queued jobs sacct is still to be asked for, after its rows since `since` (known) -> (ids of jobs that began, ids
   of pending jobs and arrays). Slurm leaves out the pending ones that are not eligible yet (held, waiting for a
@@ -464,21 +471,25 @@ def load_jobs(since, scope="me", accounts=(), jids=None):
     cmds = [squeue_cmd(["-A", accts] if by_account else ["--me"], each=False)]
     if since:
       cmds.append(sacct_cmd([*(["-a", "-A", accts] if by_account else ["-u", current_user()]), "-S", since.isoformat(), "-E", "now"]))
-  results = run_many(cmds)
+  results = run_many(cmds, timeout=60 if jids else 300) # (sacct for many users can take a while)
   for cmd, res in zip(cmds, results):
     if res.returncode and not (jids and cmd[0] == "squeue"): # finished jobs are unknown to squeue
       log.warning(f"{brief(cmd)} ... failed: {(res.stderr or '').strip()[:300]}")
   if results[0].returncode and not jids:
     raise RuntimeError(f"squeue failed: {(results[0].stderr or '').strip()[:300]}")
+  if len(results) > 1 and results[1].returncode == 255 and conn() is not None:
+    # (no answer in time: the list as it was is better than one without the jobs that finished. A sacct that fails, on a
+    # cluster without accounting: the queue alone)
+    raise RuntimeError(f"sacct failed: {(results[1].stderr or '').strip()[:300]}")
   queued = {row["JobID"]: row for row in each_task(parsable(results[0].stdout, SQUEUE_FIELDS))}
   rows = parsable(results[1].stdout, SACCT_FIELDS) if len(results) > 1 else []
-  if jids:
-    rows = ask_accounting(sorted(set(jids)))
-  else:
-    began, pending = missing_accounting(queued, rows, since)
+  rows = of_this_run(ask_accounting(sorted(set(jids))) if jids else rows, queued)
+  began, pending = missing_accounting(queued, rows, since)
+  if not jids:
     rows = ask_accounting(began) + rows
-    # (an array once, for all its pending tasks; not its tasks that ended, and of those that run only what is known above)
-    rows += [row for row in ask_accounting(pending, "-X", "-S", "now-5minutes") if "[" in row["JobID"] or row["JobID"] in queued]
+  # (an array once, for all its pending tasks; not its tasks that ended, and of those that run only what is known above)
+  rows += of_this_run([row for row in ask_accounting(pending, "-X", "-S", "now-5minutes")
+                       if "[" in row["JobID"] or row["JobID"] in queued], queued)
 
   jobs, steps, arrays = {}, {}, {}
   for row in rows:

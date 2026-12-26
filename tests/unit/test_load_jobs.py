@@ -19,11 +19,11 @@ class Slurm:
   """jobs: {id: {field: value}}; as the manual pages and the source of squeue and sacct say:
   squeue: with -r every task a row, else the pending ones of an array in one, their reasons joined
   sacct: with -S the jobs that ended after it or have not ended, without the pending ones not eligible yet; with -j all
-  asked for; pending tasks in one row"""
+  asked for; pending tasks in one row, which the id of one of them does not find"""
   destination, user = "lab", "me"
 
   def __init__(self):
-    self.jobs, self.sent, self.cut, self.down = {}, [], False, ()
+    self.jobs, self.before, self.sent, self.cut, self.down = {}, {}, [], False, {} # before: runs of requeued jobs
 
   def add(self, jid, state="PENDING", reason="Priority", start="", end="Unknown", eligible=True, **rec):
     r = dict.fromkeys(J.SACCT_FIELDS, "")
@@ -34,7 +34,7 @@ class Slurm:
 
   def run_many(self, requests, **kw):
     self.sent.append([argv for argv, _, _ in requests])
-    return [subprocess.CompletedProcess(argv, *((255, "", "no answer") if argv[0] in self.down else (0, self.answer(argv), ""))) for argv, _, _ in requests]
+    return [subprocess.CompletedProcess(argv, *((self.down[argv[0]], "", "no answer") if argv[0] in self.down else (0, self.answer(argv), ""))) for argv, _, _ in requests]
 
   def run(self, argv, **kw):
     return self.run_many([(argv, None, None)])[0]
@@ -59,10 +59,14 @@ class Slurm:
     if argv[0] == "squeue":
       queued = [(jid, r) for jid, r in jobs if r["State"] in ("PENDING", "RUNNING")]
       return "".join("|".join(str(r[k]) for k in J.SQUEUE_FIELDS) + "\n" for r in self.rows(queued, "-r" in argv))
+    if ids is not None:
+      jobs = [(jid, r) for jid, r in jobs if r["State"] != "PENDING" or jid.partition("_")[0] in ids]
     since = argv[argv.index("-S") + 1] if "-S" in argv else ""
     if since.startswith("now-"):
       since = "2026-12-01T00:00:00"
     kept = [(jid, r) for jid, r in jobs if (ids is not None or r["eligible"]) and (r["End"] == "Unknown" or r["End"] >= since)]
+    listed = {jid for jid, _ in kept} # (of a job's runs the last one that the options let through)
+    kept += [(jid, r) for jid, r in self.before.items() if jid not in listed and (ids is None or jid in ids) and r["End"] >= since]
     out = []
     for r in self.rows(kept):
       out.append(r)
@@ -111,7 +115,7 @@ def test_a_list_of_every_kind(check, slurm):
   check("states and reasons", (jobs["7_12"].state, jobs["7_12"].reason, jobs["8_1"].reason, jobs["4"].reason, jobs["1"].state) == ("PENDING", "Priority", "JobHeldUser", "Dependency", "RUNNING"))
   check("the accounting of all: also of pending tasks and of those not eligible", all(j.rec["SubmitLine"] == f"sbatch {jid.partition('_')[0]}.sh" and j.rec["ReqMem"] == "4G"
         for jid, j in jobs.items()), {jid: j.rec["SubmitLine"] for jid, j in jobs.items()})
-  check("each pending task under its own id", all(jobs[f"7_{t}"].rec["JobIDRaw"] == f"7_{t}" and jobs[f"7_{t}"].stdout_path() == f"/w/s-7_{t}.out" for t in (4, 12)))
+  check("each pending task under its own id", all(jobs[f"7_{t}"].rec["JobIDRaw"] == f"7_{t}" and jobs[f"7_{t}"].stdout_path() == "/w/s-%j.out" for t in (4, 12)))
   check("all the steps of the one that began before since", [s["JobID"] for s in jobs["2"].steps] == ["2.batch", "2.0", "2.1"], [s["JobID"] for s in jobs["2"].steps])
   check("asked for: the list and what ended in one round trip; then the one that began before, and one id for each job or array that is not eligible",
         slurm.commands() == [["squeue --me", "sacct -u me -S -E now"], ["sacct -j <1 ids>"], ["sacct -X -S now-5minutes -j <2 ids>"]], slurm.commands())
@@ -151,12 +155,32 @@ def test_tasks_not_named_in_full(check, slurm):
 def test_no_accounting(check, slurm):
   slurm.add("1", "RUNNING", start="2026-11-12T10:00:00")
   slurm.add("7_1"); slurm.add("7_2")
-  slurm.down = ("sacct",)
+  slurm.down = {"sacct": 1}
   jobs = by_id(J.load_jobs(SINCE))
-  check("sacct does not answer: the queue all the same", sorted(jobs) == ["1", "7_1", "7_2"] and jobs["7_2"].rec["JobName"] == "run", sorted(jobs))
-  slurm.down = ("squeue",)
+  check("sacct fails: the queue all the same", sorted(jobs) == ["1", "7_1", "7_2"] and jobs["7_2"].rec["JobName"] == "run", sorted(jobs))
+  slurm.down = {"sacct": 255}
+  with pytest.raises(RuntimeError, match="sacct failed: no answer"): # (else the jobs that finished would leave the list)
+    J.load_jobs(SINCE)
+  check("only queued jobs asked for: the queue", len(J.load_jobs(None)) == 3)
+  slurm.down = {"squeue": 1}
   with pytest.raises(RuntimeError, match="squeue failed"):
     J.load_jobs(SINCE)
+
+
+def test_requeued(check, slurm):
+  """A job that ran, was requeued and waits again, its new record not eligible yet: not with the times and steps of that run"""
+  for jid in ("5", "6_1", "7"):
+    slurm.add(jid, "NODE_FAIL", start="2026-11-12T10:00:00", end="2026-11-12T11:00:00", Elapsed="01:00:00")
+    slurm.before[jid] = slurm.jobs[jid]
+    slurm.add(jid, reason="BeginTime", eligible=False)
+  slurm.jobs["7"]["eligible"] = True
+  slurm.add("6_2")
+  jobs = by_id(J.load_jobs(SINCE))
+  check("all wait", {j.state for j in jobs.values()} == {"PENDING"} and sorted(jobs) == ["5", "6_1", "6_2", "7"], sorted(jobs))
+  check("nothing of the run before", all(j.rec["Elapsed"] == "00:00:00" and j.rec["End"] == "Unknown" and not j.steps for j in jobs.values()),
+        {jid: (j.rec["Elapsed"], j.rec["End"], len(j.steps)) for jid, j in jobs.items()})
+  check("their accounting", all(j.rec["SubmitLine"] == f"sbatch {jid[0]}.sh" for jid, j in jobs.items()), {jid: j.rec["SubmitLine"] for jid, j in jobs.items()})
+  check("its script is still to be asked for", J.needs_script(jobs["5"]))
 
 
 def test_some_jobs(check, slurm):
@@ -164,7 +188,7 @@ def test_some_jobs(check, slurm):
   for t in range(3):
     slurm.add(f"7_{t}")
   slurm.add("9", "COMPLETED", start="2026-01-01T10:00:00", end="2026-01-01T11:00:00")
-  check("a task that waits", [(j.jid, j.state, j.rec["SubmitLine"]) for j in J.load_jobs(None, jids=["7_1"])] == [("7_1", "PENDING", "sbatch 7.sh")])
+  check("a task that waits: with what the row of its array says", [(j.jid, j.state, j.rec["SubmitLine"]) for j in J.load_jobs(None, jids=["7_1"])] == [("7_1", "PENDING", "sbatch 7.sh")])
   check("an old job, an array", sorted(by_id(J.load_jobs(None, jids=["9", "7"]))) == ["7_0", "7_1", "7_2", "9"])
   slurm.sent.clear()
   J.load_jobs(None, jids=[str(n) for n in range(1, 2501)])
