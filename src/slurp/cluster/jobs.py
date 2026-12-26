@@ -12,7 +12,7 @@ from datetime import datetime
 from . import slurm as sl
 
 from ..state import log, OLD_STEP_NAMES, PROGRESS_PATTERN, PROGRESS_PERCENT, PROGRESS_SETTINGS
-from .remote import conn, fs_getsize, fs_read, fs_scandir, run, run_cmd, run_many, SLURM_ENV, tab_name
+from .remote import brief, conn, fs_getsize, fs_read, fs_scandir, run, run_cmd, run_many, SLURM_ENV, tab_name
 from .paths import existing_files, expand_vars, job_vars, read_text
 
 def parsable(out, fields):
@@ -411,7 +411,7 @@ def load_jobs(since, scope="me", accounts=(), jids=None):
   results = run_many(cmds)
   for cmd, res in zip(cmds, results):
     if res.returncode and not (jids and cmd[0] == "squeue"): # finished jobs are unknown to squeue
-      log.warning(f"{shlex.join(cmd[:3])} ... failed: {(res.stderr or '').strip()[:300]}")
+      log.warning(f"{brief(cmd)} ... failed: {(res.stderr or '').strip()[:300]}")
   if results[0].returncode and not jids:
     raise RuntimeError(f"squeue failed: {(results[0].stderr or '').strip()[:300]}")
   queued = {row["JobID"]: row for row in parsable(results[0].stdout, SQUEUE_FIELDS)}

@@ -24,6 +24,9 @@ ssh_connection = None # RemoteSSH of the active tab, None: the local machine
 
 SLURM_ENV = {"SLURM_TIME_FORMAT": "standard"}
 
+AT_ONCE = 20 # commands of one request that run at the same time: each is a process on the login node and waits for its
+             # turn to write its result (200 at once took 6 s, 800 had not ended after 80 s)
+
 class Cancelled(BaseException):
   """The user aborted the work of a worker (a BaseException, so that `except Exception` on the way lets it pass)"""
 
@@ -180,12 +183,17 @@ def run_cmd(cmd, timeout=60, env=None, cwd=None, text=True, retry=True):
   except (OSError, subprocess.TimeoutExpired) as e:
     return subprocess.CompletedProcess(cmd, 255, "" if text else b"", str(e) if text else str(e).encode())
 
+def brief(cmd):
+  """A command for a message: its first words (an argument may list thousands of ids)"""
+  text = shlex.join(map(str, cmd[:3]))
+  return text if len(text) <= 200 else text[:200] + "…"
+
 def run(cmd, timeout=60, quiet=False):
   """Run a command, return its stdout ('' on failure, with a warning unless quiet)"""
   log.debug(f"running command: {shlex.join(cmd)}")
   res = run_cmd(cmd, timeout, SLURM_ENV)
   if res.returncode != 0 and not quiet:
-    log.warning(f"{shlex.join(cmd[:3])} ... failed: {(res.stderr or '').strip()[:300]}")
+    log.warning(f"{brief(cmd)} ... failed: {(res.stderr or '').strip()[:300]}")
   return res.stdout or ""
 
 def run_many(cmds, timeout=60):
@@ -488,10 +496,12 @@ class RemoteSSH:
             f"{{ printf '%s %s %s %s %s\\n' {self.token} {cid} \"$r\" $(wc -c <{f}.o\") $(wc -c <{f}.e\"); "
             f"cat {f}.o\" {f}.e\"; }} >{f}.f\"; rm -f {f}.o\" {f}.e\" {f}.pid\"; out {f}.f\"; }} &\n")
 
-  def request(self, requests, timeout=60, retry=True):
-    """[(argv, env, cwd)] -> [(exit code, stdout bytes, stderr bytes)], all sent in one go. Waits for the session
-    while it (re)connects; with retry, commands lost with a broken session are sent again after the reconnect (only
-    for commands that may run twice). Raises TimeoutError, EOFError (session lost) or Cancelled (worker aborted)."""
+  def request(self, requests, timeout=60, retry=True, partial=False):
+    """[(argv, env, cwd)] -> [(exit code, stdout bytes, stderr bytes)], sent in one go; of many, at most AT_ONCE run at
+    a time (the next ones are sent as those end). Waits for the session while it (re)connects; with retry, commands
+    lost with a broken session are sent again after the reconnect (only for commands that may run twice). Raises
+    TimeoutError (partial: None instead for each command that did not answer in time), EOFError (session lost) or
+    Cancelled (worker aborted)."""
     if threading.current_thread() is threading.main_thread() or threading.get_ident() in ui_threads:
       ui_thread_remote_calls.append(requests[0][0])
       log.warning(f"remote command on the UI thread (blocks it): {shlex.join(map(str, requests[0][0][:4]))}")
@@ -510,21 +520,36 @@ class RemoteSSH:
         cid, self.next_id = self.next_id, self.next_id + 1
         entries.append((cid, {"event": threading.Event()}))
         self.pending[cid] = entries[-1][1]
-      script = "".join(self.wrap(cid, *r) for (cid, _), r in zip(entries, requests))
       self.commands += len(requests)
     log.debug(f"round trip with {len(requests)} command(s): {shlex.join(map(str, requests[0][0][:4]))} ...")
+    sent = 0
     try:
-      try:
-        self.send(script)
-      except (OSError, ValueError): # the session broke before: nothing ran, wait for the reconnect and send again
-        self.abandon([cid for cid, _ in entries])
-        time.sleep(0.1)
-        return self.request(requests, max(1, deadline - time.monotonic()), retry)
-      for cid, entry in entries:
-        while not entry["event"].wait(0.1):
+      while True:
+        running = [entry for _, entry in entries[:sent] if not entry["event"].is_set()]
+        if any("error" in entry for _, entry in entries): # (the session ended: below)
+          break
+        if sent < len(entries) and len(running) <= AT_ONCE // 2:
+          n = AT_ONCE - len(running)
+          script = "".join(self.wrap(cid, *r) for (cid, _), r in zip(entries[sent:sent + n], requests[sent:sent + n]))
+          try:
+            self.send(script)
+          except (OSError, ValueError): # the session broke before: nothing of these ran, wait for the reconnect and send again
+            if sent and not retry:
+              raise EOFError(f"connection to {self.destination} lost")
+            self.abandon([cid for cid, _ in entries])
+            time.sleep(0.1)
+            return self.request(requests, max(1, deadline - time.monotonic()), retry, partial)
+          sent += n
+          continue
+        if not running:
+          break
+        if not running[0]["event"].wait(0.1):
           check_cancelled()
           if time.monotonic() > deadline:
-            raise TimeoutError(f"no answer from {self.destination} within {timeout} s")
+            if not partial:
+              raise TimeoutError(f"no answer from {self.destination} within {timeout} s")
+            self.abandon([cid for cid, _ in entries])
+            break
     except BaseException:
       self.abandon([cid for cid, _ in entries])
       raise
@@ -533,9 +558,9 @@ class RemoteSSH:
       if "error" in entry:
         if retry and self.state != "closed" and time.monotonic() < deadline:
           log.debug(f"{self.destination}: {entry['error']}, sending again after the reconnect")
-          return self.request(requests, deadline - time.monotonic(), retry)
+          return self.request(requests, deadline - time.monotonic(), retry, partial)
         raise EOFError(entry["error"])
-      results.append(entry["result"])
+      results.append(entry.get("result")) # (None: partial, no answer in time)
     return results
 
   def abandon(self, cids):
@@ -585,21 +610,23 @@ class RemoteSSH:
 
   # ---- commands
   def run_many(self, requests, timeout=60, quiet=False, text=True, retry=True):
-    """[(argv, env, cwd)] in one round trip -> [CompletedProcess]"""
+    """[(argv, env, cwd)] in one round trip -> [CompletedProcess]; one that did not run or did not answer in time: code
+    255, why in its stderr (the others keep their results)"""
     try:
-      results = self.request(requests, timeout, retry)
+      results = self.request(requests, timeout, retry, partial=True)
     except (OSError, EOFError, TimeoutError, ValueError) as e:
-      msg = f"{shlex.join(map(str, requests[0][0][:3]))} ... failed: {e}"
+      msg = f"{brief(requests[0][0])} ... failed: {e}"
       if not quiet:
         log.warning(f"SSH {self.destination}: {msg}")
       return [subprocess.CompletedProcess(argv, 255, "" if text else b"", msg if text else msg.encode())
               for argv, _, _ in requests]
     out = []
-    for (argv, _, _), (code, stdout, stderr) in zip(requests, results):
+    for (argv, _, _), result in zip(requests, results):
+      code, stdout, stderr = result or (255, b"", f"no answer from {self.destination} within {timeout} s".encode())
       if text:
         stdout, stderr = stdout.decode(errors="replace"), stderr.decode(errors="replace")
       if code and not quiet:
-        log.warning(f"{shlex.join(map(str, argv[:3]))} ... failed: {(stderr if text else stderr.decode(errors='replace')).strip()[:300]}")
+        log.warning(f"{brief(argv)} ... failed: {(stderr if text else stderr.decode(errors='replace')).strip()[:300]}")
       out.append(subprocess.CompletedProcess(argv, code, stdout, stderr))
     return out
 
