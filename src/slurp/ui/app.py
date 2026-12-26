@@ -28,7 +28,7 @@ from .. import jobactions
 
 from ..state import ClusterSession, collector, is_local_destination, log, View
 from ..cluster.remote import (
-  command_exists, connection_health, CURRENT, fs_isdir, fs_isfile, HEALTH_STYLES, in_background, RemoteSSH, run, start_worker
+  command_exists, connection_health, CURRENT, fs_isdir, fs_isfile, HEALTH_STYLES, in_background, RemoteSSH, run, scheduler_of, start_worker
 )
 from ..cluster.jobs import (
   annotate, array_task_id, collapse_arrays, COLLAPSE_MIN, fmt_time, is_time, load_jobs, progress_for_job, slurm_accounts
@@ -2509,19 +2509,24 @@ class Slurp(TransfersTab, App):
 
   def check_jobs_later(self, cluster, jobs):
     """The light checks of the listed jobs, after the load (their first facts about the cluster cost a round trip that
-    must not hold up the list): the Checks column fills in when they are done"""
+    must not hold up the list): the Checks column fills in when they are done. Those of the load before, if they still
+    run, stop: their jobs are listed no more"""
     def work():
       check_jobs(jobs)
       return True
     def done(ok):
+      if cluster.checking is not this: # (a newer check runs)
+        return
       cluster.checking = False # (on the UI thread, with the redraw: no moment with results but without them shown)
       if cluster is self.cluster and cluster.loader is None and self.screen is self.main:
         self.populate() # (also when the checks failed: no spinners left)
       else:
         cluster.stale_list = True # (drawn again when the job list is shown)
       self.jobs_changed(cluster)
-    cluster.checking = True
-    in_background(self, work, done, group=f"checks-{cluster.name}", name="checking the jobs",
+    cluster.checking = this = object() # (true: it runs)
+    group = f"checks-{cluster.uid}"
+    scheduler_of(self).cancel_group(group)
+    in_background(self, work, done, group=group, name="checking the jobs",
                   connection=cluster.connection if cluster.destination else None)
 
   def action_options(self):

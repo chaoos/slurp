@@ -17,7 +17,7 @@ import string
 import threading
 import time
 import urllib.parse
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ..codetext import code_markdown
 
@@ -820,10 +820,14 @@ class Context:
         gpn = math.ceil(total / max(nodes or 1, 1))
     return nodes, tpn, cpt, gpn
 
-def make_context(script_text=None, path="", job=None, facts=None, **kw):
+def muted_rules():
   from ..config import load_config
+  return set(load_config().get("checks_muted") or [])
+
+def make_context(script_text=None, path="", job=None, facts=None, muted=None, **kw):
+  """muted: the rules switched off (default: as the settings say, read now)"""
   script = Script(script_text, path) if script_text else None
-  muted = set((load_config().get("checks_muted") or []))
+  muted = set(muted_rules() if muted is None else muted)
   if facts and facts.site:
     muted |= set(facts.site.get("muted", []))
   ctx = Context(script=script, job=job, facts=facts, muted=muted, **kw)
@@ -1374,9 +1378,20 @@ def check_job(job, full=True, replay=None, live=None):
     ctx.quota = cached_quota()
   return run_rules(ctx), ctx
 
-def check_jobs(jobs):
-  """Light checks of the jobs of the list (worker): the script (queued jobs, as fetched by annotate), the record,
-  and one probe for all of them; no logs, no quota"""
+def alike(job):
+  """What a pending task of an array has in common with others that the checks need not look at one by one: all but its
+  id and its estimated start (None: any other job, checked by itself)"""
+  if not job.queued or job.state != "PENDING" or "_" not in job.jid:
+    return None
+  return (job.jid.partition("_")[0], job.reason, getattr(job, "script", None),
+          *(v for k, v in job.rec.items() if k not in ("JobID", "JobIDRaw", "Start")))
+
+def check_jobs(jobs, others=None):
+  """Light checks of the jobs of the list (worker): the script (queued jobs, if it was fetched), the record, and one
+  probe for all of them; no logs, no quota. Of the pending tasks of an array that differ only in their id one is
+  checked for all. others: the jobs they are compared with (default: themselves). The abort of the worker stops it."""
+  from ..cluster.remote import check_cancelled
+  from .rules import JobIndex
   if not jobs:
     return
   try:
@@ -1385,22 +1400,46 @@ def check_jobs(jobs):
     from ..state import log
     log.debug(f"facts for the checks failed: {e!r}")
     facts = None
-  contexts = []
-  for job in jobs:
-    text = getattr(job, "script", None) or None
-    ctx = make_context(text, "", job=job, facts=facts)
-    ctx.others = jobs
+  others = JobIndex(jobs if others is None else others)
+  muted = muted_rules()
+  checked = [] # [(context, [the other tasks it stands for])]
+  groups = {}
+  for n, job in enumerate(jobs):
+    if n % 100 == 0:
+      check_cancelled()
+    key = alike(job)
+    if key is not None and key in groups:
+      groups[key].append(job)
+      continue
+    ctx = make_context(getattr(job, "script", None) or None, "", job=job, facts=facts, muted=muted)
+    ctx.others = others
     _, script_arg = submit_options(job.rec.get("SubmitLine") or "")
     if script_arg:
       wd = job.rec.get("WorkDir") or ""
       ctx.script_dir = os.path.dirname(os.path.normpath(script_arg if os.path.isabs(script_arg) else os.path.join(wd, script_arg)))
-    contexts.append(ctx)
-  requests = [f"{k}:{p}" for ctx in contexts if ctx.script and ctx.job.queued for k, p in interesting_paths(ctx)]
+    checked.append((ctx, []))
+    if key is not None:
+      groups[key] = checked[-1][1]
+  requests = [f"{k}:{p}" for ctx, _ in checked if ctx.script and ctx.job.queued for k, p in interesting_paths(ctx)]
   probes = run_probe(requests) if requests else {}
-  for job, ctx in zip(jobs, contexts):
-    if ctx.script and job.queued:
+  compare = [r.id for r in RULES.values() if r.needs == "list"]
+  for n, (ctx, tasks) in enumerate(checked):
+    if n % 100 == 0:
+      check_cancelled()
+    if ctx.script and ctx.job.queued:
       ctx.probes = probes
-    job.checks = run_rules(ctx)
+    findings = run_rules(ctx)
+    keep_findings(ctx, ctx.job, findings)
+    compared = bool(tasks) and bool(others.writes(ctx.job)) # (a rule that names the other job: each task its own)
+    common = [f for f in findings if f.rule.needs != "list"] if compared else findings
+    for task in tasks:
+      if compared:
+        findings = sorted(common + run_rules(replace(ctx, job=task), only=compare), key=Finding.sort_key)
+      keep_findings(ctx, task, findings)
+
+def keep_findings(ctx, job, findings):
+  if (getattr(job, "script", None) or "") == (ctx.script.text if ctx.script else ""): # (else it came meanwhile: that check is newer)
+    job.checks = findings
 
 # ---------------------------------------------------------------------------
 # the rule catalogue
