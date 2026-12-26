@@ -8,6 +8,7 @@ import threading
 import time
 from datetime import datetime
 
+from rich.cells import cell_len
 from rich.progress_bar import ProgressBar as RichProgressBar
 from rich.text import Text
 from textual import events, on
@@ -58,6 +59,7 @@ from .transfers_tab import CLUSTER_ACTIONS, TransfersTab
 from .workers import call_from_thread
 from ..links import mounts
 from ..checks.engine import check_jobs
+from ..checks.rules import fixed_outputs
 from .. import joblist
 from .. import connview as CV, linkview as LV, sshform as SF
 from ..joblist import job_has_problems # noqa: F401 (also the TUI's)
@@ -2535,7 +2537,8 @@ class Slurp(TransfersTab, App):
                   connection=cluster.connection if cluster.destination else None)
 
   # ---- the batch scripts of the jobs shown
-  SCRIPTS_AT_ONCE = 60 # of one fetch
+  SCRIPTS_AT_ONCE = 400 # of one fetch: 20 commands (jobs.SCRIPT_CHUNK), as many as run at the same time
+  SCRIPTS_REDRAW = 10   # s: while more than that are fetched, one fetch after the other, the views show those that came this often
 
   def shown_scriptless(self):
     """(on the main screen) The jobs and arrays whose batch script the job list needs: those in sight; all of the user's
@@ -2553,26 +2556,39 @@ class Slurp(TransfersTab, App):
 
   def fetch_scripts(self, cluster, ids):
     """The batch scripts of the jobs and arrays (ids) a view shows, if they are not here: fetched for all views, then the
-    command and the checks of these jobs. One fetch at a time per tab, none while the list loads: the view asks again."""
-    wanted = [i for i in ids if i in cluster.scriptless][:self.SCRIPTS_AT_ONCE]
-    if not wanted or cluster.loader is not None or self.offline(cluster) or cluster.script_worker is not None and cluster.script_worker.is_running:
+    command and the checks of these jobs. One fetch at a time per tab, none while the list loads or is checked (that check
+    would not know the scripts): the view asks again."""
+    wanted = [i for i in ids if i in cluster.scriptless]
+    if (not wanted or cluster.loader is not None or cluster.checking or self.offline(cluster)
+        or cluster.script_worker is not None and cluster.script_worker.is_running):
       return
-    asked, missing = {i: cluster.scriptless[i] for i in wanted}, cluster.scriptless
+    asked, missing, listed = {i: cluster.scriptless[i] for i in wanted[:self.SCRIPTS_AT_ONCE]}, cluster.scriptless, cluster.jobs
     def work():
       fetch_scripts(list(asked.values()))
-      jobs = list(cluster.jobs.values())
+      if cluster.jobs is not listed: # (a load made the list anew: it is given them at the next fetch)
+        return set()
+      jobs = list(listed.values())
       got = give_scripts([job for job in jobs if job.queued and script_id(job.jid) in asked])
-      where = {job.rec.get("WorkDir") for job in got}
-      check_jobs(got, others=[job for job in jobs if job.queued and job.rec.get("WorkDir") in where])
-      return got
+      where, given = {job.rec.get("WorkDir") for job in got}, {id(job) for job in got}
+      others = [job for job in jobs if job.queued and job.rec.get("WorkDir") in where]
+      # (also those that write a file one of them writes: both are told)
+      files = {(job.rec.get("WorkDir"), path) for job in got for path in fixed_outputs(job)}
+      got += [job for job in others if id(job) not in given and any((job.rec.get("WorkDir"), path) in files for path in fixed_outputs(job))]
+      check_jobs(got, others=others)
+      return {script_id(job.jid) for job in got}
     def done(got):
       if cluster.scriptless is missing: # (else a load made it anew: what it still names is asked for again, from here)
         for i in asked:
           missing.pop(i, None)
-      if not got:
+      cluster.scripts_came |= got or set()
+      if not cluster.scripts_came:
         return
+      if len(wanted) > len(asked) and time.monotonic() - cluster.scripts_shown < self.SCRIPTS_REDRAW:
+        cluster.stale_list = True # (more come; each time the views draw the whole list)
+        return
+      came, cluster.scripts_came, cluster.scripts_shown = cluster.scripts_came, set(), time.monotonic()
       if cluster is self.cluster and self.screen is self.main:
-        self.show_scripts(cluster, asked)
+        self.show_scripts(cluster, came)
       else:
         cluster.stale_list = True
       self.jobs_changed(cluster)
@@ -2591,10 +2607,17 @@ class Slurp(TransfersTab, App):
       if script_id(job.jid) in ids:
         tasks.setdefault("group|" + script_id(job.jid), []).append(job)
         tasks[job.jid] = [job]
+    shown = {}
     for key, jobs in tasks.items():
       if key in table.rows:
-        table.update_cell(key, "cmd", jobs[0].command[:150], update_width=True)
+        first = (max if self.sort_reverse else min)(jobs, key=SORT_KEYS[self.sort_column]) # (as in the row: group_row)
+        shown[key] = first.command[:150]
         table.update_cell(key, "checks", checks_cell([f for job in jobs for f in (job.checks or [])]))
+    # the column gets as wide as the widest of them; for a cell that is narrower Textual would measure the whole column
+    width = {key: cell_len(text) for key, text in shown.items()}
+    widest = max(width, key=width.get, default=None)
+    for key, text in shown.items():
+      table.update_cell(key, "cmd", text, update_width=key == widest and width[key] > table.columns["cmd"].content_width)
 
   def action_options(self):
     """Options: the settings in config.json"""
