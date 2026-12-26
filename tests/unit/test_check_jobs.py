@@ -72,7 +72,7 @@ def test_a_run_from_another_directory_that_worked(check):
 def test_one_task_for_an_array(check, monkeypatch):
   asked = []
   monkeypatch.setattr(engine, "run_rules", lambda ctx, only=None, real=engine.run_rules: (asked.append(ctx.job.jid), real(ctx, only))[1])
-  script = "#!/bin/bash\n#SBATCH --time=99:99:99:99\n./a in_$SLURM_ARRAY_TASK_ID.txt\n"
+  script = "#!/bin/bash\n#SBATCH --time=99:99:99:99\n./a in.txt\n"
   tasks = [job(f"7_{i}", script=script, StdOut="s-%A_%a.out", reason="Priority", Start=f"2026-12-2{i}T10:00:00") for i in range(1, 6)]
   held = job("7_9", script=script, StdOut="s-%A_%a.out", reason="JobHeldUser")
   running = [job(f"7_{i}", "RUNNING", script=script, StdOut="s-%A_%a.out") for i in (10, 11)]
@@ -83,6 +83,25 @@ def test_one_task_for_an_array(check, monkeypatch):
   tasks = [job(f"8_{i}", StdOut="log.txt") for i in range(1, 4)]
   engine.check_jobs(tasks)
   check("tasks that write one file: each names another one", [said(t, "G05")[0].split()[1] for t in tasks] == ["8_2", "8_1", "8_1"], [said(t, "G05") for t in tasks])
+
+
+def test_what_is_at_a_path_of_one_task(check, monkeypatch):
+  """run_$SLURM_ARRAY_TASK_ID is looked up for the task that is checked only: what is found there is not said of the others"""
+  asked = []
+  def probe(requests):
+    asked.extend(requests)
+    return {r: engine.PathInfo(False) for r in requests}
+  monkeypatch.setattr(engine, "run_probe", probe)
+  script = "#!/bin/bash\ncd /w/{} || exit 1\nsource /w/setup.sh\n./a\n"
+  own = [job(f"7_{i}", script=script.format("run_$SLURM_ARRAY_TASK_ID")) for i in (1, 2, 3)]
+  same = [job(f"8_{i}", script=script.format("run")) for i in (1, 2)]
+  engine.check_jobs(own + same)
+  text = {j.jid: " · ".join(f.evidence for f in j.checks) for j in own + same}
+  check("the task checked: its directory", "/w/run_1" in text["7_1"], text["7_1"])
+  check("the others: not that one", not any("run_1" in text[jid] for jid in ("7_2", "7_3")), text)
+  check("…but what holds for all of them", all("/w/setup.sh" in t for t in text.values()), text)
+  check("a directory of all: said of all", "/w/run " in text["8_1"] and text["8_1"] == text["8_2"], text)
+  check("looked up once", not any("run_2" in r for r in asked), asked)
 
 
 def test_a_long_list(check):
@@ -119,5 +138,7 @@ def test_a_name_with_a_variable_is_no_fixed_one(check):
   def files(line):
     return sorted(fixed_outputs(job("1", script=f"#!/bin/bash\n{line}\n")))
   check("fixed names", files("./a > r.txt 2>>/x/e.log; ./b >c") == ["/w/c", "/w/r.txt", "/x/e.log"], files("./a > r.txt 2>>/x/e.log; ./b >c"))
+  check("one before a } or the end of `…`", files("awk '{print $1 > \"res.txt\"}' in; x=`./a > l1`; y=`./b > l2`") == ['/w/"res.txt"', "/w/l1", "/w/l2"],
+        files("awk '{print $1 > \"res.txt\"}' in; x=`./a > l1`; y=`./b > l2`"))
   check("one that goes on with a variable: another file for each job", not files("./a > out_$SLURM_ARRAY_TASK_ID.txt; ./b > run_${SLURM_JOB_ID}/x > t`date`"),
         files("./a > out_$SLURM_ARRAY_TASK_ID.txt; ./b > run_${SLURM_JOB_ID}/x > t`date`"))

@@ -1420,7 +1420,15 @@ def check_jobs(jobs, others=None):
     checked.append((ctx, []))
     if key is not None:
       groups[key] = checked[-1][1]
-  requests = [f"{k}:{p}" for ctx, _ in checked if ctx.script and ctx.job.queued for k, p in interesting_paths(ctx)]
+  requests, own = [], {} # own: number of the context -> its paths that another task has not (run_$SLURM_ARRAY_TASK_ID/)
+  for n, (ctx, tasks) in enumerate(checked):
+    if ctx.script and ctx.job.queued:
+      paths = [f"{k}:{p}" for k, p in interesting_paths(ctx)]
+      requests += paths
+      if tasks:
+        other = make_context(ctx.script.text, "", job=tasks[0], facts=facts, muted=muted)
+        other.script_dir = ctx.script_dir
+        own[n] = set(paths) - {f"{k}:{p}" for k, p in interesting_paths(other)}
   probes = run_probe(requests) if requests else {}
   compare = [r.id for r in RULES.values() if r.needs == "list"]
   for n, (ctx, tasks) in enumerate(checked):
@@ -1430,6 +1438,8 @@ def check_jobs(jobs, others=None):
       ctx.probes = probes
     findings = run_rules(ctx)
     keep_findings(ctx, ctx.job, findings)
+    if own.get(n): # (what was found at these paths is of this task alone)
+      findings = run_rules(replace(ctx, probes={k: v for k, v in probes.items() if k not in own[n]}))
     compared = bool(tasks) and bool(others.writes(ctx.job)) # (a rule that names the other job: each task its own)
     common = [f for f in findings if f.rule.needs != "list"] if compared else findings
     for task in tasks:
