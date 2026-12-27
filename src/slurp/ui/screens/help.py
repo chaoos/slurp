@@ -135,6 +135,12 @@ class HelpCorner(Button):
   """The ? of a dialog's corner. A click on it leaves the keyboard where it is: in the field for a number, a password"""
   FOCUS_ON_CLICK = False
 
+def help_key_in_numbers(screen):
+  """The ? key in the fields that take digits only: the help too (no other key goes on from there; in a text ? is typed)"""
+  for field in screen.query(Input):
+    if field.type != "text":
+      field._bindings.bind("question_mark", "app.view_help", show=False, priority=True)
+
 def add_help_button(screen):
   """The ? in the top right corner of a dialog (modal windows; the windows have theirs in the top bar), and its key"""
   if type(screen).__name__ in NO_HELP_BUTTON or not screen.is_attached or screen.query(".help-corner"):
@@ -145,9 +151,7 @@ def add_help_button(screen):
   try:
     container.mount(HelpCorner("?", classes="help-corner", compact=True, tooltip="about this window: what it shows, what it can do, its keys (?)",
                                action="app.view_help"), before=0) # (an action: the dialog's handler of its buttons does not get to stop the press)
-    screen._bindings.bind("question_mark", "app.view_help") # (a dialog has none of the app's keys; in a text field ? is typed)
-    for field in screen.query(Input):
-      if field.type != "text": # (it takes digits only, and no other key goes on from it)
-        field._bindings.bind("question_mark", "app.view_help", show=False, priority=True)
+    screen._bindings.bind("question_mark", "app.view_help") # (a dialog has none of the app's keys)
+    help_key_in_numbers(screen)
   except Exception:
     pass

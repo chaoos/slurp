@@ -3,6 +3,9 @@ import asyncio
 
 from textual.widgets import TextArea
 
+from test_web_core_stage4_b import scratch # noqa: F401
+from test_web_core_tabs import until
+
 
 def test_the_key_and_the_click(check):
   from slurp.ui.app import Slurp
@@ -32,4 +35,29 @@ def test_the_key_and_the_click(check):
       await pilot.press("question_mark")
       await pilot.pause(0.2)
       check("in a text ? is typed", app.screen is dialog and command.text.count("?") == before.count("?") + 1, command.text)
+  asyncio.run(main())
+
+
+def test_the_key_in_a_view(check, scratch): # noqa: F811
+  """Old files in scratch: a field for the days, one for a directory"""
+  from slurp.ui.app import Slurp
+  from slurp.ui.screens.help import ViewHelpScreen
+  from slurp.ui.screens.storage import ScratchScreen
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(160, 45)) as pilot:
+      await until(pilot, lambda: app.main is not None)
+      app.action_scratch()
+      await until(pilot, lambda: isinstance(app.screen, ScratchScreen) and app.screen.search is not None)
+      view = app.screen
+      days, directory = (view.query_one(name) for name in ("#scratch-days", "#scratch-dir"))
+      days.focus()
+      before = days.value
+      await pilot.press("question_mark")
+      check("in the field for the days it opens the help", await until(pilot, lambda: isinstance(app.screen, ViewHelpScreen)) and days.value == before, days.value)
+      await pilot.press("escape")
+      await until(pilot, lambda: app.screen is view)
+      directory.focus()
+      await pilot.press("question_mark")
+      check("in the one for a directory it is typed", await until(pilot, lambda: directory.value.endswith("?")) and app.screen is view, directory.value)
   asyncio.run(main())
