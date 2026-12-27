@@ -244,6 +244,7 @@ WEB_GRACE = 300.0 # ... and after its last socket closed: a page back within it 
                   # a page as long, web/away.py KEEP); later it is loaded again, with the token of its URL
 PHONE_CUT = 6.0 # seconds a removed phone's pages have to say so, if the app does not have them cut before (web_phone_cut)
 PHONE_BODY_MAX = 4096 # bytes a phone that is not signed in yet may send
+PHONE_BODY_FOR = 10.0 # ... and the seconds they may take
 WEB_TICKETS_MAX = 1000
 WEB_MESSAGE_MAX = 2 << 20 # bytes of a websocket message from a browser at most (the web UI's page sends 1 MB at most)
 WEB_BODY_MAX = 1 << 30    # bytes of a request's body (an upload) at most
@@ -1224,7 +1225,8 @@ class Holder:
                     web.get("/favicon.ico", favicon), web.static("/static", os.path.join(serve_dir, "static"))])
     app.router.add_route("*", "/_nicegui_ws/{tail:.*}", self.web_ui_socket)
     app.router.add_route("*", "/_nicegui/{tail:.*}", self.web_ui_files)
-    runner = web.AppRunner(app, access_log=None, shutdown_timeout=2, keepalive_timeout=WEB_IDLE)
+    # (a body is passed on as it came: unpacked here, one that is not what it says it is was an error with a traceback in the log)
+    runner = web.AppRunner(app, access_log=None, shutdown_timeout=2, keepalive_timeout=WEB_IDLE, auto_decompress=False)
     await runner.setup()
     sock = socket.create_server(("127.0.0.1", 0), backlog=128)
     sock.setblocking(False)
@@ -1450,18 +1452,21 @@ class Holder:
   async def phone_asks(self, request):
     """What a phone that is not signed in sent (JSON); None: not from the page of this very address (a page at another port
     of the machine's name, or on another machine of the tailnet, is of the same site: its cookies come along), or no such thing"""
-    if not self.phones_host(request) or not self.same_origin(request) or request.content_type != "application/json":
+    from aiohttp import web
+    if (not self.phones_host(request) or not self.same_origin(request) or request.content_type != "application/json"
+        or "Content-Encoding" in request.headers): # (the page compresses nothing)
       return None
     body = b""
-    async for chunk in request.content.iter_any():
-      body += chunk
-      if len(body) > PHONE_BODY_MAX:
-        return None
     try:
+      async with asyncio.timeout(PHONE_BODY_FOR):
+        async for chunk in request.content.iter_any():
+          body += chunk
+          if len(body) > PHONE_BODY_MAX:
+            return None
       data = json.loads(body)
-    except ValueError:
+    except (ValueError, RecursionError, OSError, web.RequestPayloadError): # (no JSON; it broke off, or does not come)
       return None
-    return data if isinstance(data, dict) else None
+    return data if isinstance(data, dict) and not any(isinstance(v, (dict, list)) for v in data.values()) else None
 
   async def phone_in(self, request):
     """A phone asks for a number (phones.ask_in)"""

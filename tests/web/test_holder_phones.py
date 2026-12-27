@@ -186,6 +186,46 @@ def test_what_is_answered_without_a_key(check):
   with_front(scenario)
 
 
+def test_a_body_that_is_not_what_it_says(check, monkeypatch, caplog):
+  """Anyone in the tailnet may send one to the phones' two routes: it is refused, and nothing of it is in the holder's log (it was a page of
+  traceback each time)"""
+  import gzip
+  from slurp.links import holder
+  monkeypatch.setattr(holder, "PHONE_BODY_FOR", 0.5)
+  caplog.set_level("INFO")
+  async def scenario(front):
+    await let_phones_in(front)
+    async def send(path, body, cut=False, **head):
+      """-> the status of the answer (cut: it goes in the middle of its body)"""
+      reader, writer = await asyncio.open_connection("127.0.0.1", front.port)
+      head = {**HEAD, "Content-Type": "application/json", "Content-Length": len(body), "Connection": "close", **head}
+      writer.write(f"POST {path} HTTP/1.1\r\n".encode() + "".join(f"{k}: {v}\r\n" for k, v in head.items()).encode() + b"\r\n" + body)
+      await writer.drain()
+      if cut:
+        await asyncio.sleep(0.05)
+        writer.close()
+        return None
+      line = await asyncio.wait_for(reader.readline(), 5)
+      writer.close()
+      return int(line.split()[1])
+    code = (await front.command("web_phone_code"))["code"]
+    good = json.dumps({"code": code}).encode()
+    seen = len(caplog.records)
+    for path in ("/phone/in", "/phone/wait"):
+      for what, body, more in ([(f"it says it is {kind}, and is not", good, {"Content-Encoding": kind}) for kind in ("gzip", "deflate", "br", "zstd")]
+                               + [("compressed indeed (no browser does that)", gzip.compress(good), {"Content-Encoding": "gzip"}),
+                                  ("lists in lists in lists", b"[" * 4000, {}), ("…in what it is asked for", b'{"code": ' + b"[" * 2000 + b"]" * 2000 + b"}", {}),
+                                  ("it does not come", b"{", {"Content-Length": 100})]):
+        st = await send(path, body, **more)
+        check(f"{path}: {what}: refused", st == 403, st)
+      await send(path, b"{", cut=True, **{"Content-Length": 100})
+    await asyncio.sleep(0.2)
+    said = [r.getMessage() + (r.exc_text or "")[-200:] for r in caplog.records[seen:]]
+    check("nothing of it in the log", not said, (len(said), said[:3]))
+    check("the code is as good as before", await send("/phone/in", good) == 200)
+  with_front(scenario)
+
+
 def test_an_empty_token_never_matches(check):
   async def scenario(front):
     h, base = front.holder, front.base

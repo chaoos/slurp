@@ -435,6 +435,37 @@ def test_what_comes_back_from_the_web_ui(check):
   with_front(scenario)
 
 
+def test_an_upload_is_passed_on_as_it_came(check):
+  """Its body as it is, with what it says of it: one that says it is compressed stays so (the holder unpacked it, and still passed on that it is)"""
+  import gzip
+  from aiohttp import web
+  got = []
+  async def takes(request):
+    got.append((request.headers.get("Content-Encoding"), await request.read()))
+    return web.Response(text="ok")
+  async def scenario(front):
+    token = (await front.command("web_link", link="L1"))["token"]
+    app = web.Application(client_max_size=1 << 24) # (in the web UI's place)
+    app.router.add_route("*", "/{tail:.*}", takes)
+    runner = web.AppRunner(app, auto_decompress=False)
+    await runner.setup()
+    folder = tempfile.mkdtemp(prefix="slurp-test-")
+    await web.UnixSite(runner, f"{folder}/n.sock").start()
+    check("(a stand-in for the web UI)", await front.command("web_app", socket=f"{folder}/n.sock", version="4.1.0") == {"ok": True})
+    async with browser() as s:
+      async with s.get(front.base + f"/?token={token}") as r:
+        check("(its page)", r.status == 200, r.status)
+      got.clear()
+      data = os.urandom(300 << 10) + b"slurp" * 9999
+      for body, kind in ((data, None), (gzip.compress(data), "gzip"), (data, "gzip")):
+        async with s.post(front.base + "/_nicegui/client/a-b/upload/1", data=body, headers={"Origin": front.base, **({"Content-Encoding": kind} if kind else {})}) as r:
+          status = r.status
+        check(f"an upload that says it is {kind or 'nothing'}: as it was sent", status == 200 and got and got.pop() == (kind, body), status)
+    await front.command("web_app")
+    await runner.cleanup()
+  with_front(scenario)
+
+
 def test_limits(check, monkeypatch):
   from slurp.links import holder
   monkeypatch.setattr(holder, "WEB_ISSUE", 0.4)
