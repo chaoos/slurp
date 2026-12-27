@@ -56,7 +56,7 @@ KEEPS = "Your edits are not saved, and stay on this page until you reload it: co
 #   page that was loaded anew); its browser tells the next page that it threw one away (wasDiscarded).
 GONE_SCRIPT = """<script>
 (function () {
-  var DOWN = %s, BACK = %s, STAYS = %s, AWAY = %s, KEEPS = %s, SILENT = 20000, LOOK = 15000;
+  var DOWN = %s, BACK = %s, STAYS = %s, AWAY = %s, KEEPS = %s, SILENT = 20000, LOOK = 15000, PART = 200000;
   var known = null, seen = 0, tried = 0, looked = 0; // the socket; the last ping of slurp, try to connect, look at the address
   var since = null, back = false, ticked = Date.now(); // down in view since then; the page has just come back; the last tick
   var leaving = false, stays = false; // it is loaded anew (once: that may take long); slurp has it no more, its edits are shown
@@ -127,7 +127,13 @@ GONE_SCRIPT = """<script>
   function again() { new Set([...before, ...said]).forEach(say); }
   function say(id) { // what is in a field, in an editor; how big a terminal is
     var c = getElement(id), doc = c && c.editor && c.editor.state.doc;
-    if (doc) c.$emit("update:value", {sections: [0, doc.length], inserted: [doc.toJSON()]});
+    if (doc) for (var at = 0, to; ; at = to) { // (in parts, each up to the start of a line: slurp hangs up on a message of more than 1 MB)
+      to = Math.min(at + PART, doc.length);
+      if (to < doc.length && doc.lineAt(to).from > at) to = doc.lineAt(to).from;
+      var text = doc.slice(at, to), all = {sections: [0, text.length], inserted: [text.toJSON()]};
+      c.$emit("update:value", at ? {sections: [at, -1, 0, text.length], inserted: [[], text.toJSON()]} : all);
+      if (to === doc.length) break;
+    }
     else if (c && c.inputValue !== undefined) c.$emit("update:value", c.inputValue);
     else if (c && c.terminal) c.$emit("resize", {cols: c.terminal.cols, rows: c.terminal.rows});
   }

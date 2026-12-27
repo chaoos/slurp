@@ -348,6 +348,34 @@ def test_a_minute_without_slurp_while_one_edits(way, check, script):
   way(minute, {"now - since > 60000": "now - since > 3000"})
 
 
+def test_a_long_script_typed_in_a_tunnel(way, check, script):
+  """slurp takes 1 MB in one message at most: with all of such a script in one the page connected and was hung up on, again and
+  again"""
+  long = SCRIPT + "".join(f"# {i:05} a comment, as long as a line of a script that somebody else's program wrote\n" for i in range(12000))
+  script.write_text(long)
+  async def tunnel(w):
+    e = await Editing(w, script).open()
+    await e.at_end_of(APP)
+    w.road.set("swallows")
+    await e.type(" --amp")
+    await w.js("hide(true)")
+    await asyncio.sleep(3.5)
+    w.road.set("open")
+    await w.js("hide(false)")
+    check("back: the same page", await w.until("window.socket.connected", 12) and await w.same())
+    tries = w.road.sockets
+    await asyncio.sleep(3)
+    check("…and it stays connected", await w.js("window.socket.connected") and w.road.sockets == tries, w.road.sockets - tries)
+    await e.at_end_of(POST)
+    await e.type(" --plot")
+    await asyncio.sleep(1.5)
+    want = long.replace("a.h5", "a.h5 --amp").replace("b.h5", "b.h5 --plot")
+    slurps, saved = await e.slurps(), await e.saved()
+    check("slurp has all of it, as typed", 1e6 < len(long) < 1 << 20 and slurps == want, (len(slurps), len(want))) # (it reads 1 MiB of a script)
+    check("…and the file", saved == want, (len(saved), len(want)))
+  way(tunnel, {"SILENT = 20000": "SILENT = 3000"})
+
+
 # ---- what does something while slurp is not reachable: not done, also not later
 async def not_reachable(w):
   """The way is cut, and the page says so"""
