@@ -104,8 +104,12 @@ window.slurpKeys = (() => {
     t.focus();
     composing = null;
   }
-  const press = (t, key, keyCode, ctrlKey) =>
+  function press(t, key, keyCode, ctrlKey) {
     t.textarea.dispatchEvent(new KeyboardEvent("keydown", {key, keyCode, which: keyCode, ctrlKey, bubbles: true, cancelable: true}));
+    // (and up again: while a key is down xterm.js drops what comes without one, as an iPhone's word that was slid, dictated or
+    // suggested. Shift's: with any other it takes the focus, and the keyboard would open)
+    t.textarea.dispatchEvent(new KeyboardEvent("keyup", {key: "Shift", keyCode: 16, which: 16, bubbles: true}));
+  }
   function settle(t) { // it is sent as it is
     if (!composing || composing !== t.textarea) return;
     press(t, "NumLock", 144, false); // (a key that sends nothing: xterm.js sends the word before any key)

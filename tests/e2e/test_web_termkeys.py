@@ -178,6 +178,11 @@ def test_the_keys(phone, check):
     p.key(name)
   check("the bytes of each key", p.sent(n) == list(want.values()), p.sent(n))
   check("…the terminal keeps the focus: the keyboard stays", p.focused() == "shell", p.focused())
+  n = len(p.sent())
+  p.key("tab")
+  for word in ("scratch", " backup"):
+    p.page.keyboard.insert_text(word)
+  check("a word that comes without a key (an iPhone's: slid, dictated, suggested), after a key of the bar", p.sent(n) == ["\t", "scratch", " backup"], p.sent(n))
   p.write(p.shell, "\x1b[?1h") # (application cursor keys: vim)
   n = len(p.sent())
   p.key("up")
