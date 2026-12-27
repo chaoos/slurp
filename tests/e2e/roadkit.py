@@ -2,6 +2,7 @@
 over it (Road); for test_web_away.py and test_web_typed.py (the fixture way: conftest.py). No cluster: the app's side is the
 one of tests/web (nicekit.FakeCore). A headless browser always shows its page, so the page is told that it is hidden (HIDE)."""
 import asyncio
+import json
 import os
 import sys
 import time
@@ -18,12 +19,22 @@ HIDE = """(() => {
   Object.defineProperty(document, "hidden", {configurable: true, get: () => state() === "hidden"});
   window.hide = yes => { window.hiddenNow = yes; document.dispatchEvent(new Event("visibilitychange")); };
 })()"""
-# (iOS leaves beforeunload out, by which NiceGUI notes that the page was closed)
-NO_BEFOREUNLOAD = """(() => {
-  const add = window.addEventListener;
-  window.addEventListener = function (kind, ...rest) { if (kind !== "beforeunload") add.call(this, kind, ...rest); };
-  Object.defineProperty(window, "onbeforeunload", {set: () => {}, get: () => null});
-})()"""
+
+def silent(*events):
+  """The browser does not say these (iOS leaves beforeunload out, by which NiceGUI notes that the page was closed; no browser
+  says anything when it throws a page away)"""
+  return """(() => {
+  const add = window.addEventListener, none = %s;
+  window.addEventListener = function (kind, ...rest) { if (!none.includes(kind)) add.call(this, kind, ...rest); };
+  for (const kind of none) Object.defineProperty(window, "on" + kind, {set: () => {}, get: () => null});
+})()""" % json.dumps(events)
+
+def pointer(kind):
+  """What the browser is pointed with: "coarse" (a finger), "fine" (a mouse), whatever its screen is"""
+  return """(() => {
+  const real = window.matchMedia;
+  window.matchMedia = q => { const m = /^\\(pointer: (\\w+)\\)$/.exec(q); return m ? {matches: m[1] === %s} : real.call(window, q); };
+})()""" % json.dumps(kind)
 
 
 class Road:

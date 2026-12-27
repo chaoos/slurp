@@ -44,7 +44,9 @@ STAYS = "This page has ended, with edits that are not saved. Copy them, then rel
 #   saved is shown instead, to copy (another subtab, where it may be, cannot be opened without slurp);
 # - sessionStorage.__nicegui_tab_closed: whether the page of this browser tab was closed: then the next one is its
 #   reload, and has its shells (web/shells.py). NiceGUI says so in beforeunload, which iOS does not always send, and no
-#   phone when it throws away a page that is not shown.
+#   phone when it throws away a page that is not shown: there it is noted as soon as the page is hidden. Not on a computer:
+#   a duplicated tab gets a copy of it, and would pass for the reload of the one in the background (server.py gives up a
+#   page that was loaded anew); its browser tells the next page that it threw one away (wasDiscarded).
 GONE_SCRIPT = """<script>
 (function () {
   var DOWN = %s, BACK = %s, STAYS = %s, SILENT = 20000, LOOK = 15000;
@@ -160,12 +162,14 @@ GONE_SCRIPT = """<script>
     back = true;
     connect(s);
   }
+  var phone = matchMedia("(pointer: coarse)").matches;
+  if (document.wasDiscarded) try { sessionStorage.__nicegui_tab_closed = "true"; } catch (e) {}
   function closed(yes) {
     if (window.socket) try { sessionStorage.__nicegui_tab_closed = yes ? "true" : "false"; } catch (e) {} // (before: NiceGUI has not read it yet)
   }
-  document.addEventListener("visibilitychange", function () { closed(hidden()); come(); });
+  document.addEventListener("visibilitychange", function () { if (phone || !hidden()) closed(hidden()); come(); }); // (as a page goes: after pagehide)
   window.addEventListener("pagehide", function () { closed(true); });
-  window.addEventListener("pageshow", function (e) { if (e.persisted) { closed(hidden()); come(); } });
+  window.addEventListener("pageshow", function (e) { if (e.persisted) { closed(phone && hidden()); come(); } });
   window.addEventListener("online", come);
 
   setInterval(function () {

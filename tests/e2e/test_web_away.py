@@ -13,7 +13,7 @@ pytest.importorskip("nicegui")
 pytest.importorskip("playwright")
 
 from browserkit import PHONE # noqa: E402
-from roadkit import NO_BEFOREUNLOAD # noqa: E402
+from roadkit import pointer, silent # noqa: E402
 
 NOTICE = "slurp is not reachable from here"
 
@@ -196,10 +196,25 @@ def test_its_link_ended_while_it_was_away(way, check):
   way(ended_meanwhile)
 
 
+@pytest.mark.parametrize("kind", ["fine", "coarse"])
+def test_a_reload(way, check, kind):
+  """The page loaded anew is the same browser tab's, which has its shells: on a computer and on a phone. As a page goes its
+  browser says that it is closed, then that it is hidden"""
+  async def loaded_anew(w):
+    page = await w.open(pointer(kind))
+    tab = await w.js("sessionStorage.__nicegui_tab_id")
+    for reload in ("a reload", "…and one more"):
+      await w.js("window.mark = 'this page'")
+      await w.browser.run(page.reload)
+      ok = await w.until("window.mark === undefined && window.socket && window.socket.connected && window.did_handshake")
+      check(f"{reload}: the same browser tab", ok and await w.js("sessionStorage.__nicegui_tab_id") == tab, (tab, await w.js("sessionStorage.__nicegui_tab_id")))
+  way(loaded_anew)
+
+
 def test_a_reload_that_was_not_announced(way, check):
   """iOS leaves beforeunload out: the page loaded anew must still be known as the same browser tab's (its shells)"""
   async def not_announced(w):
-    page = await w.open(NO_BEFOREUNLOAD)
+    page = await w.open(silent("beforeunload"), pointer("coarse"))
     tab = await w.js("sessionStorage.__nicegui_tab_id")
     check("in view: the page is open", tab and await w.js("sessionStorage.__nicegui_tab_closed") == "false")
     await w.browser.run(page.reload)
@@ -212,3 +227,27 @@ def test_a_reload_that_was_not_announced(way, check):
     clients = list(w.front.server.browser_tabs.values())
     check("…slurp sees one browser tab", len(set(clients)) == 1, clients)
   way(not_announced)
+
+
+def test_a_duplicate_of_a_tab_in_the_background(way, check):
+  """A computer's browser copies what the tab noted into its duplicate (as into a window that a page opens): the duplicate
+  is no reload of it, which would end it once both had lost their connection"""
+  async def duplicated(w):
+    page = await w.open(silent("beforeunload", "pagehide"), pointer("fine"))
+    async def duplicate():
+      async with page.expect_popup() as opened:
+        await page.evaluate("window.open(location.href)")
+      other = await opened.value
+      await other.wait_for_function("window.socket && window.socket.connected && window.did_handshake")
+      return await other.evaluate("sessionStorage.__nicegui_tab_id")
+    tab = await w.js("sessionStorage.__nicegui_tab_id")
+    ids = [tab, await w.browser.run(duplicate)]
+    await w.js("hide(true)") # (another tab is in front)
+    ids.append(await w.browser.run(duplicate))
+    check("a duplicate, also of a tab that is not shown: a browser tab of its own", len(set(ids)) == 3, ids)
+    # thrown away while it was not shown, to save memory: the browser says so in the next page only
+    await w.browser.run(lambda: page.add_init_script("Object.defineProperty(document, 'wasDiscarded', {get: () => true})"))
+    await w.browser.run(page.reload)
+    ok = await w.until("window.mark === undefined && window.socket && window.socket.connected")
+    check("a page that the browser threw away, loaded anew: the same browser tab", ok and await w.js("sessionStorage.__nicegui_tab_id") == tab)
+  way(duplicated)
