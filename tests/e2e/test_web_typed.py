@@ -376,6 +376,43 @@ def test_a_long_script_typed_in_a_tunnel(way, check, script):
   way(tunnel, {"SILENT = 20000": "SILENT = 3000"})
 
 
+def test_a_log_scrolled_as_the_network_went(way, check, tmp_path):
+  """What is in sight is said only as it changes: at the end of what is loaded one cannot scroll on, and nothing more came"""
+  log = tmp_path / "run.txt"
+  log.write_text("".join(f"line {i} of a long file\n" for i in range(60000)))
+  async def scrolled(w):
+    from nicekit import of_page
+    from slurp.web.view import TabPanel
+    local_tab(w)
+    await w.open()
+    panel = await on_web(lambda: of_page(TabPanel))
+    def opened():
+      with panel.view.client:
+        panel.open_path(str(log))
+    await on_web(opened)
+    async def loaded():
+      view = await on_web(lambda: panel.views[f"path {log}"][2])
+      return len(view.lines) if view is not None else 0
+    check("the start of the file", await w.shows("line 3 of a long file", 10))
+    await asyncio.sleep(1)
+    before = await loaded()
+    w.road.set("swallows")
+    await w.js("[...document.querySelectorAll('.slurp-pager')].find(e => e.offsetParent).scrollTop = 1e9")
+    await w.js("new Promise(r => setTimeout(r, 1000))")
+    await w.js("hide(true)")
+    await asyncio.sleep(3.5)
+    check("scrolled to the end of what is loaded, which slurp does not know", await loaded() == before, (before, await loaded()))
+    w.road.set("open")
+    await w.js("hide(false)")
+    check("back: the same page", await w.until("window.socket.connected", 12) and await w.same())
+    for _ in range(50):
+      if await loaded() > before:
+        break
+      await asyncio.sleep(0.1)
+    check("what comes after it is loaded, without another scroll", await loaded() > before, (before, await loaded()))
+  way(scrolled, {"SILENT = 20000": "SILENT = 3000"})
+
+
 # ---- what does something while slurp is not reachable: not done, also not later
 async def not_reachable(w):
   """The way is cut, and the page says so"""

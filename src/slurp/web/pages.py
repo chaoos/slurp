@@ -13,9 +13,9 @@ from .server import END_PAGE, SESSION_ENDED
 # The pill at the bottom (on a phone: at the top) while the page's connection to slurp is down (a second or more: the page is dimmed and takes no
 # clicks meanwhile), and the toast when it is back (drafts, for Roman's OK). Nothing that does something is kept for later
 # either: socket.io would send it when slurp is back, minutes later (a Submit that was given up since; in a shell the second
-# command without the first, which was lost as the connection went). Only what is in a field goes along, and a terminal's size. A
-# tap in the first moment, while nothing on the page says so (a phone just unlocked, whose page connects again), is done if slurp
-# is there before the page is dimmed; what is typed into a shell never is
+# command without the first, which was lost as the connection went). Only what is in a field goes along, a terminal's size, and
+# which part of a list or a log is in sight. A tap in the first moment, while nothing on the page says so (a phone just unlocked,
+# whose page connects again), is done if slurp is there before the page is dimmed; what is typed into a shell never is
 DOWN = "slurp not reachable · reconnecting…"
 BACK = "slurp is reachable again"
 STAYS = "This page has ended, with edits that are not saved. Copy them, then reload." # (over their texts, each with Copy)
@@ -41,7 +41,7 @@ KEEPS = "Your edits are not saved, and stay on this page until you reload it: co
 #   one of them lost, all after it goes to the wrong place, into the file too. So each field and editor that said something since the
 #   ping before slurp's last one says what is in it now, as its connection goes: socket.io keeps that for the next one, before what is
 #   typed after it. An editor says it as one change that puts the whole text in place of what slurp has (sections, inserted), a
-#   terminal its size (a phone turned in a tunnel);
+#   terminal its size (a phone turned in a tunnel); and what is in sight of a list, a log, a tree is said again too;
 # - when a try fails NiceGUI asks the page's address once whether the page is still there (NiceGUI-Check), and not again until
 #   it was connected. Asked in the first moment of a drop the answer is yes (204); so this script goes on asking. And it loads
 #   the page anew when it is not: with edits that are not saved the browser asked first, and again with each try, on a page
@@ -92,7 +92,7 @@ GONE_SCRIPT = """<script>
     if (s && s !== known) {
       known = s; seen = tried = Date.now();
       s.io.timeout(false);
-      s.io.on("ping", function () { seen = Date.now(); before = said; said = new Set(); });
+      s.io.on("ping", function () { seen = Date.now(); before = said; said = new Map(); });
       s.io.on("reconnect_attempt", function () { tried = Date.now(); });
       s.on("connect", function () { seen = Date.now(); asked = leaving = false; setTimeout(again, 1000); }); // (what slurp put into one meanwhile is there)
       s.on("disconnect", again);
@@ -104,17 +104,18 @@ GONE_SCRIPT = """<script>
       var emit = s.emit;
       s.emit = function (kind, data) {
         if (kind === "event") {
-          var c = getElement(data.id);
-          said.add(data.id);
-          if (!s.connected && !LASTS.test(kindOf(data)) && (document.body.classList.contains("slurp-down") || c && c.terminal)) return s;
+          var type = kindOf(data), c = getElement(data.id), sight = said.get(data.id) || new Map();
+          if (SIGHT.test(type)) sight.set(data.listener_id + (type === "load" ? JSON.stringify(data.args) : ""), data);
+          said.set(data.id, sight);
+          if (!s.connected && !LASTS.test(type) && (document.body.classList.contains("slurp-down") || c && c.terminal)) return s;
         }
         return emit.apply(s, arguments);
       };
     }
     return s;
   }
-  // the events that say how something is (the others do something), also of slurp's logs, lists and HDF5 trees
-  var LASTS = /^(update:|(resize|ready|view|virtualScroll|expanded|load)$)/;
+  // the events that say how something is (the others do something); those of slurp's lists, logs and HDF5 trees: what is in sight, open
+  var LASTS = /^(update:|(resize|ready|view|virtualScroll|expanded|load)$)/, SIGHT = /^(view|virtualScroll|expanded|load)$/;
   function kindOf(data) {
     var e = mounted_app.elements[data.id], listener = e && e.events.find(function (l) { return l.listener_id === data.listener_id; });
     return listener ? listener.type : "";
@@ -123,8 +124,14 @@ GONE_SCRIPT = """<script>
     var s = window.socket;
     if (s) s.sendBuffer = s.sendBuffer.filter(function (p) { return p.data[0] !== "event" || LASTS.test(kindOf(p.data[1])); });
   }
-  var said = new Set(), before = new Set(); // the elements that said something to slurp since its last ping, and between the two before
-  function again() { new Set([...before, ...said]).forEach(say); }
+  // the elements that said something to slurp since its last ping, and between the two before: each with its last events of SIGHT
+  var said = new Map(), before = new Map();
+  function again() {
+    new Set([...before.keys(), ...said.keys()]).forEach(function (id) {
+      say(id);
+      new Map([...(before.get(id) || []), ...(said.get(id) || [])]).forEach(function (data) { window.socket.emit("event", data); });
+    });
+  }
   function say(id) { // what is in a field, in an editor; how big a terminal is
     var c = getElement(id), doc = c && c.editor && c.editor.state.doc;
     if (doc) for (var at = 0, to; ; at = to) { // (in parts, each up to the start of a line: slurp hangs up on a message of more than 1 MB)
