@@ -61,6 +61,7 @@ from datetime import datetime
 from ..state import log
 from ..private import make_state_dir, private_log, state_dir # noqa: F401 (state_dir: share.state_dir(), as before)
 from ..cluster.ctty import CTTY
+from .phones import phone_id
 
 try:
   import asyncssh
@@ -332,6 +333,7 @@ class Link:
   phones: bool = False           # the way in of the phones signed in (links/phones.py): no link of anyone's, without a token, at an address that stays
   keep_port: int = 0             # ... its port at the machine's name, kept (0: none yet)
   port_taken: int = 0            # ... so often in a row that port was another's
+  came: list = field(default_factory=list) # how who made it came in, for a page of the web UI (ShareManager.came)
   again: bool = False            # ... to be tried again now, not after the pause
   web_ended: bool = False        # a web link that ended: what came through it was told and its token is gone (end_web)
   web_ending: object = None      # (the task telling it)
@@ -602,9 +604,13 @@ def client_commands(link, web_ui=True):
                                                  if link.kind == "drive" else "")))
   return out
 
+phone_names = {} # a phone signed in, as the web link that it is (phone-3) -> its name, for the log (ui/webcore_phones.py)
+
 def by_whom(by):
   """Who made, extended or revoked a link, or gave it a new password, for the log: by None: the user at slurp's
   terminal; else a page of the web UI, by the id of the web link its browser came through ("": not known)"""
+  if phone_id(by) is not None:
+    return f" (from a phone: {phone_names.get(by, by)})"
   return "" if by is None else f" (from the web UI, a browser that came through web link {by})" if by else " (from the web UI)"
 
 async def aside(fn, *args):
@@ -655,8 +661,15 @@ class ShareManager:
     except Exception: # (the app's listener: notices, the web UI's pages)
       log.exception(f"link {link.id}: telling that it was {kind} failed")
 
+  def came(self, by):
+    """How who does something came in (by: the web link of the page, phone-3: a phone; None: slurp's terminal): that link,
+    the one that it was made on, …: what else may have to go with a link or a phone (phoneview.py)"""
+    link = next((l for l in self.links if l.id == by), None) if by else None
+    return [by, *(link.came if link is not None else [])] if by else []
+
   def create(self, link, by=None):
     """Start a link: its server and its relay tunnel (in the background)"""
+    link.came = self.came(by)
     if link.cloudflare and link.kind != "web":
       raise ValueError("Cloudflare carries the web view only (shells and drives need an SSH relay)")
     if link.local and link.kind != "web":

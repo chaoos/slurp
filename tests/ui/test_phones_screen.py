@@ -1,0 +1,247 @@
+"""Open on a phone in slurp's terminal (ui/screens/phones.py), over the real codes, numbers and phones (tests/web/
+fake_phones.py): the QR code drawn, the number typed, Copy link, Remove with its question, why there is no code or no address,
+with the command to copy, Another port; the menu's entry; what the app does for the phones' way in."""
+import asyncio
+import os
+import sys
+import types
+
+from textual.app import App
+from textual.widgets import Button, Input, Static
+
+from slurp import phoneview as PV
+from slurp.links import qr, tailscale
+from slurp.ui.screens import dialogs, phones as screens
+from slurp.ui.screens.dialogs import ConfirmScreen
+from slurp.ui.screens.phones import PhonesScreen
+
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web"))
+from fake_phones import FakePhoneCommands # noqa: E402
+
+
+class Core(FakePhoneCommands):
+  server = None
+  def __init__(self):
+    self.calls = []
+
+class Host(App):
+  def __init__(self, core):
+    super().__init__()
+    self.webui = types.SimpleNamespace(core=core)
+    self.said = []
+  def on_mount(self):
+    self.push_screen(PhonesScreen())
+  def notify(self, message, **k):
+    self.said.append(message)
+
+def text(screen, selector):
+  return "\n".join(str(w.render()) for w in screen.query(selector) if isinstance(w, Static))
+
+def in_app(monkeypatch, core, scenario, size=(110, 60)):
+  monkeypatch.setattr(screens, "EVERY", 0.1)
+  async def main():
+    app = Host(core)
+    async with app.run_test(size=size) as pilot:
+      async def until(cond, t=4):
+        for _ in range(int(t / 0.05)):
+          if cond():
+            return True
+          await pilot.pause(0.05)
+        return bool(cond())
+      await until(lambda: app.screen.query("#ph-list *"))
+      await scenario(app, pilot, until)
+  asyncio.run(main())
+
+
+def test_a_phone_comes_in(check, monkeypatch):
+  core, copied = Core(), []
+  monkeypatch.setattr(dialogs, "copy_text", lambda app, text, what: copied.append((text, what)))
+  async def scenario(app, pilot, until):
+    screen = app.screen
+    await until(lambda: getattr(core, "phone_codes", None) and str(screen.query_one("#ph-qr", Static).render()).strip())
+    code = core.phone_codes[-1]["code"]
+    link = f"https://box.tail1234.ts.net:8500/phone#{code}"
+    drawn = [l for l in str(screen.query_one("#ph-qr", Static).render()).splitlines()]
+    from rich.text import Text
+    check("the QR code of the link, in full", drawn == Text.from_ansi(qr.terminal(link)).plain.splitlines(), len(drawn))
+    check("the three steps, each a line", text(screen, "#ph-how") == "\n".join(PV.HOW))
+    check("asked in slurp's terminal", ("phone_code", None) in core.calls)
+    check("no phone yet; the field has the keyboard", PV.NONE_YET in text(screen, "#ph-list Static") and app.focused is screen.query_one("#ph-number"))
+    number = core.phone_scans(code)
+    ok = await until(lambda: "scanned it" in text(screen, "#ph-state"))
+    check("who scanned it", ok, text(screen, "#ph-state"))
+    await pilot.press(*number)
+    ok = await until(lambda: "iPhone, Safari" in text(screen, "#ph-list Static"))
+    check("its number typed: in the list", ok and "is signed in" in text(screen, "#ph-state") and screen.query_one("#ph-number", Input).value == "",
+          text(screen, "#ph-list Static"))
+    await pilot.press("0", "0", "0", "0")
+    ok = await until(lambda: app.said)
+    check("a number of nobody: said", ok and "No phone waits any more." in app.said[-1], app.said)
+    screen.query_one("#ph-copy", Button).press()
+    ok = await until(lambda: copied)
+    check("Copy link", ok and copied == [(link, PV.COPIED)], copied)
+    screen.query_one("#ph-new", Button).press()
+    check("New code", await until(lambda: len(core.phone_codes) == 2))
+    await pilot.press("escape")
+    check("Esc closes it", await until(lambda: app.screen is not screen))
+  in_app(monkeypatch, core, scenario)
+
+
+def test_no_code(check, monkeypatch):
+  """There is an address, but the session holder gives no code: asked for again by itself, said to who presses New code"""
+  core, asked = Core(), []
+  code = core.phone_code
+  async def refused(by=None):
+    asked.append(by)
+    return {"error": "the session holder did not answer: try again"}
+  core.phone_code = refused
+  async def scenario(app, pilot, until):
+    ok = await until(lambda: len(asked) > 2)
+    check("asked for again and again, nothing is said", ok and app.said == [], app.said)
+    app.screen.query_one("#ph-new", Button).press()
+    ok = await until(lambda: app.said)
+    check("New code: why there is none", ok and app.said == ["the session holder did not answer: try again"], app.said)
+    core.phone_code = code
+    check("it answers: the code", await until(lambda: str(app.screen.query_one("#ph-qr", Static).render()).strip()))
+  in_app(monkeypatch, core, scenario)
+
+
+def test_remove(check, monkeypatch):
+  core = Core()
+  core.phone_in()
+  core.phone_in("Android Mobile Chrome", ["phone-1"])
+  async def scenario(app, pilot, until):
+    screen = app.screen
+    await until(lambda: len(screen.query("#ph-list Button")) == 2)
+    drawn, asked = list(screen.query("#ph-list Button")), len(core.calls)
+    await until(lambda: len(core.calls) > asked + 2)
+    check("looked at again, nothing new: not drawn anew under a click", list(screen.query("#ph-list Button")) == drawn)
+    row = next(b for b in screen.query("#ph-list Button").results(Button) if b.name == "1")
+    row.press()
+    await until(lambda: isinstance(app.screen, ConfirmScreen))
+    asks = text(app.screen, "Static")
+    check("Remove asks, and names what came in through it", "Remove iPhone, Safari" in asks and "It let in Android phone, Chrome" in asks, asks)
+    app.screen.query_one("#confirm-yes", Button).press()
+    ok = await until(lambda: "since" in text(screen, "#ph-list Static") and len(screen.query("#ph-list Button")) == 1)
+    check("removed", ok and ("phone_remove", 1, None) in core.calls, core.calls[-3:])
+    screen.query("#ph-list Button").first(Button).press()
+    await until(lambda: isinstance(app.screen, ConfirmScreen))
+    core.phone_store.remove(2) # (elsewhere, meanwhile)
+    app.screen.query_one("#confirm-yes", Button).press()
+    check("signed out already: said", await until(lambda: PV.GONE in app.said), app.said)
+  in_app(monkeypatch, core, scenario)
+
+
+def test_no_address(check, monkeypatch):
+  core, copied = Core(), []
+  monkeypatch.setattr(dialogs, "copy_text", lambda app, text, what: copied.append((text, what)))
+  core.phone_address, core.phone_why = "", tailscale.NOT_OPERATOR
+  async def scenario(app, pilot, until):
+    screen = app.screen
+    shown = lambda name: screen.query_one(name).display
+    await until(lambda: "operator" in text(screen, "#ph-state"))
+    check("why, and the command; no code, no field", shown("#ph-command") and shown("#ph-missing")
+          and not any(map(shown, ("#ph-qr", "#ph-ask", "#ph-how", "#ph-another"))))
+    check("…in red", str(screen.query_one("#ph-state", Static).content.style) == "red", screen.query_one("#ph-state", Static).content)
+    screen.query_one("#ph-command", Button).press()
+    ok = await until(lambda: copied)
+    check("…to copy", ok and copied == [(PV.command(tailscale.NOT_OPERATOR), PV.COPIED_COMMAND)], copied)
+    core.phone_why, core.phone_other = "port 8500 … is taken …", True
+    check("its port is another's: Another port", await until(lambda: shown("#ph-another") and not shown("#ph-command")))
+    screen.query_one("#ph-another", Button).press()
+    await until(lambda: isinstance(app.screen, ConfirmScreen))
+    check("…says what that means", PV.ANOTHER_SAID in text(app.screen, "Static"))
+    app.screen.query_one("#confirm-yes", Button).press()
+    ok = await until(lambda: shown("#ph-qr") and ":8501" in text(screen, "#ph-without"))
+    check("…the new address", ok and ("phone_another",) in core.calls and not shown("#ph-missing"), text(screen, "#ph-without"))
+    await until(lambda: getattr(core, "phone_codes", None))
+    core.phone_address, core.phone_why = "", "Tailscale is not running"
+    check("lost: no code any more", await until(lambda: not shown("#ph-qr")))
+    core.phone_address, core.phone_why = "https://box.tail1234.ts.net:8501", ""
+    ok = await until(lambda: shown("#ph-qr") and len(core.phone_codes) == 2)
+    check("there again: a new code", ok, len(core.phone_codes))
+  in_app(monkeypatch, core, scenario)
+
+
+def test_a_small_terminal(check, monkeypatch):
+  """80x24: the QR code and what follows scroll, Close stays"""
+  core = Core()
+  async def scenario(app, pilot, until):
+    screen = app.screen
+    await until(lambda: getattr(core, "phone_codes", None))
+    await pilot.pause(0.2)
+    close, code, body = (screen.query_one(name).region for name in ("#ph-close", "#ph-qr", "#ph-body"))
+    check("Close is on the screen", 0 < close.y < 24 and close.right <= 80, close)
+    check("the QR code is there, but for a line of the white under it", code.y == body.y and code.bottom - body.bottom <= 1 and code.right < body.right,
+          (body, code))
+    core.phone_scans(core.phone_codes[-1]["code"])
+    ok = await until(lambda: body.contains_region(screen.query_one("#ph-ask").region))
+    check("a phone shows its number: the field, which has the keyboard", ok and app.focused is screen.query_one("#ph-number"),
+          screen.query_one("#ph-ask").region)
+  in_app(monkeypatch, core, scenario, size=(80, 24))
+
+
+def test_from_the_menu(check, monkeypatch):
+  """The app's own: the menu's entry opens it; without the session holder it says why nothing can come in"""
+  from slurp.ui.app import Slurp
+  from slurp.ui.webcore_phones import NO_HOLDER
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(120, 50)) as pilot:
+      await pilot.pause(0.5)
+      app.action_menu()
+      await pilot.pause(0.3)
+      check("the menu has it", "Open on a phone…" in "\n".join(str(w.render()) for w in app.screen.walk_children() if hasattr(w, "render")) or
+            any("Open on a phone…" in str(getattr(o, "prompt", "")) for l in app.screen.query("OptionList") for o in l._options), app.screen)
+      app.pop_screen()
+      await app.run_action("phones")
+      for _ in range(60):
+        await pilot.pause(0.05)
+        if isinstance(app.screen, PhonesScreen) and "session holder" in text(app.screen, "#ph-state"):
+          break
+      check("its window; no session holder here", isinstance(app.screen, PhonesScreen) and text(app.screen, "#ph-state") == NO_HOLDER, app.screen)
+      await app.run_action("phones")
+      await pilot.pause(0.1)
+      check("one at a time", len([s for s in app.screen_stack if isinstance(s, PhonesScreen)]) == 1)
+  asyncio.run(main())
+
+
+def test_the_app_and_the_way_in(check, monkeypatch):
+  """The app keeps the web view while the phones have their way in, hands them what happens to it, and ends it before the web
+  view, however slurp ends: whoever takes the web view's port then would get what a phone sends there, its key"""
+  from slurp.links import share
+  from slurp.ui.app import Slurp
+  done, asked = [], []
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(120, 50)) as pilot:
+      await pilot.pause(0.5)
+      core, on = app.webui.core, [True]
+      async def phones_end():
+        done.append("the phones' address")
+      for name, stand_in in (("phones_end", phones_end), ("phones_on", lambda: on[0]), ("phones_check", lambda: asked.append("check")),
+                             ("phones_event", lambda kind, link: asked.append((kind, link.id)))):
+        monkeypatch.setattr(core, name, stand_in)
+      monkeypatch.setattr(type(app.webui), "active", True)
+      monkeypatch.setattr(app.webui, "stop", lambda *a: done.append("the web view"))
+      app.web_port = 45678
+      await pilot.pause(2.5)
+      check("no web link, but the phones: the web view stays; the way in is looked at again and again", app.web_port == 45678 and done == []
+            and "check" in asked, (done, asked))
+      link = share.Link("web", "", "", lambda: [], phones=True, id="PH")
+      link.relay_state, link.relay_error, said = "broken", "no answer", len(app._notifications)
+      app.link_event("relay", link, None, "")
+      check("what happens to it is said in its dialog, nowhere else", asked[-1] == ("relay", "PH") and len(app._notifications) == said, asked[-1])
+      on[0] = False
+      app.stop_web_if_unused()
+      for _ in range(60):
+        if done:
+          break
+        await pilot.pause(0.05)
+      check("neither: it stops", app.web_port is None and done == ["the web view"], done)
+      done.clear()
+      await app.end_links_and_drives()
+      check("Quit: the phones' address first", done == ["the phones' address", "the web view"], done)
+      done.clear()
+    check("slurp ends without Quit (its terminal was closed): so too", done[:2] == ["the phones' address", "the web view"], done)
+  asyncio.run(main())

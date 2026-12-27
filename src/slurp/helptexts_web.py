@@ -25,8 +25,8 @@ Your queued and running jobs and those that ended recently, of the tab's cluster
   ended jobs are listed (or a time typed beside it, `3d12h`), the list next to it whose jobs (yours, an account's, all
   your accounts').
 - **☰ Menu** at the left of the header has what slurp does for the tab: the job list, Health, Quota, old files in
-  scratch (what the purge would take), Interactive job, New job script, Categories, the guides, the rule catalogue,
-  Options, Check for updates, About. Beside the subtabs (on a phone: in **⋮** there): **Shell on the cluster** (in
+  scratch (what the purge would take), Interactive job, New job script, Categories, Open on a phone, the guides, the
+  rule catalogue, Options, Check for updates, About. Beside the subtabs (on a phone: in **⋮** there): **Shell on the cluster** (in
   this page, or from your own terminal), **Open a directory…** (home, scratch, project, … or a path), **Map a
   directory…** (the login directory as a drive, on the machine slurp runs on or on yours); at the right of the header
   (on a phone: in ☰ Menu) **This slurp in your browser…** (from anywhere, through a link).
@@ -753,6 +753,25 @@ again.
 
 Some rules are about one software stack: environment modules (E01, E04) or uenv (E05 to E08). Those that do not
 apply on this tab's cluster (it has no modules, or no uenv) are greyed out, here and in the contents.
+"""),
+  "PhonesScreen": ("Open on a phone", """
+slurp on your phone, through your tailnet: the same slurp as here, as long as it runs. The phone needs the Tailscale app,
+logged in to your tailnet and switched on. The machine slurp runs on needs Tailscale too, with you as its operator and
+with HTTPS certificates; if something is missing, it is said here.
+
+1. Scan the QR code with the phone's camera and open the link. The code is good for two minutes and for one phone.
+2. Tap **Open slurp** there: the phone shows a number.
+3. Type the number here. The phone opens slurp.
+
+From then on the phone opens slurp by its address (a bookmark, or an icon on its home screen), without a code, until you
+**Remove** it here. A phone signed in can do all that you can do here, so remove one that you lost, and what it let in:
+**Remove** says what that was. While a phone is signed in, slurp opens its way in by itself when it starts. Only one slurp
+on a machine lets phones in.
+
+- **Without the camera**: open the address on the phone. It shows a number at once.
+- **An icon on an iPhone's home screen** signs in for itself: it asks for a number once more, and has its own entry here.
+- **Another port** (only when another program has taken the one of the phones' address): the phones must then open the
+  new address.
 """),
   "UpdateScreen": ("A newer slurp", """
 slurp asks PyPI (`slurp-ui`) at the start, at most once a day, whether there is a newer version (☰ Menu → **Check for

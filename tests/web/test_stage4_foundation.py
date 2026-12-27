@@ -223,7 +223,7 @@ HELP_OF = {
   "sitepick": ["SiteClusterScreen"], "sshcheck": ["SshCheckScreen"], "sshbrowse": ["FilePickScreen"], "tabsbar": ["ConfirmScreen"],
   "transfer_login": ["TransferLoginScreen"], "findings_list": ["FixPreviewScreen"], "update": ["UpdateScreen"],
   "overview": ["OverviewScreen"], "clusterinfo": ["ClusterInfoScreen"], "quota": ["QuotaScreen"], "scratch": ["ScratchScreen"],
-  "h5view": ["H5Screen"], "catalogue": ["RuleCatalogueScreen"], "guides": ["GuidesScreen"],
+  "phones": ["PhonesScreen", "ConfirmScreen"], "h5view": ["H5Screen"], "catalogue": ["RuleCatalogueScreen"], "guides": ["GuidesScreen"],
 }
 
 def test_every_view_has_its_help(check):

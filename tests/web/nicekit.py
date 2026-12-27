@@ -11,6 +11,7 @@ from fake_diagnostics import FakeDiagnosticCommands
 from fake_endpoints import FakeEndpointCommands
 from fake_links import FakeLinkCommands
 from fake_options import FakeOptionCommands
+from fake_phones import FakePhoneCommands
 from fake_shells import FakeShellCommands
 from fake_stage4 import FakeStage4Commands
 from fake_tabs import FakeTabCommands
@@ -29,7 +30,7 @@ TABS = [tab(10, "Local", "this machine", "● local", "good"),
 
 class FakeCore(FakeCheckCommands, FakeDiagnosticCommands, FakeActionCommands, FakeCategoryCommands, FakeCancelCommands, FakeShellCommands,
                FakeTabCommands, FakeLinkCommands, FakeTransferCommands, FakeTransferWizardCommands, FakeEndpointCommands, FakeOptionCommands,
-               FakeStage4Commands):
+               FakeStage4Commands, FakePhoneCommands):
   """What the app gives the web UI (ui/webui.py's WebCore): the tabs as plain data, the commands (recorded), a login
   (login_view's answer: login; its sink: sinks)"""
   def __init__(self, rows=()):

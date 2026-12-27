@@ -68,9 +68,10 @@ pre-commit run --all-files                       # the lint (ruff) and file chec
     - The web UI in a real browser (the other `test_web_*.py`; their scenarios in `web_scenarios.py`,
       `web_login_scenarios.py`, `web_cancel_scenarios.py` and `web_shells_scenarios.py`; the holder and the browser in
       `browserkit.py`; `test_web_real.py`: W in slurp's own processes, the holder a process of its own and the app in
-      its terminal): Playwright, Chromium by default; others with `--browser firefox --browser webkit` (installed
-      with `python -m playwright install firefox webkit`). `SLURP_HEADED=1` shows the browser (slowly). `SLURP_PHONE=1`
-      runs these scenarios in a phone's browser: 390x844, a touch screen, each click a tap. A failed test
+      its terminal; `test_web_phones.py`: *Open on a phone*, from slurp's terminal to a phone's browser, with a stand-in
+      for `tailscale serve`, `phonekit.py`): Playwright, Chromium by default; others with `--browser firefox --browser
+      webkit` (installed with `python -m playwright install firefox webkit`). `SLURP_HEADED=1` shows the browser (slowly).
+      `SLURP_PHONE=1` runs these scenarios in a phone's browser: 390x844, a touch screen, each click a tap. A failed test
       keeps the browser's trace in the output (`python -m playwright show-trace <file>.zip`: each step, the page, the
       network, the console).
     - The web UI's dialogs in a real browser, without the lab (`test_web_dialogs.py`: at a phone's sizes and wide, over

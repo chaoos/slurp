@@ -602,7 +602,7 @@ class LinkScreen(ModalScreen):
       if yes:
         self.app.link_manager.revoke(self.link)
         self.refresh_view()
-    title, message, button = LV.revoke_question(self.link, self.app.this_view_link(self.link))
+    title, message, button = LV.revoke_question(self.link, self.app.this_view_link(self.link), phones=self.app.webui.core.phones_known())
     self.app.push_screen(ConfirmScreen(title, Text.assemble(*message), button), done)
 
   @on(Button.Pressed, "#lv-close")

@@ -14,6 +14,8 @@ decision L2.3: two dialogs no longer revert each other), the muted rules as what
 forgotten entries (save)."""
 
 from .config import WEB_SHELL_MINUTES, config_path, load_config, modify_config
+from .links.phones import phone_id
+from .phoneview import FROM
 from .state import PROGRESS_SETTINGS
 
 ICON_CHOICES = [("icons (slurp's icon font or a Nerd Font)", ""), ("Unicode symbols (uneven in most fonts)", "symbols"),
@@ -315,6 +317,8 @@ def saved_text(keys, by=None, web=False):
 def where_text(by=None):
   """Who did it: in slurp's terminal (by None), or from a browser (by the web link its page came through; "": not
   known)"""
+  if phone_id(by) is not None:
+    return FROM
   return "in slurp's terminal" if by is None else "from a browser" + (f" (through web link {by})" if by else "")
 
 def muted_text(rule_id, muted=True, by=None):

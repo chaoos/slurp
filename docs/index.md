@@ -36,7 +36,8 @@ More in [Install and start](install.md).
 - **[Clusters over SSH](guide/ssh.md)**: one SSH session per cluster for everything, with its health, reconnects and
   the status page of the site.
 - **[From your own machine](remote/links.md)**: a shell or a drive of the cluster on your laptop through a relay, with
-  the [slurp helper](remote/helper.md) in one click; [this slurp in your browser](remote/web-access.md), from anywhere.
+  the [slurp helper](remote/helper.md) in one click; [this slurp in your browser](remote/web-access.md), from anywhere,
+  and [on your phone](remote/phone.md), through your tailnet.
 
 </div>
 

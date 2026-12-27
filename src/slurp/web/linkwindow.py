@@ -256,7 +256,7 @@ async def revoke(view, link_id):
   if link is None:
     tell(links.GONE, "warning")
     return False
-  title, message, label = LV.revoke_question(link, links.this_view(view, link), web=True)
+  title, message, label = LV.revoke_question(link, links.this_view(view, link), web=True, phones=view.core.phones_known())
   with asking() as dialog, ui.card().classes("w-full max-w-2xl"):
     help_corner("ConfirmScreen")
     ui.label(title).classes("text-weight-bold")

@@ -31,7 +31,7 @@ and the array window (kept). `r` reloads at once.
 - **☰ Menu** (`F10`, at the left of the header, the top line), what slurp does for the tab, each with its key: the job list (`j`), Health (`C`), Quota (`Q`), old files in
   scratch (`X`, what the purge would take), Shell (`t`, in slurp or from your own terminal), Open a directory (`d`: home,
   scratch, project, … or a path), Map a directory (`F`: the login directory as a drive, on the machine slurp runs on or on yours), Interactive job (`i`), New job script (`n`), Categories (`K`), this
-  slurp in your browser (`W`, from anywhere, through a link), the guides, the rule catalogue, Options, About, Quit.
+  slurp in your browser (`W`, from anywhere, through a link), Open on a phone, the guides, the rule catalogue, Options, About, Quit.
 - **Categories**, like folders (`project X/production runs`): `m` marks a row (again: unmarks it; `M`: all or none),
   `c` puts the marked jobs (or the one under the cursor) in a category, an existing one or a new one. The
   **Category** column shows it (sort by it with a click); `/` with `cat:project X` lists only that category
@@ -196,7 +196,7 @@ given days: red, close to it: yellow. An exclude regex leaves paths out.
 What slurp does for the tab, each with the key that does the same from the job list or the overview: the job list (`j`),
 the health of the cluster (`C`), your quotas (`Q`), your oldest files in scratch (`X`), a shell on the cluster (`t`), a directory
 (`d`: home, scratch, project, … or a path; each time in a new subtab) and Map a directory (`F`: the login directory as a drive), a transfer of data between two tabs (`T`), an interactive job (`i`), a new job script (`n`), the
-categories (`K`), this slurp in your browser (`W`), the guides (`F1`), the rule catalogue (`F2`), the options (`F3`),
+categories (`K`), this slurp in your browser (`W`) or on your phone, the guides (`F1`), the rule catalogue (`F2`), the options (`F3`),
 about slurp, and quit (`q`). Enter or a click does the item; `Esc` or a click elsewhere closes the menu.
 """),
   "TransfersScreen": ("Transfers", """
@@ -537,6 +537,25 @@ cluster); empty: no notes.
   "NameScreen": ("Category name", """
 The name of a category: `a/b` is b in the category a (made too, if it is new). Renaming to another path moves it
 with all it has; into a category that exists, the two are merged.
+"""),
+  "PhonesScreen": ("Open on a phone", """
+slurp on your phone, through your tailnet: the same slurp as here, as long as it runs. The phone needs the Tailscale app,
+logged in to your tailnet and switched on. The machine slurp runs on needs Tailscale too, with you as its operator and
+with HTTPS certificates; if something is missing, it is said here.
+
+1. Scan the QR code with the phone's camera and open the link. The code is good for two minutes and for one phone.
+2. Tap **Open slurp** there: the phone shows a number.
+3. Type the number here. The phone opens slurp.
+
+From then on the phone opens slurp by its address (a bookmark, or an icon on its home screen), without a code, until you
+**Remove** it here. A phone signed in can do all that you can do here, so remove one that you lost, and what it let in:
+**Remove** says what that was. While a phone is signed in, slurp opens its way in by itself when it starts. Only one slurp
+on a machine lets phones in.
+
+- **Without the camera**: open the address on the phone. It shows a number at once.
+- **An icon on an iPhone's home screen** signs in for itself: it asks for a number once more, and has its own entry here.
+- **Another port** (only when another program has taken the one of the phones' address): the phones must then open the
+  new address.
 """),
   "AboutScreen": ("About slurp", """
 slurp in general (how it works, where to find what), its version (and the commit it runs from), the site packs it reads

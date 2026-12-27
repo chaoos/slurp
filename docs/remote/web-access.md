@@ -13,7 +13,8 @@ separate one, `--no-holder` runs directly in the terminal as before (ending
 with it).
 
 **This slurp in your browser** (in the menu, `W`) shows this same slurp in a browser, from
-anywhere: it starts a web view on `127.0.0.1` (a random port; nothing listens before you ask) and makes a *web
+anywhere: it starts a web view on `127.0.0.1` (a random port; nothing listens before you ask, unless a
+[phone](phone.md) is signed in) and makes a *web
 link* through the relay, like the links for shells and drives (relay, password or key, logins, expiry, Revoke,
 listed in the connection window). The link only forwards to the web view: no shell, no files. Each web link has
 an access token of its own, in its URL. On your machine:
@@ -106,7 +107,7 @@ opens nothing any more, by whatever way someone reaches the port on the machine 
 `ssh -L` of one's own), and it cannot be extended any more (make a new one). A page of the web UI that loses slurp
 without being told (its link got a new address, its connection is down) says so after a minute.
 
-When no web link is left (revoked, expired), the web view stops listening.
+When no web link is left (revoked, expired) and no [phone](phone.md) is signed in, the web view stops listening.
 In the connection window's Links, the session of the browser you are on is
 marked **◀ this view**. Disconnecting it, or revoking its link, warns first
 that this ends the very view you are using. The web UI has the same in a page ([Links](web-ui.md#links)): the
@@ -137,6 +138,12 @@ UI's own code, the same for everyone, to anyone who reaches the holder):
   the page's socket opens (5 minutes at most: a slow relay), while one of its sockets is open, and 15 seconds after the last one
   closed, so a short drop of the connection resumes the page where it was. After that it opens nothing: a browser
   that comes back loads the page again, with the URL's token.
+- **A phone that is signed in** ([Open on a phone](phone.md)) needs no token in the URL: it has a key of its own, in a
+  cookie (`__Host-slurp_phone`: HttpOnly, SameSite=Strict, HTTPS only, 400 days) that slurp gives it once its number was
+  typed, and keeps as a hash. It is taken only at the phones' own address (the machine's name in the tailnet, its port,
+  HTTPS), and opens the web UI, not the terminal page. With it the phone gets a ticket as above; all that follows holds
+  for a phone as for a web link. Without a key that address answers with the page that shows a number, slurp's icons and
+  the web UI's own code, and nothing else.
 - **The page's socket** (socket.io, a websocket only) needs the ticket and the page's own address (its Origin): a
   page of another site, or on another port of localhost, cannot use it (nor the terminal page's). The web UI's own
   code (NiceGUI's files, of its version) needs no ticket; files of a browser's (downloads, uploads) do. A socket that
@@ -144,12 +151,12 @@ UI's own code, the same for everyone, to anyone who reaches the holder):
   fetched with the ticket too (GET only), by a key made for the page that asked: once, within a minute, through that
   page's web link. It is streamed from the cluster and kept nowhere on the way.
 - **Only this slurp's addresses**: `localhost` and IP addresses (any port: a tunnel's local end), and the address of
-  its Cloudflare and Tailscale links. A page of another site whose name was pointed at `127.0.0.1` after it loaded (DNS rebinding)
-  does not reach a web link's tunnel in your browser. This holds for the terminal page too: a name of your own for
-  `localhost` (an `/etc/hosts` alias) does not open it.
+  its Cloudflare and Tailscale links and of the phones. A page of another site whose name was pointed at `127.0.0.1`
+  after it loaded (DNS rebinding) does not reach a web link's tunnel in your browser. This holds for the terminal page
+  too: a name of your own for `localhost` (an `/etc/hosts` alias) does not open it.
 - Which link a request came through only the holder says (a browser cannot say it instead), and the web UI gets no
-  cookies. HTTPS is what the holder sees: a Cloudflare link's address, or what cloudflared says. Nothing of it is
-  cached on the way (Cloudflare's edge), but NiceGUI's own code, privately.
+  cookies. HTTPS is what the holder sees: a Cloudflare link's address, or what cloudflared says (a phone's address is
+  always HTTPS). Nothing of it is cached on the way (Cloudflare's edge), but NiceGUI's own code, privately.
 - The web links' tokens come from the holder, which the app asks over a connection of its own (with a key the holder
   gives it as it starts): a slurp started in a shell of slurp cannot make, end or stop them. When that connection ends
   (the app is gone), the web view stops.

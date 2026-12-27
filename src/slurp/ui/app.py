@@ -425,6 +425,7 @@ class Slurp(TransfersTab, App):
     update_config(**{self.theme_key(): theme})
 
   async def on_unmount(self):
+    await self.webui.core.phones_end() # (before the web view: ShareManager.stop_phones)
     if self.webui.active: # (first: its pages say that slurp ended; it stops while this loop still runs; one being
       await asyncio.to_thread(self.webui.stop) # started is waited for)
     self.shutdown()
@@ -1256,6 +1257,8 @@ class Slurp(TransfersTab, App):
             self.webui.core.links_changed()
     if self.spinner_frame % (4 * LOGIN_CHECK_EVERY) == 4 * 30: # (every 5 minutes, first after 30 s) B09
       self.check_login_nodes()
+    if self.spinner_frame % 8 == 0: # (every 2 s) the way in of the phones signed in
+      self.webui.core.phones_check()
     if self.spinner_frame % 8 == 0 and (self.web_port is not None or self.web_links()): # (every 2 s) the web view
       self.stop_web_if_unused()
       self.report_web_links()
@@ -1620,6 +1623,9 @@ class Slurp(TransfersTab, App):
 
   def link_event(self, kind, link, session, message):
     """Logins, wrong passwords and the state of the links, as notifications (they must not go unnoticed)"""
+    if link.phones: # (the phones' way in: in no list, its state is in the dialog Open on a phone)
+      self.webui.core.phones_event(kind, link)
+      return
     self.webui.core.links_changed() # (the web UI's pages show the links: ui/webcore_links.py)
     if kind in LV.CHANGES:
       # someone made, extended or revoked it, or gave it a new password (message: who, share.by_whom): every view hears
@@ -1813,6 +1819,11 @@ class Slurp(TransfersTab, App):
   # ---- remote web access: this slurp in a browser, through a web link (see links/holder.py)
   web_port = None # the web view of the session holder, while one runs
   web_setup_open = False # the Web dialog is open: its web view must not stop before the link exists
+
+  def action_phones(self):
+    from .screens.phones import PhonesScreen
+    if not isinstance(self.screen, PhonesScreen):
+      self.push_screen(PhonesScreen())
 
   def action_web_access(self):
     from ..links import holder
@@ -2028,8 +2039,9 @@ class Slurp(TransfersTab, App):
       self.push_screen(LinkScreen(deadline[1]))
 
   def stop_web_if_unused(self):
-    """No web link takes logins or has a session any more: the web view stops (the port closes)"""
-    if self.web_port is None or self.web_setup_open or self.web_setup_pages or any(l.open() or l.live_sessions for l in self.web_links()):
+    """No web link takes logins or has a session any more, no phone is let in: the web view stops (the port closes)"""
+    if (self.web_port is None or self.web_setup_open or self.web_setup_pages or self.webui.core.phones_on()
+        or any(l.open() or l.live_sessions for l in self.web_links())):
       return
     if any(l.web_ending is not None and not l.web_ended for l in self.web_links()): # (its pages are told first)
       return
@@ -2176,6 +2188,7 @@ class Slurp(TransfersTab, App):
   async def end_links_and_drives(self):
     """The links' sessions and relays, the drives: ended, and waited for while the event loop still runs (the web UI's
     pages are told first: they say that slurp ended)"""
+    await self.webui.core.phones_end()
     if self.webui.active:
       await asyncio.to_thread(self.webui.stop)
     await self.link_manager.stopped()

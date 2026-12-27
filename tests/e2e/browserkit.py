@@ -279,25 +279,30 @@ class TlsEdge:
     import ssl
     context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
     context.load_cert_chain(*self.certificate())
-    async def relay(reader, writer):
-      try:
-        up_reader, up_writer = await asyncio.open_connection("127.0.0.1", self.target)
-      except OSError:
-        writer.close()
-        return
-      async def pipe(a, b):
-        try:
-          while data := await a.read(65536):
-            b.write(data)
-            await b.drain()
-        except Exception:
-          pass
-        finally:
-          b.close()
-      await asyncio.gather(pipe(reader, up_writer), pipe(up_reader, writer))
-    self.server = await asyncio.start_server(relay, "127.0.0.1", 0, ssl=context)
+    self.server = await asyncio.start_server(self.relay, "127.0.0.1", 0, ssl=context)
     self.port = self.server.sockets[0].getsockname()[1]
     return self.port
+
+  async def relay(self, reader, writer):
+    try:
+      up_reader, up_writer = await asyncio.open_connection("127.0.0.1", self.target)
+    except OSError:
+      writer.close()
+      return
+    await self.pipes(reader, writer, up_reader, up_writer)
+
+  @staticmethod
+  async def pipes(reader, writer, up_reader, up_writer):
+    async def pipe(a, b):
+      try:
+        while data := await a.read(65536):
+          b.write(data)
+          await b.drain()
+      except Exception:
+        pass
+      finally:
+        b.close()
+    await asyncio.gather(pipe(reader, up_writer), pipe(up_reader, writer))
 
   async def stop(self):
     if self.server is not None:

@@ -5,6 +5,7 @@ import asyncio
 import subprocess
 import sys
 import time
+import types
 
 import pytest
 
@@ -123,6 +124,33 @@ def test_the_order_of_its_end(check, fake, monkeypatch): # noqa: F811
     await m.stopped()
     check("slurp ends as it is: its process is waited for", proc.returncode is not None and served(fake) == [], served(fake))
     await until(link.task.done, 5)
+    server.close()
+  run(scenario())
+
+
+def test_its_end_is_not_confirmed(check, fake, monkeypatch): # noqa: F811
+  """The session holder does not say that it let go of the way in: the web view stops, but after the phones' address. Whoever
+  takes the web view's port on this machine then would get what a phone sends there: its key"""
+  from slurp.links import holder
+  from slurp.ui.webui import WebUI
+  monkeypatch.setattr(holder, "under_holder", lambda: True)
+  async def scenario():
+    server = await web_server()
+    asked, told = [], []
+    webui = WebUI(types.SimpleNamespace(web_port=server.sockets[0].getsockname()[1], notify=lambda *a, **k: None))
+    webui.server = types.SimpleNamespace(running=True, pages={"a": "phone-1", "b": "L1", "c": "phone-2", "d": "phone-1"}, end_link=told.append,
+                                         stop=lambda: None)
+    def request(cmd, **kw):
+      asked.append((cmd, len(served(fake))))
+      return {"ok": True} if cmd == "web_stop" else None
+    webui.request = request
+    m = webui.app.link_manager = share.ShareManager(end_web=webui.end_link)
+    link = await start(m, webui.app.web_port)
+    await until(link.ready)
+    await m.stop_phones()
+    check("the pages of each phone are told, a web link's not", sorted(told) == ["phone-1", "phone-2"], told)
+    check("asked twice, then its address goes, then the web view", asked == [("web_unlink", 1), ("web_unlink", 1), ("web_stop", 0)]
+          and webui.app.web_port is None and m.phones is None, asked)
     server.close()
   run(scenario())
 

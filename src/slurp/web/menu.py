@@ -24,6 +24,7 @@ ITEMS = [
   ("new_script", "New job script", "new_script"),
   None,
   ("categories", "Categories", "categories"),
+  ("phones", "Open on a phone…", "web"),
   None,
   ("guides", "Guides", "docs"),
   ("rule_catalogue", "Rule catalogue", "rules"),
@@ -52,7 +53,7 @@ def entries():
 
 def tip():
   """The button's tooltip: what is in it (the terminal's names them too, with its key)"""
-  return ", ".join(label[0].lower() + label[1:] for _action, label, _icon in filter(None, entries()))
+  return ", ".join(label[0].lower() + label[1:].rstrip("…") for _action, label, _icon in filter(None, entries()))
 
 def label(action):
   """An entry's label (its icon: the entry's, icon_of)"""
@@ -145,6 +146,11 @@ async def check_updates(view):
   from .update import check_updates
   await check_updates(view)
 
+async def phones(view):
+  """Open on a phone…: its dialog (web/phones.py)"""
+  from .phones import open_phones
+  await open_phones(view)
+
 async def about(view):
   """About slurp: its dialog (web/about.py)"""
   from .about import open_about
@@ -156,7 +162,7 @@ async def web_view(view):
 
 ACTIONS = {"job_list": job_list, "cluster_info": cluster_info, "quota": quota, "scratch": scratch, "interactive_job": interactive_job,
            "new_script": new_script, "categories": categories, "guides": guides, "rule_catalogue": rule_catalogue, "options": options,
-           "check_updates": check_updates, "about": about, "web_view": web_view}
+           "check_updates": check_updates, "about": about, "phones": phones, "web_view": web_view}
 
 
 async def run(view, action):

@@ -10,6 +10,7 @@ import time
 
 from ..cluster import remote
 from ..links import holder
+from ..links.phones import phone_id
 from .webcore_actions import ActionCommands
 from .webcore_cancel import CancelCommands
 from .webcore_checks import CheckCommands
@@ -20,6 +21,7 @@ from .webcore_h5 import H5Commands
 from .webcore_links import LinkCommands, empty as no_links
 from .webcore_options import OptionCommands
 from .webcore_overview import OverviewCommands
+from .webcore_phones import PhoneCommands
 from .webcore_shells import ShellCommands
 from .webcore_storage import StorageCommands
 from .webcore_tabs import TabCommands
@@ -31,7 +33,7 @@ log = logging.getLogger("slurp")
 
 class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands, ShellCommands, TransferCommands,
               TransferWizardCommands, EndpointCommands, LinkCommands, TabCommands, OptionCommands, OverviewCommands,
-              StorageCommands, H5Commands, DocCommands):
+              StorageCommands, H5Commands, DocCommands, PhoneCommands):
   """What the web UI gets of the app (web/ imports nothing of slurp.ui: the app hands it this). On NiceGUI's loop it
   reads plain data the app builds on Textual's loop (update) and the tabs' shared objects (ClusterState: read only), and
   hears what the app publishes (WebServer.push, web/hub.py). What changes the app's state runs on Textual's loop:
@@ -352,14 +354,17 @@ class WebUI:
   async def end_link(self, link):
     """(ShareManager, on Textual's loop) A web link ended (revoked, expired): its pages say so and stop reconnecting,
     then the holder forgets its token and closes what came through it. Its transport is cut after this. If the holder
-    does not confirm, the whole web view stops (else the link's token might still open slurp)."""
+    does not confirm, the whole web view stops (else the link's token might still open slurp). The phones' way in: each
+    phone's pages (a phone is a web link of its own)."""
     if self.running:
-      await asyncio.to_thread(self.server.end_link, link.id)
+      ids = {l for l in list(self.server.pages.values()) if phone_id(l) is not None} if link.phones else {link.id}
+      await asyncio.gather(*(asyncio.to_thread(self.server.end_link, l) for l in ids))
     for _ in range(2):
       reply = await asyncio.to_thread(self.request, "web_unlink", link=link.id)
       if not holder.under_holder() or isinstance(reply, dict) and not reply.get("error"):
         return
     log.warning(f"the session holder did not confirm the end of web link {link.id}: the web view stops")
+    await self.app.link_manager.cut_phones() # (their address before the port behind it is free)
     reply = await asyncio.to_thread(self.request, "web_stop")
     if isinstance(reply, dict) and reply.get("ok"):
       self.app.web_port = None # (every web link ends with it)

@@ -382,7 +382,14 @@ html { scroll-padding-top: var(--slurp-header, 84px); } /* (a heading gone to is
 .slurp-transfer-bar > :is(.slurp-countdown, [data-testid^="help-"]) { margin-left: auto; }
 """
 
-PARTS = [FRAME, TABLES, VIEWS, DIALOGS, TERMINALS]
+# Open on a phone (web/phones.py)
+PHONES = """
+/* the phones signed in first: this screen cannot scan its own code. Name and Remove in one row, whatever the name's length */
+.slurp-phones > .slurp-phones-list { order: -1; border-bottom: 1px solid var(--s-line); padding-bottom: 8px; }
+.slurp-phones .nicegui-row > .nicegui-column { flex: 1 1 0; }
+"""
+
+PARTS = [FRAME, PHONES, TABLES, VIEWS, DIALOGS, TERMINALS]
 LAYERED = [FRAME_LAYERED, TABLES_LAYERED, DIALOGS_LAYERED]
 
 def css():
