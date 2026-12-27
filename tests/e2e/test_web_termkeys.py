@@ -557,6 +557,12 @@ def test_copy_a_long_line(phone, check):
   check("…two lines drawn over it are two", was == "one\ntwo\nshort", was)
   was = copied(long + "\x1b[1;1H" + "x" * (cols - 1) + "\u6f22\u5b57\x1b[K")
   check("…one drawn over it that goes on, with a wide letter that had no room, is one", was == "x" * (cols - 1) + "\u6f22\u5b57\nshort", was)
+  p.turn(844, 390)
+  p.write(p.shell, "".join(f"\x1b[{i + 1};1H" + "z" * p.size(p.shell)[0] for i in range(p.size(p.shell)[1])))
+  p.turn(390, 844)
+  was = copied("\x1b[H" + "a" * cols + "bcd\x1b[K" + "".join(f"\x1b[{i + 3};1Hshort {i}\x1b[K" for i in range(p.size(p.shell)[1] - 2)))
+  check("…drawn again after the phone was turned there and back: as it is seen, nothing of the rows' other ends", was.split("\n") == ["a" * cols + "bcd"]
+        + [f"short {i}" for i in range(p.size(p.shell)[1] - 2)], was)
   long = "".join(f"{i:4}" for i in range(cols)) # (four rows)
   was = copied("\x1b[?1049l" + new + long + "\r\n" + "\r\n".join(f"line {i}" for i in range(rows)), "t.scrollLines(-3)").split("\n")
   check("a line that begins above what is seen: what is seen of it", was[:2] == [long[cols:], "line 0"], was[:3])

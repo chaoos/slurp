@@ -733,14 +733,16 @@ GONE = """(() => {
 COPY_SCREEN = """(e) => {
   const s = (window.slurpShells || {})[ID];
   if (!s) { emit({result: "empty"}); return; }
-  const b = s.terminal.buffer.active, lines = [];
+  const b = s.terminal.buffer.active, cols = s.terminal.cols, lines = []; // (cols: a full-screen program's rows stay as long as they once were)
   for (let i = 0, on = false; i < s.terminal.rows; i++) {
     const line = b.getLine(b.viewportY + i), next = b.getLine(b.viewportY + i + 1), goes = on; // (goes: on from the row before)
     if (!line) break;
-    const free = next?.isWrapped && !line.getCell(line.length - 1).getChars();
+    const free = next?.isWrapped && !line.getCell(cols - 1).getChars();
     const wide = free && next.getCell(0).getWidth() === 2; // (its last cell: a wide letter had no room)
     on = next?.isWrapped && (!free || wide || b.type === "normal");
-    const row = line.translateToString(!on, 0, line.length - (wide ? 1 : 0));
+    let end = cols - (wide ? 1 : 0);
+    while (!on && end && !line.getCell(end - 1).getChars()) end--; // (to the last cell that was written)
+    const row = line.translateToString(false, 0, end);
     if (goes) lines[lines.length - 1] += row;
     else lines.push(row);
   }
