@@ -348,6 +348,21 @@ def test_a_minute_without_slurp_while_one_edits(way, check, script):
   way(minute, {"now - since > 60000": "now - since > 3000"})
 
 
+def test_undo_goes_back_to_the_file(way, check, script):
+  """…and not beyond: that slurp put the text in is no edit; undone once too often, the editor was empty, and Save wrote that"""
+  async def undone(w):
+    e = await Editing(w, script).open()
+    await e.at_end_of(APP)
+    await e.type(" --x")
+    for _ in range(3):
+      await e.key("ControlOrMeta+z")
+    check("the script as it is in the file", await e.seen() == SCRIPT, await e.seen())
+    await e.key("ControlOrMeta+Shift+z")
+    check("…and Redo brings the word back", "a.h5 --x" in await e.seen(), await e.seen())
+    await e.same(check, "after Undo and Redo", SCRIPT.replace("a.h5", "a.h5 --x"))
+  way(undone)
+
+
 def test_a_long_script_typed_in_a_tunnel(way, check, script):
   """slurp takes 1 MB in one message at most: with all of such a script in one the page connected and was hung up on, again and
   again"""

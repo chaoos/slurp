@@ -26,6 +26,12 @@ from .toast import toast
 from .busy import busy_click
 
 STATUS = "q-px-xs"
+# (run in the page, as Edit begins) the editor forgets what was before: it remembers that slurp put the text in, as if it were an
+# edit; undone once too often, the script was gone
+FORGET = """import("nicegui-codemirror").then((cm) => {
+  const h = getElement(%s)?.editor?.state.field(cm.historyField, false);
+  if (h) h.done = h.undone = [];
+})"""
 
 
 async def confirm(title, message, label, color="negative"):
@@ -337,6 +343,7 @@ class ScriptView:
     self.saved_text = self.text
     self.told_changed = False
     self.set_editor(self.text)
+    self.editor.client.run_javascript(FORGET % self.editor.id)
     self.editor.enable()
     self.show_buttons()
     self.show_status()
