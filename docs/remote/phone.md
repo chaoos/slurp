@@ -19,7 +19,7 @@ Once:
   name says too much, rename it in Tailscale first.
 - **On the phone**: the Tailscale app, logged in to the same tailnet and switched on.
 
-If something is missing on the machine, the window says what, with the command to copy.
+If something is missing on the machine, the window says what, and has the command to copy where one is all it takes.
 
 ## Let a phone in
 
@@ -50,8 +50,9 @@ by itself. A phone that does not open slurp for 400 days is signed out (its brow
 whose browser data you delete, or a private window you close: let it in again, and **Remove** the old entry.
 
 Lock the phone, or go to another app, and come back within 5 minutes: the page goes on where it was. Later slurp loads
-it anew, still signed in: the tabs are there, but not the subtabs you opened, what you typed and did not save, nor its
-shells, unless *Browser shells* in Options keeps them ([A page that was away](web-ui.md#a-page-that-was-away)).
+it anew, still signed in: the tabs are there, but not the subtabs you opened, what you typed in forms, nor its shells,
+unless *Browser shells* in Options keeps them. Edits of a script that you did not save are shown first, to copy
+([A page that was away](web-ui.md#a-page-that-was-away)).
 
 Only one slurp on a machine lets phones in: the first one. When it ends, another one that runs there takes over.
 

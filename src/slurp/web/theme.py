@@ -219,7 +219,7 @@ body.body--dark .slurp-flow :is(marker path, .arrowheadPath, .arrowMarkerPath) {
 .slurp-busy { opacity: .55; cursor: progress !important; transition: opacity .15s; }
 .slurp-busy * { pointer-events: none; }
 
-/* slurp not reachable: a pill at the bottom, the page dimmed and not clickable until it is back */
+/* slurp not reachable: a pill at the bottom (narrow.py: at the top), the page dimmed and not clickable until it is back */
 #slurp-down { display: none; position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 9000;
   width: max-content; max-width: calc(100vw - 24px); /* (else half of the screen at most: two lines on a phone) */
   align-items: center; gap: 6px; font: 600 13px/1.4 system-ui, sans-serif; padding: 4px 12px; border-radius: 999px;

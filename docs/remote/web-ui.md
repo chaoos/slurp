@@ -19,8 +19,8 @@ rule's form, Apply now… and Delete of a rule, Options, New job script, Interac
 files in scratch) closes only by its buttons or Esc, as the terminal's windows: a click beside it leaves it open, with
 what you typed. One that only shows something (a file's end, a help, ids to copy, an endpoint's window, a link's
 window, the list of links, the helper's setup, a tab's connection window, the rules of the categories, Health, Quota,
-About slurp, a newer slurp's) closes also by a click beside it. A dialog with a login's terminal in it (the check of an SSH connection too) gives its
-keys to that login, Esc too: only its buttons close it.
+Open on a phone, About slurp, a newer slurp's) closes also by a click beside it. A dialog with a login's terminal in it
+(the check of an SSH connection too) gives its keys to that login, Esc too: only its buttons close it.
 
 ## Shared, and each browser's own
 
@@ -58,9 +58,10 @@ are not saved it is not loaded anew: it shows them, each with **Copy**, and **Re
 
 While slurp does not answer, the page is dimmed and says so (*slurp not reachable · reconnecting…*). It takes no taps
 and no clicks then, and what is typed into a shell is not done later either. Looked at again it connects at once. After
-a minute in view it says what may be wrong, with **Reload**. When slurp answers again but has not kept the page (it was
-started again, or the page was away for longer), the page is loaded anew by itself. One whose web link ended says
-*Session ended.*, also when that was while it was away, and looks for slurp each time it is shown again.
+a minute in view it says what may be wrong, with **Reload**. When slurp answers again but has not kept the page, the page
+is loaded anew by itself: it was away for longer, or it is on [a phone that is signed in](phone.md) and slurp was
+started again. One whose web link ended says *Session ended.*, also when that was while it was away; quitting slurp ends
+all web links, and a new one has another address.
 
 Nobody looks at a page that is away, so it asks the clusters nothing: its lists, job views, followed files and
 **Watch** go on when it is back, with what is due at once. News that nobody on it asked for (a run that ended, a login
@@ -102,9 +103,9 @@ How a phone gets there and stays signed in is in [slurp on your phone](phone.md)
 
 **☰ Menu**, first in the header as the terminal's, has what the web UI has of the terminal's menu, in its order:
 **Job list**, **Health**, **Quota**, **Old files in scratch**, **Interactive job**, **New job script**, **Categories**,
-**Guides**, **Rule catalogue** (each of the tab shown; from the Transfers tab it shows that tab first; without a tab
-they cannot be chosen), [**Open on a phone…**](phone.md), **Options**, **Check for updates** and **About slurp**. It
-has no **Quit**: slurp is quit in its terminal. The terminal menu's **Shell on the cluster**, **Open a directory…** and
+[**Open on a phone…**](phone.md), **Guides**, **Rule catalogue**, **Options**, **Check for updates** and **About slurp**.
+The first seven, the guides and the catalogue are of the tab shown; from the Transfers tab they show that tab first;
+without a tab they cannot be chosen. It has no **Quit**: slurp is quit in its terminal. The terminal menu's **Shell on the cluster**, **Open a directory…** and
 **Map a directory…** are buttons beside a tab's subtabs, its **Transfer data…** and **Endpoints…** are on the Transfers
 tab (**New transfer**, **Endpoints**), and **This slurp in your browser…** is in the header. A click beside the menu
 closes it. On a phone the header has no room for the last one: it is in the menu there, and so is **⬆ slurp <version>**.
@@ -164,8 +165,8 @@ session (the window stays and follows), **Close**; it only shows, so a click bes
 window has one row, **Links…** and **Close**.
 
 **Who is told.** A tab added, closed or its SSH settings saved is said in the terminal and in every browser, whatever
-it shows, with who did it (*from a browser (through web link …)*, *in slurp's terminal*), a command typed (Run before
-login, a ProxyCommand, an ssh option) in full, and written to slurp's log. Reconnect and Disconnect from a browser are
+it shows, with who did it (*from a browser (through web link …)*, *from a phone*, *in slurp's terminal*), a command typed
+(Run before login, a ProxyCommand, an ssh option) in full, and written to slurp's log. Reconnect and Disconnect from a browser are
 said to the browsers that show that tab and to the terminal (which says what happens to any tab, titled with it).
 
 **On the machine slurp runs on.** A tab added or changed in a browser connects from the machine slurp runs on, with its
@@ -367,7 +368,7 @@ UI keeps its own look.
 **Save** writes only what was changed in that dialog, into slurp's config as it is then; what slurp refuses (a number
 out of its range) is said in the dialog, which stays with what was typed. **Cancel** and Esc close it without a change.
 slurp's terminal and the other browsers are told who saved what (*options saved from a browser (through web link …):
-Browser shells …*). A dialog open in another browser meanwhile takes the new values in the fields it did not change,
+Browser shells …*, or *from a phone*). A dialog open in another browser meanwhile takes the new values in the fields it did not change,
 keeps what was typed in it, and says so. When the muted rules change (here, in another browser, in the terminal or
 with **Mute … everywhere**), the open job views and script views check again.
 
@@ -611,7 +612,7 @@ The terminal's links ([Shells and drives on your own machine](links.md), the web
 [One slurp, several views](web-access.md)) are made, shown and ended in a browser too, with the terminal's windows,
 texts and questions. They are slurp's, the same in every view. What someone does to a link (made, extended, a new
 password, revoked) is said in the terminal and in every browser, whatever it shows, with who did it (*in slurp's
-terminal*, *from a browser (through web link …)*), and written to the log of links. A browser may do what the
+terminal*, *from a browser (through web link …)*, *from a phone*), and written to the log of links. A browser may do what the
 terminal may: also make a web link, which gives all of slurp as the link it came through did.
 
 **In the header**, on every tab: **This slurp in your browser…** (the setup of a web link; not there where slurp
@@ -683,8 +684,8 @@ What a page is told of links and drives is shown at its bottom left, clear of th
 not the terminal's: **Start again** after it ended, **ⓘ Help** (copying and pasting, the keys a browser keeps for
 itself, **Copy the screen**), ✕ closes it. A shell stays a while after its page lost the connection (a reload, a closed
 browser tab, a locked phone; the same browser tab gets it back, as it was): *Browser shells* in [Options](#options) (5
-minutes; 0: 15 seconds). If the page is back after that, the shell's subtab says that it ended, with **Start again**. It
-ends with its tab, its web link, or slurp.
+minutes; 0: 15 seconds). With less than the 5 minutes that a page is kept, the shell's subtab says then that it ended,
+with **Start again**; after them the page is loaded anew, without it. It ends with its tab, its web link, or slurp.
 
 **On a touch screen** (a phone, a tablet) each terminal of the page, also the one of a login or of the check of an SSH
 connection, has a bar with the keys that the screen's keyboard does not have: `Esc`, `Tab`, `^C`, the arrows (held down they

@@ -10,7 +10,7 @@ from ..links import phoneapp
 from ..links.phones import phone_id
 from .server import END_PAGE, SESSION_ENDED
 
-# The pill at the bottom while the page's connection to slurp is down (a second or more: the page is dimmed and takes no
+# The pill at the bottom (on a phone: at the top) while the page's connection to slurp is down (a second or more: the page is dimmed and takes no
 # clicks meanwhile), and the toast when it is back (drafts, for Roman's OK). Nothing that does something is kept for later
 # either: socket.io would send it when slurp is back, minutes later (a Submit that was given up since; in a shell the second
 # command without the first, which was lost as the connection went). Only what is in a field goes along, and a terminal's size
