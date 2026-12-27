@@ -98,17 +98,18 @@ class PhonesDialog:
   def draw(self):
     from nicegui import ui
     data, here = self.data, bool(self.data["address"])
-    if data["address"] != self.address:
+    new = data["address"] != self.address
+    if new:
       self.address, self.code = data["address"], None
       self.picture.clear()
       self.without.text = PV.WITHOUT.format(address=self.address)
-      if here:
-        self.client.run_javascript(FOCUS % self.number.id)
     text, bad = PV.state_text(data)
-    self.state.text = text
+    news, self.state.text = text != self.state.text, text
     self.state.visible = bool(text)
     self.state.classes(add="text-red-8" if bad else "", remove="" if bad else "text-red-8")
     self.way.visible = self.ask.visible = here
+    if here and (new or news and (data["waiting"] or (data.get("code") or {}).get("scanned"))): # (typed there, whatever button was pressed last)
+      self.client.run_javascript(FOCUS % self.number.id)
     self.show_command("" if here else PV.command(data["why"]))
     self.another.visible = not here and data["another"]
     rows = PV.rows(data, self.by)
