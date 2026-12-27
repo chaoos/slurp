@@ -99,8 +99,11 @@ def configure():
   from nicegui.middlewares import RedirectWithPrefixMiddleware, SetCacheControlMiddleware
   from ..resources import logo
   run.setup = no_process_pool
-  app.config.add_run_config(reload=False, title="slurp", # (a phone's keyboard makes the page lower, so that a dialog's buttons stay above it: Android; Safari ignores it)
-                            viewport="width=device-width, initial-scale=1, interactive-widget=resizes-content",
+  # (the viewport: a phone's keyboard makes the page lower, so that a dialog's buttons stay above it (Android; Safari ignores
+  # it); a page that is wider than the screen scrolls sideways: without a minimum-scale all that stays in place is laid out as
+  # wide as that page, so the header's buttons and a dialog's are beside the screen)
+  app.config.add_run_config(reload=False, title="slurp",
+                            viewport="width=device-width, initial-scale=1, minimum-scale=1, interactive-widget=resizes-content",
                             favicon=logo.svg(boxed=True), dark=None, language=None, binding_refresh_interval=0.1,
                             reconnect_timeout=RECONNECT, message_history_length=1000,
                             # (never "public": a cache on the way, e.g. Cloudflare's, would serve it without the holder)

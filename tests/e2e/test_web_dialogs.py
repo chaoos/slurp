@@ -137,6 +137,19 @@ def test_a_dialog_is_a_sheet(dialogs, check, size):
     dialogs.close()
 
 
+def test_a_sheet_over_a_page_wider_than_the_screen(dialogs, check):
+  """A view that does not fit (none should be): one scrolls it sideways, and what stays in place is on the screen (Chromium laid
+  it out as wide as that view: the header's buttons were beside the screen, a sheet's below it)"""
+  page = dialogs.page()
+  page.evaluate("""() => { const wide = document.createElement("div"); wide.style.cssText = "width: 600px; height: 10px"; document.body.append(wide); }""")
+  page.wait_for_timeout(200)
+  header = page.locator("header").bounding_box()
+  check("the header is as wide as the screen", header["width"] == 390, header)
+  dialogs.open("close tab")
+  s = page.evaluate(SHEET)
+  check("the sheet is on the screen, its buttons in reach", (s["left"], s["right"], s["bottom"]) == (0, 390, 844) and not s["lost"], s)
+
+
 def test_a_dialog_when_wide(dialogs, check):
   """A wide page: a card in the middle, as high as what is in it; its first field has the focus"""
   page = dialogs.page(phone=False)
