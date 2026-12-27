@@ -60,6 +60,7 @@ class Views:
     answer = self.proc.stdout.readline().strip()
     assert answer == "ok", f"{line}: {answer}"
     self.shown.wait_for_timeout(300) # (what it brings is drawn; what a test looks for it waits for)
+    self.shown.wait_for_function("() => !document.querySelector('.q-dialog__inner--animating')") # (a dialog no longer moves)
 
   def write(self, name, text):
     """Written at the end of a file of the job's directory"""
@@ -489,7 +490,8 @@ def test_the_transfer_wizard_on_a_phone(views, check):
   why = dialog.get_by_test_id("wizard-why")
   why.wait_for()
   go = dialog.get_by_role("button", name="Next")
-  check("why one cannot go on, over the buttons", why.inner_text() == "add what to copy" and go.is_disabled() and why.evaluate(BOX)[3] <= go.evaluate(BOX)[1], why.inner_text())
+  check("why one cannot go on, over the buttons", why.inner_text() == "add what to copy" and go.is_disabled() and why.evaluate(BOX)[3] <= go.evaluate(BOX)[1],
+        (why.inner_text(), go.is_disabled(), why.evaluate(BOX), go.evaluate(BOX)))
   field = dialog.get_by_placeholder("a path or a pattern", exact=False)
   inside = lambda e: 0 <= e.evaluate(BOX)[0] and e.evaluate(BOX)[2] <= 390
   check("the field as wide as the window, its buttons under it, inside", field.evaluate("e => e.clientWidth") > 240
