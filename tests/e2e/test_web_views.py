@@ -794,6 +794,17 @@ def test_a_script_on_a_phone(views, check):
   check("not while one reads", bar.evaluate(BOX)[1] < header[3] - 10, (header, bar.evaluate(BOX)))
 
 
+SAY = "void Quasar.Notify.create({message: 'a transfer: failed: ' + 'the end of its log '.repeat(12), position: 'bottom-right', timeout: 60000, classes: 'slurp-toast slurp-toast-negative'})"
+
+# -> after how many milliseconds a tap at x, y meets what slurp says (null: not within 3 seconds)
+MEETS = """([x, y]) => new Promise((done) => {
+  const begin = performance.now(), look = () => {
+    const ms = performance.now() - begin, met = document.elementFromPoint(x, y).closest(".q-notification");
+    if (met || ms > 3000) done(met ? Math.round(ms) : null); else requestAnimationFrame(look);
+  };
+  look();
+})"""
+
 def test_a_tap_on_what_slurp_says(views, check):
   """It lies over the rows of tabs for some seconds: the tap that is to take it away must not close what is under it"""
   page = views.page()
@@ -802,22 +813,19 @@ def test_a_tap_on_what_slurp_says(views, check):
   close = tab.get_by_role("button", name="close")
   left, top, right, bottom = close.evaluate(BOX)
   at = ((left + right) / 2, (top + bottom) / 2)
-  say = lambda: page.evaluate("void Quasar.Notify.create({message: 'a transfer: failed: ' + 'the end of its log '.repeat(12), position: 'bottom-right', timeout: 60000, classes: 'slurp-toast slurp-toast-negative'})")
-  say()
   said = page.locator(".q-notification")
-  page.wait_for_function("!document.querySelector('.q-notification[class*=\"-enter-\"]')")
+  ms = page.evaluate(f"(at) => {{ {SAY}; return ({MEETS})(at); }}", at)
   over = said.evaluate(BOX)
   check("what slurp says lies over the subtabs", over[0] < at[0] < over[2] and over[1] < at[1] < over[3], (over, at))
+  check("…a finger that was on its way to one of them when it came still meets that", ms is not None and 300 < ms < 2000, ms)
   page.touchscreen.tap(*at)
   said.wait_for(state="detached")
   check("a tap on it takes it away, and only it", close.is_visible() and tab.get_attribute("aria-selected") == "true", page.locator(".slurp-subnav").all_inner_texts())
   page.touchscreen.tap(*at)
   tab.wait_for(state="hidden")
   check("…the next one there is for the ✕ again", not page.locator(".slurp-pager:visible").count())
-  say()
-  say()
-  said.wait_for()
+  page.evaluate(SAY)
+  page.evaluate(f"(at) => {{ {SAY}; return ({MEETS})(at); }}", at)
   check("the same is said again, twice: it is there again, once", said.count() == 1, said.all_inner_texts())
-  page.wait_for_timeout(500)
   page.touchscreen.tap(*at)
   said.wait_for(state="detached")

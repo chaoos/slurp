@@ -79,9 +79,11 @@ FRAME = """
 .nicegui-markdown :is(pre, table) { display: block; max-width: 100%; overflow-x: auto; }
 
 /* what slurp says: at the top, one under another, clear of the dialogs' buttons; a tap takes it away (theme.py: TOAST_JS),
-   but over an open dialog it goes through: to the dialog's "?" */
+   but over an open dialog it goes through: to the dialog's "?"; and so does one in the moment it comes: the finger was on
+   its way to what is under it */
 .q-notifications { position: fixed; top: 0; left: 0; right: 0; display: flex; flex-direction: column; z-index: 9500; pointer-events: none; }
-.q-notification.slurp-toast { overflow-wrap: anywhere; pointer-events: auto; }
+.q-notification.slurp-toast { overflow-wrap: anywhere; pointer-events: auto; animation: slurp-said .5s step-end; }
+@keyframes slurp-said { from { pointer-events: none; } }
 .q-document--prevent-scroll .q-notification.slurp-toast { pointer-events: none; }
 .q-notification.slurp-toast .q-notification__message { max-height: 30dvh; overflow: hidden; }
 #slurp-down { top: 9px; bottom: auto; } /* (slurp not reachable: over the header, which says it is) */
