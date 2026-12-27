@@ -146,8 +146,8 @@ changes to the web UI, by hand, on an iPhone (Safari) and on an Android phone (C
    after Enter, after ^C and after a key of the bar; vim (Esc, arrows, `:q`); `less` and the scrollback by finger. On
    Android a word and a space, then Ctrl and `w`: one word goes, no letter more. On the iPhone Tab of the bar, then a word
    slid or dictated: it comes. **Copy** a path that is longer than the screen is wide: it is one line.
-5. The prompt stays above the keyboard, also after the phone was turned. Going to a shell's subtab does not open the
-   keyboard; a tap into it does.
+5. The prompt stays above the keyboard, also after the phone was turned, and what slurp says is in view then (**Paste**
+   with a picture on the clipboard). Going to a shell's subtab does not open the keyboard; a tap into it does.
 6. Paste into a shell, over HTTPS and over Tailscale's plain address. A passphrase in a tab's login. Copy a link's
    password and a job's ids. A Globus folder of a transfer opens its page.
 7. Lock the phone for a minute, then for three: the same page each time, with its subtabs and its shell. For ten: slurp
