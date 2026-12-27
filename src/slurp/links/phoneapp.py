@@ -16,6 +16,8 @@ def theme_color(light=LIGHT, dark=DARK):
   return (f'<meta name="theme-color" media="(prefers-color-scheme: light)" content="{light}">'
           f'<meta name="theme-color" media="(prefers-color-scheme: dark)" content="{dark}">')
 
+# (its words are for a phone: only where one points with a finger)
+REGISTER = """if (navigator.serviceWorker && matchMedia("(pointer: coarse)").matches) navigator.serviceWorker.register("/slurp-worker.js").catch(() => {});"""
 HEAD = ('<link rel="manifest" href="/slurp.webmanifest"><link rel="apple-touch-icon" href="/slurp-app-180.png">'
         '<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="slurp">'
         '<meta name="apple-mobile-web-app-status-bar-style" content="default">')

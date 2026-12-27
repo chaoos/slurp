@@ -299,11 +299,8 @@ PHONE_SCRIPT = """<script>
 </script>""" % (json.dumps(GONE_PHONE), json.dumps(WAITS))
 
 # ... and there slurp is an app of its own, once its icon is on the home screen (links/phoneapp.py): what the browser reads of
-# it, and the service worker, whose page "slurp is not reachable" is there in place of the browser's error (its words are for a
-# phone: only where one points with a finger)
-APP = phoneapp.HEAD + phoneapp.theme_color() + """<script>
-if (navigator.serviceWorker && matchMedia("(pointer: coarse)").matches) navigator.serviceWorker.register("/slurp-worker.js").catch(() => {});
-</script>"""
+# it, and the service worker, whose page "slurp is not reachable" is there in place of the browser's error
+APP = phoneapp.HEAD + phoneapp.theme_color() + f"<script>{phoneapp.REGISTER}</script>"
 
 def build(server):
   """Register the pages (again: NiceGUI's test fixture clears them; a page registered again replaces the old one)"""

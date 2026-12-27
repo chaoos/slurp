@@ -36,8 +36,9 @@ async function post(path, body) {
     return r.ok ? j : {error: j.error};
   } finally { clearTimeout(late); }
 }
-function show() {
+function show() { // (from now on slurp's own page when it cannot be reached: an icon's window is not signed in at first)
   $("h1").textContent = "The number of this phone"; num.textContent = w.number; num.hidden = false; b.hidden = true; tell(TYPE); look();
+  """ + phoneapp.REGISTER + """
 }
 async function look() {
   clearTimeout(timer);
