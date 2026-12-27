@@ -504,6 +504,15 @@ def test_the_transfer_wizard_on_a_phone(views, check):
   check("the next step: its own reason", why.inner_text() == "the destination folder", why.inner_text())
 
 
+def open_menu(page, button):
+  """The menu of `button`, open: the one before it is gone (its entries are seen while it closes), and it hears Escape (not while it still opens)"""
+  menu = page.locator(".q-menu:visible")
+  menu.first.wait_for(state="hidden")
+  button.click()
+  page.locator(".q-menu:visible:not([class*='q-transition'])").wait_for()
+  return menu
+
+
 def test_a_script_on_a_phone(views, check):
   page = views.page()
   views.open(f"file {SCRIPT}")
@@ -516,9 +525,7 @@ def test_a_script_on_a_phone(views, check):
   editor = page.locator(".slurp-script-text:visible .cm-scroller")
   check("its lines wrap: none is wider than the screen", editor.evaluate("e => e.scrollWidth <= e.clientWidth"), editor.evaluate("e => [e.scrollWidth, e.clientWidth]"))
   more = page.get_by_test_id("script-more").filter(visible=True)
-  more.click()
-  menu = page.locator(".q-menu:visible")
-  menu.get_by_test_id("script-rules").wait_for()
+  menu = open_menu(page, more)
   check("⋮: the rest, in the words of the wide page's buttons", menu.locator(".q-item:visible .q-item__section--main").all_inner_texts()
         == ["Explain", "Reload", "Edit outside", "Fixed copy…", "Rule catalogue"], menu.inner_text())
   menu.get_by_test_id("script-explain").click()
@@ -528,9 +535,8 @@ def test_a_script_on_a_phone(views, check):
   page.get_by_text("editing", exact=False).filter(visible=True).first.wait_for()
   check("while one edits it is one line too: Save and Done for Edit", [b.strip() for b in buttons.all_inner_texts()][:5] == ["Check", "Save", "Done", "Test", "Submit…"]
         and bar.evaluate("e => e.clientHeight") < 60, buttons.all_inner_texts())
-  more.click()
-  menu.get_by_test_id("script-reload").wait_for()
-  check("…Explain is not in ⋮ then", menu.get_by_test_id("script-explain").is_hidden())
+  open_menu(page, more)
+  check("…Explain is not in ⋮ then", menu.get_by_test_id("script-reload").is_visible() and menu.get_by_test_id("script-explain").is_hidden())
   page.keyboard.press("Escape")
   menu.wait_for(state="hidden")
   page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
