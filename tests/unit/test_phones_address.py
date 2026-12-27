@@ -78,6 +78,29 @@ def test_the_same_address_again(check, fake): # noqa: F811
   run(scenario())
 
 
+def test_beside_a_link_without_an_address_yet(check, fake): # noqa: F811
+  """(its first certificate takes some seconds, or its port is another's: it has no port meanwhile)"""
+  async def scenario():
+    server = await web_server()
+    port = server.sockets[0].getsockname()[1]
+    m = share.ShareManager()
+    slow = web_link(relay=share.TAILSCALE + "://name", port=port)
+    slow.way = "name"
+    m.links.append(slow)
+    web = m.create(web_link(relay=share.TAILSCALE + "://name", port=port))
+    check("another web link gets one", await until(web.ready), (web.relay_state, web.relay_error))
+    m.links.remove(slow)
+    m.revoke(web)
+    m.links.append(slow)
+    link = await start(m, port)
+    check("the phones' first way in too", await until(link.ready) and link.keep_port == 8500, (link.relay_state, link.relay_error))
+    m.links.remove(slow)
+    await end(m, link)
+    await m.stopped()
+    server.close()
+  run(scenario())
+
+
 def test_the_order_of_its_end(check, fake, monkeypatch): # noqa: F811
   """A page is told through the address, so it goes after that; when the web view is gone already, it goes first"""
   async def scenario():

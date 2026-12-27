@@ -1090,7 +1090,7 @@ class ShareManager:
     from . import tailscale
     taken = tailscale.used_ports(config) | {l.relay_port for l in self.ways_in() if l is not link and l.tailscale and l.way == "name" and not l.finished}
     port = link.keep_port or next((p for p in (tailscale.PHONE_PORTS if link.phones else tailscale.NAME_PORTS) if p not in taken), None)
-    link.port_taken = link.port_taken + 1 if link.keep_port in taken else 0
+    link.port_taken = link.port_taken + 1 if link.keep_port and link.keep_port in taken else 0 # (0 is in taken too: a link without an address yet)
     if link.port_taken: # (never another one by itself: the phones know this address)
       self.relay_broken(link, f"port {port} of the machine's name, the phones' address, is taken in Tailscale's serve configuration")
       return
