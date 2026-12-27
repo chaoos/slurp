@@ -29,14 +29,16 @@ version may need the helper of the same version).
 - **The web UI**, for every browser:
     - A view opens at its top and comes back where it was left (a job was opened where the view before it was scrolled to).
     - A script edited over a slow connection stays as you typed it: letters were lost or went to the wrong place while its
-      lines were marked, and **Save** wrote it so.
+      lines were marked, and **Save** wrote it so. What you type into it, or into a field, as the connection goes is there
+      when it is back (the last seconds were lost).
     - What is selected in a file's text stays selected while you scroll and while lines come, and is copied whole.
     - **Copy the screen** copies what is seen of a shell, also scrolled back (it copied the end of the output).
     - The transfer wizard's buttons stay in its window when the browser's is low. Quota's table scrolls in its own frame,
       not the whole window.
     - The click after a tab was dragged counts, and the chosen tab stays in view. The connection has one dot, in its
       colour.
-    - A shell no longer stands still after the network changed.
+    - A shell no longer stands still after the network changed, and has the size of its terminal then.
+    - No empty strip is left under every view once a transfer's picture was drawn.
     - Nothing tapped in a dialog, or typed into a shell, while slurp does not answer is done when it answers again (a
       **Submit** given up meanwhile was; so was the second of two commands, where the first was lost).
 - Two web links at the machine's name in the tailnet (two HTTPS ports, or one over HTTPS and one plain) no longer get in
