@@ -798,7 +798,9 @@ def test_nothing_a_stranger_sends_is_in_the_log(check, caplog):
                        "a path that is no address": get("//[/"), "bytes that are no text": get(code + "/%ff%fe"), "a NUL": get("/static/%00"),
                        "a file's name of 5000 bytes": get("/static/" + "a" * 5000), "…of one directory": get("/static/" + "a/" * 2500),
                        "a new line in the name of one": get(f"{code}/{fake}"), "a query of odd things": get("/?token=%ff%00%0a&token=x&token="),
-                       "cookies that are none": get("/terminal", "Cookie: =; ;;slurp_view; slurp_view=\xe9;\x7f=\r\n")}.items():
+                       "cookies that are none": get("/terminal", "Cookie: =; ;;slurp_view; slurp_view=\xe9;\x7f=\r\n"),
+                       "one that is no text": get("/terminal", "Cookie: slurp_view=\xff\r\n").encode("latin-1"),
+                       "…at a file anyone gets": get("/static/nothing", "Cookie: slurp_view=\xff\r\n").encode("latin-1")}.items():
       status = await send(data)
       check(f"{what}: answered", 400 <= status < 500, status)
     for i in range(60): # (gone before the answer came)

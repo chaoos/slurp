@@ -1068,7 +1068,7 @@ class Holder:
       minute of the page load) or in use by an open websocket (open_ True: downloads), of a link that has not ended.
       The token itself is never a cookie: a page needs the URL with the token every time, and what a browser kept
       from an earlier visit opens nothing."""
-      ticket = request.cookies.get("slurp_view", "").encode()
+      ticket = request.cookies.get("slurp_view", "").encode(errors="surrogateescape") # (bytes that are no text)
       found = next(((t, v) for t, v in self.web_tickets.items() if secrets.compare_digest(t.encode(), ticket)), None) if ticket else None
       if found is None or not self.link_open(found[1][1]):
         return None, None
