@@ -15,9 +15,9 @@ from browserkit import low_screen, phone_options, push  # noqa: E402
 from linkkit import free_port  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SHEETS = ("about", "close tab", "connection", "copy", "destination", "directory", "drive", "file", "help", "helper", "interactive job", "new script", "notes",
+SHEETS = ("about", "close tab", "connection", "copy", "destination", "directory", "drive", "file", "help", "helper", "interactive job", "links", "new script", "notes",
           "options", "phones", "quota", "site", "sources", "ssh", "update", "wizard")
-SIZES = {"upright": (390, 844), "small": (320, 568), "sideways": (844, 390)}
+SIZES = {"upright": (390, 844), "bars": (390, 664), "small": (320, 568), "sideways": (844, 390)} # (bars: what an iPhone's Safari leaves of it)
 
 # the dialog on top: where its card is, which of its buttons a tap does not reach, what is wider than it, what has the focus
 SHEET = """() => {
@@ -30,7 +30,7 @@ SHEET = """() => {
   inside.selectNodeContents(middle || card);
   return {left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: innerWidth, height: innerHeight, page: document.documentElement.scrollWidth,
     buttons: seen.length, lost, low: seen.filter(([, r]) => r.height < 36).length, wider: card.scrollWidth - card.clientWidth,
-    middle: middle && middle.offsetHeight, needs: middle && middle.scrollHeight,
+    middle: middle && middle.offsetHeight, needs: middle && Math.max(middle.scrollHeight, inside.getBoundingClientRect().height), // (a table scrolls inside)
     empty: middle && !middle.matches(".slurp-dialog-fill") ? Math.round(middle.getBoundingClientRect().bottom - inside.getBoundingClientRect().bottom) : 0,
     focus: document.activeElement.matches("input, textarea, [contenteditable=true]")};
 }"""

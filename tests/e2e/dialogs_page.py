@@ -46,12 +46,24 @@ def fake_core():
 
 def dialogs(work):
   """name -> what opens it: fn(view, its tab Local, its tab daint), a coroutine that ends when the dialog closes"""
-  from slurp.web import (about, clipboard, connwindow, dirview, drive, filepick, help, interactive, job_actions, linkwindow, newscript, options, pathpick, phones,
+  from slurp.web import (about, clipboard, connwindow, dirview, drive, filepick, help, interactive, job_actions, linklist, linkwindow, newscript, options, pathpick, phones,
                          quota, sshform, tabsbar, transferwizard, update)
   async def paths(view, many):
     view.show_transfers("list")
     snapshot = await view.transfers_panel.need_endpoints("a test")
     return await pathpick.pick_paths(view, next(e for e in snapshot["endpoints"] if e["id"] == "local"), work, many)
+  async def links(view): # (the tab's drive does not answer, sshfs says why)
+    core = view.core
+    if not core.manager_links.links:
+      shell = core.link("shell", "daint")
+      core.session(shell, term="xterm", size=(120, 40), bytes_in=2048, bytes_out=1024)
+      core.link("web", "daint", cloudflare=True)
+    drive = core.xfer.drive_of(core.cluster(11))
+    await drive.mount("/home/me/mnt/daint", False, "/usr/lib/ssh/sftp-server", "/scratch/project_465000123/me")
+    drive.state = "broken"
+    drive.messages = ["read: Connection reset by peer", "remote host has disconnected", "failed to reconnect: Connection timed out during banner exchange"]
+    await linklist.open_links(view)
+    await drive.unmount() # (for the window Map a directory)
   async def site(view):
     return await sshform.choose_site(view, (await view.core.ssh_form())["sites"])
   return {
@@ -60,6 +72,7 @@ def dialogs(work):
     "directory": lambda view, local, daint: dirview.open_directory(local), "drive": lambda view, local, daint: drive.open_drive(view, 11),
     "file": lambda view, local, daint: filepick.pick_file(local, "The progress file of job 7001", work), "help": lambda view, local, daint: help.open_help("JobList"),
     "helper": lambda view, local, daint: linkwindow.helper_setup(view), "interactive job": lambda view, local, daint: interactive.open_interactive_job(local),
+    "links": lambda view, local, daint: links(view),
     "new script": lambda view, local, daint: newscript.open_new_script(local), "notes": lambda view, local, daint: job_actions.notes_dialog("7001", "# Notes"),
     "options": lambda view, local, daint: options.open_options(view), "phones": lambda view, local, daint: phones.open_phones(view),
     "quota": lambda view, local, daint: quota.open_quota(daint),
