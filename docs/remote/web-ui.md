@@ -59,10 +59,12 @@ are not saved it is not loaded anew: it shows them, each with **Copy**, and **Re
 
 While slurp does not answer, the page is dimmed and says so (*slurp not reachable · reconnecting…*). It takes no taps
 and no clicks then, and what is typed into a shell is not done later either. Looked at again it connects at once. After
-a minute in view it says what may be wrong, with **Reload**. When slurp answers again but has not kept the page, the page
-is loaded anew by itself: it was away for longer, or it is on [a phone that is signed in](phone.md) and slurp was
-started again. One whose web link ended says *Session ended.*, also when that was while it was away; if it has edits of a
-script that are not saved, it shows those, as above. Quitting slurp ends all web links, and a new one has another address.
+a minute in view it says what may be wrong, with **Reload**, and shows edits of a script that are not saved: they stay in
+the page until it is loaded anew. When slurp
+answers again but has not kept the page, the page is loaded anew by itself: it was away for longer, or it is on
+[a phone that is signed in](phone.md) and slurp was started again. One whose web link ended says *Session ended.*, also
+when that was while it was away; if it has edits of a script that are not saved, it shows those, as above. Quitting slurp
+ends all web links, and a new one has another address.
 
 Nobody looks at a page that is away, so it asks the clusters nothing: its lists, job views, followed files and
 **Watch** go on when it is back, with what is due at once. News that nobody on it asked for (a run that ended, a login

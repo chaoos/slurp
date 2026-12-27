@@ -17,6 +17,8 @@ from .server import END_PAGE, SESSION_ENDED
 DOWN = "slurp not reachable · reconnecting…"
 BACK = "slurp is reachable again"
 STAYS = "This page has ended, with edits that are not saved. Copy them, then reload." # (over their texts, each with Copy)
+AWAY = "slurp is not reachable from here: its link ended or has a new address, or the connection is down." # (after a minute, with Reload)
+KEEPS = "Your edits are not saved, and stay on this page until you reload it: copy them, or wait." # (then too, over their texts)
 
 # A page that loses slurp without being told (its link's address went away, e.g. a Cloudflare tunnel replaced, or its
 # connection is down for long) says so after a minute, instead of staying under NiceGUI's "Connection lost. Trying to
@@ -52,7 +54,7 @@ STAYS = "This page has ended, with edits that are not saved. Copy them, then rel
 #   page that was loaded anew); its browser tells the next page that it threw one away (wasDiscarded).
 GONE_SCRIPT = """<script>
 (function () {
-  var DOWN = %s, BACK = %s, STAYS = %s, SILENT = 20000, LOOK = 15000;
+  var DOWN = %s, BACK = %s, STAYS = %s, AWAY = %s, KEEPS = %s, SILENT = 20000, LOOK = 15000;
   var known = null, seen = 0, tried = 0, looked = 0; // the socket; the last ping of slurp, try to connect, look at the address
   var since = null, back = false, ticked = Date.now(); // down in view since then; the page has just come back; the last tick
   var leaving = false, stays = false; // it is loaded anew (once: that may take long); slurp has it no more, its edits are shown
@@ -160,13 +162,14 @@ GONE_SCRIPT = """<script>
   }
   window.slurpStay = stay;
   function stay() {
-    var s = window.socket, left = unsaved();
+    var s = window.socket, box = document.getElementById("slurp-gone"), left = unsaved();
     edited.forEach(function (e, id) { if (left.indexOf(id) < 0) edited.delete(id); });
     stays = true; // (from here on slurp may take the editors away)
     if (s.connected) setTimeout(function () { s.disconnect(); }, 300); // (slurp said it: the answer goes first)
     else s.disconnect();
     document.body.classList.remove("slurp-down");
-    show(notice(STAYS));
+    if (box) box.remove(); // (AWAY's)
+    show(box = notice(STAYS));
   }
   function show(box) { // the edits that are not saved, each to copy, over Reload
     var last = box.lastChild;
@@ -215,19 +218,23 @@ GONE_SCRIPT = """<script>
         Quasar.Notify.create({message: BACK, position: "bottom-right", icon: "check_circle", timeout: 4000,
                               classes: "slurp-toast slurp-toast-positive"});
       } // (not each time a phone is unlocked)
-      since = null; back = false; body.classList.remove("slurp-down"); if (box) box.remove(); return;
+      since = null; back = false; body.classList.remove("slurp-down");
+      if (box) { box.remove(); edited.forEach(function (e) { e.copied = false; }); } // (one edits on)
+      return;
     }
     if (hidden()) { since = null; return; }
     if (since === null) { since = now; return; }
     body.classList.add("slurp-down"); // (down for a second or more: not a blink of the socket)
     if (now - tried > SILENT) connect(s);
     if (now - since > 5000 && now - looked > LOOK) look();
-    if (now - since > 60000) {
-      notice(window.slurpGone || "slurp is not reachable from here: its link ended or has a new address, or the connection is down.");
+    if (now - since > 60000 && !box) {
+      var edits = unsaved().length;
+      box = notice((window.slurpGone || AWAY) + (edits ? " " + KEEPS : ""));
+      if (edits) show(box);
     }
   }, 1000);
 })();
-</script>""".replace("(END_PAGE)(ENDED)", f"({END_PAGE})({json.dumps(SESSION_ENDED)})") % (json.dumps(DOWN), json.dumps(BACK), json.dumps(STAYS))
+</script>""".replace("(END_PAGE)(ENDED)", f"({END_PAGE})({json.dumps(SESSION_ENDED)})") % tuple(json.dumps(t) for t in (DOWN, BACK, STAYS, AWAY, KEEPS))
 
 # A phone that is signed in needs nothing but slurp itself to open it again (its key). So a page of it that was told "Session
 # ended.", as slurp was quit, says that it waits, asks for slurp as long as it is looked at, and loads itself anew then. It asks

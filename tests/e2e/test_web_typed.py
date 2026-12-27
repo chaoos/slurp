@@ -310,6 +310,40 @@ def test_edits_that_slurp_never_heard_of(way, check, script):
   way(unheard, {"SILENT = 20000": "SILENT = 3000"})
 
 
+def test_a_minute_without_slurp_while_one_edits(way, check, script):
+  """The notice that is over the page then has Reload, which loses them (an iPhone's browser does not ask): it shows them, and
+  says that they stay"""
+  async def minute(w):
+    e = await Editing(w, script).open()
+    await e.at_end_of(APP)
+    await e.type(" --an-hour-of-work")
+    await w.until("window.slurpUnsaved().length")
+    w.road.set("closed")
+    text = e.page.locator("#slurp-gone textarea")
+    check("a notice, with the edits", await w.shows("stay on this page until you reload it", 12) and "a.h5 --an-hour-of-work\n" in await w.browser.run(text.input_value),
+          await w.js("document.body.innerText.slice(0, 200)"))
+    await w.picture("a-minute-with-edits")
+    await w.js(COPIES)
+    await w.browser.run(e.page.locator("#slurp-gone").get_by_role("button", name="Copy").click)
+    check("…to copy", await w.shows("Copied") and "a.h5 --an-hour-of-work\n" in (await w.js("window.copied") or ""), await w.js("window.copied"))
+    w.road.set("open")
+    check("slurp answers again: the notice goes, the same page", await w.until("window.socket.connected && !document.getElementById('slurp-gone')", 12) and await w.same())
+    check("copied is not saved: the browser asks about them again", await w.js("window.slurpUnsaved().length") == 1)
+    await e.at_end_of(POST)
+    await e.type(" --plot")
+    await asyncio.sleep(1.5)
+    await e.same(check, "typed on", SCRIPT.replace("a.h5", "a.h5 --an-hour-of-work").replace("b.h5", "b.h5 --plot"))
+    check("saved: nothing is left to ask about", await w.until("!window.slurpUnsaved().length", 3))
+    await e.at_end_of(APP)
+    await e.type(" --more")
+    await w.until("window.slurpUnsaved().length")
+    core = w.front.server.core
+    del core.rows[0] # (its tab is closed: what was edited there is asked about by slurp then)
+    w.front.server.push(None, "tabs", core.tabs())
+    check("…nor of a tab that was closed", await w.until("!window.slurpUnsaved().length", 5))
+  way(minute, {"now - since > 60000": "now - since > 3000"})
+
+
 # ---- what does something while slurp is not reachable: not done, also not later
 async def not_reachable(w):
   """The way is cut, and the page says so"""

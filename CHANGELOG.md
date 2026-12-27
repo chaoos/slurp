@@ -25,8 +25,9 @@ version may need the helper of the same version).
   script that are not saved are shown first, to copy (the browser asked whether to leave the page, again and again, and the
   page was dimmed for good). It connects at once when it is looked at, and asks the clusters nothing while it is away. On a
   phone that is signed in it also comes back by itself after slurp was quit and started again. The end of its web link
-  still ends it at once, but such edits are shown to copy then too (they were gone). The time a browser's shells are kept
-  (Options: *Browser shells*) counts from the lost connection now, and 0 means 15 seconds. See
+  still ends it at once, but such edits are shown to copy then too (they were gone), and in the notice that is over the
+  page after a minute without slurp (its **Reload** lost them). The time a browser's shells are kept (Options: *Browser
+  shells*) counts from the lost connection now, and 0 means 15 seconds. See
   [A page that was away](remote/web-ui.md#a-page-that-was-away).
 - **The web UI**, for every browser:
     - A view opens at its top and comes back where it was left (a job was opened where the view before it was scrolled to).
