@@ -438,7 +438,7 @@ class BrowserView:
       ui.label(VERSION_TEXT).classes("slurp-version").props('data-testid="version"') # (as the terminal's title)
       from .update import add_update_button
       add_update_button(self) # (⬆ slurp <version>: while a newer one is known, as the terminal's title bar)
-      self.tabs = ui.tabs(on_change=lambda e: self.show(e.value)).props("dense inline-label no-caps").classes("slurp-nav q-ml-sm")
+      self.tabs = ui.tabs(on_change=lambda e: self.show(e.value)).props("dense inline-label no-caps align=left").classes("slurp-nav q-ml-sm")
       tabmove.movable(self.tabs) # (moved with the mouse: this page's order, the app's stays)
       tabmove.listen(self.client)
       with self.tabs: # (always there, first, as the terminal's: New transfer and the endpoints are in it)

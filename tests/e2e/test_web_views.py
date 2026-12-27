@@ -333,6 +333,11 @@ def test_the_header_says_how_the_connection_is(views, check):
       check(f"{width}: …the header is as high as before, and not wider than the screen", got == high and fits(page), (got, high))
   page.locator("header .slurp-pill").tap(position={"x": 6, "y": 6})
   page.get_by_test_id("conn-title").wait_for()
+  page.keyboard.press("Escape")
+  page.set_viewport_size({"width": 844, "height": 390})
+  page.wait_for_timeout(300)
+  first = header.locator(".slurp-nav .q-tab").first.evaluate(BOX)
+  check("held sideways: the tabs begin at the left, as the subtabs under them", first[0] < 20, first)
   page = views.page(False)
   for line in states:
     views.open(f"connection {line}")
