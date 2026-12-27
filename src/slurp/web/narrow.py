@@ -174,7 +174,6 @@ DIALOGS_LAYERED = """
 # a rule of one class of a cell wins over the general one)
 TABLES = """
 .slurp-rows .q-table__middle { max-height: calc(100dvh - 100px) !important; overflow-x: hidden; }
-[data-testid="categories-jobs"] .q-table__middle { max-height: 60dvh !important; } /* (under its tree) */
 .slurp-rows :is(.q-table, thead, tbody) { display: block; width: 100%; }
 .slurp-rows .q-virtual-scroll__padding :is(tr, td) { display: block; }
 .slurp-rows thead tr:not(.q-table__progress) { display: flex; height: 40px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--s-line); }
@@ -237,21 +236,6 @@ TABLES = """
 .slurp-controls > [data-testid^="help-"] { margin-left: auto; }
 .slurp-controls + .nicegui-row > :empty { display: none; }
 
-/* a bar of controls (over the transfers, their runs, the endpoints, old files in scratch), its ? at the right. slurp-group: some
-   of them in one line, its field as wide as the others leave (when wide it is not there: css()); slurp-full: one on a line of
-   its own, slurp-under: one under the others */
-.slurp-bar { flex-wrap: wrap !important; gap: 4px; }
-.slurp-bar > [data-testid^="help-"] { margin-left: auto; }
-.slurp-group { display: flex; align-items: center; gap: 4px; flex: 1 1 340px; min-width: 0; }
-:is(.slurp-bar, .slurp-group) > .q-field { flex: 1 1 0; width: auto; min-width: 0; }
-.slurp-group > .q-btn { flex: none; white-space: nowrap; }
-.slurp-bar > :is(.slurp-full, .slurp-under) { flex: 1 1 100%; }
-.slurp-bar > .slurp-under { order: 1; }
-
-/* what is known of something, here of one run of a transfer: each value beside its label (another grid has one column: FRAME) */
-.nicegui-grid.slurp-facts { grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) !important; column-gap: 10px; row-gap: 3px; }
-.slurp-facts > .text-weight-bold { margin-top: 0; }
-
 /* a directory's listing: a long name wraps (at any letter, else its icon has a line of its own), what a file has at its end
    stays at the right while a finger swipes the rest; the widths: name, size and time fit beside it on a screen of 390px */
 .slurp-listing .q-table__middle { max-height: calc(100dvh - 100px) !important; }
@@ -261,11 +245,9 @@ TABLES = """
 .slurp-listing td.slurp-listing-end:has(.q-btn) { position: sticky; right: 0; padding: 0 2px; background: var(--s-panel);
   border-left: 1px solid var(--s-line); }
 
-/* what stays a table, a tree or a choice: a row that a tap opens or marks, of a finger's height (a table of values only
-   stays as it is: more of it is on the screen) */
+/* what stays a table: a row that a tap opens or marks, of a finger's height (a table of values only stays as it is: more of
+   it is on the screen) */
 .q-table--dense:not(.slurp-rows) :is(tbody > tr.cursor-pointer > td, thead th:is(.sortable, .cursor-pointer)) { height: 40px; }
-.q-tree__node-header { min-height: 40px; }
-.q-dialog .q-radio { min-height: 36px; }
 """
 
 # (over Quasar's !important rules, and slurp's own of that layer)
@@ -276,9 +258,10 @@ TABLES_LAYERED = """
 
 # the views
 VIEWS = """
-/* a bar of controls. slurp-group: some of them in one line, its field as wide as the others leave (when wide it is not
-   there: css()); slurp-full: one on a line of its own (slurp-under: under the others); slurp-loose: a row in a bar whose controls flow with the others.
-   A directory's: Back, its path; its places and Shell here under them */
+/* a bar of controls (over a list, a script, a run), its ? at the right. slurp-group: some of them in one line, its field as
+   wide as the others leave (when wide it is not there: css()); slurp-full: one on a line of its own (slurp-under: under the
+   others); slurp-loose: a row in a bar whose controls flow with the others. A directory's: Back, its path; its places and
+   Shell here under them */
 .slurp-bar { flex-wrap: wrap !important; gap: 4px; }
 .slurp-group { display: flex; align-items: center; gap: 4px; flex: 1 1 340px; min-width: 0; }
 :is(.slurp-bar, .slurp-group) > .q-field { flex: 1 1 0; width: auto; min-width: 0; }
@@ -324,7 +307,7 @@ html { scroll-padding-top: var(--slurp-header, 84px); } /* (a heading gone to is
 .slurp-split > * { width: 100% !important; min-width: 0 !important; flex: none !important; }
 [data-testid="categories-tree"] { max-height: 30dvh !important; }
 [data-testid="categories-jobs"] .q-table__middle { max-height: 60dvh !important; }
-.q-tree__node-header { padding-top: 8px; padding-bottom: 8px; }
+.q-tree__node-header { min-height: 40px; padding-top: 8px; padding-bottom: 8px; }
 .q-tree__arrow { font-size: 22px; padding: 8px; margin: -8px -4px -8px -8px; }
 
 /* a script: its bar in one line (its words alone), under the header while one edits; its lines wrap: one longer than the
@@ -339,9 +322,9 @@ html { scroll-padding-top: var(--slurp-header, 84px); } /* (a heading gone to is
 .cm-tooltip { padding: 6px 10px; font-size: 13px; overflow-wrap: anywhere; } /* (a line's findings: a tap on it) */
 @media (hover: none) { .cm-editor:has(.cm-content[contenteditable="true"]) .cm-tooltip { display: none; } } /* (it would stay over what one types) */
 
-/* a job: what can be done with it, a label beside its value (one over the other took twice the height), a file's path
-   under what it is, a plot under its numbers, the presets (a tap runs one at once) of a finger's size; the map of a
-   placement scrolls sideways: its lines are to be compared */
+/* a job, a run of a transfer: what can be done with it, a label beside its value (one over the other took twice the
+   height), a file's path under what it is, a plot under its numbers, the presets (a tap runs one at once) of a finger's
+   size; the map of a placement scrolls sideways: its lines are to be compared */
 .slurp-job-bar .q-btn { min-height: 40px; }
 .slurp-job-bar > .slurp-reload { width: 7.5rem; } /* (its words grow while it loads: each minute, the page would jump by a line) */
 .slurp-reload .q-btn__content { flex-wrap: nowrap; justify-content: start; }
