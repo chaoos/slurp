@@ -122,7 +122,7 @@ the client's first request names it), with how often that folder's
 connection was made again (sshfs and the helper reconnect by themselves).
 Logins, wrong passwords and lost relays are notified, and so is a link made,
 extended, revoked or given a new password, with who did it (in slurp's terminal, from a browser through which web
-link, or from which [phone](phone.md)); the footer shows open
+link, or from a [phone](phone.md)); the footer shows open
 links and sessions, and quitting with open sessions asks first. Every link and
 session is written to `~/.local/state/slurp/links.log` (never a password);
 slurp's host key is `~/.config/slurp/link_host_key`.

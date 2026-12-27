@@ -2,9 +2,9 @@
 
 **Open on a phone…** (in the ☰ menu, in the terminal and in the web UI) lets your phone in to this slurp: the
 [web UI](web-ui.md), [laid out for its screen](web-ui.md#on-a-phone), with the tabs, jobs, files and shells of the slurp
-that runs on your computer or login node. The way there is [Tailscale](https://tailscale.com), your own private network:
-nothing of slurp is reachable from the internet. A phone let in once stays signed in: it opens slurp by its address,
-without a link or a password.
+that runs on your computer or login node. The way there is [Tailscale](https://tailscale.com), your own private network
+(your *tailnet*, as Tailscale calls it): nothing of slurp is reachable from the internet. A phone let in once stays
+signed in: it opens slurp by its address, without a link or a password.
 
 ## What it needs
 
@@ -13,7 +13,8 @@ Once:
 - **On the machine slurp runs on**: Tailscale, installed and logged in (`sudo tailscale up`), and the web UI's package
   (`pip install "slurp-ui[web]"`). slurp installs and configures nothing of Tailscale itself.
 - **You as Tailscale's operator there**, on a Mac too: `sudo tailscale set --operator=$USER`, so that slurp may use
-  `tailscale serve` without root.
+  `tailscale serve` without root. (On a Mac the command may be in the app only:
+  `/Applications/Tailscale.app/Contents/MacOS/Tailscale` in place of `tailscale`.)
 - **MagicDNS and HTTPS certificates in your tailnet**: in Tailscale's admin console under *DNS*. The certificates make
   the names of the machine and of your tailnet public: each is written to public logs (certificate transparency), where
   anyone can read that `<machine>.<tailnet>.ts.net` exists. They cannot reach it. If the machine's name says too much,
@@ -43,8 +44,8 @@ phone.
 browser. It shows its number at once.
 
 You can also let in a second phone from the first one, or from any browser on a [web link](web-access.md): whoever has
-such a link can do that too. slurp keeps by whom each was let in, and says it when a phone is let in or removed: for ten
-seconds, in the terminal and in every browser that shows slurp.
+such a link can do that too. slurp keeps by whom each was let in (**Phones signed in** says it). When a phone is let in
+or removed, the terminal and every browser that shows slurp say so for ten seconds.
 
 ## Afterwards
 
@@ -72,7 +73,8 @@ With an icon slurp opens as an app, in a window of its own, without the browser'
 - **Android**: in Chrome, **⋮**, **Add to Home screen**. It is signed in already.
 
 While slurp cannot be reached, that window (and a tab of the phone's browser) shows *slurp is not reachable*, with what
-to look at, and opens slurp by itself once it answers; if it had a page of slurp's before, else the browser says it.
+to look at, and opens slurp by itself once it answers. One that has shown neither slurp nor a number yet shows the
+browser's own error.
 
 ## What a phone can do
 
@@ -104,7 +106,8 @@ at if you lost the phone:
 What it started goes on: jobs, and the transfers of this slurp.
 
 The other way round, a phone that was let in through a web link stays signed in when that link ends. **Revoke** of the
-link names such phones; when its time runs out, nothing does: look for *let in by web link …* here.
+link names such phones; when its time runs out, nothing does: look here for *let in by web link …*, and for the phones
+that those let in.
 
 ## What is kept, and where
 

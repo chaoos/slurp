@@ -144,7 +144,7 @@ UI's own code, the same for everyone, to anyone who reaches the holder):
   the same for everyone (slurp's icons and fonts, what makes an app of it, the code of the web UI and of the terminal
   page), and with nothing else, unless the URL has the token of a live web link: with it slurp opens there as at the
   link's own address. An SSH link's token opens it there too, without the link's password. Only devices of your tailnet
-  reach that address.
+  reach that address (and those its access rules let in).
 - **The page's socket** (socket.io, a websocket only) needs the ticket and the page's own address (its Origin): a
   page of another site, or on another port of localhost, cannot use it (nor the terminal page's). The web UI's own
   code (NiceGUI's files, of its version) needs no ticket (those who have none get 40 files at a time, all together);
@@ -175,5 +175,5 @@ Whoever has a link's URL (and, for an SSH relay, its password) gets this slurp, 
 access, and the web UI's own shells of the browsers that came through the link, not what else was started through it.
 They can also let in a phone of your tailnet with it ([Open on a phone](phone.md)). That phone has a key of its own and
 **stays signed in after the link ended**, revoked or by its time limit, until you **Remove** it: the question of
-**Revoke** names the phones let in through the link, and **Phones signed in** says of each through which link it was
-let in.
+**Revoke** names the phones let in through the link, and **Phones signed in** says of each by which link, or by
+which phone, it was let in.
