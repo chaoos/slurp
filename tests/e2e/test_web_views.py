@@ -268,6 +268,28 @@ def test_a_selection_dragged_out_of_a_text(views, check):
   check("…scrolled back to where it began: all of it still", steps() == got, brief(steps()))
 
 
+def test_a_click_and_a_click_with_shift(views, check):
+  """They select from the one to the other, as anywhere in a browser, however far one scrolls between them"""
+  page = views.page(phone=False)
+  views.open(f"file {LOG}")
+  text = page.locator(".slurp-pager:visible")
+  page.get_by_text("step     1  loss", exact=False).filter(visible=True).wait_for()
+  def click(row):
+    page.mouse.click(*page.evaluate("""(row) => { const e = [...document.querySelectorAll('.slurp-pager [data-r]')].find((e) => e.offsetParent && e.dataset.r === String(row));
+      const b = e.querySelector('.t').getBoundingClientRect(); return [b.left + 100, b.top + b.height / 2]; }""", row))
+  click(3)
+  text.evaluate(SCROLL, 300)
+  page.keyboard.down("Shift")
+  click(310)
+  page.keyboard.up("Shift")
+  got = page.evaluate(SELECTED).split("\n") # (of the first and the last line a part)
+  check("every line between them", len(got) == 308 and [int(line.split()[1]) for line in got[1:-1]] == list(range(5, 311)), (len(got), got[:3], got[-2:]))
+  page.evaluate("getSelection().removeAllRanges()")
+  text.evaluate(SCROLL, 301)
+  check("without them only the lines near those in sight are in the page", page.locator(".slurp-pager:visible [data-r]").count() < 120,
+        page.locator(".slurp-pager:visible [data-r]").count())
+
+
 def test_a_selection_out_of_sight_lasts(views, check):
   """What is selected stays selected while it is out of sight and the text around it changes, as the pager reads on in a
   file: lines before it, the first lines gone, lines after it; their numbers known, or not yet, and then come"""

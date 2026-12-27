@@ -6,6 +6,7 @@
 
 const MAX_HEIGHT = 8000000; // px of the scrolled space at most (browsers cap an element's height): more lines are squeezed
 const SELECTED = 2000; // rows at most that stay drawn because something is selected in them
+const MOUSE = window.matchMedia("(hover: hover)"); // (with one there is Shift too: it and a click select from where one clicked before)
 
 function escape(text) {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -210,10 +211,10 @@ export default {
       drop(null);
     },
     selected() {
-      // -> the first and the last row with something selected (none: none; more than SELECTED rows: not kept). An end that is
-      // not in a row (a drag past an edge, over what is beside the box): the first or the last one drawn
+      // -> the first and the last row with something selected, or the one clicked in (none: none; more than SELECTED rows: not
+      // kept). An end that is not in a row (a drag past an edge, over what is beside the box): the first or the last one drawn
       const s = window.getSelection(), rows = this.$refs.rows, none = [Infinity, -1];
-      if (!s || s.isCollapsed) return none;
+      if (!s || !s.rangeCount || (s.isCollapsed && !MOUSE.matches)) return none;
       const line = (node) => (rows.contains(node) ? (node.nodeType === 1 ? node : node.parentElement).closest("[data-r]") : null);
       const first = line(s.getRangeAt(0).startContainer), last = line(s.getRangeAt(s.rangeCount - 1).endContainer);
       if (!first && !last) return none;
