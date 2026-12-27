@@ -5,7 +5,8 @@ against a fake Slurm cluster over real SSH, see tests/e2e/conftest.py).
   is another copy (a second checkout or worktree; PYTHONPATH=src picks this one).
 * Every test of unit/ and ui/ runs with its own empty XDG directories: no test reads or writes the user's slurp
   config, cache, state or data (slurp reads $XDG_* when it needs a path, so setting them before each test is enough).
-  The e2e tests set up their own (a session of the app keeps its settings from one test to the next).
+  The e2e tests set up their own (a session of the app keeps its settings from one test to the next), over those that
+  e2e/conftest.py sets for all of them.
 * ``check(name, cond, info="")``: a soft assertion. The test goes on after a failed check and fails at the end,
   listing every check that failed (the tests walk through a UI step by step: one failure should not hide the rest).
 """

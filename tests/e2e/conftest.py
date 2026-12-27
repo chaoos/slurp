@@ -35,6 +35,18 @@ def pytest_collection_modifyitems(config, items):
         item.add_marker(skip)
 
 
+@pytest.fixture(scope="session", autouse=True)
+def own_folders(tmp_path_factory):
+  """No test here reads or writes the settings and the state of the user's own slurp, also one that runs a part of slurp in
+  its own process and says nothing of folders (a session holder keeps the phones it lets in); most set theirs over these"""
+  import browserkit  # noqa: F401 (it looks where Playwright's browsers are: under $XDG_CACHE_HOME too)
+  base = tmp_path_factory.mktemp("xdg")
+  with pytest.MonkeyPatch.context() as mp:
+    for name in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME"):
+      mp.setenv(name, str(base / name.lower()))
+    yield
+
+
 @pytest.fixture(scope="session")
 def lab(tmp_path_factory):
   missing = missing_tools()
