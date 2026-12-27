@@ -378,8 +378,8 @@ class Walk:
     if layer:
       from slurp.web import toast
       long = "a notification of two or three lines, as slurp says them when a job was cancelled or a file could not be read"
-      said = [{**toast.options(kind, "lab", timeout=0, position=position, multi_line=True), "message": long}
-              for kind, position in ((None, None), ("negative", "bottom-left"))]
+      said = [{**toast.options(kind, "lab", timeout=0, position=position, multi_line=True), "message": f"{first} {long}"} # (the same words twice are one)
+              for first, kind, position in (("This is", None, None), ("Here is", "negative", "bottom-left"))]
       async def with_notifications():
         await page.evaluate(SAY, said)
         await page.wait_for_function(SAID)

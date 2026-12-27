@@ -867,6 +867,24 @@ def test_a_tap_on_what_slurp_says(views, check):
   said.wait_for(state="detached")
 
 
+def test_a_tap_on_one_of_two_things_slurp_says(views, check):
+  """A second one comes (from another corner of a wide page) while a finger is on its way to the first: that one goes, what is
+  under them stays"""
+  page = views.page()
+  views.open(f"file {LOG}")
+  tab = page.locator('.slurp-subnav [role="tab"]').filter(has_text=os.path.basename(LOG)[:10])
+  left, top, right, bottom = tab.get_by_role("button", name="close").evaluate(BOX)
+  at = ((left + right) / 2, (top + bottom) / 2)
+  page.evaluate(SAY)
+  page.evaluate(MEETS, at)
+  first, second = (page.locator(".q-notification").filter(has_text=words) for words in ("a transfer: failed", "job 4711"))
+  page.evaluate("void Quasar.Notify.create({message: 'job 4711 has ended: ' + 'the name of the job '.repeat(12), position: 'bottom-left', timeout: 60000, classes: 'slurp-toast slurp-toast-info'})")
+  second.wait_for()
+  page.touchscreen.tap(*at)
+  first.wait_for(state="detached")
+  check("the first one goes; the second one and the subtab stay", second.count() == 1 and tab.is_visible(), page.locator(".slurp-subnav").all_inner_texts())
+
+
 def test_a_tap_on_what_slurp_says_while_one_types(views, check):
   """The field keeps the keyboard, and what is typed next"""
   page = views.page()
