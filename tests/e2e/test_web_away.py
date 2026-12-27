@@ -254,3 +254,21 @@ def test_a_duplicate_of_a_tab_in_the_background(way, check):
     ok = await w.until("window.mark === undefined && window.socket && window.socket.connected")
     check("a page that the browser threw away, loaded anew: the same browser tab", ok and await w.js("sessionStorage.__nicegui_tab_id") == tab)
   way(duplicated)
+
+
+def test_a_duplicate_of_a_tab_that_stayed(way, check):
+  """A script is being edited, the page reloaded or closed by mistake: the browser asks (scriptview.py), one stays. NiceGUI had
+  noted then that the page is closed"""
+  async def stayed(w):
+    page = await w.open(pointer("fine"))
+    await w.js("window.addEventListener('beforeunload', (e) => { e.preventDefault(); e.returnValue = ''; })")
+    await w.browser.run(lambda: page.locator("body").click(position={"x": 5, "y": 5})) # (a browser asks only on a page that was used)
+    asked = []
+    async def stay(dialog):
+      asked.append(dialog.type)
+      await dialog.dismiss()
+    await w.browser.on(page, "dialog", lambda dialog: asyncio.ensure_future(stay(dialog)))
+    await w.browser.run(lambda: page.close(run_before_unload=True))
+    ok = await w.until("sessionStorage.__nicegui_tab_closed === 'false'", 5)
+    check("the browser asked, one stayed: noted as open", asked == ["beforeunload"] and ok and await w.same(), (asked, await w.js("sessionStorage.__nicegui_tab_closed")))
+  way(stayed)

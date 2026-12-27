@@ -175,6 +175,7 @@ GONE_SCRIPT = """<script>
   }
   document.addEventListener("visibilitychange", function () { if (phone || !hidden()) closed(hidden()); come(); }); // (as a page goes: after pagehide)
   window.addEventListener("pagehide", function () { closed(true); });
+  window.addEventListener("beforeunload", function () { setTimeout(function () { closed(phone && hidden()); }, 1000); }); // (asked, one may stay)
   window.addEventListener("pageshow", function (e) { if (e.persisted) { closed(phone && hidden()); come(); } });
   window.addEventListener("online", come);
 
