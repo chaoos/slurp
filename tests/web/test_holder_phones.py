@@ -186,6 +186,57 @@ def test_what_is_answered_without_a_key(check):
   with_front(scenario)
 
 
+@pytest.mark.skipif(not os.path.exists("/proc/net/tcp"), reason="whose a connection is only Linux says")
+def test_a_process_of_another_user_of_this_machine(check, monkeypatch):
+  """It could name any device and take the places of the phones that wait. By whatever address it comes: 127.0.0.1 is also ::ffff:127.0.0.1, which
+  is in another table of the kernel's; and also if it does not wait for its answer"""
+  import socket
+  import struct
+  head = {**HEAD, "Content-Type": "application/json", "Content-Length": 2, "Connection": "close"}
+  request = "POST /phone/in HTTP/1.1\r\n" + "".join(f"{k}: {v}\r\n" for k, v in head.items()) + "\r\n{}"
+  async def scenario(front):
+    h = front.holder
+    await let_phones_in(front)
+    def opened(family):
+      s = socket.socket(family)
+      s.connect(("127.0.0.1" if family == socket.AF_INET else "::ffff:127.0.0.1", front.port))
+      return s
+    async def asks(family):
+      """-> the status of its answer"""
+      s = opened(family)
+      s.sendall(request.encode())
+      reader, writer = await asyncio.open_connection(sock=s)
+      line = await asyncio.wait_for(reader.readline(), 5)
+      writer.close()
+      return int(line.split()[1])
+    ways = [("127.0.0.1", socket.AF_INET)]
+    try:
+      opened(socket.AF_INET6).close()
+      ways.append(("::ffff:127.0.0.1", socket.AF_INET6))
+    except OSError: # (a machine without IPv6)
+      pass
+    for name, family in ways:
+      check(f"by {name}, of this user (or tailscaled): a number", await asks(family) == 200)
+    h.phones.waits.clear()
+    me = os.getuid()
+    monkeypatch.setattr(os, "getuid", lambda: me + 54321)
+    for name, family in ways:
+      check(f"by {name}, of another user: none", await asks(family) == 403)
+      for how, reset in (("goes at once", False), ("goes with a reset", True)):
+        s = opened(family)
+        s.sendall(request[:40].encode())
+        await asyncio.sleep(0.1) # (it is taken by now)
+        s.sendall(request[40:].encode())
+        if reset:
+          s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        s.close()
+        await asyncio.sleep(0.1)
+        check(f"…one that {how} takes no place", not h.phones.waits, h.phones.waits)
+        h.phones.waits.clear()
+    monkeypatch.undo()
+  with_front(scenario)
+
+
 def test_a_body_that_is_not_what_it_says(check, monkeypatch, caplog):
   """Anyone in the tailnet may send one to the phones' two routes: it is refused, and nothing of it is in the holder's log (it was a page of
   traceback each time)"""

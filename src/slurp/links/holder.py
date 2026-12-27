@@ -308,16 +308,27 @@ def host_port(host, https=False):
 
 def other_users(request):
   """The request comes from a process of another user of this machine, not from tailscaled (root's, a system user's, one's
-  own): it could name any device, and take the places of the phones that wait. Linux only (elsewhere not known: False)"""
-  try:
-    (host, port), (own, own_port) = request.transport.get_extra_info("peername")[:2], request.transport.get_extra_info("sockname")[:2]
-    code = lambda ip, port: f"{int.from_bytes(bytes(map(int, ip.split('.'))), sys.byteorder):08X}:{port:04X}"
-    ends = [code(host, port), code(own, own_port)]
-    with open("/proc/net/tcp") as f:
-      uid = next((int(x[7]) for x in map(str.split, f) if x[1:3] == ends), None)
-  except (OSError, ValueError, TypeError, AttributeError, IndexError):
+  own): it could name any device, and take the places of the phones that wait. So does one that has gone again: whose it
+  was is not known any more. Linux only (elsewhere, and where the kernel's tables say nothing, not known: False)"""
+  peer = request.transport.get_extra_info("peername") if request.transport is not None else None
+  if peer is None:
+    return True
+  word = lambda four: f"{int.from_bytes(four, sys.byteorder):08X}"
+  there, here = (f"{word(socket.inet_aton(ip))}:{port:04X}" for ip, port in (peer, request.transport.get_extra_info("sockname")))
+  mapped = "0" * 16 + word(b"\0\0\xff\xff") # (::ffff:127.0.0.1, by which it may come to the same port: its end is in the other table)
+  ends = {} # (an end's address, the other's) -> (its state, its user)
+  for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+    try:
+      with open(table) as f:
+        ends.update({(x[1], x[2]): (x[3], int(x[7])) for x in (line.split() for line in f if here[8:] + " " in line)})
+    except (OSError, ValueError, IndexError): # (a Mac; no IPv6)
+      pass
+  if (here, "00000000:0000") not in ends: # (not even the web view's port)
     return False
-  return uid is not None and uid >= 1000 and uid != os.getuid()
+  if ends.get((here, there), ("",))[0] != "01": # (not connected any more)
+    return True
+  state, uid = ends.get((there, here)) or ends.get((mapped + there, mapped + here)) or ("01", 0)
+  return state != "01" or uid >= 1000 and uid != os.getuid()
 
 def web_places():
   """How many connections the web view has at a time: each takes two open files (its own, and the one to the web UI, or of a file it gets) of
