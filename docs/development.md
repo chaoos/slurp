@@ -122,8 +122,8 @@ the module are `slurp`). A release:
 
 The tag runs the release workflow: it checks that the tag is the version, builds the package (`python -m build`),
 checks it (`twine check --strict`), installs it with `[all]` in an empty venv and runs it, runs all the tests (the
-web UI's browser tests in Chromium, Firefox and WebKit: about an hour and a half), and only when they pass publishes it
-to PyPI and makes a GitHub release with the same files and the version's part of the changelog. PyPI takes it through trusted
+web UI's browser tests in Chromium, Firefox and WebKit: about two hours), and only when they pass publishes it to PyPI
+and makes a GitHub release with the same files and the version's part of the changelog. PyPI takes it through trusted
 publishing, without a token. Set up once:
 
 - on pypi.org: *Your projects* → *Publishing* → *Add a pending publisher*: project `slurp-ui`, owner `chaoos`,

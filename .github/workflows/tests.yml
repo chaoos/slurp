@@ -58,7 +58,7 @@ jobs:
   lab:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120 # (a release's three browsers took 54 minutes, before the tests of a phone's screen: now about 90)
+    timeout-minutes: 180 # (a release's three browsers: 114 minutes, added up from the tests' times on a desktop as fast as a runner)
     strategy:
       fail-fast: false
       matrix:
