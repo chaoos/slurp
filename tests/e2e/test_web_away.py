@@ -250,6 +250,22 @@ def test_a_connection_that_died_unnoticed(way, check):
   way(died_unnoticed, {"SILENT = 20000": "SILENT = 3000"})
 
 
+def test_a_network_that_swallows_everything(way, check):
+  """NiceGUI loads the page anew when a try takes 20 s: here the browser would show its own error page, for good"""
+  async def swallowed(w):
+    await w.open()
+    check("socket.io's own limit of a try is off", await w.until("window.socket.io.timeout() === false", 3))
+    w.road.set("closed")
+    await w.until("!window.socket.connected")
+    w.road.set("swallows")
+    before = w.road.sockets
+    await asyncio.sleep(12)
+    check("a try that hangs is given up for a new one", w.road.sockets - before >= 2, w.road.sockets - before)
+    w.road.set("open")
+    check("…so it is back soon after the network is, the same page", await w.until("window.socket.connected", 8) and await w.same())
+  way(swallowed, {"SILENT = 20000": "SILENT = 3000"})
+
+
 def test_only_time_in_view_counts(way, check):
   async def in_view(w):
     page = await w.open()

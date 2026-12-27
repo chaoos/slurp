@@ -23,12 +23,14 @@ BACK = "slurp is reachable again"
 # try; web/away.py says how long slurp keeps the page.
 #
 # What it uses of NiceGUI and socket.io (tests/e2e/test_web_away.py tries each in a browser):
-# - window.socket, its manager's "ping", opts.query.next_message_id (which messages the page has:
-#   NiceGUI says it only at socket.io's own tries, else it loads the page anew), window.nextMessageId.
+# - window.socket, its manager's "ping" and "reconnect_attempt", opts.query.next_message_id (which messages the page has:
+#   NiceGUI says it only at socket.io's own tries, else it loads the page anew), window.nextMessageId;
+# - NiceGUI loads the page anew when one try takes 20 s (timeout): in a network that swallows everything that is an
+#   error page of the browser's in place of this one. So no try has a time limit of socket.io's, but one of this script's.
 GONE_SCRIPT = """<script>
 (function () {
   var DOWN = %s, BACK = %s, SILENT = 20000;
-  var known = null, seen = 0; // the socket; the last ping of slurp
+  var known = null, seen = 0, tried = 0; // the socket; the last ping of slurp, try to connect
   var since = null, back = false, ticked = Date.now(); // down in view since then; the page has just come back; the last tick
   function notice(text, again) {
     var box = document.getElementById("slurp-gone");
@@ -54,14 +56,17 @@ GONE_SCRIPT = """<script>
   function socket() { // (NiceGUI makes it after this script)
     var s = window.socket;
     if (s && s !== known) {
-      known = s; seen = Date.now();
+      known = s; seen = tried = Date.now();
+      s.io.timeout(false);
       s.io.on("ping", function () { seen = Date.now(); });
+      s.io.on("reconnect_attempt", function () { tried = Date.now(); });
       s.on("connect", function () { seen = Date.now(); });
     }
     return s;
   }
   function connect(s) { // a new try, now (one that hangs is given up)
     s.io.opts.query.next_message_id = window.nextMessageId;
+    tried = Date.now();
     s.disconnect(); s.connect();
   }
   function come() { // in view again, awake, or there is a network
@@ -90,6 +95,7 @@ GONE_SCRIPT = """<script>
     if (hidden()) { since = null; return; }
     if (since === null) { since = now; return; }
     body.classList.add("slurp-down"); // (down for a second or more: not a blink of the socket)
+    if (now - tried > SILENT) connect(s);
     if (now - since > 60000) {
       notice(window.slurpGone || "slurp is not reachable from here: its link ended or has a new address, or the connection is down.", true);
     }
