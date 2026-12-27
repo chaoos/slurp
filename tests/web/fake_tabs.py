@@ -137,6 +137,7 @@ class FakeTabCommands(TabCommands):
   def setup_tabs(self):
     """(FakeCore.__init__) The state WebCore.__init__ makes, and the knobs"""
     self.conn_viewers, self.conn_data, self.conn_facts = {}, {}, {}
+    self.pages_away = set()
     self.ssh_config_answer = {"user": "me", "hostname": "daint.alps.cscs.ch", "port": "22"}
     self.tcp_answer = []
 

@@ -85,7 +85,8 @@ class FakeTransferCommands(TransferCommands):
     """(FakeCore.__init__) The state WebCore.__init__ makes"""
     from slurp import transferlist
     self.transfer_data = transferlist.no_snapshot()
-    self.transfer_viewers, self.transfer_copies, self.transfer_kept = {}, {}, {}
+    self.transfer_viewers, self.transfer_counted, self.transfer_copies, self.transfer_kept = {}, {}, {}, {}
+    self.pages_away = set()
     self.transfer_dirty, self.transfer_asking = set(), set()
     self.transfer_flush = False
     self.xfer_app = None

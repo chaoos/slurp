@@ -147,6 +147,7 @@ class TransferCommands:
       if pages is not None:
         for viewer in [v for v in self.transfer_viewers if v[0] not in pages]:
           self.show_for(viewer, (), False)
+        self.count_shown() # (a page may be away now, or back)
       new = self.transfers_snapshot()
       old, self.transfer_data = self.transfer_data, new
       ids = what_changed(old, new)
@@ -161,6 +162,7 @@ class TransferCommands:
     dirty, self.transfer_dirty = self.transfer_dirty, set()
     viewers = list(self.transfer_viewers.values())
     shown = {tid for tids, _ in viewers for tid in tids}
+    looked_at = {tid for tids in self.transfer_counted.values() for tid in tids}
     for_web = ForBrowsers(self)
     entries, copies = {}, {}
     for t in list(m.transfers):
@@ -176,7 +178,7 @@ class TransferCommands:
       entries[t.id] = {"t": kept[1], "ends": (self.end_of(src), self.end_of(dst)),
                        "client": {"name": client.name, "uid": self.uid_of(client)} if client is not None else None,
                        "checking": t.id in m.checking, "verifying": t.id in m.verifying, "reloaded": m.last_reload(t.id),
-                       "details": self.details_of(t, for_web) if t.id in shown else None}
+                       "details": self.details_of(t, for_web, t.id in looked_at) if t.id in shown else None}
     self.transfer_copies = copies
     endpoints = kinds = None
     if any(wanted for _, wanted in viewers):
@@ -205,23 +207,24 @@ class TransferCommands:
                                                    "secrets": dict(E.secrets_there(d)), "created": d.created},
             "link": copy.deepcopy(m.endpoint_store.links.get(e.id)) if e.is_tab else None}
 
-  def details_of(self, t, for_web):
+  def details_of(self, t, for_web, looked_at):
     """(on Textual's loop) What a view of a transfer needs besides the transfer: its endpoints as they are now, what
     Run now waits for, your login. As the terminal's view each second: an endpoint its run needs that was not tested
-    in this session is tested once, your login is looked at every 20 s"""
+    in this session is tested once, your login is looked at every 20 s; not while all pages that show it are away (not
+    looked_at): then they are as last asked"""
     from ..transfer import globus as G
     from ..transfer.manager import site_of
     m = self.app.transfers
     ends = [E.resolve(for_web, m.endpoint_store, ref, m.endpoint_status) for ref in (t.source, t.dest)]
     logged_in = G.logged_in() if t.route == "globus" else None
     for e in ends:
-      if not e.connected and (t.route in ("rclone-here", "rclone-cluster") and e.kind in E.RCLONE_KINDS
-                              or t.route == "globus" and e.kind == "globus" and logged_in):
+      if looked_at and not e.connected and (t.route in ("rclone-here", "rclone-cluster") and e.kind in E.RCLONE_KINDS
+                                            or t.route == "globus" and e.kind == "globus" and logged_in):
         m.ensure_tested(e)
     login = None
     if TL.needs_login(t):
       login = m.logins.get(t.id)
-      if (login is None or time.monotonic() - login[1] > LOGIN_ASKED_EVERY) and t.id not in self.transfer_asking:
+      if looked_at and (login is None or time.monotonic() - login[1] > LOGIN_ASKED_EVERY) and t.id not in self.transfer_asking:
         self.transfer_asking.add(t.id)
         def asked(_state, tid=t.id):
           self.transfer_asking.discard(tid)
@@ -275,17 +278,26 @@ class TransferCommands:
     return await self.call(again)
 
   def show_for(self, viewer, tids, endpoints):
-    shown = self.app.transfers.shown
-    before, had = self.transfer_viewers.pop(viewer, ((), False))
+    _, had = self.transfer_viewers.pop(viewer, ((), False))
     if endpoints and not had: # (its Endpoints subtab shown, a wizard opened: what the keyring has is read again, as
       from ..transfer import secrets as S # when the terminal's wizard or an endpoint's window opens)
       S.forget()
     if tids or endpoints:
       self.transfer_viewers[viewer] = (tids, endpoints)
-    for tid in tids:
-      shown.add(tid)
-    for tid in before:
-      shown.discard(tid)
+    self.count_shown()
+
+  def count_shown(self):
+    """What the pages show, into the manager's count of it: not what one shows that is away, until it is back"""
+    shown, before = self.app.transfers.shown, self.transfer_counted
+    now = self.transfer_counted = {v: tids for v, (tids, _) in self.transfer_viewers.items() if v[0] not in self.pages_away}
+    for viewer, tids in now.items():
+      if before.get(viewer) != tids:
+        for tid in tids:
+          shown.add(tid)
+    for viewer, tids in before.items():
+      if now.get(viewer) != tids:
+        for tid in tids:
+          shown.discard(tid)
 
   def transfers_unshown(self):
     """(on Textual's loop) The web UI does not run (any more): no page shows anything. What its pages showed is no

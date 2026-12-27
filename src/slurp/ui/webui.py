@@ -43,9 +43,11 @@ class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands,
     self.rows = ()
     self.loop = None # Textual's loop (taken by WebUI.tick)
     self.taps = {} # a browser's sink of a login -> the login (TerminalSession) it taps
+    self.pages_away = set() # the pages (client ids) that are open in no browser now, of a locked phone (web/away.py; as of the last second): nothing is asked for them
     # the transfers (webcore_transfers.py)
     self.transfer_data = no_transfers() # the last snapshot: replaced as a whole on Textual's loop, only read elsewhere
     self.transfer_viewers = {}  # (a page's client id, a view's name) -> (the transfers it shows, whether the endpoints)
+    self.transfer_counted = {}  # ... -> the transfers it shows, of those that are not away: as counted into manager.shown
     self.transfer_copies = {}   # id -> (its fingerprint, its copy): a transfer is copied again only when it changed
     self.transfer_dirty = set() # ids the manager said changed (None: something else) since the last snapshot
     self.transfer_flush = False # a snapshot is due in this turn of the loop
@@ -398,8 +400,9 @@ class WebUI:
     if self.running:
       if self.core.update():
         self.publish(None, "tabs", self.core.tabs())
+      self.core.pages_away = set(getattr(self.server, "away", ())) # (a test's stand-in server has none)
       self.core.transfers_update(tuple(self.server.pages)) # (after the tabs: an endpoint's state reads its tab's row)
-      self.core.links_update(dict(self.server.pages), set(getattr(self.server, "away", ()))) # (a test's stand-in server has no away)
+      self.core.links_update(dict(self.server.pages), self.core.pages_away)
       self.core.connections_update(tuple(self.server.pages)) # (the connection windows some page shows)
       if self.core.scratch_viewers or self.core.h5_files: # (of pages that are gone: their search left, their files closed)
         pages = set(self.server.pages)
