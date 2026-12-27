@@ -11,7 +11,7 @@ import pytest
 pytest.importorskip("nicegui")
 pytest.importorskip("playwright")
 
-from browserkit import phone_options  # noqa: E402
+from browserkit import low_screen, phone_options, push  # noqa: E402
 from linkkit import free_port  # noqa: E402
 from views_page import LINES, LOG, SCRIPT  # noqa: E402
 
@@ -406,6 +406,34 @@ def test_a_wheel_scrolls_a_narrow_window(views, check):
   page.mouse.wheel(0, 300)
   page.wait_for_timeout(500)
   check("a narrow window: the wheel scrolls it", page.locator(".slurp-job-bar").count() == 1 and page.evaluate("scrollY") > 200, page.evaluate("scrollY"))
+
+
+# a view that fills a phone's screen -> what scrolls in it
+FILLS = {f"file {LOG}": ".slurp-pager", "file .": ".slurp-listing .q-table__middle", "step": ".slurp-pager", "file notes.md": ".slurp-two-doc",
+         "guides": ".slurp-two-list", "catalogue": ".slurp-two-list", "file data.h5": ".slurp-two-doc"}
+
+def test_a_low_screen_shows_the_end_of_a_list(views, check):
+  """A phone held sideways is lower than such a view may be, so the page scrolls too: a finger on a list or a text at its end moves the
+  page, down to the last line and up again (its last lines stayed under the screen's edge)"""
+  phone, screen = low_screen(views.name)
+  page = views.page(phone, viewport=screen)
+  y = lambda: page.evaluate("Math.round(scrollY)")
+  for line, inside in FILLS.items():
+    views.open(line)
+    part = page.locator(f"{inside}:visible").first
+    part.wait_for()
+    page.wait_for_function("document.documentElement.scrollHeight > innerHeight")
+    page.evaluate("window.scrollTo(0, 0)")
+    for _ in range(3): # (a list's rows come as it scrolls)
+      part.evaluate("e => { e.scrollTop = e.scrollHeight; }")
+      page.wait_for_timeout(50)
+    under = part.evaluate(BOX)[3] - screen["height"]
+    push(page, views.name, part, 200)
+    at, bottom = y(), part.evaluate(BOX)[3]
+    check(f"{line}: its end was under the screen's edge, a finger brings it up", under > 0 and at > 0 and bottom <= screen["height"], (under, at, bottom))
+    part.evaluate("e => { e.scrollTop = 0; }")
+    push(page, views.name, part, -200)
+    check(f"{line}: …and down again, from its first line", y() == 0, (at, y()))
 
 
 def test_a_copy_where_a_page_may_only_during_a_tap(views, check):

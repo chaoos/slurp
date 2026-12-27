@@ -51,6 +51,30 @@ def phone_options(pw, name):
     options["viewport"] = {"width": 390, "height": 844}
   return options | {"device_scale_factor": 2}
 
+def low_screen(name):
+  """A phone held sideways, for a test that pushes something (push()) -> (whether as a phone, its page's size). Only Chromium takes a finger's
+  moves; the others get a desktop's low window, which is laid out as a phone too: WebKit has no wheel as a phone"""
+  phone = name == "chromium"
+  return phone, {"width": 844, "height": 390} if phone else {"width": 667, "height": 375}
+
+def push(page, name, e, up):
+  """A finger on e (its part in sight) moves up by so many px, down if below 0: e scrolls, or what is around it if e is at its end and lets it
+  (overscroll-behavior). In WebKit the mouse's wheel does the same; Firefox's, in a test, goes on whatever e says"""
+  box, height = e.bounding_box(), page.viewport_size["height"]
+  x, y = box["x"] + box["width"] / 2, (max(box["y"], 0) + min(box["y"] + box["height"], height)) / 2
+  if name == "chromium":
+    cdp = page.context.new_cdp_session(page)
+    touch = lambda kind, *at: cdp.send("Input.dispatchTouchEvent", {"type": f"touch{kind}", "touchPoints": [{"x": x, "y": to} for to in at]})
+    touch("Start", y)
+    for k in range(1, 11):
+      touch("Move", y - up * k / 10)
+    touch("End")
+    cdp.detach()
+  else:
+    page.mouse.move(x, y)
+    page.mouse.wheel(0, up)
+  page.wait_for_timeout(500) # (it glides)
+
 # a tap that opens a tooltip empties the selection (Quasar), and a browser that is driven is given the focus again with each
 # touch: it then shows the caret of the field in focus, i.e. scrolls to it. If that one is out of sight, the page moved between
 # the finger's down and up, and the tap was of nothing (no phone does that): the caret of a field in focus stays

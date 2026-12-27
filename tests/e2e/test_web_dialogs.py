@@ -11,7 +11,7 @@ import pytest
 pytest.importorskip("nicegui")
 pytest.importorskip("playwright")
 
-from browserkit import phone_options  # noqa: E402
+from browserkit import low_screen, phone_options, push  # noqa: E402
 from linkkit import free_port  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -243,6 +243,28 @@ def test_picking_among_many_files(dialogs, check):
   check("…the buttons in reach", not s["lost"] and s["bottom"] == s["height"], s)
   card.get_by_role("button", name="Choose the marked").tap()
   page.locator(".q-dialog__inner").wait_for(state="detached")
+
+
+def test_a_low_sheet_scrolls_from_its_list(dialogs, check):
+  """A phone held sideways: a sheet with a list is higher than the screen, so all of it scrolls too: a finger on the list at its end moves
+  the sheet (what is under the list stayed behind the buttons)"""
+  phone, screen = low_screen(dialogs.name)
+  page = dialogs.page(phone, tuple(screen.values()))
+  for name in ("sources", "file", "site"):
+    card = dialogs.open(name)
+    listed = card.locator(".slurp-dialog-body .q-table__middle")
+    listed.locator("tbody tr:not(.q-virtual-scroll__padding *)").first.wait_for()
+    for _ in range(3): # (its rows come as it scrolls)
+      listed.evaluate("e => { e.scrollTop = e.scrollHeight; }")
+      page.wait_for_timeout(50)
+    rest = lambda: card.evaluate("e => Math.round(e.scrollHeight - e.clientHeight - e.scrollTop)")
+    was = rest()
+    push(page, dialogs.name, listed, 150)
+    check(f"{name}: a finger on its list at the end brings up what is under it", was > 0 and rest() <= 1, (was, rest()))
+    listed.evaluate("e => { e.scrollTop = 0; }")
+    push(page, dialogs.name, listed, -150)
+    check(f"{name}: …and its title again", rest() == was, (was, rest()))
+    dialogs.close()
 
 
 def test_a_tooltip_goes_with_the_finger(dialogs, check):

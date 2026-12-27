@@ -127,8 +127,9 @@ DIALOGS = """
 .q-dialog :is(.nicegui-row, .nicegui-column, .nicegui-grid, .q-table__container) { min-width: 0; max-width: 100%; }
 .q-card > .slurp-dialog-body { flex: 0 1 auto !important; min-height: 0 !important; height: auto !important; max-height: none !important; overflow: auto;
   flex-wrap: nowrap; overscroll-behavior: contain; }
-@media (max-height: 649px) { .q-card > .slurp-dialog-body { min-height: 8rem !important; } } /* (on a low screen the whole sheet
-   scrolls before this is a strip; a higher one has the room, and no empty one under a list of one entry) */
+@media (max-height: 649px) { .q-card > .slurp-dialog-body { min-height: 8rem !important; overscroll-behavior-y: auto; } } /* (on a low screen the
+   whole sheet scrolls before this is a strip, also from a finger on it, at its end; a higher one has the room, and no empty one under a list of one
+   entry) */
 .q-card > .slurp-dialog-fill { flex: 1 1 0 !important; min-height: 9rem !important; }
 .q-card > .slurp-contents.slurp-dialog-body { display: flex; flex-direction: column; gap: inherit; width: 100%; } /* (job_actions.middle()) */
 .q-card > .slurp-dialog-body > * { flex-shrink: 0; }
@@ -304,6 +305,9 @@ html { scroll-padding-top: var(--slurp-header, 84px); } /* (a heading gone to is
 .slurp-two-note:has(+ .slurp-two-at-doc) { display: none; }
 .slurp-two-both > .slurp-two-list { flex: 0 0 auto; max-height: 55% !important; }
 .slurp-two-doc { overflow: auto; }
+/* (a screen that is lower than such a view may be, a phone held sideways: the page scrolls too. A finger at the end of what scrolls in it goes on with
+   the page, else its last lines stay under the screen's edge. !important: over the style of web/pagertext.js) */
+@media (max-height: 520px) { :is(.slurp-grow, .slurp-grow > .q-table__middle, .slurp-two > *) { overscroll-behavior-y: auto !important; } }
 .slurp-two-doc > * { flex-shrink: 0; max-height: none !important; } /* (the parts of an HDF5 item scroll as one, but its table) */
 .slurp-two-list > .cursor-pointer { padding-top: 9px; padding-bottom: 9px; }
 .nicegui-markdown table { overflow-wrap: break-word; } /* (its columns are as wide as their words: it scrolls in its frame) */

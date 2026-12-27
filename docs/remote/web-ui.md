@@ -90,10 +90,11 @@ How a phone gets there and stays signed in is in [slurp on your phone](phone.md)
   arrays** and **Only problems** are behind the button beside the filter field, which is coloured while other jobs than
   usual are listed. A directory's listing stays a table: its name, size and time are in sight, the rest is a swipe away.
 - **A view** has the whole width, with its buttons over what is known of it. A text (a log, a file) and a directory's
-  list fill the screen, and only they scroll. The guides, the rule catalogue, a Markdown file and an HDF5 file show one
-  thing at a time: their contents, or what you tapped there; **← Contents** goes back. A script's long lines wrap;
-  **Check**, **Edit**, **Test** and **Submit…** stay in its bar, the rest is in its **⋮**. A transfer's picture goes from top
-  to bottom, and why **Run now** or the wizard's next step has to wait is said in a line.
+  list fill the screen, and only they scroll; on a phone held sideways the page goes on where they end. The guides, the
+  rule catalogue, a Markdown file and an HDF5 file show one thing at a time: their contents, or what you tapped there;
+  **← Contents** goes back. A script's long lines wrap; **Check**, **Edit**, **Test** and **Submit…** stay in its bar, the
+  rest is in its **⋮**. A transfer's picture goes from top to bottom, and why **Run now** or the wizard's next step has to
+  wait is said in a line.
 - **A dialog** comes from the bottom edge, as wide as the screen, with its buttons always in view; what does not fit
   scrolls over them. No field takes the keyboard by itself: tap it. Hold a button or a field to read what it is for.
 - **A terminal** (a shell, a login, the check of an SSH connection) takes the keyboard when you tap it, and has the keys
