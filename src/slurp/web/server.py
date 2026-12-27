@@ -32,6 +32,7 @@ END_PAGE = """(() => {
   const s = window.socket;
   if (s) { s.io.reconnection(false); setTimeout(() => { try { s.off(); s.disconnect(); } catch (e) {} }, 300); }
   const box = document.createElement("div");
+  box.id = "slurp-ended";
   box.style.cssText = "font: 18px system-ui, sans-serif; margin: 20vh auto; text-align: center;";
   const text = document.createElement("p");
   text.textContent = %s;

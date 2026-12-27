@@ -345,11 +345,18 @@ def test_the_way_in_ends(check):
 
 def test_a_page_comes_back_after_a_restart(check):
   """NiceGUI's own question of a page whose socket is refused: a phone's page loads anew when its ticket is not known any
-  more (slurp started again: it knows no ticket of before), one that is removed too (/phone then says how to be let in)"""
+  more (slurp started again: it knows no ticket of before), one that is removed too (/phone then says how to be let in). Until
+  the phones' address is known here (slurp just started) it is to ask again"""
   async def scenario(front):
     h, base = front.holder, front.base
-    await let_phones_in(front)
     async with browser() as s:
+      early = lambda: s.get(base + "/", headers={"Host": HOST, "NiceGUI-Check": "connect_error"}, allow_redirects=False)
+      r = await early()
+      check("no phone is let in: this address is not slurp's", r.status == 421, r.status)
+      await front.command("web_link", link="PH", phones=True)
+      r = await early()
+      check("the phones' address is served, but not said here yet: ask again", r.status == 503, r.status)
+      await let_phones_in(front)
       _, one = await sign_in(front, s)
       _, mine = await page_of(s, front, one)
       ask = lambda head: s.get(base + "/", headers={**head, "NiceGUI-Check": "connect_error"}, allow_redirects=False)
@@ -360,7 +367,9 @@ def test_a_page_comes_back_after_a_restart(check):
       check("its ticket is not known any more: load it anew", (r.status, r.headers.get("Location")) == (303, "/"), r.status)
       await front.command("web_phone_remove", phone=1)
       r = await ask(mine)
-      check("removed: to /phone", (r.status, r.headers.get("Location")) == (303, "/phone"), r.status)
+      check("removed: it hears so (NiceGUI loads the page anew then; one that said \"Session ended.\" leaves it at that)", r.status == 403, r.status)
+      r = await s.get(base + "/", headers=mine, allow_redirects=False)
+      check("... and its page, loaded anew: to /phone", (r.status, r.headers.get("Location")) == (303, "/phone"), r.status)
   with_front(scenario)
 
 

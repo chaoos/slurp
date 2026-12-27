@@ -45,9 +45,9 @@ by whom each was let in.
 ## Afterwards
 
 Open the address again (make a bookmark of it): the phone is signed in, also after slurp was quit and started again.
-While a phone is signed in, slurp opens its way in by itself when it starts. A phone that does not open slurp for 400
-days is signed out (its browser forgets it then), and so is one whose browser data you delete, or a private window you
-close: let it in again, and **Remove** the old entry.
+While a phone is signed in, slurp opens its way in by itself when it starts, and a page left open on the phone comes back
+by itself. A phone that does not open slurp for 400 days is signed out (its browser forgets it then), and so is one
+whose browser data you delete, or a private window you close: let it in again, and **Remove** the old entry.
 
 Only one slurp on a machine lets phones in: the first one. When it ends, another one that runs there takes over.
 

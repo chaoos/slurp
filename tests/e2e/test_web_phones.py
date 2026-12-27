@@ -171,6 +171,73 @@ async def open_on_a_phone(check, browser_name, out_dir):
     check("no error in slurp's logs", "Traceback" not in place.log(), place.log())
 
 
+def test_a_page_left_open(check, browser_name, lab, out_dir):
+  asyncio.run(a_page_left_open(check, browser_name, out_dir))
+
+async def a_page_left_open(check, browser_name, out_dir):
+  """slurp is quit and started again, the phone's page stays open: it comes back by itself, at the same address, whether it
+  was told or had no connection. Another slurp of the machine lets the phones in once the first one ended"""
+  async with stage(browser_name, out_dir) as (place, serve, phone):
+    term = place.slurp()
+    assert await term.sees("Jobs", 60), term.text() + place.log()
+    page = await phone(IPHONE)
+    base = await let_in(term, page)
+    await term.send("\x1b")
+    second = await page.context.new_page() # (another tab of the phone's browser)
+    await second.goto(base + "/")
+    async def is_back(page=page, seconds=60):
+      """A page of the new slurp's, without a hand laid on it (an ended page has no header)"""
+      try:
+        await page.wait_for_function("window.before !== true && !!document.querySelector('.q-header') && window.socket?.connected", timeout=seconds * 1000)
+        return page.url == base + "/"
+      except Exception:
+        return False
+    await page.evaluate("window.before = true")
+    check("what it would say after a minute without slurp is for a phone", "Is Tailscale switched on on this phone?" in await page.evaluate("window.slurpGone"))
+    asked = []
+    page.on("request", lambda r: asked.append(r.url) if r.url == base + "/" else None)
+    await second.evaluate("window.before = true")
+
+    check("slurp is quit", await term.quit(), term.text())
+    check("the page was told", await shows(page, "Session ended."), await page.locator("body").inner_text())
+    check("... and says that it waits", await shows(page, "This page comes back by itself when slurp runs again."), await page.locator("body").inner_text())
+    await page.screenshot(path=os.path.join(out_dir, f"phones_waits-{browser_name}.png"))
+    check("slurp ended: nothing listens any more", await ended(lambda: not place.listening() and place.behind() is None),
+          (place.listening(), place.processes()))
+    check("it asks for slurp again and again, and says so once", await ended(lambda: len(asked) > 2) and await page.locator("#slurp-waits").count() == 1, asked)
+    term = place.slurp()
+    check("slurp started again: the page comes back by itself", await is_back(), (page.url, await page.locator("body").inner_text(), place.log()))
+    check("... the phone's other tab too", await is_back(second), (second.url, await second.locator("body").inner_text()))
+    await second.close()
+
+    await page.evaluate("window.before = true")
+    serve.set("off") # (the phone is asleep, or its Tailscale is off)
+    check("without a connection: the page says so", await shows(page, "slurp not reachable · reconnecting…"))
+    check("slurp is quit meanwhile", await term.quit(), term.text())
+    term = place.slurp()
+    check("... and started again: its way in is there by itself", await ended(lambda: place.behind() is not None, 60), place.log())
+    serve.set("on")
+    check("the connection is back: so is the page", await is_back(), (page.url, await page.locator("body").inner_text(), place.log()))
+
+    await page.evaluate("window.before = true")
+    other = place.slurp("--new")
+    assert await other.sees("Jobs", 60), other.text() + place.log()
+    await other.open_menu("Open on a phone")
+    check("a second slurp says that the first one has the phones", await other.sees("another slurp on this machine lets the phones in"), other.text())
+    check("... and who is signed in", await other.sees("iPhone, Safari  since"), other.text())
+    check("the first one is quit", await term.quit(), term.text())
+    check("the second one takes over", await other.sees(re.escape("open " + base) + r"\b"), other.text() + place.log())
+    check("... at the same address: the page is there, of the other slurp", await is_back(), (page.url, await page.locator("body").inner_text(), place.log()))
+    await other.click("Remove")
+    assert await other.sees(r"No +Remove"), other.text()
+    await other.click(r"No +(Remove)")
+    check("removed in the terminal: the page ends", await shows(page, "Session ended."), other.text())
+    await asyncio.sleep(6)
+    text = await page.locator("body").inner_text()
+    check("... and does not wait for slurp", "Session ended." in text and "comes back" not in text, text)
+    check("no error in slurp's logs", "Traceback" not in place.log(), place.log())
+
+
 def test_what_the_phone_shows(check, browser_name, lab, out_dir, tmp_path, monkeypatch):
   from nicekit import with_front
   monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path)) # (the session holder is in this process: never the user's own phones)

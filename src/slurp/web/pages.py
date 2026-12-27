@@ -6,6 +6,7 @@ pages only read it."""
 
 import json
 
+from ..links.phones import phone_id
 
 # The pill at the top while the page's connection to slurp is down (a second or more: the page is dimmed and takes no
 # clicks meanwhile), and the toast when it is back (drafts, for Roman's OK)
@@ -53,11 +54,43 @@ GONE_SCRIPT = """<script>
     if (since === null) { since = Date.now(); return; }
     body.classList.add("slurp-down"); // (down for a second or more: not a blink of the socket)
     if (Date.now() - since > 60000) {
-      notice("slurp is not reachable from here: its link ended or has a new address, or the connection is down.", true);
+      notice(window.slurpGone || "slurp is not reachable from here: its link ended or has a new address, or the connection is down.", true);
     }
   }, 1000);
 })();
 </script>""" % (json.dumps(DOWN), json.dumps(BACK))
+
+# A phone that is signed in needs nothing but slurp itself to open it again (its key). So a page of it that was told "Session
+# ended.", as slurp was quit, says that it waits, asks for slurp as long as it is looked at, and loads itself anew then. It asks
+# as NiceGUI does for a page that lost its connection (NiceGUI-Check: the holder's web_ui_page): 303, or 204 with a live ticket:
+# signed in; 403: it was removed, there is nothing to wait for
+WAITS = "This page comes back by itself when slurp runs again."
+GONE_PHONE = "slurp is not reachable. Is Tailscale switched on on this phone? Is the computer awake, with slurp running?"
+PHONE_SCRIPT = """<script>
+(function () {
+  window.slurpGone = %s; // (GONE_SCRIPT's words, here)
+  let asking = false;
+  async function look() {
+    if (asking || document.hidden || !window.slurpEnded) return;
+    asking = true;
+    const c = new AbortController(), late = setTimeout(() => c.abort(), 8000);
+    let r = null;
+    try { r = await fetch("/", {headers: {"NiceGUI-Check": "phone"}, redirect: "manual", cache: "no-store", signal: c.signal}); } catch {}
+    clearTimeout(late);
+    asking = false;
+    if (r && (r.type === "opaqueredirect" || r.status === 204)) return location.reload();
+    let p = document.getElementById("slurp-waits");
+    if (r && r.status === 403) return p?.remove();
+    if (p) return;
+    p = document.createElement("p"); p.id = "slurp-waits"; p.textContent = %s;
+    p.style.cssText = "margin: 8px 20px 16px; font-size: 16px; opacity: .75";
+    document.querySelector("#slurp-ended > p")?.after(p);
+  }
+  setInterval(look, 5000);
+  document.addEventListener("visibilitychange", look);
+  addEventListener("online", look);
+})();
+</script>""" % (json.dumps(GONE_PHONE), json.dumps(WAITS))
 
 def build(server):
   """Register the pages (again: NiceGUI's test fixture clears them; a page registered again replaces the old one)"""
@@ -74,4 +107,6 @@ def build(server):
     theme.field_defaults()
     ui.colors(**theme.colors())
     ui.add_body_html(GONE_SCRIPT)
+    if phone_id(request.headers.get("x-slurp-link")) is not None:
+      ui.add_body_html(PHONE_SCRIPT)
     BrowserView(server, client).build()

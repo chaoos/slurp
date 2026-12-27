@@ -169,19 +169,19 @@ class Term:
     os.write(self.master, text.encode())
     await asyncio.sleep(wait)
 
-  async def click(self, word, wait=0.4):
-    """On the first place that has it, once it is drawn"""
-    await self.sees(re.escape(word), 5)
+  async def click(self, pattern, wait=0.4):
+    """On the first place that matches (its last group, if it has one), once it is drawn"""
+    await self.sees(pattern, 5)
     for y, line in enumerate(self.screen.display):
-      if word in line:
-        x = line.index(word) + 2
+      if m := re.search(pattern, line):
+        x = m.start(m.re.groups) + 2
         return await self.send(f"\x1b[<0;{x};{y + 1}M\x1b[<0;{x};{y + 1}m", wait)
-    raise AssertionError(f"{word!r} is not on the screen:\n{self.text()}")
+    raise AssertionError(f"{pattern!r} is not on the screen:\n{self.text()}")
 
-  async def copied(self, word):
+  async def copied(self, pattern):
     """What a click on that puts on the clipboard (OSC 52)"""
     self.raw = b""
-    await self.click(word, 1.5)
+    await self.click(pattern, 1.5)
     found = re.findall(rb"\x1b\]52;[^;]*;([A-Za-z0-9+/=]+)", self.raw)
     return base64.b64decode(found[-1]).decode() if found else ""
 
@@ -196,8 +196,8 @@ class Term:
     for _ in range(60):
       if self.process.poll() is not None:
         return True
-      if re.search(r"Quit slurp", self.text()) and re.search(r" Quit ", self.text()):
-        await self.click(" Quit ")
+      if re.search(r"No +Quit", self.text()):
+        await self.click(r"No +(Quit)")
       await asyncio.sleep(0.25)
     return False
 

@@ -1184,6 +1184,10 @@ class Holder:
       if request.headers.get("Tailscale-Funnel-Request"): # (Tailscale says so: from the internet, whatever address it names)
         return web.Response(status=421, text="slurp: not from the internet")
       if not self.allowed_host(request.headers.get("Host", "")):
+        if self.phones is not None and not self.web_links[self.phone_link]["host"]:
+          # (slurp has just started, and its phones' address is served before it is said here: a page left open there asks
+          # again after a 503; NiceGUI's takes a 421 for the end)
+          return web.Response(status=503, text="slurp: not for this address yet", headers={"Cache-Control": "no-store"})
         return web.Response(status=421, text="slurp: not for this address")
       return await handler(request)
 
@@ -1554,7 +1558,9 @@ class Holder:
     link, key = self.token_link(request.query.get("token", "")), ""
     if link is None and "token" not in request.query and self.phones_host(request):
       phone, key = self.phone_of(request)
-      if phone is None: # (not signed in, or removed: how to be let in)
+      if phone is None: # (not signed in, or removed: how to be let in; a page left open hears that it is signed out)
+        if request.headers.get("NiceGUI-Check"):
+          return web.Response(status=403, text=WEB_DENIED, headers={"Cache-Control": "no-store"})
         return web.Response(status=303, headers={"Location": "/phone", "Cache-Control": "no-store"})
       link = f"{PHONE}{phone['id']}"
     if link is None:
