@@ -376,8 +376,11 @@ def test_what_comes_later_moves_nothing(tables, check):
   page.wait_for_function("() => [...%s.querySelectorAll('tbody tr')].slice(0, 3).some((e) => e.textContent.includes('⚠'))" % TABLE)
   asked = int(get("asked"))
   page.evaluate("%s.scrollTop = 124000" % TABLE)
-  page.wait_for_timeout(200) # (drawn; the scripts take a second, once they are asked for)
-  early = tables.seen()
+  for _ in range(100): # (drawn: in WebKit under load only after a while)
+    if not tables.seen()["empty"]:
+      break
+    page.wait_for_timeout(50)
+  early = tables.settled() # (at rest; the scripts take a second, once they are asked for)
   row = tables.row(next(t for t in early["seen"] if int(re.sub(r"\D", "", t)[:5]) % 6 in (0, 1, 2, 5))) # (a job in the queue)
   check("the rows scrolled to have no findings yet", not early["empty"] and "⚠" not in row.text_content(), row.text_content())
   page.wait_for_function("e => e.textContent.includes('⚠')", arg=row.element_handle())
