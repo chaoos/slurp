@@ -42,7 +42,8 @@ Your queued and running jobs and those that ended recently, of the tab's cluster
 - **On a phone** a job has two lines: its name and its state, under them the rest. The columns' names over the list are
   swiped, a tap on one sorts by it; the nodes, the start, the end and the command of a job show while it is sorted by
   them. **finished since**, whose jobs, **group arrays** and **Only problems** are behind the button beside the filter
-  field (coloured while they list other jobs than usual); **New job script** is in ☰ Menu.
+  field (coloured while one of the first three is not as usual; **Only problems** stays beside it while it is on);
+  **New job script** is in ☰ Menu.
 """),
   "JobScreen": ("Job view", f"""
 Everything about one job.
@@ -225,9 +226,9 @@ A batch script with the findings of the checks below it.
   edited text, saved or not.
 - **Edit** makes the script editable right here: the checks follow as you type (the script, and its paths and programs
   on the cluster), Go to line jumps into it, **Save** saves, **Reload** reads the file into the editor again (asking
-  about unsaved changes), **Done** stops editing (asking about unsaved changes, as does closing the subtab; leaving the
-  page, the browser asks). Save asks before it overwrites a file that something else changed meanwhile. **Edit
-  outside** opens your own `$VISUAL`/`$EDITOR`, in a shell subtab.
+  about unsaved changes), **Done** stops editing (asking about unsaved changes, as does closing the subtab; leaving
+  the page, the browser asks, but not an iPhone's: save first). Save asks before it overwrites a file that something
+  else changed meanwhile. **Edit outside** opens your own `$VISUAL`/`$EDITOR`, in a shell subtab.
 - **Reload** reads the script from the file again and checks it, also while you edit (the editor gets the file, and
   you go on editing).
 - **Test** asks Slurm whether it accepts it and when it would start (`sbatch --test-only`). **Fixed copy…** writes a
@@ -444,8 +445,8 @@ runs on (its state; **Mount…**, **Unmount**, **Remount**, **Force unmount**). 
   (after asking).
 - **Health** is as for the SSH login: healthy (a heartbeat's round trip), slow or unstable (reconnects in the last 10
   minutes), no answer or relay lost. A drive lists the folders its clients mounted, one row each, with their
-  reconnects. The link this browser came through is marked **◀ this view**; disconnecting its session (or revoking
-  it) ends this page, and slurp warns first.
+  reconnects. The link this page came through is marked **◀ this page**; revoking it, or disconnecting a
+  session of it, may end this page, and slurp warns first.
 - On the Transfers tab it lists the web links, without a drive. **Close** (or a click beside it) closes it.
 """),
   "LinkScreen": ("Link", """
@@ -517,12 +518,11 @@ wrong, with ssh's verbose log.
 
 - **⇄ Reconnect** logs in again; **⊘ Disconnect** ends the session until you click **Connect** (overview, job list).
   When the login fails, the cluster may be down or in maintenance: a site's status page (from its rule pack, e.g.
-  status.cscs.ch) shows as a link here and at the right of the header; a click opens it in a new browser tab.
+  status.cscs.ch) shows as a link here and in the header; a click opens it in a new browser tab.
 - **SSH settings…**: how the tab logs in. **Links…**: the tab's drive on the machine slurp runs on (state,
   Mount/Unmount/Remount/Force unmount) and its links (shells and drives made for your own terminal: their state and
-  sessions, health; a new password, more time or Revoke). When you use slurp in a browser through a web link, its
-  session is marked **◀ this view**; disconnecting it (or revoking its link) ends the view you are in, and slurp warns
-  first.
+  sessions, health; a new password, more time or Revoke). The web link this page came through is marked **◀ this
+  page** there; revoking it, or disconnecting a session of it, may end this page, and slurp warns first.
 """),
   "AddClusterScreen": ("A new SSH connection", """
 A new tab, as the forms of the endpoints. **Name**: the tab's name, shown everywhere (empty: the destination; no two
@@ -756,8 +756,8 @@ apply on this tab's cluster (it has no modules, or no uenv) are greyed out, here
 """),
   "PhonesScreen": ("Open on a phone", """
 slurp on your phone, through your tailnet: the same slurp as here, as long as it runs. The phone needs the Tailscale app,
-logged in to your tailnet and switched on. The machine slurp runs on needs Tailscale too, with you as its operator and
-with HTTPS certificates; if something is missing, it is said here.
+logged in to your tailnet and switched on. The machine slurp runs on needs Tailscale too, with you as its operator, and
+the tailnet MagicDNS and HTTPS certificates; if something is missing, it is said here.
 
 1. Scan the QR code with the phone's camera and open the link. The code is good for two minutes and for one phone.
 2. Tap **Open slurp** there: the phone shows a number.
@@ -765,13 +765,13 @@ with HTTPS certificates; if something is missing, it is said here.
 
 From then on the phone opens slurp by its address (a bookmark, or an icon on its home screen), without a code, until you
 **Remove** it here. A phone signed in can do all that you can do here, so remove one that you lost, and what it let in:
-**Remove** says what that was. While a phone is signed in, slurp opens its way in by itself when it starts. Only one slurp
-on a machine lets phones in.
+**Remove** says what that was. A phone that was let in through a web link stays signed in when that link ends. While a
+phone is signed in, slurp opens its way in by itself when it starts. Only one slurp on a machine lets phones in.
 
 - **Without the camera**: open the address on the phone. It shows a number at once.
 - **An icon on an iPhone's home screen** signs in for itself: it asks for a number once more, and has its own entry here.
 - **Another port** (only when another program has taken the one of the phones' address): the phones must then open the
-  new address.
+  new address; they stay signed in. An icon on a home screen must be made again.
 """),
   "UpdateScreen": ("A newer slurp", """
 slurp asks PyPI (`slurp-ui`) at the start, at most once a day, whether there is a newer version (☰ Menu → **Check for
@@ -789,10 +789,10 @@ them the subtabs of the tab: **Overview** (always there), **Jobs** and every vie
 close it (the subtab shown before comes back); beside them **Shell on the cluster**, **Open a directory…** and **Map a
 directory…**. **☰ Menu** at the left of the header has what slurp does for the tab; at its right the links and the
 drive of the tab (a click: their list), **This slurp in your browser…**, and the state of the tab's connection (a
-click: the connection window). **? slurp** in the header is about slurp in general: how it works, its version, the
-machine it runs on. A reload of this page keeps the tabs (they are slurp's), not the subtabs opened in it; its
-shells come back for a while (Options: Browser shells). A page that lost its connection (a locked phone, a computer that
-slept) goes on where it was within 5 minutes; later it is loaded anew.
+click: the connection window). **ⓘ** in the header (on a phone **About slurp** in ☰ Menu) is about slurp in general:
+how it works, its version, the machine it runs on. A reload of this page keeps the tabs (they are slurp's), not the
+subtabs opened in it; its shells come back for a while (Options: Browser shells). A page that lost its connection (a
+locked phone, a computer that slept) goes on where it was within 5 minutes; later it is loaded anew.
 
 On a phone the same is laid out for its screen: what is beside the subtabs is in **⋮**; **This slurp in your
 browser…**, **About slurp** and **⬆ slurp <version>** are in **☰ Menu**; a tab has its **✕** once it is chosen; a finger
@@ -816,6 +816,6 @@ one SSH connection each, with its jump hosts and keys from your `~/.ssh/config`)
   browser…**) to your own computer; the links' words at the right of the header list them.
 - **Sessions**: slurp keeps running in the background (like tmux); `slurp` again attaches to it, from another
   terminal or a browser: this page is one of its views. It is quit in slurp's terminal, not in a browser.
-- **Help**: the **?** of each view explains that view; this page (**? slurp**) is about slurp in general. **☰ Menu**
-  at the left of the header has what slurp does for the tab, and **Options**, the settings.
+- **Help**: the **?** of each view explains that view; this page (**ⓘ** in the header) is about slurp in general.
+  **☰ Menu** at the left of the header has what slurp does for the tab, and **Options**, the settings.
 """

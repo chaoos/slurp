@@ -540,8 +540,8 @@ with all it has; into a category that exists, the two are merged.
 """),
   "PhonesScreen": ("Open on a phone", """
 slurp on your phone, through your tailnet: the same slurp as here, as long as it runs. The phone needs the Tailscale app,
-logged in to your tailnet and switched on. The machine slurp runs on needs Tailscale too, with you as its operator and
-with HTTPS certificates; if something is missing, it is said here.
+logged in to your tailnet and switched on. The machine slurp runs on needs Tailscale too, with you as its operator, and
+the tailnet MagicDNS and HTTPS certificates; if something is missing, it is said here.
 
 1. Scan the QR code with the phone's camera and open the link. The code is good for two minutes and for one phone.
 2. Tap **Open slurp** there: the phone shows a number.
@@ -549,13 +549,13 @@ with HTTPS certificates; if something is missing, it is said here.
 
 From then on the phone opens slurp by its address (a bookmark, or an icon on its home screen), without a code, until you
 **Remove** it here. A phone signed in can do all that you can do here, so remove one that you lost, and what it let in:
-**Remove** says what that was. While a phone is signed in, slurp opens its way in by itself when it starts. Only one slurp
-on a machine lets phones in.
+**Remove** says what that was. A phone that was let in through a web link stays signed in when that link ends. While a
+phone is signed in, slurp opens its way in by itself when it starts. Only one slurp on a machine lets phones in.
 
 - **Without the camera**: open the address on the phone. It shows a number at once.
 - **An icon on an iPhone's home screen** signs in for itself: it asks for a number once more, and has its own entry here.
 - **Another port** (only when another program has taken the one of the phones' address): the phones must then open the
-  new address.
+  new address; they stay signed in. An icon on a home screen must be made again.
 """),
   "AboutScreen": ("About slurp", """
 slurp in general (how it works, where to find what), its version (and the commit it runs from), the site packs it reads
