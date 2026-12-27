@@ -82,7 +82,7 @@ FRAME = """
    but over an open dialog it goes through: to the dialog's "?"; and so does one in the moment it comes: the finger was on
    its way to what is under it */
 .q-notifications { position: fixed; top: var(--slurp-top, 0px); left: 0; right: 0; display: flex; flex-direction: column; z-index: 9500; pointer-events: none; }
-.q-notification.slurp-toast { overflow-wrap: anywhere; pointer-events: auto; animation: slurp-said .5s step-end; }
+.q-notification.slurp-toast { pointer-events: auto; animation: slurp-said .5s step-end; }
 @keyframes slurp-said { from { pointer-events: none; } }
 .q-document--prevent-scroll .q-notification.slurp-toast { pointer-events: none; }
 /* (one that goes stays where it is until it is gone: the second tap of two is on it too. Those under it move up, and take a tap

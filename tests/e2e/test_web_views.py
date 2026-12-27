@@ -946,6 +946,19 @@ def test_a_second_tap_on_what_slurp_said_to_a_wide_page(views, check):
     said.wait_for(state="detached")
 
 
+def test_a_long_path_in_what_slurp_says(views, check):
+  """It has no place to break in Chromium and WebKit; its end is seen all the same, on a wide page and on a phone"""
+  for phone in (False, True):
+    page = views.page(phone=phone)
+    page.evaluate("""void Quasar.Notify.create({message: "/scratch/project_465000123/me/results_of_the_long_run/train_model_on_many_nodes.log does not exist (yet)",
+      caption: "/scratch/project_465000123/me/results_of_the_long_run/train_model_on_many_nodes_once_more.log", position: "bottom-right", timeout: 60000,
+      classes: "slurp-toast slurp-toast-warning"})""")
+    page.locator(".q-notification").wait_for()
+    texts, box = page.evaluate("""() => { const said = document.querySelector(".q-notification"), of = (part) => { const text = document.createRange(); text.selectNodeContents(part); return Math.max(...[...text.getClientRects()].map((r) => r.right)); };
+      return [[...said.querySelectorAll(".q-notification__message, .q-notification__caption")].map(of), said.getBoundingClientRect().right]; }""")
+    check(f"{'a phone' if phone else 'a wide page'}: the whole path is in the box, and that on the page", len(texts) == 2 and max(texts) <= box <= page.viewport_size["width"], (texts, box))
+
+
 def test_a_tap_on_what_slurp_says_while_one_types(views, check):
   """The field keeps the keyboard, and what is typed next"""
   page = views.page()

@@ -71,7 +71,7 @@ body .bg-cyan-1 { background: var(--s-cyan-bg) !important; }
 
 /* toasts: one quiet kind (the page's text colour as their ground), errors in red; a small icon says which */
 .q-notification.slurp-toast { background: var(--s-fg) !important; border-radius: 8px !important; max-width: 520px !important;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, .2) !important; }
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .2) !important; overflow-wrap: anywhere; } /* (a long path) */
 .q-notification.slurp-toast, .q-notification.slurp-toast .q-notification__message,
 .q-notification.slurp-toast .q-notification__caption, .q-notification.slurp-toast .q-notification__icon { color: var(--s-bg) !important; }
 .q-notification.slurp-toast .q-notification__caption { opacity: .75 !important; }

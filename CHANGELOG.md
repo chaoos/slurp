@@ -51,6 +51,7 @@ version may need the helper of the same version).
       when it answers again (a **Submit** given up meanwhile was; so was the second of two commands, where the first was
       lost).
     - On a tablet the notifications and *slurp not reachable* are over the on-screen keyboard (they were behind it).
+    - A long path in a notification stays in its box (in Chrome, Edge and Safari its end was beyond the window's edge).
 - **Web links**:
     - Two of them at the machine's name in the tailnet (two HTTPS ports, or one over HTTPS and one plain) no longer get in
       each other's way in one browser.
