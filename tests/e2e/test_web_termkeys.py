@@ -513,6 +513,48 @@ def test_paste_and_copy(phone, check):
   check("…scrolled back: what is seen, not the end", text.splitlines() == [f"line {i}" for i in range(80 - rows, 80)], text[:60])
 
 
+def test_copy_a_long_line(phone, check):
+  """Copy: rows that only go on from the one before are one line, as it was written"""
+  p = phone()
+  p.page.evaluate("navigator.clipboard.writeText = async (text) => { window.copied = text; }")
+  new = "\x1b[H\x1b[2J\x1b[3J" # (nothing of what was there)
+  frames = "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))" # (xterm.js moves what is seen in the next one)
+  def copied(text="", scroll="0"):
+    p.write(p.shell, text)
+    p.page.evaluate(frames)
+    p.of(p.shell, scroll)
+    p.page.evaluate(frames)
+    p.page.evaluate("copied = null")
+    p.key("copy")
+    p.page.wait_for_function("copied !== null", timeout=3000)
+    return p.page.evaluate("copied")
+  path = "/capstor/scratch/cscs/someone/experiments/2026-12/run-0042/checkpoints/epoch=17-step=120000.ckpt"
+  was = copied(f"{new}$ ls {path}\r\n{path}\r\n$ ")
+  check("a path that is longer than the terminal is wide", was == f"$ ls {path}\n{path}\n$ ", was)
+  p.turn(844, 390)
+  was = copied()
+  check("…in the other rows of a phone that was turned", p.size(p.shell)[0] > len(path) and was == f"$ ls {path}\n{path}\n$ ", was)
+  p.turn(390, 844)
+  cols, rows = p.size(p.shell) # (what the page says of the copies has a place over the terminal: it is lower now)
+  for name, text, want in (
+      ("blanks where a row ends", "a" * (cols - 2) + "    b", None),
+      ("a row whose end was erased", "a" * cols + "b\x1b[A\x1b[10G\x1b[K", "a" * 9 + " " * (cols - 9) + "b"),
+      ("a wide letter that had no room at a row's end", "a" * (cols - 1) + "\u6f22\u5b57", None),
+      ("wide letters alone", "\u6f22\u5b57" * cols, None),
+      ("two full rows that are two lines", "a" * cols + "\r\n" + "b" * cols, "a" * cols + "\n" + "b" * cols)):
+    was = copied(new + text)
+    check(name, was == (want or text), was)
+  screen = "".join(f"\x1b[{i + 1};1H" + chr(97 + i % 26) * cols for i in range(rows))
+  was = copied("\x1b[?1049h" + screen)
+  check("a program that draws the whole screen: each of its rows is a line", was.split("\n") == [chr(97 + i % 26) * cols for i in range(rows)], was)
+  long = "".join(f"{i:4}" for i in range(cols)) # (four rows)
+  was = copied("\x1b[?1049l" + new + long + "\r\n" + "\r\n".join(f"line {i}" for i in range(rows)), "t.scrollLines(-3)").split("\n")
+  check("a line that begins above what is seen: what is seen of it", was[:2] == [long[cols:], "line 0"], was[:3])
+  long = "".join(f"{i:4}" for i in range(rows * cols // 4 + cols)) # (four rows more than are seen)
+  was = copied(new + long, "t.scrollToTop()")
+  check("…that goes on below it: that too", was == long[:rows * cols], (len(was), was.count("\n")))
+
+
 def test_with_a_mouse(served, page, check):
   """Nothing of it: no bar, the size and the font it had, the focus by itself"""
   page.goto(served)

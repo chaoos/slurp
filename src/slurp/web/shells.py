@@ -427,8 +427,8 @@ def text_dialog(title, text, note, parent):
         ui.space()
         ui.button("✕", on_click=dialog.close).props("flat dense")
       ui.label(note).classes("text-grey-7")
-      ui.label(text).classes("w-full q-pa-sm bg-grey-2 rounded-borders slurp-dialog-body") \
-        .style("white-space: pre; font-family: monospace; max-height: 70dvh; overflow: auto")
+      ui.label(text).classes("w-full q-pa-sm bg-grey-2 rounded-borders slurp-dialog-body slurp-pre") \
+        .style("font-family: monospace; max-height: 70dvh; overflow: auto")
   dialog.on_value_change(lambda e: e.value or dialog.is_deleted or dialog.delete())
   dialog.open()
   return dialog
@@ -726,14 +726,20 @@ GONE = """(() => {
   if (s) { s.watch.disconnect(); s.terminal.dispose(); delete window.slurpShells[ID]; }
 })()"""
 # (a click on Copy the screen, in the page: the browser's clipboard takes text only from a click) what is seen of the
-# terminal (also scrolled back), its lines without the blanks at their ends, without the empty lines at its end
+# terminal (also scrolled back), its lines without the blanks at their ends, without the empty lines at its end. A line that
+# is wider than the terminal goes on in the next row (isWrapped): it is one line here, with the blanks where a row ends. Of
+# one that begins above the screen, or goes on below it: what is seen
 COPY_SCREEN = """(e) => {
   const s = (window.slurpShells || {})[ID];
   if (!s) { emit({result: "empty"}); return; }
   const b = s.terminal.buffer.active, lines = [];
   for (let i = 0; i < s.terminal.rows; i++) {
-    const line = b.getLine(b.viewportY + i);
-    lines.push(line ? line.translateToString(true) : "");
+    const line = b.getLine(b.viewportY + i), next = b.getLine(b.viewportY + i + 1), on = next?.isWrapped;
+    if (!line) break;
+    const free = on && !line.getCell(line.length - 1).getChars() && next.getCell(0).getWidth() === 2; // (its last cell: a wide letter had no room)
+    const row = line.translateToString(!on, 0, line.length - (free ? 1 : 0));
+    if (i && line.isWrapped) lines[lines.length - 1] += row;
+    else lines.push(row);
   }
   const text = lines.join("\\n").replace(/\\n+$/, "");
   if (!text) { emit({result: "empty"}); return; }

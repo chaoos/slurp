@@ -76,6 +76,8 @@ def test_the_bar_of_a_shell(check, core, daint, written, monkeypatch):  # noqa: 
     emit(bar, "click", [{"result": "failed", "text": "line one\nline two"}])
     await until(core, lambda: the_dialog(user), 3)
     check("…not copied: the text to copy by hand, as Copy the screen", "line one\nline two" in words(the_dialog(user)) and "Copy the screen of the terminal" in words(the_dialog(user)))
+    text = next(e for e in the_dialog(user).descendants() if getattr(e, "text", "") == "line one\nline two")
+    check("…a line of it that is wider than a phone wraps there (a finger could not select it)", "slurp-pre" in text.classes and "white-space" not in text.style, (text.classes, text.style))
     the_dialog(user).close()
     await until(core, lambda: not the_dialog(user), 3)
     # ---- Paste
