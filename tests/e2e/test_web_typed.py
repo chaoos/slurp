@@ -105,6 +105,11 @@ class Editing:
     check("…and Save writes just that", saved == wanted, saved)
 
 
+# (in the page) what the browser copies, as window.copied
+COPIES = """document.addEventListener("copy", () => { const t = document.activeElement;
+  window.copied = "selectionStart" in t ? t.value.slice(t.selectionStart, t.selectionEnd) : String(getSelection()); }, true)"""
+
+
 async def give_up(w, e, ticket="live"):
   """slurp has the page no more, which is away (for more than five minutes; ticket "ended": slurp was started again)"""
   from nicegui import Client
@@ -236,6 +241,9 @@ def test_a_page_that_slurp_gave_up_shows_what_was_not_saved(way, check, script, 
     await e.at_end_of(APP)
     await e.type(" --an-hour-of-work")
     await w.until("window.slurpUnsaved().length")
+    if ticket == "live": # (a window of slurp's is open: Quasar's takes the focus back from what is beside it)
+      await e.press("Done")
+      await w.browser.run(e.page.locator(".q-dialog").get_by_text("Leave without saving?").wait_for)
     await w.js("hide(true)")
     w.road.set("closed")
     await w.until("!window.socket.connected")
@@ -252,9 +260,9 @@ def test_a_page_that_slurp_gave_up_shows_what_was_not_saved(way, check, script, 
     await w.browser.run(button("Reload").click)
     await asyncio.sleep(1)
     check("Reload before they were copied: the browser asks", asked == ["beforeunload"] and await w.same(), asked)
+    await w.js(COPIES)
     await w.browser.run(button("Copy").click)
-    check("Copy: all of it", await w.shows("Copied") and await w.js("""(() => { const t = document.querySelector('#slurp-gone textarea');
-      return document.activeElement === t && t.selectionStart === 0 && t.selectionEnd === t.value.length; })()"""))
+    check("Copy: all of it", await w.shows("Copied") and await w.js("window.copied") == await w.browser.run(text.input_value), await w.js("window.copied"))
     await w.browser.run(button("Reload").click)
     check("Reload after that: loaded anew, without a question", await w.until("window.mark === undefined && window.socket && window.socket.connected", 15)
           and len(asked) == 1, asked)

@@ -44,6 +44,7 @@ STAYS = "This page has ended, with edits that are not saved. Copy them, then rel
 #   that was dimmed for good (an iPhone's does not ask: they were gone). So its "connect_error" is taken over: what is not
 #   saved is shown instead, to copy (another subtab, where it may be, cannot be opened without slurp). Which edits those are the
 #   page knows better than slurp, which may not have heard of the last ones: it compares each editor's text with what is saved;
+# - an open dialog of Quasar's takes the focus back from whatever is beside it (focusin on the body), so from the text to copy;
 # - sessionStorage.__nicegui_tab_closed: whether the page of this browser tab was closed: then the next one is its
 #   reload, and has its shells (web/shells.py). NiceGUI says so in beforeunload, which iOS does not always send, and no
 #   phone when it throws away a page that is not shown: there it is noted as soon as the page is hidden. Not on a computer:
@@ -67,6 +68,7 @@ GONE_SCRIPT = """<script>
       box = document.createElement("div"); box.id = "slurp-gone";
       part(box, "p", text).id = "slurp-gone-text";
       part(box, "button", "Reload", function () { location.reload(); });
+      box.addEventListener("focusin", function (e) { e.stopPropagation(); }); // (a dialog that is open would take it back)
       document.body.appendChild(box);
     }
     document.getElementById("slurp-gone-text").textContent = text;
@@ -176,8 +178,8 @@ GONE_SCRIPT = """<script>
       text = part(box, "textarea", ""); text.readOnly = true; take();
       copy = part(box, "button", "Copy", function () {
         take(); // (the editor may still have the keys)
-        text.select();
-        if (!document.execCommand("copy")) return;
+        text.focus(); text.select();
+        if (document.activeElement !== text || !document.execCommand("copy")) return;
         copy.textContent = "Copied"; script.copied = true; // (asked about no more)
       });
     });
