@@ -331,7 +331,7 @@ html { scroll-padding-top: var(--slurp-header, 84px); } /* (a heading gone to is
 .slurp-presets { gap: 4px; }
 .slurp-presets .q-btn { min-width: 44px; min-height: 40px; }
 .slurp-map { overflow-x: auto; }
-.slurp-map > * { white-space: pre !important; }
+.slurp-map, .slurp-map > * { white-space: pre !important; } /* (each core of it is an element: between two it is the box's that counts) */
 
 /* an array: its buttons over what is known of it, in two lines; its ids (each opens its task) with room for a finger */
 .slurp-array-top { flex-wrap: wrap !important; }
