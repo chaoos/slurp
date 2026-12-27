@@ -209,6 +209,10 @@ def test_why_it_cannot_start(check, core, monkeypatch):
     check("it did not start: said, no way in", await why() == "the web UI did not start: x" and core.app.link_manager.phones is None)
     monkeypatch.setattr(core.app.webui, "request", lambda cmd, **kw: {"error": "the app sends this over its own connection (web-control)"})
     check("in a shell of another slurp: there", await why() == webcore_phones.NESTED)
+    started = core.app.webui.started
+    monkeypatch.setattr(core.app.webui, "request", lambda cmd, **kw: {"error": f"unknown request {cmd!r}"})
+    check("…of an older one, which knows no phones: there, and no web view is started for it", await why() == webcore_phones.NESTED
+          and core.app.webui.started == started, (core.phone_why, core.app.webui.started, started))
     monkeypatch.setattr(holder, "under_holder", lambda: False)
     check("without its session holder", (await core.phones())["why"] == webcore_phones.NO_HOLDER)
   asyncio.run(run())

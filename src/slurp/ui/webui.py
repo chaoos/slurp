@@ -430,9 +430,10 @@ class WebUI:
 NESTED = "this slurp runs in a shell of another slurp, whose web links these are: make them there"
 
 def nested(reply):
-  """The holder refused a web command as it did not come over the app's own connection: this slurp was started in a
-  shell of another slurp"""
-  return "own connection" in (reply or {}).get("error", "")
+  """The holder refused a web command as it did not come over the app's own connection, or does not know it (an older
+  slurp's; an app's own is as new as the app): this slurp was started in a shell of another slurp"""
+  error = (reply or {}).get("error", "")
+  return "own connection" in error or error.startswith("unknown request")
 
 def refusal(reply, what):
   """Why the holder refused a web command, in words"""
