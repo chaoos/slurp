@@ -22,7 +22,10 @@ BROWSER = "chromium"
 DOTS = "••••••••"
 # (Firefox and WebKit give a page no clipboard to read back: what the page writes is kept for the test instead)
 KEEP_COPIES = """window.slurpCopied = [];
-if (navigator.clipboard) navigator.clipboard.writeText = (text) => { window.slurpCopied.push(text); return Promise.resolve(); };"""
+if (navigator.clipboard) {
+  navigator.clipboard.writeText = (text) => { window.slurpCopied.push(text); return Promise.resolve(); };
+  navigator.clipboard.write = async ([item]) => { window.slurpCopied.push(await (await item.getType("text/plain")).text()); }; // (begun in the click)
+}"""
 # The helper's link is not really opened: the frame the page opens it in hands it to the test instead. (A browser
 # asks its user whether to open a slurp:// link, with a window of its own that a headless browser cannot answer and
 # that keeps the clicks after it from the page; and on a machine with the slurp helper the test would start it.)

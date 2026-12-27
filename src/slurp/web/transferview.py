@@ -16,6 +16,7 @@ from . import theme
 from .. import joblist, transferlist as TL, transferview as TV
 from ..diagnostics import plot_note
 from .transfers import subtab_of
+from .clipboard import on_copy
 from .help import help_button
 from .busy import busy_click
 
@@ -67,7 +68,11 @@ class TransferView:
     self.reloading = False
     self.buttons, self.cards = {}, {}
     def button(name, label, icon, on_click, color=None, tip=None):
-      b = ui.button(label, icon=theme.icon(icon), on_click=busy_click(on_click), color=color).props("no-caps dense" + (" outline" if color is None else "")).classes("q-px-sm")
+      b = ui.button(label, icon=theme.icon(icon), color=color).props("no-caps dense" + (" outline" if color is None else "")).classes("q-px-sm")
+      if name == "copy":
+        on_copy(b, on_click)
+      else:
+        b.on_click(busy_click(on_click))
       with b:
         b.tip = ui.tooltip(tip or TV.tip(name))
       self.buttons[name] = b
@@ -263,14 +268,17 @@ class TransferView:
     from nicegui import ui
     text, paths, connect = self.cards[side]
     self.put(text, TV.card_parts(t, side, e))
-    rows = TV.card_paths(t, side)
+    rows = [(path, index, (self.target_of(t, index, e) or ("",))[0] == "copy") for path, index in TV.card_paths(t, side)]
     if self.drawn.get(paths.id) != rows:
       self.drawn[paths.id] = rows
       paths.clear()
       with paths:
-        for path, index in rows:
-          ui.label(path).classes(LINK).style("text-decoration: underline; word-break: break-all") \
-            .on("click", lambda _, index=index: self.open_end(index))
+        for path, index, copied in rows:
+          link, click = ui.label(path).classes(LINK).style("text-decoration: underline; word-break: break-all"), lambda index=index: self.open_end(index)
+          if copied:
+            on_copy(link, click)
+          else:
+            link.on("click", click, [])
     label = TV.card_button(t, e)
     connect.visible = label is not None
     if label:
@@ -445,6 +453,12 @@ class TransferView:
     if tab is not None:
       open_asked_job(tab, jid, t.name)
 
+  @staticmethod
+  def target_of(t, index, e, tab_open=False):
+    """What a click on a path of the endpoint e (the details') does (TV.path_target)"""
+    d = e["definition"]
+    return TV.path_target(t, index, d["kind"] if d else "", d["settings"] if d else None, tab_open)
+
   async def open_end(self, index):
     """A click on a path (index: a source's, -1: the destination): it opens in the tab of its cluster; the address of
     an S3, SMB or WebDAV endpoint is copied, a Globus collection's folder opens in Globus's web app"""
@@ -455,8 +469,8 @@ class TransferView:
     if entry is None or self.details is None:
       return
     t, side = entry["t"], 1 if index < 0 else 0
-    end, d = entry["ends"][side], self.details["endpoints"][side]["definition"]
-    target = TV.path_target(t, index, d["kind"] if d else "", d["settings"] if d else None, end is not None and end["uid"] is not None)
+    end = entry["ends"][side]
+    target = self.target_of(t, index, self.details["endpoints"][side], end is not None and end["uid"] is not None)
     if target is None:
       return
     how, what = target

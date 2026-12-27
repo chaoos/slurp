@@ -1,5 +1,10 @@
 """Text to this browser's clipboard: a page may put it there only in a secure context (https, localhost); elsewhere a
-dialog shows it to copy by hand; a secret (a link's password, a URL with its token: copy_secret) is shown nowhere"""
+dialog shows it to copy by hand; a secret (a link's password, a URL with its token: copy_secret) is shown nowhere.
+
+What a button copies is slurp's answer to its click (on_copy), and an iPhone's browser lets a page write only during the
+tap (Safari up to iOS 26; later ones, as the other browsers, some seconds after it too). So the page begins the copy
+during the click with a promise of the text, and the answer fills it (JS)"""
+import contextvars
 import json
 import logging
 from .toast import toast
@@ -8,6 +13,71 @@ log = logging.getLogger("slurp")
 
 COPY = "if (window.isSecureContext && navigator.clipboard) return navigator.clipboard.writeText(%s).then(() => true, () => false); return false;"
 
+# begin: during a click -> its number (null: no clipboard here, or none that takes a promise); put: the text of that click,
+# used once; what was not begun, or failed, or is over is written as a page may at any time; drop: nothing to copy after
+# all. A copy without its text after WAIT seconds is over: it does not land on the clipboard long after the click. A
+# second click on the same button meanwhile is the same copy (Safari ends the first when a second begins)
+WAIT = 5
+JS = """<script>
+window.slurpCopy = {
+  begun: new Map(), last: 0,
+  begin(on) {
+    if (!(window.isSecureContext && navigator.clipboard && navigator.clipboard.write && window.ClipboardItem)) return null;
+    for (const [id, copy] of this.begun) if (copy.on === on) return id;
+    const copy = {on}, text = new Promise((fill, refuse) => { copy.fill = fill; copy.refuse = refuse; });
+    text.catch(() => {});
+    try {
+      copy.done = navigator.clipboard.write([new ClipboardItem({"text/plain": text})]).then(() => true, () => false);
+    } catch (e) { return null; }
+    const id = ++this.last;
+    copy.over = setTimeout(() => this.drop(id), WAIT);
+    this.begun.set(id, copy);
+    return id;
+  },
+  take(id) {
+    const copy = this.begun.get(id);
+    if (copy) { this.begun.delete(id); clearTimeout(copy.over); }
+    return copy;
+  },
+  drop(id) { this.take(id)?.refuse(new Error("nothing to copy")); },
+  async put(id, text) {
+    const copy = this.take(id);
+    if (copy) {
+      copy.fill(new Blob([text], {type: "text/plain"}));
+      if (await copy.done) return true;
+    }
+    return window.isSecureContext && navigator.clipboard ? navigator.clipboard.writeText(text).then(() => true, () => false) : false;
+  },
+};
+</script>""".replace("WAIT", str(WAIT * 1000))
+BEGIN = "(e) => emit(window.slurpCopy.begin(e.currentTarget))"
+PUT = "return window.slurpCopy.put(%d, %s);"
+DROP = "window.slurpCopy.drop(%d);"
+
+begun = contextvars.ContextVar("slurp_copy_begun", default=()) # (the number of the click that runs, in a list: the first copy takes it)
+
+def script(text):
+  """What puts text on the clipboard of the page: into the copy that the click began there, else as COPY does"""
+  mine = begun.get()
+  return PUT % (mine.pop(), json.dumps(text)) if mine else COPY % json.dumps(text)
+
+def on_copy(element, work):
+  """A click on element (a button: busy meanwhile) copies: work() (async) with copy_text or copy_secret in it. The page
+  begins the copy during the click; when work copies nothing after all, that is over at once"""
+  from nicegui import ui
+  from .busy import busy_click
+  def clicked(event):
+    mine = [event.args] if isinstance(event.args, int) else []
+    async def run():
+      begun.set(mine)
+      try:
+        return await work()
+      finally:
+        if mine and not element.is_deleted:
+          element.client.run_javascript(DROP % mine.pop())
+    return busy_click(run)(event) if isinstance(element, ui.button) else run()
+  return element.on("click", clicked, js_handler=BEGIN)
+
 
 async def copy_text(text, label, caption=None, parent=None, position="bottom"):
   """text to the clipboard, said so ("copied {label}"; position: where on the page); the browser does not let the
@@ -15,7 +85,7 @@ async def copy_text(text, label, caption=None, parent=None, position="bottom"):
   from contextlib import nullcontext
   from nicegui import ui
   try:
-    took = await ui.run_javascript(COPY % json.dumps(text), timeout=5)
+    took = await ui.run_javascript(script(text), timeout=5)
   except TimeoutError:
     took = None
   if took:
@@ -79,7 +149,7 @@ async def copy_secret(text, label, caption=None, parent=None):
   the page said was not copied does not land on the clipboard later"""
   from .links import SAID
   try:
-    took = await run_secret(COPY % json.dumps(text))
+    took = await run_secret(script(text))
     why = NOT_HERE if took is False else NO_ANSWER
   except NotConnected:
     took, why = False, NOT_CONNECTED
@@ -121,11 +191,10 @@ def copy_button(work, tip, label="", props=None, testid=None):
   tooltip tip; else the words with the icon"""
   from nicegui import ui
   from . import theme
-  from .busy import busy_click
   async def clicked():
     if await work():
       show_copied(button)
-  button = ui.button(label, icon=theme.icon("copy"), on_click=busy_click(clicked))
+  button = on_copy(ui.button(label, icon=theme.icon("copy")), clicked)
   button.props(props if props is not None else ICON_ONLY if not label else "no-caps dense outline")
   if testid:
     button.props(f'data-testid="{testid}"')

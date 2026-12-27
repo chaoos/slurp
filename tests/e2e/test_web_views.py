@@ -16,6 +16,20 @@ from views_page import LINES, LOG, SCRIPT  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
+# an iPhone's rule in every browser (Safari up to iOS 26: WebKit refuses what is written after the tap; the browsers of a
+# test let a page write at any time or never): a page writes to the clipboard during a tap only. What it writes is kept
+DURING_A_TAP = """(() => {
+  let tap = false;
+  window.slurpCopied = [];
+  window.addEventListener("click", () => { tap = true; setTimeout(() => { tap = false; }); }, true);
+  const refused = () => Promise.reject(new DOMException("not during a tap", "NotAllowedError"));
+  const keep = (text) => { window.slurpCopied.push(text); };
+  Object.defineProperty(navigator, "clipboard", {configurable: true, value: {
+    writeText: (text) => tap ? Promise.resolve(text).then(keep) : refused(),
+    write: ([item]) => tap ? item.getType("text/plain").then((blob) => blob.text()).then(keep) : refused(),
+  }});
+})();"""
+
 
 class Views:
   """The served web UI and a browser: a page (page()), at a phone's size or wide, and the view it shows (open())"""
@@ -24,10 +38,13 @@ class Views:
     self.url, self.proc, self.folder, self.pw, self.browser, self.name = url, proc, folder, pw, browser, name
     self.errors = []
 
-  def page(self, phone=True, **options):
+  def page(self, phone=True, script=None, **options):
+    """script: what runs in the page before slurp's"""
     base = phone_options(self.pw, self.name) | {"viewport": {"width": 390, "height": 844}} if phone else {"viewport": {"width": 1280, "height": 720}}
     context = self.browser.new_context(**base | options)
     context.set_default_timeout(10000)
+    if script:
+      context.add_init_script(script)
     page = context.new_page()
     page.on("pageerror", lambda e: None if str(e).startswith("ResizeObserver loop") else self.errors.append(str(e)))
     page.goto(self.url)
@@ -267,6 +284,45 @@ def test_a_text_and_a_listing_fill_a_phone(views, check):
   page.get_by_placeholder("search names", exact=False).fill("notes")
   page.get_by_text("file07.dat").wait_for(state="hidden")
   check("…a short list is as high as it is", listing.evaluate(BOX)[3] < 600, listing.evaluate(BOX))
+
+
+def test_a_copy_where_a_page_may_only_during_a_tap(views, check):
+  """What a button copies is slurp's answer to the tap: the page begins the copy during the tap (web/clipboard.py)"""
+  page = views.page(script=DURING_A_TAP)
+  views.open("array")
+  copied = lambda: page.evaluate("window.slurpCopied")
+  page.evaluate("navigator.clipboard.writeText('after the tap').catch((e) => window.slurpCopied.push(e.name))")
+  check("(this browser refuses what is not written during a tap)", copied() == ["NotAllowedError"], copied())
+  copy = page.get_by_role("button", name="Copy all ids")
+  copy.click()
+  page.get_by_text("copied 150 ids of array 9600 (all)").first.wait_for()
+  check("Copy all ids: copied and said, no dialog to copy it by hand", copied()[1:] == [",".join(str(k) for k in range(1, 151))]
+        and page.get_by_role("dialog").count() == 0, copied()[1:])
+  # the page's script by itself: taps on two buttons, answers in the other order, none, and one that comes late
+  got = page.evaluate("""async () => {
+    const buttons = [1, 2].map(() => document.body.appendChild(document.createElement("button")));
+    const tap = (b) => new Promise((id) => { // (its number once the tap is over)
+      b.addEventListener("click", (e) => { const n = slurpCopy.begin(e.currentTarget); setTimeout(() => id(n), 20); }, {once: true}); b.click(); });
+    const [first, again, other] = [await tap(buttons[0]), await tap(buttons[0]), await tap(buttons[1])], said = {twice: first === again && first !== other};
+    said.other = await slurpCopy.put(other, "the other's");
+    said.first = await slurpCopy.put(first, "the first's");
+    said.used = await slurpCopy.put(first, "used");
+    const gone = await tap(buttons[0]);
+    slurpCopy.drop(gone);
+    said.gone = await slurpCopy.put(gone, "gone");
+    const late = await tap(buttons[0]);
+    await new Promise((done) => setTimeout(done, 5300));
+    said.late = await slurpCopy.put(late, "late");
+    return said;
+  }""")
+  check("two quick taps on one button are one copy; two buttons: each its own text, whichever answer is first; a number is used once; nothing "
+        "to copy, or an answer after 5 s: nothing is written", got == {"twice": True, "other": True, "first": True, "used": False, "gone": False, "late": False}
+        and copied()[2:] == ["the other's", "the first's"], (got, copied()[2:]))
+  page.evaluate("Object.defineProperty(window, 'isSecureContext', {value: false})")
+  copy.click()
+  dialog = page.get_by_role("dialog")
+  dialog.get_by_text("This browser does not let the page put it on the clipboard here").wait_for()
+  check("a page over plain http has no clipboard: the ids to copy by hand", dialog.locator("textarea").first.input_value().startswith("1,2,3,") and len(copied()) == 4)
 
 
 def test_contents_on_a_phone(views, check):

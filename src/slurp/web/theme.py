@@ -431,9 +431,10 @@ VIRTUAL_JS = """<script>
 def head():
   """What the page's head gets: the tokens and the shared classes (a phone's last: web/narrow.py), the countdowns', the
   editors', the tab rows' (the wheel, a tab moved: web/tabmove.py), the tooltips', the tables' and terminals' scripts, the
-  views' boxes' (web/viewbox.py)"""
-  from . import narrow, tabmove, viewbox
-  return f"<style>{CSS}{tabmove.CSS}{narrow.css()}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}{tabmove.MOVE_JS}{FINGER_JS}{SORT_JS}{TERMINAL_JS}{VIRTUAL_JS}{viewbox.JS}"
+  views' boxes' (web/viewbox.py), the copy buttons' (web/clipboard.py)"""
+  from . import clipboard, narrow, tabmove, viewbox
+  return (f"<style>{CSS}{tabmove.CSS}{narrow.css()}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}{tabmove.MOVE_JS}{FINGER_JS}{SORT_JS}{TERMINAL_JS}{VIRTUAL_JS}"
+          f"{viewbox.JS}{clipboard.JS}")
 
 def colors():
   """Quasar's brand colours as the page's: the accent as primary, the grounds of dark mode as the tokens'"""
