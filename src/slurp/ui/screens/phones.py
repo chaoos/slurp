@@ -20,7 +20,7 @@ class PhonesScreen(ModalScreen):
   #ph-dialog { width: 88; max-width: 96%; height: auto; max-height: 96%; border: thick $accent; background: $surface; padding: 0 2; }
   #ph-body { height: auto; }
   #ph-title, #ph-signed-in { text-style: bold; }
-  #ph-qr { width: auto; max-width: 100%; height: auto; margin: 0 2; }
+  #ph-qr { width: auto; height: auto; margin: 0 2; }
   .ph-row, #ph-ask, #ph-missing, #ph-buttons, #ph-list { height: auto; }
   .ph-row Static { width: 1fr; }
   #ph-ask Button { margin-left: 1; }
@@ -38,7 +38,7 @@ class PhonesScreen(ModalScreen):
     self.address = "" # ... of this address
     self.rows = None  # the list as it is drawn
     self.said = ""    # what is said over the field
-    self.lines = 0    # what is in view at most
+    self.columns = self.lines = 0 # what is in view at most
     self.busy = False
 
   def compose(self) -> ComposeResult:
@@ -72,9 +72,11 @@ class PhonesScreen(ModalScreen):
     self.call_later(self.refresh_phones)
 
   def on_resize(self):
-    lines = max((self.size or self.app.size).height * 96 // 100 - 3, 5) # (the button's row and the border stay; no size yet: just opened)
-    if lines != self.lines:
-      self.lines = lines
+    size = self.size or self.app.size # (no size yet: just opened)
+    columns = min(size.width * 96 // 100, 88) - 10 # (the border, the space beside it and a scroll bar)
+    lines = max(size.height * 96 // 100 - 3, 5) # (the button's row and the border stay)
+    if (columns, lines) != (self.columns, self.lines):
+      self.columns, self.lines = columns, lines
       self.query_one("#ph-body").styles.max_height = lines
       if self.code:
         self.draw_code()
@@ -138,13 +140,14 @@ class PhonesScreen(ModalScreen):
     return f"{self.address}/phone#{self.code['code']}"
 
   def draw_code(self):
-    """As large as the terminal lets it be in view as a whole (of a part of it a phone reads nothing)"""
+    """As large as the terminal lets it be in view as a whole (of a part of it, or of one whose lines wrap, a phone reads nothing)"""
     from ...links import qr
-    code = Text.from_ansi(qr.terminal(self.link(), self.lines))
-    high = len(code.plain.splitlines())
-    if high > self.lines:
-      code = PV.TOO_LOW.format(lines=-(-(high + 3) * 100 // 96)) # (as on_resize counts them)
-    self.query_one("#ph-qr", Static).update(code)
+    says, code = self.query_one("#ph-qr", Static), Text.from_ansi(qr.terminal(self.link(), self.lines))
+    rows = code.plain.splitlines()
+    high, wide = len(rows), len(rows[0]) - qr.QUIET # (its white edge at the right may be cut)
+    fits = high <= self.lines and wide <= self.columns
+    says.styles.max_width = None if fits else "100%" # (words wrap)
+    says.update(code if fits else PV.TOO_SMALL.format(columns=-(-(wide + 10) * 100 // 96), lines=-(-(high + 3) * 100 // 96))) # (as on_resize counts them)
 
   async def new_code(self, asked=False):
     """asked: by its button (else why there is none is not said each time: it is asked for again)"""
