@@ -237,6 +237,11 @@ def test_ctrl(phone, check):
     return
   # ---- a keyboard that composes (Android)
   n = len(p.sent())
+  p.commit("12")
+  p.compose("make")
+  p.commit("make ")
+  check("typed before anything is shown there (a slow login): a word after digits comes as it is", p.sent(n) == ["12", "make "], p.sent(n))
+  n = len(p.sent())
   p.page.evaluate("window.ends = 0; document.addEventListener('compositionend', () => { ends++; })")
   p.compose("mak")
   check("a word that is composed is not sent yet", p.sent(n) == [], p.sent(n))

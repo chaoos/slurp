@@ -38,7 +38,8 @@ CSS = """
   .body--dark .slurp-term > :first-child { background: DARK; }
   .slurp-term > :first-child:not(.slurp-term-fixed) { overflow: hidden; overflow: clip; } /* (it has 80 columns until it is fitted) */
   .slurp-term .xterm { touch-action: manipulation; }
-  .slurp-term .xterm-helper-textarea { font-size: 16px !important; } /* (iOS zooms into a field with a smaller one) */
+  .slurp-term .xterm-helper-textarea { font-size: 16px !important; /* (iOS zooms into a field with a smaller one) */
+    min-width: 1px; min-height: 1px; } /* (it has no size until something is shown: Chrome's caret stays at its start then) */
   .slurp-term-fixed { max-width: 100%; overflow: auto; } /* (one that keeps its size) */
   .slurp-term-fixed > .xterm { width: max-content; }
   .slurp-keys { display: grid; flex: none; grid-template-columns: repeat(7, 1fr); grid-auto-rows: 36px; gap: 4px; padding: 4px;
