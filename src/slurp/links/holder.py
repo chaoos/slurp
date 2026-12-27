@@ -247,6 +247,8 @@ PHONE_BODY_MAX = 4096 # bytes a phone that is not signed in yet may send
 WEB_TICKETS_MAX = 1000
 WEB_MESSAGE_MAX = 2 << 20 # bytes of a websocket message from a browser at most (the web UI's page sends 1 MB at most)
 WEB_BODY_MAX = 1 << 30    # bytes of a request's body (an upload) at most
+WEB_CONNECTIONS = 400 # connections at the web view's port at a time (fewer where this process may open few files: web_places)
+WEB_IDLE = 100.0 # seconds one may be silent before its (next) request: longer than the proxies keep theirs (tailscaled, cloudflared: 90)
 # the web UI's paths: its own code (the same for everyone: no ticket), what is a browser's (a ticket), uploads, the socket
 NG_CODE = re.compile(r"/_nicegui/([0-9][0-9A-Za-z.+-]*)/(?:static|libraries|components|resources|esm)/.+")
 NG_DATA = re.compile(r"/_nicegui/(?:[0-9][0-9A-Za-z.+-]*/dynamic_resources/.+|auto/(?:static|media)/.+)")
@@ -314,6 +316,13 @@ def other_users(request):
   except (OSError, ValueError, TypeError, AttributeError, IndexError):
     return False
   return uid is not None and uid >= 1000 and uid != os.getuid()
+
+def web_places():
+  """How many connections the web view has at a time: each takes two open files (its own, and the one to the web UI, or of a file it gets) of
+  those this process may have (256 in a Mac's Terminal); some are left for the terminals. A page that loads takes about 30 at once."""
+  import resource
+  files = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+  return WEB_CONNECTIONS if files == resource.RLIM_INFINITY else min(WEB_CONNECTIONS, max(40, (files - 56) // 2))
 
 def private_socket(path):
   """A Unix socket of this user in a directory only this user can enter (the web UI's: what the holder passes on to)"""
@@ -607,6 +616,9 @@ class Holder:
     self.master = None
     self.proc = None
     self.web = None       # (runner, port)
+    self.web_open = {}    # its open connections, the longest silent first -> (the web link by which its last request came (None: a stranger's, or
+                          # none came yet), whether that still runs, when it was heard of), see web_room
+    self.web_taker = None # ... the task that takes them (web_take)
     self.web_token = ""   # web_start's: it opens the pages only until the first web link has a token of its own
     self.web_base = True
     self.web_links = {}   # web link id -> {"token": its own, "host", "port", "https": its address (Cloudflare, Tailscale)}
@@ -1023,7 +1035,7 @@ class Holder:
     serve_dir = os.path.dirname(textual_serve.__file__)
     templates = jinja2.Environment(loader=jinja2.FileSystemLoader(os.path.join(serve_dir, "templates")), autoescape=True)
     self.web_token = secrets.token_urlsafe(18)
-    self.web_tickets, self.web_links, self.web_base, self.web_ui_tickets = {}, {}, True, {}
+    self.web_tickets, self.web_links, self.web_base, self.web_ui_tickets, self.web_open = {}, {}, True, {}, {}
 
     def ticket_of(request, open_):
       """The terminal page's ticket and its web link, if it is valid: unused (open_ False: for its websocket, within a
@@ -1174,10 +1186,17 @@ class Holder:
         favicon_ico.append(logo.ico(sizes=(16, 32, 48)))
       return web.Response(body=favicon_ico[0], content_type="image/x-icon", headers={"Cache-Control": "max-age=86400"})
 
+    def heard(connection, link, runs):
+      """The connection was heard of now: a request came over it, by this web link (None: a stranger's), which runs or has ended (web_room)"""
+      self.web_open.pop(connection, None)
+      self.web_open[connection] = (link, runs, time.monotonic()) # (the last one now)
+
     @web.middleware
     async def guard(request, handler):
       """Only requests for this slurp's own addresses: else a page of another site, whose name was pointed at
       127.0.0.1 after it loaded (DNS rebinding), reaches a web link's tunnel in the user's browser"""
+      connection = request.transport
+      heard(connection, None, True) # (a proxy's connection was maybe somebody else's before)
       if not request.raw_path.startswith("/"):
         return web.Response(status=400)
       if request.headers.get("Tailscale-Funnel-Request"): # (Tailscale says so: from the internet, whatever address it names)
@@ -1188,7 +1207,12 @@ class Holder:
           # again after a 503; NiceGUI's takes a 421 for the end)
           return web.Response(status=503, text="slurp: not for this address yet", headers={"Cache-Control": "no-store"})
         return web.Response(status=421, text="slurp: not for this address")
-      return await handler(request)
+      link = next((l for t, l in (ticket_of(request, False), ticket_of(request, True)) if t is not None), self.link_of(request))
+      heard(connection, link, True)
+      try:
+        return await handler(request)
+      finally:
+        heard(connection, link, False)
 
     app = web.Application(middlewares=[guard])
     app.add_routes([web.get("/", index), web.get("/terminal", terminal_page), web.get("/ws", websocket),
@@ -1199,14 +1223,63 @@ class Holder:
                     web.get("/favicon.ico", favicon), web.static("/static", os.path.join(serve_dir, "static"))])
     app.router.add_route("*", "/_nicegui_ws/{tail:.*}", self.web_ui_socket)
     app.router.add_route("*", "/_nicegui/{tail:.*}", self.web_ui_files)
-    runner = web.AppRunner(app, access_log=None, shutdown_timeout=2)
+    runner = web.AppRunner(app, access_log=None, shutdown_timeout=2, keepalive_timeout=WEB_IDLE)
     await runner.setup()
-    site = web.TCPSite(runner, "127.0.0.1", 0)
-    await site.start()
-    port = site._server.sockets[0].getsockname()[1]
+    sock = socket.create_server(("127.0.0.1", 0), backlog=128)
+    sock.setblocking(False)
+    port = sock.getsockname()[1]
     self.web = (runner, port)
+    self.web_taker = asyncio.create_task(self.web_take(sock, runner.server))
     log.info(f"web view on 127.0.0.1:{port}")
     return port
+
+  async def web_take(self, sock, server):
+    """Takes the connections at the web view's port, one at a time, as many as there are places (web_places): anyone who reaches it can open
+    any number and say nothing. (Not asyncio's own server: with no open file left it says so in the log a hundred times, twice as often each
+    second, on a whole core.)"""
+    loop, most, said = asyncio.get_running_loop(), web_places(), 0.0
+    try:
+      while True:
+        try:
+          connection, _ = await loop.sock_accept(sock)
+        except ConnectionAbortedError: # (gone again)
+          continue
+        except OSError as e: # (no open file left)
+          if not said or time.monotonic() - said > 600:
+            said = time.monotonic()
+            log.warning(f"the web view takes no connection for now: {e}")
+          await asyncio.sleep(1)
+          continue
+        try:
+          while not self.web_room(most): # (it waits, and those after it in the socket's own queue)
+            await asyncio.sleep(0.01)
+          transport, _ = await loop.connect_accepted_socket(server, connection)
+          self.web_open.setdefault(transport, (None, False, time.monotonic()))
+        except OSError: # (gone again)
+          connection.close()
+        except BaseException:
+          connection.close()
+          raise
+    finally:
+      sock.close()
+
+  def web_room(self, most):
+    """A place for one more connection at the web view's port -> whether there is one. Where all are taken, the stranger's goes (no token, ticket
+    or phone's key came over it) that is silent for the longest; else one of those signed in that only waits for its next request; never one
+    that does something for them (a page's socket, a download)."""
+    self.web_open = {t: v for t, v in self.web_open.items() if t is not None and t.get_extra_info("socket").fileno() >= 0} # (those not closed)
+    if len(self.web_open) < most:
+      return True
+    strangers = [(t, heard) for t, (link, _, heard) in self.web_open.items() if link is None or not self.link_open(link)]
+    # (a new one may be of somebody signed in, its request on its way: it has a second, unless there are too many of them)
+    if strangers and (2 * len(strangers) >= most or time.monotonic() - strangers[0][1] > 1):
+      away = strangers[0][0]
+    else:
+      away = next((t for t, (link, runs, _) in self.web_open.items() if link is not None and not runs and not t.get_write_buffer_size()), None)
+    if away is not None:
+      away.abort() # (not close: that waits for one who does not read)
+      del self.web_open[away]
+    return away is not None
 
   async def web_stop(self):
     if self.web is None:
@@ -1222,6 +1295,8 @@ class Holder:
     for view in [v for v in self.views if v.kind == "web"]:
       view.close(None)
       self.detach(view)
+    self.web_taker.cancel()
+    await asyncio.gather(self.web_taker, return_exceptions=True)
     await runner.cleanup()
     log.info(f"web view on port {port} stopped")
 
@@ -1537,6 +1612,15 @@ class Holder:
       if t is not None and t.live(now) and self.link_open(t.link) and (link is None or t.link == link):
         return t
     return None
+
+  def link_of(self, request):
+    """The web link by which the request came: its token, its browser's ticket, or a phone's key; None: a stranger's"""
+    link = self.token_link(request.query.get("token", ""))
+    if link is None and (ticket := self.web_ticket(request)) is not None:
+      link = ticket.link
+    if link is None and self.phones_host(request) and (phone := self.phone_of(request)[0]) is not None:
+      link = f"{PHONE}{phone['id']}"
+    return link
 
   def purge_web_tickets(self):
     now = time.monotonic()

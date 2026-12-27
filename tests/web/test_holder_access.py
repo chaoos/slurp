@@ -459,6 +459,143 @@ def test_limits(check, monkeypatch):
   with_front(scenario)
 
 
+async def silent(port, number):
+  """So many connections of someone who says nothing -> [(reader, writer)]"""
+  return [await asyncio.open_connection("127.0.0.1", port) for _ in range(number)]
+
+
+def still_open(connections):
+  return sum(not reader.at_eof() and reader.exception() is None for reader, _ in connections)
+
+
+async def until(true, seconds=5):
+  """-> whether it is true within these seconds"""
+  for _ in range(int(seconds * 50)):
+    if true():
+      return True
+    await asyncio.sleep(0.02)
+  return bool(true())
+
+
+def test_connections_of_strangers_take_nobodys_place(check, monkeypatch):
+  """Anyone who reaches the port can open any number of connections, and say nothing: the holder has only so many at a time (each takes one of
+  its open files, a second one when it is passed on), and those of who is signed in stay"""
+  from slurp.links import holder
+  monkeypatch.setattr(holder, "WEB_CONNECTIONS", 20)
+  async def scenario(front):
+    h, base, version = front.holder, front.base, front.server.version
+    async with browser() as s:
+      async with s.get(base + f"/?token={h.web_token}") as r:
+        cid = client_id(await r.text())
+      _, ws, answer = await open_socket(s, base, cid)
+      check("(a page with its socket)", connected(answer), answer)
+      strangers = await silent(front.port, 60)
+      check("60 connections that say nothing: the last ones are open, 20 in all", await until(lambda: still_open(strangers) <= 19)
+            and still_open(strangers[-15:]) == 15, still_open(strangers))
+      async def file(path):
+        async with s.get(base + path) as r:
+          return r.status, len(await r.read())
+      got = await asyncio.wait_for(asyncio.gather(file(f"/?token={h.web_token}"), *[file(f"/_nicegui/{version}/static/nicegui.js") for _ in range(45)]), 20)
+      check("who is signed in gets in all the same: a page, and more of its files at once than there are places", {status for status, _ in got} == {200}
+            and len({size for _, size in got[1:]}) == 1, [g for g in got if g[0] != 200])
+      strangers += await silent(front.port, 60)
+      try:
+        closed = await ws.receive(timeout=0.3)
+      except asyncio.TimeoutError:
+        closed = None
+      check("…their page's socket stays, however many come after it", closed is None and len(h.web_sockets) == 1, closed)
+      async with browser() as other:
+        async with other.get(base + "/?token=wrong") as r:
+          check("a stranger who asks for something is answered, too", r.status == 403, r.status)
+      await ws.close()
+    for _, writer in strangers:
+      writer.close()
+  with_front(scenario)
+
+
+def test_all_places_taken_by_who_is_signed_in(check, monkeypatch):
+  """None of them is closed while it does something: the next one waits. One that only waits for its next request (a proxy keeps it) goes"""
+  from slurp.links import holder
+  monkeypatch.setattr(holder, "WEB_CONNECTIONS", 5)
+  async def scenario(front):
+    h, base = front.holder, front.base
+    page = base + f"/?token={h.web_token}"
+    async with browser() as s, browser() as other, browser() as third:
+      sockets = []
+      for i in range(4):
+        async with s.get(page) as r:
+          cid = client_id(await r.text())
+        sockets.append((await open_socket(s, base, cid, tab=f"t{i}"))[1])
+      async with s.get(page) as r: # (its connection stays open, for the browser's next request)
+        await r.read()
+      async with await asyncio.wait_for(other.get(page), 5) as r:
+        cid = client_id(await r.text())
+        check("four pages' sockets, and one connection that is idle: another browser gets in, that one goes", r.status == 200 and len(h.web_sockets) == 4,
+              (r.status, len(h.web_sockets)))
+      sockets.append((await open_socket(other, base, cid))[1])
+      late = asyncio.ensure_future(third.get(page))
+      await asyncio.sleep(0.4)
+      check("five sockets, all places: the next one waits, no page loses its socket", not late.done() and len(h.web_sockets) == 5
+            and not any(ws.closed for ws in sockets), (late, len(h.web_sockets)))
+      await sockets.pop().close()
+      async with await asyncio.wait_for(late, 5) as r:
+        check("…until one of them is closed", r.status == 200, r.status)
+      for ws in sockets:
+        await ws.close()
+  with_front(scenario)
+
+
+def test_a_silent_connection_is_closed(check, monkeypatch):
+  from slurp.links import holder
+  monkeypatch.setattr(holder, "WEB_IDLE", 0.5)
+  async def scenario(front):
+    h, base = front.holder, front.base
+    async with browser() as s:
+      async with s.get(base + f"/?token={h.web_token}") as r:
+        cid = client_id(await r.text())
+      _, ws, answer = await open_socket(s, base, cid)
+      strangers = await silent(front.port, 3)
+      strangers[0][1].write(b"GET / HTTP/1.1\r\nHost: ") # (one that begins a request, and never ends it)
+      check("a connection without a request is closed after a time", await until(lambda: not still_open(strangers), 3), still_open(strangers))
+      check("…a page's socket stays (it says nothing for long)", connected(answer) and len(h.web_sockets) == 1 and not ws.closed, len(h.web_sockets))
+      await ws.close()
+    for _, writer in strangers:
+      writer.close()
+  with_front(scenario)
+
+
+def test_no_open_file_left(check, monkeypatch, caplog):
+  """The holder may open no more files: it says so once, and takes connections again when it can (asyncio's own server says it 128 times, and
+  twice as often each second)"""
+  import errno
+  tries = []
+  async def scenario(front):
+    loop = asyncio.get_running_loop()
+    take = loop.sock_accept
+    async def none_left(sock):
+      tries.append(sock)
+      if len(tries) < 3:
+        raise OSError(errno.EMFILE, os.strerror(errno.EMFILE))
+      return await take(sock)
+    monkeypatch.setattr(loop, "sock_accept", none_left)
+    for name, number in (("(the one it waits for already)", 0), ("the next one is taken once there are files again", 3)):
+      async with browser() as s:
+        async with await asyncio.wait_for(s.get(front.base + "/"), 8) as r:
+          check(name, r.status == 403 and len(tries) >= number, (r.status, len(tries)))
+  with_front(scenario, web_ui=False)
+  said = [r.getMessage() for r in caplog.records if "takes no connection" in r.getMessage()]
+  check("said once in the log", len(said) == 1 and "Too many open files" in said[0], said)
+
+
+def test_places_for_connections(check, monkeypatch):
+  """As many as this process may have open files for, two each: a Mac's Terminal lets it have 256"""
+  import resource
+  from slurp.links import holder
+  for files, places in ((256, 100), (1024, 400), (1048576, 400), (resource.RLIM_INFINITY, 400), (100, 40)):
+    monkeypatch.setattr(resource, "getrlimit", lambda what, files=files: (files, files))
+    check(f"{files} open files: {places} connections", holder.web_places() == places, holder.web_places())
+
+
 def test_nothing_secret_in_the_logs(check):
   import logging
   from yarl import URL
