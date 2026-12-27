@@ -241,7 +241,7 @@ TABLES = """
 .slurp-listing .q-table__middle { max-height: calc(100dvh - 100px) !important; }
 .slurp-listing :is(th, td) { padding-left: 6px; padding-right: 6px; }
 .slurp-listing :is(th, td):first-child { padding-left: 10px; }
-.slurp-listing td.slurp-listing-name { white-space: normal; word-break: break-all; min-width: 36vw; max-width: 60vw; }
+.slurp-listing td.slurp-listing-name { white-space: normal; word-break: break-all; min-width: 34vw; max-width: 60vw; }
 .slurp-listing td.slurp-listing-end:has(.q-btn) { position: sticky; right: 0; padding: 0 2px; background: var(--s-panel);
   border-left: 1px solid var(--s-line); }
 

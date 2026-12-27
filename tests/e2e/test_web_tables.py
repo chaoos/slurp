@@ -468,7 +468,7 @@ def test_the_jobs_of_a_category(tables, check):
 def test_a_directory(tables, check, tmp_path):
   name = "a_long_name_of_a_file_as_a_program_makes_it_of_all_its_parameters_and_the_time.dat"
   for i in range(30):
-    (tmp_path / f"{i:02d}_{name}").write_text("x")
+    (tmp_path / f"{i:02d}_{name}").write_text("x" * 900) # ("900 Bytes": as wide as a size gets)
   (tmp_path / "a directory").mkdir()
   page = tables.page()
   def listing():
