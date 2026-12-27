@@ -81,7 +81,7 @@ class OptionsDialog:
       ui.label(OV.TITLE).classes("text-weight-bold")
       self.changed_line = ui.label("").classes("text-amber-9").props('data-testid="options-changed"')
       self.changed_line.visible = False
-      with ui.column().classes("w-full gap-1").style("max-height: 70vh; overflow-y: auto; flex-wrap: nowrap"): # (the buttons stay in view)
+      with ui.column().classes("w-full gap-1").style("max-height: 70dvh; overflow-y: auto; flex-wrap: nowrap"): # (the buttons stay in view)
         section(0)
         look("theme")
         look("theme_web")

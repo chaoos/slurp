@@ -81,7 +81,7 @@ class SshForm:
     with asking() as self.dialog, ui.card().style(WIDE).props('data-testid="ssh-form"') as self.card:
       help_corner("AddClusterScreen")
       ui.label(data["title"]).classes("text-weight-bold")
-      with ui.column().classes("w-full gap-2").style("max-height: 72vh; overflow-y: auto; flex-wrap: nowrap"): # (the buttons stay in view)
+      with ui.column().classes("w-full gap-2").style("max-height: 72dvh; overflow-y: auto; flex-wrap: nowrap"): # (the buttons stay in view)
         ui.label(SF.NOTE).classes("text-grey-7")
         self.site_name = self.site_info = self.clear_button = None
         if self.sites:

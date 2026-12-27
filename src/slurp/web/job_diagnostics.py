@@ -83,7 +83,7 @@ class DiagnosticsView:
           help_button("DiagnosticsScreen")
           ui.button("✕", on_click=self.dialog.close).props("flat dense")
         self.status = ui.label("").classes("text-grey-6")
-        self.text = ui.html("", tag="pre").classes("w-full q-ma-none").style("max-height: 70vh; overflow: auto")
+        self.text = ui.html("", tag="pre").classes("w-full q-ma-none").style("max-height: 70dvh; overflow: auto")
     self.scheduler = PageScheduler(section.view.client, self.dialog)
 
   def again(self):

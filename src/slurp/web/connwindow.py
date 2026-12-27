@@ -42,7 +42,7 @@ LOGIN_LINE = "\0login" # (the label of a row of that section here: a line of cod
 ENDING = "slurp is ending"
 
 BORDER = {"good": "var(--s-ok)", "warn": "var(--s-warn)", "bad": "var(--s-err)"} # (the TUI's $success, $warning, $error border)
-WIDE = "width: min(110ch, 96vw); max-width: 96vw; max-height: 92vh"
+WIDE = "width: min(110ch, 96vw); max-width: 96vw; max-height: 92dvh"
 OPEN = set() # the pages (their client ids) whose window is open
 
 
@@ -108,7 +108,7 @@ class ConnectionWindow:
         help_corner("ConnectionScreen")
         self.title = ui.element("div").classes("text-weight-bold").props('data-testid="conn-title"')
         self.note = ui.label(MACHINE_NOTE).classes("text-grey-7 text-caption").props('data-testid="conn-note"')
-        with ui.scroll_area().style("height: min(66vh, 46rem)"):
+        with ui.scroll_area().style("height: min(66dvh, 46rem)"):
           self.grid = ui.grid(columns="max-content 1fr").classes("gap-x-4 gap-y-0 w-full").props('data-testid="conn-rows"')
         with ui.row().classes("w-full items-center gap-2"):
           flat = "no-caps flat"

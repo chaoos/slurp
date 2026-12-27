@@ -91,7 +91,7 @@ class ScratchView:
       columns = [{"name": key, "label": label, "field": key, "align": "right" if key in ("age", "size") else "left"}
                  for key, label in SV.COLUMNS]
       self.table = ui.table(columns=columns, rows=[], row_key="key", pagination={"rowsPerPage": 0}) \
-        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 300px)" '
+        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 300px)" '
                                  'data-testid="scratch-files"')
       theme.sortable(self.table, skip=("mark",)) # (a click on a header sorts; the order slurp gives first)
       self.table.add_slot("body-cell", CELL)

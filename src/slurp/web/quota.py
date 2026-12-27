@@ -46,11 +46,11 @@ class QuotaWindow:
       T.tell(T.GONE, "warning")
       return
     with self.view.area: # (the page's: not the overview's box, which may be hidden)
-      with ui.dialog() as self.dialog, ui.card().classes("gap-2").style("width: min(130ch, 98vw); max-width: 98vw; max-height: 85vh") \
+      with ui.dialog() as self.dialog, ui.card().classes("gap-2").style("width: min(130ch, 98vw); max-width: 98vw; max-height: 85dvh") \
           .props('data-testid="quota-window"'):
         help_corner("QuotaScreen")
         self.title = ui.label("").classes("text-weight-bold q-pr-lg").props('data-testid="quota-title"')
-        with ui.scroll_area().style("height: min(60vh, 40rem)"):
+        with ui.scroll_area().style("height: min(60dvh, 40rem)"):
           self.body = ui.column().classes("w-full gap-1").props('data-testid="quota-info"')
         with ui.row().classes("w-full justify-end gap-2"):
           ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props('no-caps data-testid="quota-reload"')

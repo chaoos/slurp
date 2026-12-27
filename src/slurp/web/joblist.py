@@ -198,7 +198,7 @@ class JobList:
       self.skeleton.visible = False
       self.table = ui.table(columns=[], rows=[], row_key="key", selection="multiple", pagination={"rowsPerPage": 0},
                             on_select=lambda e: self.marks_changed()) \
-        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 230px)"')
+        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 230px)"')
     for key in ("category", "state", "eta_now", "checks", "err"):
       self.table.add_slot(f"body-cell-{key}", PARTS_CELL)
     for key in ("cmd",):

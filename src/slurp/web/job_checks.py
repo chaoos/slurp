@@ -253,7 +253,7 @@ class PlacementDialog:
     with ui.dialog() as self.dialog, ui.card().classes("w-full max-w-6xl"):
       help_corner("PlacementScreen")
       ui.label(f"Placement of job {job.jid}: where its tasks and threads run").classes("font-bold")
-      with ui.column().classes("w-full gap-2 no-wrap").style("max-height: 70vh; overflow: auto"):
+      with ui.column().classes("w-full gap-2 no-wrap").style("max-height: 70dvh; overflow: auto"):
         self.problems = ui.element("div").classes("w-full")
         self.map = ui.element("div").classes("w-full")
         with ui.row().classes("items-baseline gap-0"):

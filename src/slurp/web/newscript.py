@@ -58,7 +58,7 @@ class NewScriptForm:
           self.path = ui.input("file", value=NS.first_path(self.directory)).props(f'{FIELD} data-testid="newscript-path"').classes("col-grow")
         self.note = ui.element("div").classes("w-full").props('data-testid="newscript-note"')
         show_parts(self.note, [(NS.ASKING, "dim")])
-        self.preview = ui.codemirror("", language="Shell").classes("w-full").style("height: 32vh").props('data-testid="newscript-preview"')
+        self.preview = ui.codemirror("", language="Shell").classes("w-full").style("height: 32dvh").props('data-testid="newscript-preview"')
         self.preview.disable() # (read only: what Create writes)
         self.result = ui.label("").classes("text-red-8").style("white-space: pre-wrap").props('data-testid="newscript-result"')
         with ui.row().classes("w-full justify-end gap-2"):

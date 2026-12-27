@@ -77,8 +77,8 @@ class CatalogueView:
         self.note = ui.label("").classes("text-grey-7")
         self.note.visible = False
         with ui.row().classes("w-full no-wrap gap-4 items-start"):
-          self.toc = ui.column().classes("gap-0 shrink-0").style("width: 18rem; max-height: 75vh; overflow: auto")
-          self.doc = ui.column().classes("grow min-w-0 gap-0 no-wrap").style("max-height: 75vh; overflow: auto")
+          self.toc = ui.column().classes("gap-0 shrink-0").style("width: 18rem; max-height: 75dvh; overflow: auto")
+          self.doc = ui.column().classes("grow min-w-0 gap-0 no-wrap").style("max-height: 75dvh; overflow: auto")
           self.doc.on("click", self.clicked, js_handler=LINK)
     background_tasks.create(self.load(), name="rule catalogue", context=panel.view.client)
 

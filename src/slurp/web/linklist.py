@@ -87,7 +87,7 @@ class LinkList:
       await self.core.links_shown(self.viewer, self.uid) # (the tab's drive gets its state; traffic follows each second)
       if self.client.is_deleted:
         return
-      with ui.dialog() as self.dialog, ui.card().style("width: min(150ch, 96vw); max-width: 96vw; max-height: 92vh"):
+      with ui.dialog() as self.dialog, ui.card().style("width: min(150ch, 96vw); max-width: 96vw; max-height: 92dvh"):
         help_corner("LinksList")
         self.drive_box = ui.column().classes("w-full gap-1")
         self.draw_drive = drive_section(self.view, self.uid, self.drive_box) if self.uid is not None else None
@@ -102,7 +102,7 @@ class LinkList:
           }
         columns = [{"name": name, "label": label, "field": name, "align": "left"} for name, label in COLUMNS]
         self.table = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
-          .classes("w-full").props('flat dense hide-bottom table-style="max-height: 50vh"')
+          .classes("w-full").props('flat dense hide-bottom table-style="max-height: 50dvh"')
         theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
         self.table.add_slot(f"body-cell-{COLUMNS[0][0]}", LINK_CELL)
         for name, _ in COLUMNS[1:]:

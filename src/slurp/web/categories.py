@@ -134,7 +134,7 @@ class CategoriesView:
       with ui.row().classes("w-full no-wrap items-start gap-4"):
         with ui.column().classes("gap-1").style("width: 24rem; min-width: 14rem"):
           self.tree = ui.tree([], on_select=self.tree_chosen).props('no-selection-unset dense data-testid="categories-tree"') \
-            .classes("w-full").style("max-height: calc(100vh - 260px); overflow: auto")
+            .classes("w-full").style("max-height: calc(100dvh - 260px); overflow: auto")
           self.tree.add_slot("default-header", TREE_NODE)
           with ui.row().classes("gap-1"):
             self.new = ui.button(CV.BUTTONS["new"][0], on_click=busy_click(self.new_pressed)).props(flat).tooltip(CV.tip("new", web=True))
@@ -145,7 +145,7 @@ class CategoriesView:
           self.info = ui.element("div").classes("w-full").props('data-testid="categories-info"')
           with ui.card().classes("w-full q-pa-sm").props('flat bordered data-testid="categories-notes"') as self.notes_box:
             self.notes_title = ui.label("").classes("text-grey-7 text-caption")
-            self.notes = ui.markdown("").classes("w-full").style("max-height: 30vh; overflow: auto")
+            self.notes = ui.markdown("").classes("w-full").style("max-height: 30dvh; overflow: auto")
             self.notes.on("click", self.note_link, js_handler=NEW_TAB)
           self.notes_box.visible = False
           with ui.row().classes("items-center gap-2"):
@@ -164,7 +164,7 @@ class CategoriesView:
           columns = [{"name": key, "label": label, "field": key, "align": "left", "sel": None} for key, label in CV.COLUMNS]
           self.table = ui.table(columns=columns, rows=[], row_key="key", selection="multiple", pagination={"rowsPerPage": 0},
                                 on_select=lambda e: self.marks_changed()) \
-            .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 360px)" '
+            .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 360px)" '
                                      'data-testid="categories-jobs"')
           theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
           self.table.add_slot("body-cell", TEXT_CELL)

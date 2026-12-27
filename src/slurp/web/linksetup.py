@@ -140,7 +140,7 @@ class LinkSetup:
     with asking() as self.dialog, ui.card().style(WIDE).props('data-testid="link-setup"'):
       help_corner("LinkSetupScreen")
       ui.label(data["title"]).classes("text-weight-bold")
-      with ui.column().classes("w-full gap-2").style("max-height: 72vh; overflow-y: auto; flex-wrap: nowrap"): # (the buttons stay in view)
+      with ui.column().classes("w-full gap-2").style("max-height: 72dvh; overflow-y: auto; flex-wrap: nowrap"): # (the buttons stay in view)
         self.intro = None
         if kind == "web":
           self.intro = ui.label(web_intro(data["intro"][0], self.address_kind(chosen))).style("white-space: pre-wrap") \

@@ -3,6 +3,7 @@ with the TUI's choices and its "why?" (slurp/cancel.py: the reasons, the dialog'
 the job as the TUI keeps it. The app cancels it (ui/webcore_cancel.py, on Textual's loop, with the tab's connection)
 and keeps why, also when the view or its page is gone by then; what it says goes to the browser that asked."""
 
+from . import theme
 from .. import cancel
 from ..state import log
 from .joblist import STYLE_CLASS
@@ -58,7 +59,7 @@ class CancelDialog:
       help_corner("CancelScreen")
       ui.label(title).classes("text-weight-bold")
       ui.label(message).style("white-space: pre-wrap")
-      with ui.column().classes("w-full gap-1 no-wrap").style("max-height: 60vh; overflow-y: auto"):
+      with ui.column().classes("w-full gap-1 no-wrap").style("max-height: 60dvh; overflow-y: auto"):
         ui.label(cancel.WHY).classes("text-weight-bold")
         self.reasons = ui.radio({key: label for key, label, _, _ in cancel.REASONS}, value=None, on_change=self.reason_changed) \
           .props("dense")
@@ -70,7 +71,7 @@ class CancelDialog:
         # (the guides at dependencies, in a subtab of the tab, behind this dialog: as the terminal's, it stays)
         self.guide = ui.label(cancel.GUIDE).classes("text-primary cursor-pointer underline").props('data-testid="cancel-guide"') \
           .on("click", lambda: self.open_guide(panel)).tooltip(GUIDE_TIP)
-        self.details = ui.input(placeholder=cancel.DETAILS).props("dense").classes("w-full")
+        self.details = ui.input(placeholder=cancel.DETAILS).props(f"dense {theme.PROSE}").classes("w-full")
       self.error = ui.label("").classes("text-red-8")
       with ui.row().classes("w-full justify-end gap-2"):
         ui.button(cancel.BACK, on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
@@ -101,8 +102,8 @@ class CancelDialog:
       for job, alike in found[:cancel.SHOWN]:
         with ui.item(on_click=lambda _, jid=cancel.choice_id(job): self.choose(jid)).props("dense").classes("q-py-none"):
           with ui.row().classes("gap-0 items-baseline no-wrap"):
-            ui.label("★ " if alike else "  ").classes(STYLE_CLASS["yellow"]).style("white-space: pre")
-            ui.label(cancel.job_label(job)).style("white-space: pre")
+            ui.label("★ " if alike else "  ").classes(f"{STYLE_CLASS['yellow']} slurp-pre")
+            ui.label(cancel.job_label(job)).classes("slurp-pre")
     self.show_chosen(len(found))
 
   def show_chosen(self, found=None):
@@ -110,7 +111,7 @@ class CancelDialog:
     self.chosen.clear()
     with self.chosen:
       for text, style in cancel.chosen_parts(self.choices, self.related_jid, found, HINTS):
-        ui.label(text).classes(STYLE_CLASS.get(style, "")).style("white-space: pre")
+        ui.label(text).classes(f"{STYLE_CLASS.get(style, '')} slurp-pre")
 
   def choose(self, jid):
     self.related_jid = jid

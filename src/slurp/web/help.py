@@ -61,7 +61,7 @@ async def open_help(key, client=None):
   title, markdown = help_markdown(key)
   markdown = own_links(markdown)
   with ui.dialog() as dialog, ui.card().style("width: min(110ch, 96vw); max-width: 96vw").props(f'data-testid="help-dialog-{key}"'):
-    doc = ui.markdown(markdown).classes("w-full").style("max-height: 70vh; overflow: auto")
+    doc = ui.markdown(markdown).classes("w-full").style("max-height: 70dvh; overflow: auto")
     doc.on("click", lambda e: rule_clicked(view, dialog, e.args), js_handler=LINK)
     with ui.row().classes("w-full justify-end gap-2"):
       if view is not None:

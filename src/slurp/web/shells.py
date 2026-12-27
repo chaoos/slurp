@@ -396,7 +396,7 @@ def text_dialog(title, text, note, parent):
         ui.button("✕", on_click=dialog.close).props("flat dense")
       ui.label(note).classes("text-grey-7")
       ui.label(text).classes("w-full q-pa-sm bg-grey-2 rounded-borders") \
-        .style("white-space: pre; font-family: monospace; max-height: 70vh; overflow: auto")
+        .style("white-space: pre; font-family: monospace; max-height: 70dvh; overflow: auto")
   dialog.on_value_change(lambda e: e.value or dialog.is_deleted or dialog.delete())
   dialog.open()
   return dialog
@@ -620,7 +620,7 @@ class ShellView:
     """How to copy and paste, the keys, closing (the TUI's terminal help, for a browser), and Copy the screen"""
     from nicegui import ui
     with ui.dialog() as dialog, ui.card().classes("w-full max-w-4xl"):
-      ui.markdown(help_text(self.shell)).classes("w-full").style("max-height: 70vh; overflow: auto")
+      ui.markdown(help_text(self.shell)).classes("w-full").style("max-height: 70dvh; overflow: auto")
       with ui.row().classes("w-full justify-end"):
         ui.button("Copy the screen", icon=theme.icon("copy")).props("no-caps") \
           .on("click", lambda e: self.screen_copied(e, dialog), js_handler=COPY_SCREEN.replace("ID", str(self.term.id)))

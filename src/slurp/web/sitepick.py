@@ -39,7 +39,7 @@ class SitePick:
       columns = [{"name": key, "label": label, "field": key, "align": "left"} for key, label in SF.SITE_COLUMNS]
       columns[0]["classes"] = "text-weight-bold"
       self.table = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
-        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="height: 38vh"')
+        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="height: 38dvh"')
       theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
       self.count = ui.label("").classes("text-grey-7").props('data-testid="site-pick-count"')
       self.info = ui.element("div").classes("w-full q-pa-sm rounded-borders").props('data-testid="site-pick-info"') \

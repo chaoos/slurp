@@ -1,0 +1,35 @@
+"""The page on a phone (web/narrow.py), as far as it can be seen without a browser: its stylesheet comes last and has
+one condition; what the header has no room for is in ☰ and in ⋮, following what it is a twin of; what is typed in a field
+is taken as it is. How it looks: tests/e2e/test_web_phone.py, and every test_web_* with SLURP_PHONE=1."""
+import pytest
+
+pytest.importorskip("nicegui")
+
+from categorykit import opened, until  # noqa: E402
+from slurp.web import narrow, theme  # noqa: E402
+
+
+def test_the_stylesheet(check):
+  style = theme.head().split("</style>")[0]
+  check("the phone's rules come after all others (they must win)", style.endswith(narrow.css()) and style.count(narrow.css()) == 1)
+  check("one condition for a phone, and its opposite, in the page's style", style.count("@media (max-width: 700px)") == 2
+        and f"@media {narrow.NARROW} {{" in style and f"@media {narrow.WIDE} {{" in style)
+  check("…the opposite: wide enough and (high enough, wider still, or with a mouse)", narrow.WIDE ==
+        "not (((max-width: 700px)) or ((max-height: 500px) and (max-width: 950px) and (hover: none)))", narrow.WIDE)
+  check("the braces of its blocks are closed", narrow.css().count("{") == narrow.css().count("}"))
+
+
+def test_fields_take_what_is_typed(check, core):
+  from nicegui import ui
+  from test_pages import simulate
+  async def scenario(user, server):
+    view = await opened(user, server, core)
+    with view.area:
+      name, text = ui.input("name"), ui.textarea("text")
+      prose = ui.input("why").props(theme.PROSE)
+    for field in (name, text):
+      check("a phone's keyboard changes nothing in it", (field.props.get("autocapitalize"), field.props.get("autocorrect"), field.props.get("spellcheck"))
+            == ("off", "off", "false"), dict(field.props))
+    check("…but in prose (notes, a reason): capitals, corrections, the spell check", (prose.props.get("autocapitalize"), prose.props.get("autocorrect"),
+          prose.props.get("spellcheck")) == ("sentences", "on", "true"), dict(prose.props))
+  simulate(core, scenario)

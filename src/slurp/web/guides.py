@@ -99,10 +99,10 @@ class GuidesView:
           ui.space()
           help_button("GuidesScreen")
         with ui.row().classes("w-full no-wrap gap-4 items-start"):
-          self.toc = ui.column().classes("gap-0 shrink-0").style("width: 16rem; max-height: 75vh; overflow: auto")
+          self.toc = ui.column().classes("gap-0 shrink-0").style("width: 16rem; max-height: 75dvh; overflow: auto")
           self.toc.visible = False
           # (rendered in a thread: the HTML set as ui.markdown's own, still sanitized in the browser)
-          self.doc = ui.markdown("").classes("grow min-w-0").style("max-height: 75vh; overflow: auto")
+          self.doc = ui.markdown("").classes("grow min-w-0").style("max-height: 75dvh; overflow: auto")
           self.doc.on("click", self.clicked, js_handler=LINK)
           # (until the guides are rendered: their place, as a skeleton)
           with ui.column().classes("grow gap-2").props('data-testid="guides-pending"') as self.pending:

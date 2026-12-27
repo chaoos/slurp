@@ -42,7 +42,7 @@ async def open_about(view):
           ui.label("slurp").classes("text-weight-bold")
           ui.label(logo.TAGLINE).classes("text-grey-7")
           ui.label(SUBTITLE).classes("text-grey-7")
-      doc = ui.markdown(text).classes("w-full").style("max-height: 65vh; overflow: auto")
+      doc = ui.markdown(text).classes("w-full").style("max-height: 65dvh; overflow: auto")
       doc.on("click", lambda: None, js_handler=LINK) # (a web address in a new browser tab: the page stays)
       with ui.row().classes("w-full justify-end gap-2"):
         copy_button(lambda: copy(details, dialog), COPY_TIP, "Copy details", "no-caps flat")

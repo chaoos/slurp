@@ -37,7 +37,7 @@ class FilePicker:
     from .workers import PageScheduler
     self.panel, self.describe, self.chosen = panel, describe, chosen
     self.path, self.entries, self.selected, self.previewed = start or "/", [], "", None
-    with asking() as self.dialog, ui.card().classes("w-full max-w-5xl").style("height: 85vh"):
+    with asking() as self.dialog, ui.card().classes("w-full max-w-5xl").style("height: 85dvh"):
       help_corner("FilePickScreen")
       ui.label(title).classes("text-weight-bold")
       with ui.row().classes("items-center w-full no-wrap gap-2"):
@@ -51,7 +51,7 @@ class FilePicker:
       self.table = ui.table(columns=[{"name": k, "label": label, "field": k, "align": "left"}
                                      for k, label in (("name", "Name"), ("size", "Size"), ("mtime", "Modified"))],
                             rows=[], row_key="key", pagination={"rowsPerPage": 0}) \
-        .classes("w-full col-grow").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(85vh - 330px)"')
+        .classes("w-full col-grow").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(85dvh - 330px)"')
       theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
       self.status = ui.label("").classes("text-grey-7")
       self.preview = ui.column().classes("w-full gap-0 q-pa-xs rounded-borders").style("border: 1px solid var(--s-line); height: 9.5em; overflow: hidden")

@@ -60,7 +60,7 @@ class Browse:
       self.filter = ui.input(placeholder=FILTER, on_change=lambda: self.populate()).props('dense clearable data-testid="ssh-browse-filter"').classes("w-full")
       self.table = ui.table(columns=[{"name": "shown", "label": "Name", "field": "shown", "align": "left"}], rows=[], row_key="name",
                             pagination={"rowsPerPage": 0}) \
-        .classes("w-full").props('flat dense virtual-scroll hide-bottom hide-header table-style="height: 50vh"')
+        .classes("w-full").props('flat dense virtual-scroll hide-bottom hide-header table-style="height: 50dvh"')
       self.status = ui.label("").classes("text-grey-7").props('data-testid="ssh-browse-status"')
       with ui.row().classes("w-full justify-end gap-2"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")

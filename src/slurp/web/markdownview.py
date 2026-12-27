@@ -63,9 +63,9 @@ class MarkdownView:
           self.spin = ui.spinner(size="1em")
           self.note = ui.label("reading …").classes("text-grey-7")
         with ui.row().classes("w-full no-wrap gap-4 items-start"):
-          self.toc = ui.column().classes("gap-0 shrink-0").style("width: 16rem; max-height: 75vh; overflow: auto")
+          self.toc = ui.column().classes("gap-0 shrink-0").style("width: 16rem; max-height: 75dvh; overflow: auto")
           # (rendered in a worker: the HTML set as ui.markdown's own, still sanitized in the browser)
-          self.doc = ui.markdown("").classes("grow min-w-0").style("max-height: 75vh; overflow: auto")
+          self.doc = ui.markdown("").classes("grow min-w-0").style("max-height: 75dvh; overflow: auto")
           self.doc.on("click", self.link_clicked, js_handler=LINK)
     self.scheduler = PageScheduler(panel.view.client, self.box)
     self.reload()

@@ -209,7 +209,7 @@ class JobView:
             badge(value[0][0]).classes("q-mr-sm")
             value = value[1:]
           for text, classes, target in parts_html(value):
-            label = ui.label(text).classes(classes).style("white-space: pre")
+            label = ui.label(text).classes(f"{classes} slurp-pre")
             if target is not None:
               label.on("click", lambda _, t=target: self.link(t))
       else:
@@ -234,7 +234,7 @@ class JobView:
         ui.label("loading ...").classes("text-grey-6")
       for e in self.details["files"]:
         entry = jobview.file_entry(e, self.job)
-        with ui.row().classes("gap-2 items-baseline no-wrap" + (" cursor-pointer" if entry["openable"] else "")) as row:
+        with ui.row().classes("gap-2 items-baseline no-wrap slurp-wrap" + (" cursor-pointer" if entry["openable"] else "")) as row:
           ui.label(f"{entry['kind']:<10}").classes("text-weight-bold").style("white-space: pre; font-family: monospace")
           ui.label(entry["label"]).classes("" if entry["openable"] else "text-grey-6")
           if entry["note"]:

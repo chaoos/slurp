@@ -43,7 +43,7 @@ def parts_row(parts, link=None, kinds=("job", "guides")):
   from nicegui import ui
   with ui.row().classes("gap-0 items-baseline"):
     for part in parts:
-      label = ui.label(part[0]).style("white-space: pre")
+      label = ui.label(part[0]).classes("slurp-pre")
       if len(part) == 2:
         label.classes(STYLE_CLASS.get(part[1], ""))
       elif link is not None and part[2].partition(":")[0] in kinds:
@@ -95,7 +95,7 @@ class ArrayView:
           self.groups_box = ui.column().classes("w-full gap-3")
         with ui.tab_panel("tasks").classes("q-pa-none"):
           self.table = ui.table(columns=self.columns(), rows=[], row_key="key", pagination={"rowsPerPage": 0}) \
-            .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 330px)"')
+            .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 330px)"')
       ui.timer(1.0, self.tick) # (in its box: they end with the subtab)
       ui.timer(5.0, self.refresh_progress) # (the job list reads the progress of running tasks)
     self.table.add_slot("body-cell-progress", PROGRESS_CELL)
@@ -234,7 +234,7 @@ class ArrayView:
         with ui.column().classes("w-full gap-0"):
           with ui.row().classes("items-center w-full gap-0"):
             joblist_web.badge(group)
-            ui.label(f"  {len(ids)} task{'s' if len(ids) != 1 else ''}").style("white-space: pre")
+            ui.label(f"  {len(ids)} task{'s' if len(ids) != 1 else ''}").classes("slurp-pre")
             ui.space()
             copy_button(lambda g=group: self.copy(self.groups.get(g, []), g), "copy the ids of these tasks", "Copy ids", "flat dense no-caps")
           # (one element for all its ids: digits only, links by the browser's click)

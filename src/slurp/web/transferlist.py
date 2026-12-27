@@ -76,7 +76,7 @@ class TransferList:
         self.delete_button = ui.button("Delete", icon=theme.icon("cancel_job"), on_click=busy_click(self.delete), color="negative").props("no-caps dense flat") \
           .tooltip("its settings and history (not the files)")
       self.table = ui.table(columns=[], rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
-        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 280px)"')
+        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 280px)"')
       self.note = ui.element("div").classes("q-px-sm").props('data-testid="transfers-note"') # (two lines of text)
       self.timer = ui.timer(1.0, self.tick, active=False) # (only while the list is the one shown: active())
     for key in ("from", "to", "state"):

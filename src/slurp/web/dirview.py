@@ -124,7 +124,7 @@ class DirView:
           .tooltip("stop the search (what it found stays)")
       self.status = ui.row().classes("gap-0 items-baseline").props('data-testid="dir-status"')
       self.table = ui.table(columns=self.columns(), rows=[], row_key="key", pagination={"rowsPerPage": 0}) \
-        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 290px)"')
+        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 290px)"')
       ui.timer(0.25, self.tick) # (in its box: it ends with the subtab)
     for key in ("name", "size", "mtime", "mode", "owner", "you", "acl"):
       self.table.add_slot(f"body-cell-{key}", PARTS_CELL)

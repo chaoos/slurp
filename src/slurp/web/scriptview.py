@@ -230,7 +230,7 @@ class ScriptView:
       self.editor.value = text
     finally:
       self.setting = False
-    self.editor.style(f"height: min(60vh, {max(text.count(chr(10)) + 3, 8) * 1.5 + 1:.1f}em)")
+    self.editor.style(f"height: min(60dvh, {max(text.count(chr(10)) + 3, 8) * 1.5 + 1:.1f}em)")
 
   def show_text(self):
     from ..checks import engine as checks

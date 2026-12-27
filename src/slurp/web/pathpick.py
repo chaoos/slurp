@@ -43,7 +43,7 @@ class PathPicker:
     self.asked = None # the latest listing asked for (an earlier one that comes later is dropped)
     self.abort = threading.Event() # set when it closes or its page goes: what the app asks its end for it stops
     self.pattern_field = self.new_row = self.marked_button = self.pattern_button = None
-    with asking() as self.dialog, ui.card().classes("w-full max-w-5xl").style("height: 85vh"):
+    with asking() as self.dialog, ui.card().classes("w-full max-w-5xl").style("height: 85dvh"):
       help_corner("PickPathsScreen")
       ui.label(TW.pick_title(self.name, multi)).classes("text-weight-bold")
       with ui.row().classes("items-center w-full no-wrap gap-2"):
@@ -56,7 +56,7 @@ class PathPicker:
                                      for k, label in (("name", "Name"), ("size", "Size"), ("mtime", "Modified"))],
                             rows=[], row_key="key", pagination={"rowsPerPage": 0}, selection="multiple" if multi else None,
                             on_select=self.selected if multi else None) \
-        .classes("w-full col-grow").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(85vh - 300px)"')
+        .classes("w-full col-grow").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(85dvh - 300px)"')
       theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
       self.status = ui.label("").classes("text-grey-7")
       if multi:

@@ -82,14 +82,14 @@ class H5View:
           help_button("H5Screen")
         with ui.row().classes("w-full no-wrap gap-4 items-start") as self.body:
           self.tree_box = ui.column().classes("shrink-0 gap-0") \
-            .style("width: 24rem; max-width: 40%; max-height: 75vh; overflow: auto; border: 1px solid var(--s-line); border-radius: 4px")
+            .style("width: 24rem; max-width: 40%; max-height: 75dvh; overflow: auto; border: 1px solid var(--s-line); border-radius: 4px")
           with self.tree_box: # (until the file is open: the tree's place, as a skeleton; its tree replaces it)
             with ui.column().classes("w-full gap-2 q-pa-sm").props('data-testid="h5-pending"'):
               for width in ("50%", "70%", "65%", "80%", "45%"):
                 ui.skeleton("text").style(f"width: {width}")
           with ui.column().classes("grow min-w-0 gap-1"):
-            self.info = ui.element("div").classes("w-full").style("max-height: 30vh; overflow: auto")
-            self.doc = ui.markdown("").classes("w-full").style("max-height: 40vh; overflow: auto")
+            self.info = ui.element("div").classes("w-full").style("max-height: 30dvh; overflow: auto")
+            self.doc = ui.markdown("").classes("w-full").style("max-height: 40dvh; overflow: auto")
             self.doc.on("click", js_handler=LINK)
             self.doc.visible = False
             with ui.row().classes("items-center gap-2 w-full no-wrap") as self.selection_row:
@@ -382,7 +382,7 @@ class H5View:
     data = [{"_row": label, **{f"c{i}": cell for i, cell in enumerate(cells)}} for label, cells in rows]
     with self.table_box:
       self.table = ui.table(columns=head, rows=data, row_key="_row").props("dense flat bordered virtual-scroll separator=cell") \
-        .style("max-height: 60vh; max-width: 100%; width: fit-content")
+        .style("max-height: 60dvh; max-width: 100%; width: fit-content")
       theme.sortable(self.table) # (the rows of this page, by a column's values; the order of the dataset first)
 
   def limits(self):

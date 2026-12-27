@@ -90,7 +90,7 @@ class EndpointsView:
         }
       columns = [{"name": key, "label": label, "field": key, "align": "left"} for key, label in EV.COLUMNS]
       self.table = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
-        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 280px)"')
+        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 280px)"')
       theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
       self.note = ui.element("div").classes("q-px-sm").props('data-testid="endpoints-note"')
       self.timer = ui.timer(1.0, self.tick)
@@ -306,10 +306,10 @@ class EndpointWindow:
       e = self.endpoint()
       if e is None or e["definition"] is None:
         return
-      with ui.dialog() as self.dialog, ui.card().style("width: min(110ch, 96vw); max-width: 96vw; max-height: 90vh") as self.card:
+      with ui.dialog() as self.dialog, ui.card().style("width: min(110ch, 96vw); max-width: 96vw; max-height: 90dvh") as self.card:
         help_corner("EndpointScreen")
         self.title = ui.element("div").classes("text-weight-bold").props('data-testid="endpoint-title"')
-        with ui.scroll_area().style("height: min(60vh, 40rem)"):
+        with ui.scroll_area().style("height: min(60dvh, 40rem)"):
           self.parts = {}
           for part, head in EV.WINDOW_PARTS:
             ui.label(head).classes("slurp-section")

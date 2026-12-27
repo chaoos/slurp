@@ -28,7 +28,7 @@ TOGGLE = ("On / off", "turns the rule selected off (kept, but it does nothing), 
 GONE_RULE = "the rule {} was deleted meanwhile (elsewhere)"
 SAVE_AGAIN = "This rule was deleted meanwhile (elsewhere): Save makes it again, Cancel leaves it deleted."
 
-LIST_WIDE = "width: min(130ch, 96vw); max-width: 96vw; max-height: 92vh"
+LIST_WIDE = "width: min(130ch, 96vw); max-width: 96vw; max-height: 92dvh"
 FORM_WIDE = "width: min(100ch, 96vw); max-width: 96vw"
 FIELD = 'dense outlined stack-label spellcheck="false"'
 COLORS = {"primary": "primary", "warning": "warning", "error": "negative"} # (the terminal's button variants)
@@ -105,7 +105,7 @@ class RulesList:
         }
       columns = [{"name": key, "label": text, "field": key, "align": "left"} for key, text in CV.RULE_COLUMNS]
       self.table = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
-        .classes("w-full").props('flat dense hide-bottom table-style="max-height: 50vh" data-testid="rules-table"')
+        .classes("w-full").props('flat dense hide-bottom table-style="max-height: 50dvh" data-testid="rules-table"')
       theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
       for key in ("on", "match"):
         self.table.add_slot(f"body-cell-{key}", CELL)

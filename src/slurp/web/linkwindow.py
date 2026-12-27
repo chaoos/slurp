@@ -53,7 +53,7 @@ TAB_NOT_OPENED = ("This browser did not open a tab ({why}). Copy copies the addr
                   "the machine slurp runs on.")
 OPEN_TAB_TIP = "open it in a new tab of this browser (a browser on the machine slurp runs on)"
 
-WIDE = "width: min(110ch, 96vw); max-width: 96vw; max-height: 92vh"
+WIDE = "width: min(110ch, 96vw); max-width: 96vw; max-height: 92dvh"
 COMMAND = "white-space: pre-wrap; overflow-wrap: anywhere; font-family: monospace; min-width: 0"
 windows = itertools.count(1) # (a window's name as a viewer of the links: one page may show a link twice)
 
@@ -98,7 +98,7 @@ class LinkWindow:
       with ui.dialog() as self.dialog, ui.card().classes("gap-2").style(WIDE):
         help_corner("LinkScreen")
         self.title = ui.label("").classes("text-weight-bold").props('data-testid="link-title"')
-        with ui.scroll_area().style("height: min(66vh, 46rem)"), ui.column().classes("w-full gap-2"):
+        with ui.scroll_area().style("height: min(66dvh, 46rem)"), ui.column().classes("w-full gap-2"):
           self.state = ui.element("div").classes("w-full").props('data-testid="link-state"')
           if share.is_public(link.relay):
             box = ui.element("div").classes("w-full q-pa-sm rounded-borders").style("border: 1px solid var(--s-warn)").props('data-testid="link-warning"')
@@ -360,7 +360,7 @@ async def helper_setup(view):
     with ui.tab_panels(tabs, value="Windows", animated=False).classes("w-full"):
       for system, setup in setups.items():
         with ui.tab_panel(system).classes("q-pa-none"):
-          with ui.scroll_area().style("height: min(58vh, 40rem)"):
+          with ui.scroll_area().style("height: min(58dvh, 40rem)"):
             ui.markdown(setup["text"]).classes("w-full")
           with ui.row().classes("w-full justify-end gap-2 q-mt-sm"):
             copy_button(lambda setup=setup: copy(setup), f"to paste into {setup['where']}", "Copy the setup command", "no-caps outline")

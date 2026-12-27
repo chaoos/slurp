@@ -88,7 +88,7 @@ body .bg-cyan-1 { background: var(--s-cyan-bg) !important; }
 
 /* the tabs of the header: pills, the chosen one filled (no underline) */
 .slurp-nav .q-tab { border-radius: 6px; min-height: 30px; padding: 0 10px; margin: 0 1px; color: var(--s-fg); opacity: .85; }
-.slurp-nav .q-tab:hover { background: var(--s-code); opacity: 1; }
+@media (hover: hover) { .slurp-nav .q-tab:hover { background: var(--s-code); opacity: 1; } } /* (a tap would leave it on) */
 .slurp-nav .q-tab--active { background: var(--s-code); font-weight: 600; opacity: 1; }
 .slurp-nav .q-tab__indicator { display: none; }
 .slurp-nav .q-tab .q-btn { opacity: .55; margin-left: 2px; }
@@ -144,7 +144,7 @@ body .bg-cyan-1 { background: var(--s-cyan-bg) !important; }
 .q-table__card { box-shadow: none !important; border: 1px solid var(--s-line); border-radius: 8px; background: var(--s-panel); }
 .q-table th { font-size: 11.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .03em; color: var(--s-muted); }
 .q-table td { font-variant-numeric: tabular-nums; }
-.q-table tbody tr:hover > td { background: var(--s-code); }
+@media (hover: hover) { .q-table tbody tr:hover > td { background: var(--s-code); } } /* (a tap would leave it on) */
 
 /* a panel: a part of the page on the panel's ground with a line around it */
 .slurp-panel { background: var(--s-panel); border: 1px solid var(--s-line); border-radius: 10px; padding: 10px 14px; }
@@ -196,16 +196,11 @@ body.body--dark .slurp-flow :is(marker path, .arrowheadPath, .arrowMarkerPath) {
 /* a copy button that just copied: its check mark green */
 .q-btn.slurp-copied .q-icon { color: var(--s-ok); }
 
+/* text that keeps its spaces (on a phone it wraps: narrow.py) */
+.slurp-pre { white-space: pre; }
+
 /* the page's content: at most 1600px wide, centred, 16px from the edges */
 .nicegui-content { max-width: 1600px; margin: 0 auto; padding: 12px 16px; }
-
-/* a narrow screen (a phone): the grids of labels and values in one column, a label over its value; the page's
-   content closer to the edges */
-@media (max-width: 700px) {
-  .nicegui-grid { grid-template-columns: minmax(0, 1fr) !important; }
-  .nicegui-grid > .text-weight-bold { margin-top: 6px; }
-  .nicegui-content { padding: 8px 10px; }
-}
 
 /* the countdown to the next automatic refresh: a pill with the refresh icon, digits of one width */
 .q-btn.slurp-countdown { border-radius: 999px; background: var(--s-code); color: var(--s-muted); padding: 0 10px;
@@ -229,12 +224,19 @@ body.slurp-down #popup { display: none; } /* (NiceGUI's own "Connection lost": t
 """
 
 
+# what is typed in slurp are names, paths and commands: a phone's keyboard must not change them (iOS makes a dash of --,
+# a capital of the first letter); a field for prose (notes, a reason) has PROSE
+LITERAL = "autocapitalize=off autocorrect=off spellcheck=false"
+PROSE = "autocapitalize=sentences autocorrect=on spellcheck=true"
+
 def field_defaults():
-  """The look of every field (NiceGUI's defaults of its classes, for the elements made afterwards): outlined, dense"""
+  """The look of every field (NiceGUI's defaults of its classes, for the elements made afterwards): outlined, dense; what
+  is typed in it is taken as it is"""
   from nicegui import ui
   for kind in (ui.input, ui.select, ui.number):
     kind.default_props("outlined dense")
-  ui.textarea.default_props("outlined")
+  ui.input.default_props(LITERAL)
+  ui.textarea.default_props("outlined " + LITERAL)
 
 def dark(config):
   """The page's dark mode from the config's "web_theme": None follows the browser's system (Quasar's auto)"""
@@ -391,10 +393,10 @@ VIRTUAL_JS = """<script>
 </script>"""
 
 def head():
-  """What the page's head gets: the tokens and the shared classes, the countdowns', the editors', the tab rows' (the
-  wheel, a tab moved: web/tabmove.py), the tables' and terminals' scripts"""
-  from . import tabmove
-  return f"<style>{CSS}{tabmove.CSS}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}{tabmove.MOVE_JS}{SORT_JS}{TERMINAL_JS}{VIRTUAL_JS}"
+  """What the page's head gets: the tokens and the shared classes (a phone's last: web/narrow.py), the countdowns', the
+  editors', the tab rows' (the wheel, a tab moved: web/tabmove.py), the tables' and terminals' scripts"""
+  from . import narrow, tabmove
+  return f"<style>{CSS}{tabmove.CSS}{narrow.css()}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}{tabmove.MOVE_JS}{SORT_JS}{TERMINAL_JS}{VIRTUAL_JS}"
 
 def colors():
   """Quasar's brand colours as the page's: the accent as primary, the grounds of dark mode as the tokens'"""

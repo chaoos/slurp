@@ -78,7 +78,7 @@ def integer_input(label, value, **kw):
   """A field that takes only an integer, as the TUI's Input(type="integer"): what is typed that is none (2.5, two) is
   refused, the field keeps what it had"""
   from nicegui import ui
-  field = ui.input(label, value=value, **kw)
+  field = ui.input(label, value=value, **kw).props("inputmode=numeric") # (a phone's keyboard: digits)
   kept = [value]
   def typed(e):
     if INTEGER.fullmatch(e.value or ""):
@@ -217,7 +217,7 @@ async def notes_dialog(jid, text, what=None, shown="in the job view"):
     help_corner("NotesScreen")
     ui.label(f"Notes of {what}" if what else f"Notes of job {jid}").classes("text-weight-bold")
     ui.label(notes_note(shown, web=True)).classes("text-grey-7")
-    editor = ui.textarea(value=text).props('outlined autofocus input-style="min-height: 18rem"').classes("w-full")
+    editor = ui.textarea(value=text).props(f'outlined autofocus {theme.PROSE} input-style="min-height: 18rem"').classes("w-full")
     buttons(dialog, "Save", lambda: dialog.submit(editor.value))
   return await answer_of(dialog)
 

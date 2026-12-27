@@ -140,7 +140,7 @@ async def fix_preview(path, target, old, new, done):
     ui.label(f"Fixed copy of {path}").classes("font-bold")
     ui.label(fixes.fixes_text(done)).style("white-space: pre-wrap")
     ui.code(fixes.fixes_diff(path, target, old, new), language="diff").classes("w-full") \
-      .style("max-height: 55vh; overflow: auto")
+      .style("max-height: 55dvh; overflow: auto")
     with ui.row().classes("w-full justify-end"):
       ui.button("Cancel", on_click=lambda: dialog.submit(False)).props("no-caps flat")
       ui.space() # (Cancel at the left, the actions at the right)

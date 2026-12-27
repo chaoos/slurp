@@ -257,7 +257,7 @@ class Wizard:
     from nicegui import ui
     from .job_actions import asking
     editing = self.editing is not None
-    with asking() as self.dialog, ui.card().classes("w-full no-wrap").style("max-width: min(1200px, 96vw); height: 92vh"):
+    with asking() as self.dialog, ui.card().classes("w-full no-wrap").style("max-width: min(1200px, 96vw); height: 92dvh"):
       help_corner("TransferWizard")
       ui.label("Edit the transfer" if editing else "Transfer data").classes("text-weight-bold")
       with ui.row().classes("items-center gap-1"):
