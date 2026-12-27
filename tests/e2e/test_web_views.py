@@ -270,12 +270,20 @@ def test_a_text_and_a_listing_fill_a_phone(views, check):
         (scrolls(), top, bottom))
   groups = page.locator(".slurp-bar:visible .slurp-group").evaluate_all(f"all => all.map((g) => [...g.children].filter((e) => e.offsetParent).map({BOX}))")
   one_line = lambda boxes: max(b[1] + b[3] for b in boxes) - min(b[1] + b[3] for b in boxes) < 16 and max(b[2] for b in boxes) <= 380
-  check("its controls are three lines: where to, search, the file", len(groups) == 3 and all(map(one_line, groups)), groups)
+  check("its controls are three lines: where to, search, the file, its ? at the right edge", len(groups) == 3 and all(map(one_line, groups)) and groups[2][-1][2] == right, groups)
   check("…its path is one", page.locator(".slurp-line:visible").first.evaluate("e => e.clientHeight") < 26)
   page.set_viewport_size({"width": 390, "height": 600})
   page.wait_for_function("document.documentElement.scrollHeight === innerHeight")
   check("the screen gets lower (a browser's bars): the text too", text.evaluate(BOX)[3] <= 600, text.evaluate(BOX))
   page.set_viewport_size({"width": 390, "height": 844})
+  views.open("step")
+  page.get_by_text("the value of field 7", exact=False).filter(visible=True).wait_for()
+  bar = page.locator(".slurp-bar:visible")
+  buttons = {name: bar.get_by_role("button", name=name, exact=True).evaluate(BOX) for name in ("Top", "Bottom", "Next", "Previous")}
+  help_at, field = bar.get_by_test_id("help-FileScreen").evaluate(BOX), bar.locator(".q-field").evaluate(BOX)
+  check("a text that is not read again (a job's step): its ? beside Top and Bottom, its controls are two lines", one_line([buttons["Top"], buttons["Bottom"], help_at])
+        and one_line([field, buttons["Next"], buttons["Previous"]]) and help_at[0] > 320 and buttons["Top"][3] <= field[1]
+        and bar.evaluate("e => e.clientHeight") < 100 and fits(page), (buttons, help_at, field))
   views.open("file .")
   page.get_by_text("file07.dat").wait_for()
   listing = page.locator(".q-table__middle:visible")

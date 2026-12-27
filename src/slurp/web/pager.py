@@ -79,7 +79,7 @@ class Pager:
             ui.button("Previous", on_click=lambda: self.find(False)).props("no-caps dense flat") \
               .tooltip("the match before: in the text shown, then in the rest of the file")
           ui.space().classes("slurp-wide")
-          with ui.element("div").classes("slurp-group"):
+          with ui.element("div").classes("slurp-group" if path is not None or refresher is not None else "slurp-group slurp-lone"): # (its ? alone)
             if path is not None:
               self.follow_button = ui.button("", on_click=self.toggle_follow).props("no-caps dense flat") \
                 .tooltip("show what is written to the file as it comes (each second)")

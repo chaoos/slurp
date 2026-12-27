@@ -261,9 +261,12 @@ VIEWS = """
 :is(.slurp-bar, .slurp-group) > .q-field { flex: 1 1 0; width: auto; min-width: 0; }
 .slurp-group > .q-btn { flex: none; white-space: nowrap; }
 .slurp-group > .q-checkbox { flex: none; min-height: 36px; margin-right: 6px; }
+.slurp-lone { flex: none; } /* (the last group of a bar with nothing but the ? in it: at the end of the first line, not on one of its own) */
+.slurp-group:has(~ .slurp-lone) { flex-basis: calc(100% - 48px); }
+.slurp-group ~ .slurp-group:has(~ .slurp-lone) { order: 1; flex-basis: 100%; }
 :is(.slurp-bar, .slurp-wrap) > :is(.slurp-full, .slurp-under) { flex: 1 1 100%; }
 .slurp-bar > .slurp-under { order: 1; }
-.slurp-bar > [data-testid^="help-"] { margin-left: auto; }
+:is(.slurp-bar, .slurp-group) > [data-testid^="help-"] { margin-left: auto; }
 .slurp-loose { display: contents; }
 .slurp-path-bar { flex-wrap: wrap !important; gap: 4px; }
 .slurp-path-bar > .slurp-path { flex: 1 1 calc(100% - 80px); min-width: 0; }
