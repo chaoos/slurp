@@ -56,10 +56,23 @@ jobs:
       - run: python -m pytest tests/unit tests/ui tests/web
 
   lab:
-    name: e2e (slurp against a fake Slurm over SSH)
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75 # (a release's three browsers took 54 minutes)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: e2e (slurp against a fake Slurm over SSH)
+            tests: tests/e2e
+            phone: "0"
+            output: e2e-output
+          - name: e2e (the web UI at a phone's size)
+            tests: tests/e2e/test_web_*.py
+            phone: "1"
+            output: e2e-output-phone
     env:
+      SLURP_PHONE: ${{ matrix.phone }} # "1": the web UI's browser tests in a phone's browser, each click a tap (tests/e2e/browserkit.py)
       SLURP_REQUIRE_LAB: "1" # a missing sshd is an error here, not a skip
       BROWSERS: ${{ inputs.browsers || 'chromium' }} # (the web UI's browser tests: Chromium on every run, all three before a release)
     steps:
@@ -98,12 +111,12 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-${{ steps.playwright.outputs.browsers }}
       - name: Playwright's browsers (${{ env.BROWSERS }}; downloaded unless cached) and the libraries they need
         run: python -m playwright install --with-deps $BROWSERS
-      - run: python -m pytest tests/e2e -v --basetemp="$RUNNER_TEMP/pytest" $(printf -- '--browser=%s ' $BROWSERS)
+      - run: python -m pytest ${{ matrix.tests }} -v --basetemp="$RUNNER_TEMP/pytest" $(printf -- '--browser=%s ' $BROWSERS)
       - name: Keep the output of the e2e tests (logs, screenshots, the traces of failed browser tests)
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-output
+          name: ${{ matrix.output }}
           path: ${{ runner.temp }}/pytest/lab*/out/
           if-no-files-found: ignore
           retention-days: 14

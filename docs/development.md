@@ -88,11 +88,12 @@ python -m slurp.headless --jobs user@cluster   # the job list as JSON (--cached:
 
 ## Continuous integration
 
-GitHub Actions runs on every push and pull request:
+GitHub Actions runs on every push to `main` and every pull request:
 
 - **tests** (`.github/workflows/tests.yml`): the lint, the unit, ui and web tests on Python 3.11 to 3.13, the e2e
-  tests on 3.12, with the web UI's browser tests in Chromium (their logs, screenshots and the traces of failed browser
-  tests are kept as an artifact for 14 days). By hand (*Actions* → *tests* → *Run workflow*, or
+  tests on 3.12, with the web UI's browser tests in Chromium, and in a job beside it these again at a phone's size
+  (`SLURP_PHONE=1`). Their logs, screenshots and the traces of failed browser tests are kept as artifacts for 14 days.
+  By hand (*Actions* → *tests* → *Run workflow*, or
   `gh workflow run tests.yml -f browsers="chromium firefox webkit"`) also in Firefox and WebKit.
 - **docs** (`.github/workflows/docs.yml`): builds this site with `mkdocs build --strict`, where a broken link, a
   missing anchor or a page left out of the navigation fails the build; from `main` it is published to GitHub Pages.
