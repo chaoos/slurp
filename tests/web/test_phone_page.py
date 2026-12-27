@@ -61,7 +61,7 @@ def test_the_views_boxes(check, core):
   from test_pages import simulate
   async def scenario(user, server):
     view = await opened(user, server, core)
-    check("its script is in the page's head", viewbox.JS in theme.head() and ".slurp-view, .slurp-views" in viewbox.JS)
+    check("its script is in the page's head", viewbox.JS in theme.head() and ".slurp-view, .slurp-views" in viewbox.JS and ".slurp-fill" in viewbox.JS)
     with view.area:
       panel = view.show_cluster(11)
       panel.open_job("9001")

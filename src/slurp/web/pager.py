@@ -14,7 +14,7 @@ changes: self.lines is what the browser has)."""
 import codecs
 import os
 
-from . import theme
+from . import theme, viewbox
 from .. import files
 from ..cluster import remote
 from ..cluster.paths import resolve_path, word_at
@@ -59,36 +59,39 @@ class Pager:
     self.mark = None       # (row, col, len) of the match shown (len 0: the line gone to)
     self.view = (0, 0)     # the rows in sight
     with box:
-      with ui.column().classes("w-full gap-1") as self.box:
-        self.head = ui.label("").classes("text-weight-bold").style("word-break: break-all")
-        self.state = ui.label("").classes("text-grey-7")
-        with ui.row().classes("items-center gap-2 w-full"):
-          ui.button("Top", on_click=self.top).props("no-caps dense flat").tooltip("the start (of the file: read when it is not shown)")
-          ui.button("Bottom", on_click=self.bottom).props("no-caps dense flat").tooltip("the end (of the file: read when it is not shown)")
-          if path is not None:
-            self.goto_field = ui.input(placeholder="a line (12000) or a place (50%)").props("dense clearable").classes("w-56")
-            self.goto_field.on("keydown.enter", self.goto)
-            ui.button("Go to", on_click=self.goto).props("no-caps dense flat") \
-              .tooltip("go to a line number (12000), or a place in the file (50%)")
-          self.search_field = ui.input(placeholder="search").props("dense clearable").classes("w-56")
-          self.search_field.on("keydown.enter", lambda: self.find(True))
-          ui.button("Next", on_click=lambda: self.find(True)).props("no-caps dense flat") \
-            .tooltip("the next match: in the text shown, then in the rest of the file")
-          ui.button("Previous", on_click=lambda: self.find(False)).props("no-caps dense flat") \
-            .tooltip("the match before: in the text shown, then in the rest of the file")
-          ui.space()
-          if path is not None:
-            self.follow_button = ui.button("", on_click=self.toggle_follow).props("no-caps dense flat") \
-              .tooltip("show what is written to the file as it comes (each second)")
-            ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat").tooltip("read the file again")
-            ui.button("Download", on_click=busy_click(lambda: web_files.download(self.panel, self.path))).props("no-caps dense flat") \
-              .tooltip("the file to this computer")
-          elif refresher is not None:
-            ui.button("Run again", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat").tooltip("run it again")
-            self.watch_button = ui.button("Watch", on_click=self.toggle_watch).props("no-caps dense flat") \
-              .tooltip(f"run it again every {WATCH_EVERY} s")
-          help_button("FileScreen") # (a text's too: the terminal shows it in the same window)
-        self.area = PagerText().classes("w-full").style("height: 70dvh; border: 1px solid var(--s-line); border-radius: 4px")
+      with ui.column().classes(f"w-full gap-1 {viewbox.FILL}") as self.box:
+        self.head = ui.label("").classes("text-weight-bold slurp-line").style("word-break: break-all")
+        self.state = ui.label("").classes("text-grey-7 slurp-line")
+        with ui.row().classes("items-center gap-2 w-full slurp-bar"): # (three groups: each a line on a phone)
+          with ui.element("div").classes("slurp-group"):
+            ui.button("Top", on_click=self.top).props("no-caps dense flat").tooltip("the start (of the file: read when it is not shown)")
+            ui.button("Bottom", on_click=self.bottom).props("no-caps dense flat").tooltip("the end (of the file: read when it is not shown)")
+            if path is not None:
+              self.goto_field = ui.input(placeholder="a line (12000) or a place (50%)").props("dense clearable").classes("w-56")
+              self.goto_field.on("keydown.enter", self.goto)
+              ui.button("Go to", on_click=self.goto).props("no-caps dense flat") \
+                .tooltip("go to a line number (12000), or a place in the file (50%)")
+          with ui.element("div").classes("slurp-group"):
+            self.search_field = ui.input(placeholder="search").props("dense clearable").classes("w-56")
+            self.search_field.on("keydown.enter", lambda: self.find(True))
+            ui.button("Next", on_click=lambda: self.find(True)).props("no-caps dense flat") \
+              .tooltip("the next match: in the text shown, then in the rest of the file")
+            ui.button("Previous", on_click=lambda: self.find(False)).props("no-caps dense flat") \
+              .tooltip("the match before: in the text shown, then in the rest of the file")
+          ui.space().classes("slurp-wide")
+          with ui.element("div").classes("slurp-group"):
+            if path is not None:
+              self.follow_button = ui.button("", on_click=self.toggle_follow).props("no-caps dense flat") \
+                .tooltip("show what is written to the file as it comes (each second)")
+              ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat").tooltip("read the file again")
+              ui.button("Download", on_click=busy_click(lambda: web_files.download(self.panel, self.path))).props("no-caps dense flat") \
+                .tooltip("the file to this computer")
+            elif refresher is not None:
+              ui.button("Run again", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat").tooltip("run it again")
+              self.watch_button = ui.button("Watch", on_click=self.toggle_watch).props("no-caps dense flat") \
+                .tooltip(f"run it again every {WATCH_EVERY} s")
+            help_button("FileScreen") # (a text's too: the terminal shows it in the same window)
+        self.area = PagerText().classes(f"w-full {viewbox.GROW}").style("height: 70dvh; border: 1px solid var(--s-line); border-radius: 4px")
         self.area.on("ready", self.ready)
         self.area.on("view", self.viewed)
         self.area.on("word", self.word_clicked)

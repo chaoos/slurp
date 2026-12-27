@@ -253,12 +253,29 @@ TABLES_LAYERED = """
 
 # the views
 VIEWS = """
-/* a bar of controls: slurp-full: one of them on a line of its own; slurp-loose: a row in a bar whose controls flow with
-   the others */
-.slurp-bar { flex-wrap: wrap !important; }
-.slurp-bar > .q-field { flex: 1 1 0; min-width: 0; }
+/* a bar of controls. slurp-group: some of them in one line, its field as wide as the others leave (when wide it is not
+   there: css()); slurp-full: one on a line of its own; slurp-loose: a row in a bar whose controls flow with the others.
+   A directory's: Back, its path; its places and Shell here under them */
+.slurp-bar { flex-wrap: wrap !important; gap: 4px; }
+.slurp-group { display: flex; align-items: center; gap: 4px; flex: 1 1 340px; min-width: 0; }
+:is(.slurp-bar, .slurp-group) > .q-field { flex: 1 1 0; width: auto; min-width: 0; }
+.slurp-group > .q-btn { flex: none; white-space: nowrap; }
+.slurp-group > .q-checkbox { flex: none; min-height: 36px; margin-right: 6px; }
 .slurp-bar > .slurp-full { flex: 1 1 100%; }
 .slurp-loose { display: contents; }
+.slurp-path-bar { flex-wrap: wrap !important; gap: 4px; }
+.slurp-path-bar > .slurp-path { flex: 1 1 calc(100% - 80px); min-width: 0; }
+.slurp-path-bar > .slurp-places { order: 1; flex: 1 1 40%; flex-wrap: wrap; }
+.slurp-path-bar > .slurp-places ~ .q-btn { order: 1; }
+
+/* a view that is one text or one list (web/viewbox.py): as high as the screen leaves under its top; of it only slurp-grow
+   scrolls (a list: up to that height). slurp-line: a path, a state: one line that a finger swipes */
+.slurp-fill { display: flex; flex-flow: column nowrap; height: calc(100dvh - var(--slurp-fill-top, 140px) - 10px); min-height: 320px; }
+.slurp-fill > * { flex-shrink: 0; }
+.slurp-grow { flex: 1 1 0 !important; height: auto !important; min-height: 0; overscroll-behavior: contain; }
+.q-table__container.slurp-grow { display: flex; flex-direction: column; flex: 0 1 auto !important; }
+.slurp-grow > .q-table__middle { flex: 0 1 auto; min-height: 0; max-height: none !important; overscroll-behavior: contain; }
+.slurp-line { width: 100%; overflow-x: auto; white-space: nowrap; word-break: normal !important; overflow-wrap: normal; scrollbar-width: none; }
 
 /* a job: what can be done with it, a label beside its value (one over the other took twice the height), a file's path
    under what it is, a plot under its numbers, the presets (a tap runs one at once) of a finger's size; the map of a

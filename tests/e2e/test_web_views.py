@@ -239,3 +239,31 @@ def test_an_array_on_a_phone(views, check):
   ids.filter(has_text="17").first.click()
   page.get_by_role("tab", name="job 9600_17").wait_for()
   check("a tap on an id opens its task", page.get_by_role("tab", selected=True).last.inner_text().startswith("job 9600_17"))
+
+
+def test_a_text_and_a_listing_fill_a_phone(views, check):
+  page = views.page()
+  scrolls = lambda: page.evaluate("document.documentElement.scrollHeight - innerHeight")
+  views.open(f"file {LOG}")
+  text = page.locator(".slurp-pager:visible")
+  page.get_by_text("step     1  loss", exact=False).filter(visible=True).wait_for()
+  left, top, right, bottom = text.evaluate(BOX)
+  check("a text: the page itself does not scroll, the text reaches to the end of the screen", fits(page) and scrolls() == 0 and 820 < bottom <= 844 and bottom - top > 480,
+        (scrolls(), top, bottom))
+  groups = page.locator(".slurp-bar:visible .slurp-group").evaluate_all(f"all => all.map((g) => [...g.children].filter((e) => e.offsetParent).map({BOX}))")
+  one_line = lambda boxes: max(b[1] + b[3] for b in boxes) - min(b[1] + b[3] for b in boxes) < 16 and max(b[2] for b in boxes) <= 380
+  check("its controls are three lines: where to, search, the file", len(groups) == 3 and all(map(one_line, groups)), groups)
+  check("…its path is one", page.locator(".slurp-line:visible").first.evaluate("e => e.clientHeight") < 26)
+  page.set_viewport_size({"width": 390, "height": 600})
+  page.wait_for_function("document.documentElement.scrollHeight === innerHeight")
+  check("the screen gets lower (a browser's bars): the text too", text.evaluate(BOX)[3] <= 600, text.evaluate(BOX))
+  page.set_viewport_size({"width": 390, "height": 844})
+  views.open("file .")
+  page.get_by_text("file07.dat").wait_for()
+  listing = page.locator(".q-table__middle:visible")
+  bottom = listing.evaluate(BOX)[3]
+  check("a directory: its list reaches to the end of the screen, only it scrolls", fits(page) and scrolls() == 0 and 820 < bottom <= 844
+        and listing.evaluate("e => e.scrollHeight > e.clientHeight"), (scrolls(), bottom))
+  page.get_by_placeholder("search names", exact=False).fill("notes")
+  page.get_by_text("file07.dat").wait_for(state="hidden")
+  check("…a short list is as high as it is", listing.evaluate(BOX)[3] < 600, listing.evaluate(BOX))

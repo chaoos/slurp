@@ -9,7 +9,7 @@ and searched with the tab's connection (never remote.CURRENT, the TUI's tab), on
 import os
 import time
 
-from . import theme
+from . import theme, viewbox
 from .. import files
 from ..cluster import listing as lister, remote
 from ..resources.icons import file_kind
@@ -101,32 +101,34 @@ class DirView:
     self.sort = ("name", False)
     self.places = []
     with box:
-      self.box = ui.column().classes("w-full gap-1")
+      self.box = ui.column().classes(f"w-full gap-1 {viewbox.FILL}")
     self.scheduler = PageScheduler(panel.view.client, self.box)
     with self.box:
-      with ui.row().classes("items-center w-full no-wrap gap-2"):
+      with ui.row().classes("items-center w-full no-wrap gap-2 slurp-path-bar"):
         self.back_button = ui.button("← Back", on_click=self.back).props("no-caps dense flat") \
           .tooltip("the directory before, as you left it")
-        self.path_field = ui.input(value=self.path).props("dense").classes("col-grow") \
+        self.path_field = ui.input(value=self.path).props("dense").classes("col-grow slurp-path") \
           .tooltip("The directory: edit and Enter to go there (~ is your home)")
         self.path_field.on("keydown.enter", self.path_submitted)
-        self.places_box = ui.row().classes("items-center gap-1 no-wrap")
+        self.places_box = ui.row().classes("items-center gap-1 no-wrap slurp-places")
         ui.button("Shell here", icon=theme.icon("shell"), on_click=busy_click(self.shell_here)).props("no-caps dense flat").tooltip(SHELL_TIP)
         help_button("DirScreen")
-      with ui.row().classes("items-center w-full gap-3"):
-        ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense")
-        self.follow_box = ui.checkbox("Follow", on_change=self.follow_changed).props("dense") \
-          .tooltip("list it again every 2 s, while it is shown")
-        self.hidden_box = ui.checkbox("Hidden files", value=True, on_change=self.hidden_changed).props("dense")
-        self.search = ui.input(placeholder=SEARCH_HINT, value=search, on_change=self.search_changed) \
-          .props("dense clearable").classes("w-80")
-        self.search.on("keydown.enter", self.search_submitted)
-        self.recursive = ui.checkbox("Subdirectories", on_change=self.recursive_changed).props("dense").tooltip(RECURSIVE_TIP)
-        self.stop_button = ui.button("Stop", on_click=self.stop_pressed).props("no-caps dense flat") \
-          .tooltip("stop the search (what it found stays)")
+      with ui.row().classes("items-center w-full gap-3 slurp-bar"): # (two groups: each a line on a phone)
+        with ui.element("div").classes("slurp-group"):
+          ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense")
+          self.follow_box = ui.checkbox("Follow", on_change=self.follow_changed).props("dense") \
+            .tooltip("list it again every 2 s, while it is shown")
+          self.hidden_box = ui.checkbox("Hidden files", value=True, on_change=self.hidden_changed).props("dense")
+        with ui.element("div").classes("slurp-group"):
+          self.search = ui.input(placeholder=SEARCH_HINT, value=search, on_change=self.search_changed) \
+            .props("dense clearable").classes("w-80")
+          self.search.on("keydown.enter", self.search_submitted)
+          self.recursive = ui.checkbox("Subdirectories", on_change=self.recursive_changed).props("dense").tooltip(RECURSIVE_TIP)
+          self.stop_button = ui.button("Stop", on_click=self.stop_pressed).props("no-caps dense flat") \
+            .tooltip("stop the search (what it found stays)")
       self.status = ui.row().classes("gap-0 items-baseline").props('data-testid="dir-status"')
       self.table = ui.table(columns=self.columns(), rows=[], row_key="key", pagination={"rowsPerPage": 0}) \
-        .classes("w-full slurp-listing").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 290px)"')
+        .classes(f"w-full slurp-listing {viewbox.GROW}").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 290px)"')
       theme.row_height(self.table, 40)
       ui.timer(0.25, self.tick) # (in its box: it ends with the subtab)
     for key in ("name", "size", "mtime", "mode", "owner", "you", "acl"):
