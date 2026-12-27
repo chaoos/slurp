@@ -1052,9 +1052,12 @@ class Holder:
   async def web_start(self):
     if self.web is not None:
       return self.web[1]
-    from aiohttp import web, WSMsgType
+    from aiohttp import web, web_fileresponse, WSMsgType
     import jinja2
     import textual_serve
+    # (its files are read and written here. sendfile waits for the socket behind the connection's back: one that ends meanwhile (web_room) leaves
+    # it waiting for good, and the next connection that gets its number as an open file never works)
+    web_fileresponse.NOSENDFILE = True
     serve_dir = os.path.dirname(textual_serve.__file__)
     templates = jinja2.Environment(loader=jinja2.FileSystemLoader(os.path.join(serve_dir, "templates")), autoescape=True)
     self.web_token = secrets.token_urlsafe(18)

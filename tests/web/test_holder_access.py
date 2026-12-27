@@ -636,6 +636,44 @@ def test_who_does_not_read_holds_no_page_back(check):
   with_front(scenario)
 
 
+def test_a_connection_that_goes_while_a_file_is_sent_over_it(check, monkeypatch, caplog):
+  """Its place is given to another one (all are taken, and nobody signed in is at its end): nothing of it is left, and the next ones work, which get
+  its number as an open file"""
+  import socket
+  from slurp.links import holder
+  monkeypatch.setattr(holder, "WEB_CONNECTIONS", 20)
+  async def scenario(front):
+    h = front.holder
+    def asks():
+      s = socket.socket()
+      s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2048)
+      s.connect(("127.0.0.1", front.port))
+      s.sendall(b"GET /static/js/textual.js HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n" * 12) # (6 MB: more than the buffers on the way take)
+      return s
+    async def page():
+      """-> the status of one, over a connection of its own (as a proxy's)"""
+      async with browser() as s:
+        try:
+          async with asyncio.timeout(3), s.get(front.base + f"/terminal?token={h.web_token}", headers={"Connection": "close"}) as r:
+            await r.read()
+            return r.status
+        except TimeoutError:
+          return "no answer"
+    readers = await asyncio.to_thread(lambda: [asks() for _ in range(60)])
+    await asyncio.sleep(0.5)
+    got = [await page() for _ in range(20)]
+    check("60 who do not read a file they asked for, of 20 at a time: pages load", got == [200] * 20, got)
+    for reader in readers:
+      reader.close()
+    await asyncio.sleep(0.5)
+    got = [await page() for _ in range(20)]
+    check("…and after they have gone", got == [200] * 20, got)
+    left = lambda: [t for t in asyncio.all_tasks() if "RequestHandler.start" in repr(t)]
+    check("nothing of them is left", await until(lambda: len(left()) <= 1), left()[:3])
+  with_front(scenario, web_ui=False)
+  check("nothing of it in the log", not caplog.records, [r.getMessage()[:200] for r in caplog.records[:3]])
+
+
 def test_a_silent_connection_is_closed(check, monkeypatch):
   from slurp.links import holder
   monkeypatch.setattr(holder, "WEB_IDLE", 0.5)
