@@ -162,6 +162,19 @@ def test_the_wizards_buttons_in_a_low_window(dialogs, check, height):
   check("…its middle scrolls", card.locator("> .slurp-dialog-body").evaluate("e => e.scrollHeight > e.clientHeight"))
 
 
+@pytest.mark.parametrize("phone", [True, False], ids=["phone", "wide"])
+def test_the_quotas_scroll_in_their_frame(dialogs, check, phone):
+  """(the whole window scrolled sideways, its notes too)"""
+  page = dialogs.page(phone, None if phone else (800, 600))
+  dialogs.open("quota")
+  page.get_by_test_id("quota-table").wait_for()
+  widths = lambda what: page.evaluate("s => { const e = document.querySelector(s); return [e.clientWidth, e.scrollWidth]; }", what)
+  shown, needed = widths(".q-dialog .q-scrollarea__container")
+  check("the window's text is as wide as the window", needed <= shown, (shown, needed))
+  shown, needed = widths('[data-testid="quota-table"]')
+  check("the table scrolls in its own frame", needed > shown, (shown, needed))
+
+
 def test_picking_among_many_files(dialogs, check):
   """The pickers on a phone: the list has the room, scrolls to its last file; a tap beside a mark is the mark's"""
   page = dialogs.page()

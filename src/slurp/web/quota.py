@@ -143,7 +143,7 @@ def quota_table(columns, rows):
   right = [justify == "right" for _, justify in columns]
   # (a long path of a filesystem wraps, as the terminal's table: the bars stay in sight)
   with ui.element("div").style(f"display: grid; grid-template-columns: minmax(10ch, 36ch) repeat({len(columns) - 1}, max-content); column-gap: 1.5ch; "
-                               "align-items: center; overflow-x: auto").props('data-testid="quota-table"'):
+                               "align-items: center; max-width: 100%; overflow-x: auto").props('data-testid="quota-table"'):
     for (column, _), r in zip(columns, right):
       ui.label(column).classes("text-weight-bold" + (" text-right" if r else ""))
     for row in rows:
@@ -168,7 +168,7 @@ def space_table(columns, rows):
   from nicegui import ui
   right = [justify == "right" for _, justify in columns]
   with ui.element("div").style(f"display: grid; grid-template-columns: minmax(10ch, 36ch) repeat({len(columns) - 1}, max-content); column-gap: 1.5ch; "
-                               "align-items: center; overflow-x: auto").props('data-testid="quota-space"'):
+                               "align-items: center; max-width: 100%; overflow-x: auto").props('data-testid="quota-space"'):
     for (column, _), r in zip(columns, right):
       ui.label(column).classes("text-weight-bold" + (" text-right" if r else ""))
     for row in rows:

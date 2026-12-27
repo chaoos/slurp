@@ -155,6 +155,8 @@ body .bg-cyan-1 { background: var(--s-cyan-bg) !important; }
 
 /* a dialog's title (its first bold line) a little larger */
 .q-dialog .q-card > .nicegui-label.text-weight-bold:first-of-type { font-size: 15px; font-weight: 650; }
+/* what a window shows is as wide as the window: a wide table in it (the quotas) scrolls in its own frame, not all of it */
+.q-dialog .q-scrollarea__content { max-width: 100%; }
 
 /* Markdown's headings near the text's size (NiceGUI's go up to 3rem, a poster's): bold rather than large */
 body .nicegui-markdown :is(h1, h2, h3, h4, h5, h6) { font-weight: 650; letter-spacing: -.005em; margin: 1em 0 .4em; }
