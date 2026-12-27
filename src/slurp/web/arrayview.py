@@ -73,19 +73,19 @@ class ArrayView:
       app.storage.client["ids_css"] = True
       ui.add_css(IDS_CSS)
     with self.box:
-      with ui.row().classes("w-full items-start no-wrap gap-4"):
-        self.info = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline")
+      with ui.row().classes("w-full items-start no-wrap gap-4 slurp-array-top"):
+        self.info = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline slurp-facts")
         ui.space()
-        with ui.column().classes("gap-1 items-stretch"):
-          with ui.row().classes("gap-1 no-wrap"):
+        with ui.column().classes("gap-1 items-stretch slurp-array-buttons"):
+          with ui.row().classes("gap-1 no-wrap slurp-loose"):
             ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense").classes("col-grow")
             self.countdown = ui.button("", icon=theme.icon("reload"), on_click=self.panel.jobs.toggle_auto_refresh).props("flat dense no-caps").classes("slurp-countdown") \
               .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
             help_button("ArrayScreen") # (its help: helptexts_web, the web's wording of the terminal's)
           copy_button(self.copy_all, "", "Copy all ids")
-          ui.button("Cancel pending tasks", icon=theme.icon("cancel_job"), on_click=busy_click(lambda: cancel_array(self, True)), color="warning").props("no-caps dense") \
+          ui.button("Cancel pending tasks", icon=theme.icon("cancel_job"), on_click=busy_click(lambda: cancel_array(self, True)), color="warning").props("no-caps dense").classes("slurp-array-cancel") \
             .tooltip("scancel --state=PENDING: the tasks that have not started")
-          ui.button("Cancel the whole array", icon=theme.icon("cancel_job"), on_click=busy_click(lambda: cancel_array(self, False)), color="negative").props("no-caps dense") \
+          ui.button("Cancel the whole array", icon=theme.icon("cancel_job"), on_click=busy_click(lambda: cancel_array(self, False)), color="negative").props("no-caps dense").classes("slurp-array-cancel") \
             .tooltip("scancel of the array job")
       with ui.tabs(value="states").props("dense no-caps align=left") as tabs:
         ui.tab(name="states", label="By state")

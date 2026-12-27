@@ -173,3 +173,22 @@ def test_a_job_on_a_phone(views, check):
   rows = page.evaluate("""() => { const m = document.querySelector('.slurp-map'), r = document.createRange(); r.selectNodeContents(m);
     return [new Set([...r.getClientRects()].map(x => Math.round(x.top))).size, m.textContent.trimEnd().split('\\n').length, m.scrollWidth > m.clientWidth]; }""")
   check("the map of a placement: a line of it is one line, it scrolls sideways", abs(rows[0] - rows[1]) <= 1 and rows[2], rows)
+
+
+def test_an_array_on_a_phone(views, check):
+  page = views.page()
+  views.open("array")
+  ids = page.locator(".slurp-ids u:visible")
+  ids.first.wait_for()
+  check("nothing is wider than the screen", fits(page))
+  buttons = page.locator(".slurp-array-buttons .q-btn:visible").evaluate_all(f"all => all.map({BOX})")
+  info = page.locator(".slurp-array-top > .slurp-facts").evaluate(BOX)
+  check("its buttons are over what is known of it, in three lines at most", max(b[3] for b in buttons) <= info[1] and max(b[3] for b in buttons) - min(b[1] for b in buttons) < 140
+        and info[2] - info[0] > 350, (buttons, info))
+  places = ids.evaluate_all(f"all => all.slice(0, 30).map({BOX})")
+  over = lambda a, b: a[0] < b[2] and b[0] < a[2] and a[1] < b[3] - 2 and b[1] < a[3] - 2
+  check("an id has room for a finger, none lies over another", all(b - t >= 34 and r - x >= 18 for x, t, r, b in places)
+        and not any(over(a, b) for i, a in enumerate(places) for b in places[:i]), places[:4])
+  ids.filter(has_text="17").first.click()
+  page.get_by_role("tab", name="job 9600_17").wait_for()
+  check("a tap on an id opens its task", page.get_by_role("tab", selected=True).last.inner_text().startswith("job 9600_17"))

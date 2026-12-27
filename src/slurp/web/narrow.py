@@ -268,6 +268,8 @@ VIEWS = """
 .slurp-reload .q-btn__content { flex-wrap: nowrap; justify-content: start; }
 .nicegui-grid.slurp-facts { grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) !important; column-gap: 10px; row-gap: 3px; }
 .slurp-facts > .text-weight-bold { margin-top: 0; }
+.slurp-facts > .nicegui-row { display: block; } /* (the parts of a value flow as one text: no line begins with a comma) */
+.slurp-facts > .nicegui-row > :not(.slurp-badge) { display: inline; }
 .slurp-file { width: 100%; flex-wrap: wrap !important; row-gap: 0; padding: 7px 0; border-bottom: 1px solid var(--s-line); }
 .slurp-file > .slurp-file-path { order: 1; flex: 1 1 100%; }
 .slurp-plot { flex-wrap: wrap !important; }
@@ -278,6 +280,18 @@ VIEWS = """
 .slurp-presets .q-btn { min-width: 44px; min-height: 40px; }
 .slurp-map { overflow-x: auto; }
 .slurp-map > * { white-space: pre !important; }
+
+/* an array: its buttons over what is known of it, in two lines; its ids (each opens its task) with room for a finger */
+.slurp-array-top { flex-wrap: wrap !important; }
+.slurp-array-top > .q-space { display: none; }
+.slurp-array-top > .slurp-facts { width: 100%; }
+.slurp-array-top > .slurp-array-buttons { order: -1; width: 100%; flex-flow: row wrap; align-items: center; gap: 8px 4px; }
+.slurp-array-buttons .q-btn { flex: none; min-height: 40px; }
+.slurp-array-buttons > .slurp-loose > :is(.slurp-countdown, [data-testid^="help-"]) { order: 1; }
+.slurp-array-buttons > .slurp-loose > .slurp-countdown { margin-left: auto; }
+.slurp-array-buttons > .slurp-array-cancel { order: 2; }
+.slurp-ids { line-height: 40px; }
+.slurp-ids u { padding: 10px 6px; }
 """
 
 PARTS = [FRAME, TABLES, VIEWS, DIALOGS]
