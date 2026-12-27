@@ -13,7 +13,7 @@ import time
 
 import ui_scenarios as uis
 from ui_scenarios import check, until
-from browserkit import BrowserThread, HolderThread
+from browserkit import PHONE, BrowserThread, HolderThread
 from web_cancel_scenarios import visible
 from web_endpoints_scenarios import absent
 from web_scenarios import header_action, open_page, row, shows, tab_action, to_job_list
@@ -95,6 +95,8 @@ async def t_web_stage4_flow(app, pilot):
 
     # ---- the guides, a rule's link, the catalogue's search
     await choose(page, "guides")
+    if PHONE: # (its contents come first there)
+      await browser.run(lambda: page.get_by_text("NUMA placement", exact=True).filter(visible=True).first.click())
     check("☰ Menu → Guides: the lab's guides", await visible(browser, lambda: page.get_by_role("tab", name="Guides"))
           and await shows(browser, page, "How to use lab well"))
     await shot(page, "guides")
