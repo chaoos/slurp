@@ -21,6 +21,20 @@ from linkkit import free_port  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
+# what a phone's keyboard does to a field reaches the page at once (Phone.step): no timer of the page runs in between, as it
+# would between the messages of a test (xterm.js looks at the field again in one); they have run before the next step
+AT_ONCE = """(() => {
+  const later = window.setTimeout;
+  let held = null;
+  window.setTimeout = (...timer) => held ? (held.push(timer), 0) : later(...timer);
+  window.atOnce = (on) => {
+    const all = held ?? [];
+    held = on ? [] : null;
+    for (const timer of all) later(...timer);
+    return new Promise((done) => later(done));
+  };
+})()"""
+
 @pytest.fixture(scope="module")
 def served():
   port = free_port()
@@ -51,6 +65,7 @@ class Phone:
     self.context = page.context.browser.new_context(viewport={"width": width, "height": height}, has_touch=True, **options)
     self.page = self.context.new_page()
     self.page.add_init_script(KEYBOARD)
+    self.page.add_init_script(AT_ONCE)
     self.said = [] # (what the page sends)
     self.page.on("websocket", lambda socket: socket.on("framesent", lambda data: self.said.append(str(data))))
     self.page.goto(url)
@@ -94,9 +109,21 @@ class Phone:
   def touch(self, kind, *at):
     self.protocol.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": x, "y": y} for x, y in at]})
 
+  def step(self, method, **change):
+    """A step of Android's keyboard: a key without a name goes down (229), what it changes in the field, the key goes up"""
+    key = {"windowsVirtualKeyCode": 229, "key": "Unidentified"}
+    self.page.evaluate("atOnce(true)")
+    for what, args in (("Input.dispatchKeyEvent", {"type": "rawKeyDown", **key}), (method, change), ("Input.dispatchKeyEvent", {"type": "keyUp", **key})):
+      self.protocol.send(what, args)
+    self.page.evaluate("atOnce(false)")
+
   def compose(self, text):
-    """The keyboard shows a word it composes (Android: each word, until a space): the page has not got it yet"""
-    self.protocol.send("Input.imeSetComposition", {"text": text, "selectionStart": len(text), "selectionEnd": len(text)})
+    """…it shows a word it composes (each word, until a space): the page has not got it yet"""
+    self.step("Input.imeSetComposition", text=text, selectionStart=len(text), selectionEnd=len(text))
+
+  def commit(self, text):
+    """…the word is over: that is in its place"""
+    self.step("Input.insertText", text=text)
 
   def focused(self):
     return self.page.evaluate("(document.activeElement.closest('[data-testid]') || {dataset: {}}).dataset.testid")
@@ -216,8 +243,12 @@ def test_ctrl(phone, check):
   p.compose("c")
   check("Ctrl, then a letter that is only composed: that key with Ctrl, at once", p.sent(n) == ["\x03"] and armed() == "false", p.sent(n))
   p.compose("ls")
-  p.protocol.send("Input.insertText", {"text": "ls"})
-  check("…the next word is a new one", p.sent(n) == ["\x03", "ls"], p.sent(n))
+  p.commit("ls ")
+  check("…the next word is a new one", p.sent(n) == ["\x03", "ls "], p.sent(n))
+  n = len(p.sent())
+  p.key("ctrl")
+  p.compose("w")
+  check("Ctrl and a letter after a word: that key alone, no backspace", p.sent(n) == ["\x17"], p.sent(n))
   n = len(p.sent())
   p.compose("ab")
   p.key("ctrl")

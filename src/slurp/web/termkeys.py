@@ -143,7 +143,10 @@ window.slurpKeys = (() => {
     const id = Number(bar.dataset.term), name = button?.dataset.key;
     if (name === "ctrl") {
       const t = terminal(id);
-      if (t) settle(t);
+      if (t) {
+        settle(t);
+        t.textarea.value = ""; // (all of it is sent; the letter's anew() would empty it, which xterm.js takes for a backspace)
+      }
       arm(id, !armed.has(id));
     }
     if (!(name in CODES)) return; // (Paste, Copy: a click, the clipboard needs one)
