@@ -139,7 +139,8 @@ The tests drive a phone's size and touch screen, not its keyboard, its bars, nor
 changes to the web UI, by hand, on an iPhone (Safari) and on an Android phone (Chrome):
 
 1. A tap into a field does not zoom the page. A dialog's buttons stay above the keyboard, and the field above the
-   buttons, also with the phone held sideways.
+   buttons, also with the phone held sideways. Nothing at the bottom edge lies under the iPhone's home indicator (the
+   line at the bottom of its screen), nor in the window that an icon on the home screen opens.
 2. A tap on a tab's name never closes the tab; its ✕ does.
 3. Names, commands and paths stay as typed: no capital at the start, `--` and quotes are not changed.
 4. A shell: the key bar does not close the keyboard; Ctrl, then a letter; `ls` and Tab with no space before it; backspace
@@ -150,25 +151,28 @@ changes to the web UI, by hand, on an iPhone (Safari) and on an Android phone (C
    with a picture on the clipboard). Going to a shell's subtab does not open the keyboard; a tap into it does.
 6. Paste into a shell, over HTTPS and over Tailscale's plain address. A passphrase in a tab's login. Copy a link's
    password and a job's ids. A Globus folder of a transfer opens its page.
-7. Lock the phone for a minute, then for three: the same page each time, with its subtabs and its shell. For ten: slurp
-   loads anew by itself, still signed in.
+7. Lock the phone for a minute, then for three; go to another app and back; go from the Wi-Fi to the mobile network:
+   the same page each time, with its subtabs and its shell. Lock it for ten minutes: slurp loads anew by itself, still
+   signed in.
 8. Scroll the job list fast, in both directions; open one of a job's files and go back. Read a long file upwards; select
    some of its text, scroll, copy it. Download a file.
 9. With VoiceOver (iPhone) or TalkBack (Android): a row of the job list is read with its name and its state, a button
-   with what it does.
+   with what it does. With the phone's own text size set larger: nothing is cut off or covered. On a tablet with a
+   keyboard, if there is one: it types into a shell, and the key bar stays under it.
 
 With **Open on a phone…** (it changes this machine's `tailscale serve`; it needs `sudo tailscale set --operator=$USER`
 once, and HTTPS certificates switched on in the tailnet's admin console):
 
-10. The camera reads the QR code from the screen and from the terminal, with a light and with a dark theme, also in a
-    terminal of 80x24, where the code has less white around it. The number lets the phone in.
-11. Quit slurp and start it; then restart the computer, and start slurp there: the phone opens slurp without a number
-    each time. So does a tap on slurp's address in a message or a mail.
-12. Lock the phone for three minutes: the same page, with its shell, as over a web link.
-13. Add to Home Screen: the icon opens slurp in a window of its own; the iPhone's asks for a number once before that,
-    Android's does not. A download there, and a link that opens a new tab: does one get back to slurp?
-14. Tailscale off on the phone: *slurp is not reachable*. On again: slurp comes by itself.
-15. **Remove** the phone: *Session ended.* on it at once. A web link and other `tailscale serve` services still work.
+1. The camera reads the QR code from the screen and from the terminal, with a light and with a dark theme, also in a
+   terminal of 80x24, where the code has less white around it. The number lets the phone in. (On the iPhone the Camera
+   app, not the Code Scanner of the Control Centre: its window forgets the phone when it is closed.)
+2. Quit slurp and start it; then restart the computer, and start slurp there: the phone opens slurp without a number
+   each time. So does a tap on slurp's address in a message or a mail.
+3. Lock the phone for three minutes: the same page, with its shell, as over a web link.
+4. Add to Home Screen: the icon opens slurp in a window of its own; the iPhone's asks for a number once before that,
+   Android's does not. A download there, and a link that opens a new tab: does one get back to slurp?
+5. Tailscale off on the phone: *slurp is not reachable*. On again: slurp comes by itself.
+6. **Remove** the phone: *Session ended.* on it at once. A web link and other `tailscale serve` services still work.
 
 ## This site
 
