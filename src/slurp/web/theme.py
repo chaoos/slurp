@@ -220,9 +220,10 @@ body.body--dark .slurp-flow :is(marker path, .arrowheadPath, .arrowMarkerPath) {
 
 /* slurp not reachable: a pill at the bottom, the page dimmed and not clickable until it is back */
 #slurp-down { display: none; position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 9000;
+  width: max-content; max-width: calc(100vw - 24px); /* (else half of the screen at most: two lines on a phone) */
   align-items: center; gap: 6px; font: 600 13px/1.4 system-ui, sans-serif; padding: 4px 12px; border-radius: 999px;
   color: var(--s-err); background: var(--s-err-bg); box-shadow: 0 2px 10px rgba(0, 0, 0, .15); }
-#slurp-down::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor;
+#slurp-down::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor;
   animation: slurp-pulse 1.1s ease-in-out infinite alternate; }
 body.slurp-down #slurp-down { display: inline-flex; }
 body.slurp-down #app { opacity: .55; pointer-events: none; transition: opacity .2s; }

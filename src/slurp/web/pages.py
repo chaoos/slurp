@@ -8,7 +8,7 @@ import json
 
 from ..links.phones import phone_id
 
-# The pill at the top while the page's connection to slurp is down (a second or more: the page is dimmed and takes no
+# The pill at the bottom while the page's connection to slurp is down (a second or more: the page is dimmed and takes no
 # clicks meanwhile), and the toast when it is back (drafts, for Roman's OK)
 DOWN = "slurp not reachable · reconnecting…"
 BACK = "slurp is reachable again"

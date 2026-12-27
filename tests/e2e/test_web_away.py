@@ -189,6 +189,7 @@ def test_a_drop_in_view(way, check):
     await w.open()
     w.road.set("closed")
     check("the connection went: said within seconds, over the dimmed page", await w.until("document.body.classList.contains('slurp-down')", 5))
+    check("…in one line, also on a phone", await w.js("document.getElementById('slurp-down').offsetHeight") < 40)
     await w.picture("dimmed")
     await w.news("renamed")
     w.road.set("open")
