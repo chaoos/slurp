@@ -225,6 +225,7 @@ def test_what_counts_is_in_view(check, monkeypatch):
 def test_in_the_app(check, monkeypatch):
   """60x24, in the app itself, which gives its dialogs a ?: a line above the code wraps by it, the code is in view all the same"""
   from slurp.ui.app import Slurp
+  from slurp.ui.screens.help import ViewHelpScreen
   core = Core()
   monkeypatch.setattr(screens.PhonesScreen, "core", core)
   async def main():
@@ -236,6 +237,10 @@ def test_in_the_app(check, monkeypatch):
       code, body, corner = (app.screen.query_one(name).region for name in ("#ph-qr", "#ph-body", ".help-corner"))
       check("the whole code", code.height == 20 and code.y == body.y and code.bottom == body.bottom, (code, body))
       check("and the ? beside it", corner.y == body.y and corner.x >= body.right, corner)
+      field = app.focused
+      await pilot.press("question_mark")
+      await pilot.pause(0.3)
+      check("the ? key, though the field for the number has the keyboard", field.id == "ph-number" and isinstance(app.screen, ViewHelpScreen), app.screen)
   asyncio.run(main())
 
 
@@ -261,12 +266,12 @@ def test_from_the_menu(check, monkeypatch):
       check("its window; no session holder here", isinstance(app.screen, PhonesScreen) and text(app.screen, "#ph-state") == NO_HOLDER, app.screen)
       window = app.screen
       await pilot.pause(0.3) # (laid out with what it says)
-      for how in ("mouse", "Enter"):
+      for how in ("mouse", "Enter", "?"):
         if how == "mouse":
           await pilot.click(".help-corner")
         else:
-          window.query_one(".help-corner").focus()
-          await pilot.press("enter")
+          window.query_one(".help-corner" if how == "Enter" else "#ph-close").focus()
+          await pilot.press("enter" if how == "Enter" else "question_mark")
         await pilot.pause(0.3)
         check(f"the ? in its corner explains it ({how})", isinstance(app.screen, ViewHelpScreen) and "# Open on a phone" in app.screen.markdown, app.screen)
         if app.screen is not window:

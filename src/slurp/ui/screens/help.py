@@ -132,7 +132,7 @@ def about_facts(app):
   return about.about_facts(view, cluster, app.is_web)
 
 def add_help_button(screen):
-  """The ? in the top right corner of a dialog (modal windows; the windows have theirs in the top bar)"""
+  """The ? in the top right corner of a dialog (modal windows; the windows have theirs in the top bar), and its key"""
   if type(screen).__name__ in NO_HELP_BUTTON or not screen.is_attached or screen.query(".help-corner"):
     return
   container = next((c for c in screen.children if c.display), None)
@@ -141,5 +141,6 @@ def add_help_button(screen):
   try:
     container.mount(Button("?", classes="help-corner", compact=True, tooltip="about this window: what it shows, what it can do, its keys (?)",
                            action="app.view_help"), before=0) # (an action: the dialog's handler of its buttons does not get to stop the press)
+    screen._bindings.bind("question_mark", "app.view_help") # (a dialog has none of the app's keys; in a text field ? is typed)
   except Exception:
     pass

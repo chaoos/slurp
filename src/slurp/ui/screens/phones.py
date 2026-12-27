@@ -13,6 +13,10 @@ from ... import phoneview as PV
 EVERY = 1.5 # seconds between looks at who waits and who is signed in, while the window is open
 
 
+class NumberField(Input):
+  """(it takes digits only: ? opens the help here too)"""
+  BINDINGS = [Binding("question_mark", "app.view_help", show=False, priority=True)]
+
 class PhonesScreen(ModalScreen):
   """The QR code of slurp's address in the tailnet, the number the phone shows, the phones signed in"""
   DEFAULT_CSS = """
@@ -50,7 +54,7 @@ class PhonesScreen(ModalScreen):
         yield Static("", id="ph-without", markup=False)
         yield Static("", id="ph-state", markup=False)
         with Horizontal(id="ph-ask"):
-          yield Input(placeholder=PV.NUMBER, type="integer", max_length=4, id="ph-number", compact=True)
+          yield NumberField(placeholder=PV.NUMBER, type="integer", max_length=4, id="ph-number", compact=True)
           yield Button(PV.NEW_CODE, id="ph-new", compact=True)
           yield Button(PV.COPY_LINK, id="ph-copy", compact=True)
         with Horizontal(id="ph-missing"):
