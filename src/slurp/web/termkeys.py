@@ -4,9 +4,9 @@ here: a bar of keys under the terminal, the next key with Ctrl, a finger that sc
 keyboard leaves of the page, a smaller font, Paste and (in a shell) Copy.
 
 terminal() makes a terminal with all of it, in a frame of its own (.slurp-term: the terminal, the bar under it); focus()
-gives it the keys, which a touch screen does by a tap alone (the keyboard would come up by itself). The bar is there where
-the pointer is a finger, at every width (a tablet too); a mouse sees nothing of this. How it is laid out on a phone:
-web/narrow.py's TERMINALS.
+gives it the keys, which a touch screen does by a tap alone (the keyboard would come up by itself); fitted() is the size
+of one that takes what its place has. The bar is there where the pointer is a finger, at every width (a tablet too); a
+mouse sees nothing of this. How it is laid out on a phone: web/narrow.py's TERMINALS.
 
 It is done in the browser (window.slurpKeys): a key of the bar is a key press for xterm.js, which makes the bytes of it
 (vim's arrows are others than the prompt's), and what is typed goes the same way as from a real keyboard. What is pasted
@@ -16,8 +16,9 @@ value of an element of the page, nor logged."""
 from .narrow import NARROW
 from .theme import TERMINAL_DARK_BG
 
-FONT = 12      # px of a terminal's font on a phone: 52 columns instead of 41 in 390px
-KEYBOARD = 120 # px the page gets lower by at least when a phone's keyboard comes up (more than the browser's own bars)
+FONT = 12       # px of a terminal's font on a phone: 52 columns instead of 41 in 390px
+KEYBOARD = 120  # px the page gets lower by at least when a phone's keyboard comes up (more than the browser's own bars)
+SIZE_WAIT = 2.0 # seconds the browser is waited for to say a terminal's size (then it gets the one it is made for)
 
 # the keys of the bar: two rows of seven, ↑ over ↓ (a wide screen has one row: ONE_ROW); its key, what is on it, its
 # name where that is a sign or short
@@ -64,7 +65,7 @@ CSS = """
 ORDER}
 """.replace("DARK", TERMINAL_DARK_BG).replace("ORDER", "".join(f'  .slurp-keys [data-key="{key}"] {{ order: {i}; }}\n' for i, key in enumerate(ONE_ROW)))
 
-# slurpKeys (dress: also what web/theme.py's and web/shells.py's scripts call):
+# slurpKeys (dressed, fitted: also what web/theme.py's and web/shells.py's scripts call):
 KEYS_JS = """<script>
 window.slurpKeys = (() => {
   const NARROW = matchMedia("%(narrow)s"), FINGER = matchMedia("(pointer: coarse)");
@@ -266,6 +267,34 @@ window.slurpKeys = (() => {
   // (nothing more is typed there: the keyboard goes, what it covers is needed now)
   function rest(id) { if (FINGER.matches) terminal(id)?.blur(); }
 
+  // ---- a terminal in a dialog: as wide as its place, cols at most; where its place has a height of its own (on a phone;
+  // over the keyboard) also as high, else rows. Its size, once its place has one (the same in two frames), then again
+  // whenever that changes (the event "resize" says so)
+  function fit(c, cols, rows) {
+    dress(c);
+    const size = c.fit_addon.proposeDimensions();
+    if (!size || !(size.cols > 0)) return null;
+    const high = NARROW.matches || getComputedStyle(c.$el.parentElement).position === "fixed";
+    c.terminal.resize(Math.min(cols, size.cols), high ? Math.max(4, size.rows) : rows);
+    return [c.terminal.cols, c.terminal.rows];
+  }
+  async function fitted(id, cols, rows) {
+    for (let i = 0, was = ""; i < 100; i++) {
+      const c = component(id), now = c ? c.$el.clientWidth + "x" + (NARROW.matches ? c.$el.clientHeight : "") : "";
+      const size = c && c.$el.clientWidth > 0 && now === was ? fit(c, cols, rows) : null;
+      if (size) {
+        if (!c.terminal.slurpFit) {
+          c.terminal.slurpFit = () => { if (c.$el.clientWidth > 0) fit(c, cols, rows); };
+          c.terminal.slurpPlace = new ResizeObserver(() => requestAnimationFrame(c.terminal.slurpFit));
+          c.terminal.slurpPlace.observe(c.$el);
+        }
+        return size;
+      }
+      was = now;
+      await new Promise(requestAnimationFrame);
+    }
+    return null;
+  }
   NARROW.addEventListener("change", () => {
     for (const host of document.querySelectorAll(HOSTS)) {
       const c = component(host.id.slice(3));
@@ -300,7 +329,7 @@ window.slurpKeys = (() => {
     document.addEventListener("DOMContentLoaded", look);
   }
 
-  return {typed, paste, put, back, dress, focus, rest};
+  return {typed, paste, put, back, dress, focus, rest, fitted};
 })();
 </script>""" % {"narrow": NARROW, "font": FONT, "keyboard": KEYBOARD}
 
@@ -343,6 +372,16 @@ def focus(term):
 def rest(term):
   """What ran in the terminal ended: on a touch screen the keyboard goes (the buttons are under it)"""
   term.client.run_javascript(f"window.slurpKeys.rest({term.id})")
+
+async def fitted(term, cols, rows):
+  """The size of a terminal in its place (at most cols columns; rows, on a phone what its place has), once the page shows
+  it -> (columns, rows); no answer in time: as asked for. It follows its place from then on (its event "resize")"""
+  from ..shells import Pty
+  try:
+    size = await term.client.run_javascript(f"return window.slurpKeys.fitted({term.id}, {cols}, {rows})", timeout=SIZE_WAIT)
+  except Exception: # (TimeoutError; its page went)
+    size = None
+  return (Pty.bounded(*size) if isinstance(size, list) and len(size) == 2 else None) or (cols, rows)
 
 def paste_dialog(term):
   """Paste where the browser does not let the page read the clipboard: a field to paste into. What is in it goes to the

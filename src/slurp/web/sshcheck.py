@@ -17,7 +17,7 @@ from ..shells import Pty
 from .joblist import STYLE_CLASS
 from .help import help_corner
 
-SIZE = (100, 30) # (columns, rows of its terminal)
+SIZE = (100, 30) # (columns, rows of its terminal; fewer columns where its place has no room, on a phone what fits)
 HIDE_CURSOR = "\x1b[?25l" # (the check ended: nothing more is typed there; the terminal's draws no cursor then either; Again's reset shows it)
 
 
@@ -29,7 +29,8 @@ class CheckTerminal:
     from nicegui import ui
     from .hub import when_gone
     self.view, self.client, self.argv = view, view.client, list(check["argv"])
-    self.pty = None
+    self.pty, self.asked = None, 0 # (asked: how often it was to start; the last one counts)
+    self.size = None # (the last one the page said; None: none yet)
     self.over = False # the dialog closed (what a check that ends after it says is dropped)
     self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
     # (persistent: neither a click beside it nor Esc closes it: Esc is the terminal's; the two props say it one by one)
@@ -41,7 +42,8 @@ class CheckTerminal:
         from .tabs import cloudflare_note
         cloudflare_note()
       self.status = ui.label("").props('data-testid="ssh-check-status"')
-      self.term = termkeys.terminal({"cols": SIZE[0], "rows": SIZE[1], "scrollback": 5000}, self.typed).mark("ssh-check-terminal")
+      self.term = termkeys.terminal({"cols": SIZE[0], "rows": SIZE[1], "scrollback": 5000}, self.typed, on_resize=self.resized) \
+        .classes("w-full").mark("ssh-check-terminal")
       with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
         ui.button("Again", on_click=self.again).props("flat no-caps").tooltip(SF.CHECK_AGAIN_TIP)
         ui.button("Close", on_click=self.close, color="primary").props("no-caps").tooltip(SF.web_words(SF.CHECK_CLOSE_TIP))
@@ -58,12 +60,29 @@ class CheckTerminal:
 
   # ---- the check in its terminal
   def start(self):
+    """At the size its terminal has in the page (a prompt written before the terminal gets another loses its middle): asked
+    first, on a phone it is not SIZE"""
+    from nicegui import background_tasks
+    self.asked += 1
+    self.pty = None
+    termkeys.focus(self.term)
+    self.show_status()
+    background_tasks.create(self.start_at_size(self.asked), name="ssh check")
+
+  async def start_at_size(self, asked):
+    size = await termkeys.fitted(self.term, *SIZE)
+    if self.over or self.client.is_deleted or asked != self.asked: # (closed meanwhile, or Again: that one starts it)
+      return
     ptys = self.view.server.shells.ptys # (the web UI's: a command still running when it stops is killed)
     pty = self.pty = Pty(self.argv, lambda data: self.wrote(pty, data), lambda code: self.ended(pty, code))
     ptys.add(pty)
-    pty.start(*SIZE)
-    termkeys.focus(self.term)
-    self.show_status()
+    pty.start(*(self.size or size))
+
+  def resized(self, e):
+    """Its place in the page got another size (a phone turned, its keyboard came)"""
+    self.size = Pty.bounded(e.cols, e.rows) or self.size
+    if self.size is not None and self.pty is not None:
+      self.pty.resize(*self.size)
 
   def wrote(self, pty, data):
     if pty is not self.pty or self.over or self.client.is_deleted:

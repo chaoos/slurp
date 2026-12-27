@@ -1,9 +1,9 @@
 """The page's terminals under a finger in a real browser (web/termkeys.py; Playwright; a finger that moves or rests and a
 keyboard that composes words only in Chromium: they are sent through its protocol): the bytes of each key of the bar, Ctrl for the next key, also with a keyboard
 that composes words, the focus that stays, a finger that scrolls (the lines above, a full-screen program, a program that
-takes the mouse), the terminal over the keyboard (a stub of what a phone's browser says of it), Paste and Copy; with a
-mouse there is nothing of it. On a page of its own (termkeys_page.py); a shell at a phone's size against the lab:
-test_web_shells.py."""
+takes the mouse), the terminal over the keyboard (a stub of what a phone's browser says of it), the size of one in a
+dialog, Paste and Copy; with a mouse there is nothing of it. On a page of its own (termkeys_page.py); a shell at a phone's
+size against the lab: test_web_shells.py."""
 import json
 import os
 import subprocess
@@ -336,6 +336,40 @@ def test_a_tabs_login(phone, check):
   p.page.wait_for_timeout(200)
   at, high = p.login.evaluate(where), p.page.evaluate("document.querySelector('[data-testid=login]').parentElement.offsetHeight")
   check("a low screen: its frame has room there with its keys, what it asks is in sight", at["line"] and at["higher"] and high <= 340, (at, high))
+
+
+def test_a_dialogs_terminal(phone, check):
+  """The SSH check: its command starts at the size its terminal has on the phone (a prompt written before it gets another
+  one loses its middle)"""
+  p = phone()
+  p.page.get_by_role("button", name="Check…").tap()
+  dialog = p.page.get_by_test_id("ssh-check")
+  rows = dialog.locator(".xterm-rows")
+  p.page.wait_for_function("document.querySelector('[data-testid=ssh-check] .xterm-rows')?.textContent.includes('passphrase')", timeout=10000)
+  term = dialog.locator(".slurp-term > :first-child")
+  cols, lines = p.size(term)
+  check("the command has the terminal's size from its start", rows.inner_text().splitlines()[0].strip() == f"size {lines} {cols}" and cols == 52, (rows.inner_text()[:40], cols, lines))
+  p.settled()
+  boxes = """() => { const card = document.querySelector('[data-testid=ssh-check]').getBoundingClientRect();
+    const close = [...document.querySelectorAll('[data-testid=ssh-check] .q-btn')].pop().getBoundingClientRect(); return [card.width, card.height, close.bottom]; }"""
+  for _ in range(30): # (it opens: it grows to its size)
+    box = p.page.evaluate(boxes)
+    if box[:2] == [390, 844]:
+      break
+    p.page.wait_for_timeout(100)
+  check("…the dialog fills the screen, its buttons are on it", box[:2] == [390, 844] and box[2] <= 844, box)
+  term.tap()
+  p.keyboard(400)
+  check("with the keyboard: over it, as a shell", p.page.evaluate("document.activeElement.closest('.slurp-term').getBoundingClientRect().height") == 444)
+  small = p.size(term)
+  p.page.keyboard.type("abc")
+  p.page.keyboard.press("Enter")
+  p.page.wait_for_function("document.querySelector('[data-testid=ssh-check] .xterm-rows').textContent.includes('got abc')", timeout=10000)
+  check("…its command has the size it has there", f"size {small[1]} {small[0]}" in rows.inner_text() and small[0] == cols and small[1] < lines, (rows.inner_text()[:120], small))
+  p.page.wait_for_function("!document.activeElement.closest('.xterm')", timeout=5000)
+  check("the check ended: the keyboard goes, its state and the buttons are to be seen", True)
+  p.keyboard(0)
+  check("…the dialog as before", p.size(term)[1] == lines or abs(p.size(term)[1] - lines) <= 2, (p.size(term), lines))
 
 
 def test_paste_and_copy(phone, check):

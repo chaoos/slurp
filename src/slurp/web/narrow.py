@@ -88,6 +88,12 @@ TERMINALS = """
 .slurp-login > .row > .q-btn { flex-shrink: 0; }
 .q-dialog .q-card .slurp-login { padding: 0; border: 0; box-shadow: none; }
 .q-dialog .slurp-login > :not(.slurp-term) { padding-left: 0; padding-right: 0; }
+/* one in a dialog (the SSH check, a transfer's login): the screen is theirs, the terminal has what the rest leaves */
+.q-dialog__inner--minimized:has(> .q-card > .slurp-term) { padding: 0; }
+.q-dialog .q-dialog__inner--minimized > .q-card:has(> .slurp-term) { width: 100% !important; max-width: 100% !important; flex-wrap: nowrap;
+  height: var(--q-dialog-viewport-height, 100dvh) !important; max-height: none !important; border-radius: 0; overflow-x: hidden; }
+.q-dialog__inner > .q-card > .slurp-term { flex: 1 1 0; min-height: 200px; width: 100vw; max-width: none; margin: 0 calc(50% - 50vw); }
+.q-dialog__inner > .q-card > .slurp-term > :first-child { flex: 1 1 0; min-height: 0; }
 """
 
 # (over Quasar's !important rules: in the layer "theme")

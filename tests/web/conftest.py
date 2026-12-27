@@ -56,6 +56,14 @@ def no_system_tailscale(monkeypatch):
   monkeypatch.setattr(tailscale, "MAC_APP", "/nonexistent/Tailscale")
 
 
+@pytest.fixture(autouse=True)
+def no_script_answers(monkeypatch, keep_modules):
+  """The simulated browser runs no script: a terminal in a dialog is not waited for long to say its size (it has the one
+  it is made for then: web/termkeys.py)"""
+  from slurp.web import termkeys
+  monkeypatch.setattr(termkeys, "SIZE_WAIT", 0.05)
+
+
 @pytest.fixture
 def core():
   return FakeCore(TABS)

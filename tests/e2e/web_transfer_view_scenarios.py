@@ -30,6 +30,8 @@ async def login_dialog(app):
     with client.content:
       terminal = LoginTerminal(types.SimpleNamespace(client=client, server=app.webui.server), "Log in from lab to jedi",
                                "A terminal on lab", ["sh", "-c", ASKS])
+    while terminal.pty is None: # (it starts once the page said how large its terminal is)
+      await asyncio.sleep(0.05)
     write = terminal.pty.write
     terminal.pty.write = lambda data: (got.append(data), write(data))[1]
     made.append(terminal)

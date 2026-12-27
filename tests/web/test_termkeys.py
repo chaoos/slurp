@@ -1,7 +1,9 @@
 """The page's terminals under a finger (web/termkeys.py), as far as they can be seen without a browser: each of the four (a
 shell, a tab's login, the SSH check, a transfer's login) has the bar of keys under it and takes the keys through the page's
 script, none takes the focus by itself but by that script; Paste's dialog, whose text the server never gets; Copy of a
-shell. What a finger does: tests/e2e/test_web_termkeys.py."""
+shell; the check and the transfer's login start at the size their terminal has in the page. What a finger does:
+tests/e2e/test_web_termkeys.py."""
+import asyncio
 import re
 
 import pytest
@@ -144,4 +146,61 @@ def test_the_bar_of_a_dialogs_terminal(check, core, written, monkeypatch, kind):
     check("what is typed goes to its command; it ended: the keyboard goes, the buttons are under it", ok
           and "got yes" in "".join(d for _, d in written if isinstance(d, str)), (scripts, written))
     dialog.close() if kind == "check" else dialog.finish(False)
+  simulate(core, scenario)
+
+@pytest.mark.parametrize("kind", ["check", "login"])
+def test_a_dialogs_terminal_starts_at_its_size(check, core, written, monkeypatch, kind):  # noqa: F811
+  text = lambda: "".join(d for _, d in written if isinstance(d, str))
+  answers = [] # (futures: what the page says of the size)
+  asked = []
+  async def script(term, cols, rows):
+    asked.append((term.id, cols, rows))
+    answers.append(asyncio.get_running_loop().create_future())
+    return await answers[-1]
+  fitted = termkeys.fitted
+  async def scenario(user, server):
+    view = await opened(user, server, core)
+    ptys = server.shells.ptys
+    rows = 30 if kind == "check" else 28
+    # ---- no answer: the size it is made for
+    dialog = dialog_of(kind, view, "stty size; sleep 30")
+    ok = await until(core, lambda: f"{rows} 100" in text(), 5)
+    check("no answer of the page: it starts at the size it is made for", ok, text())
+    dialog.close() if kind == "check" else dialog.finish(False)
+    await until(core, lambda: not ptys, 5)
+    # ---- the answer
+    user.javascript_rules[re.compile(r"return window\.slurpKeys\.fitted\(\d+, 100, \d+\)")] = lambda m: [52, 41]
+    monkeypatch.setattr(termkeys, "SIZE_WAIT", 5)
+    del written[:]
+    dialog = dialog_of(kind, view, "stty size; sleep 1; stty size; sleep 30")
+    ok = await until(core, lambda: "41 52" in text(), 5)
+    check("it starts at the size its terminal has in the page", ok and "100" not in text(), text())
+    emit(dialog.term, "resize", {"cols": 52, "rows": 25})
+    emit(dialog.term, "resize", {"cols": "x", "rows": 7})
+    ok = await until(core, lambda: "25 52" in text(), 5)
+    check("…and follows it (the keyboard came)", ok, text())
+    dialog.close() if kind == "check" else dialog.finish(False)
+    await until(core, lambda: not ptys, 5)
+    # ---- before the answer: Close; Again twice
+    monkeypatch.setattr(termkeys, "fitted", script)
+    del written[:]
+    dialog = dialog_of(kind, view, "echo ran; sleep 30")
+    await until(core, lambda: answers, 3)
+    check("nothing runs before the page said the size", not ptys and asked == [(dialog.term.id, 100, rows)], (ptys, asked))
+    dialog.close() if kind == "check" else dialog.finish(False)
+    answers[0].set_result((52, 41))
+    await asyncio.sleep(0.3)
+    check("closed before that: nothing starts", not ptys and "ran" not in text(), ptys)
+    dialog = dialog_of(kind, view, "echo ran; sleep 30")
+    dialog.again()
+    dialog.again()
+    await until(core, lambda: len(answers) == 4, 3)
+    for a in answers[1:]:
+      a.set_result((52, 41))
+    await until(core, lambda: "ran" in text(), 5)
+    await asyncio.sleep(0.3)
+    check("Again, twice, before that: it runs once", len(ptys) == 1 and text().count("ran") == 1, (ptys, text()))
+    dialog.close() if kind == "check" else dialog.finish(False)
+    monkeypatch.setattr(termkeys, "fitted", fitted)
+    check("…closed: it ends", await until(core, lambda: not ptys, 5), ptys)
   simulate(core, scenario)
