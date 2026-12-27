@@ -9,7 +9,7 @@ browser shows Transfers: its details; the endpoints while their subtab or a wiza
 
 import asyncio
 
-from . import tabmove, theme
+from . import tabmove, theme, viewbox
 from .view import SubtabPanel, end_view
 
 LIST, ENDPOINTS = "list", "endpoints"
@@ -44,7 +44,7 @@ class TransfersPanel(SubtabPanel):
     self.saying = asyncio.Lock()
     self.to_open = None  # a transfer to open once the snapshot has it (just added)
     self.endpoints = None # the EndpointsView (made when first shown)
-    with ui.column().classes("w-full gap-2") as self.box:
+    with ui.column().classes("w-full gap-2 " + viewbox.PANEL) as self.box:
       self.subtabs = ui.tabs(value=LIST, on_change=lambda e: self.show_subtab(e.value)).props("dense inline-label no-caps align=left") \
         .classes("min-w-0 slurp-subnav w-full")
       tabmove.movable(self.subtabs) # (a transfer's subtab moved with the mouse; these two stay first)
@@ -56,9 +56,9 @@ class TransfersPanel(SubtabPanel):
       self.area = ui.column().classes("w-full")
       with self.area:
         self.list = TransferList(self)
-        self.endpoints_box = ui.column().classes("w-full")
+        self.endpoints_box = ui.column().classes("w-full " + viewbox.BOX)
     self.endpoints_box.visible = False
-    self.fixed = {LIST: self.list.box, ENDPOINTS: self.endpoints_box}
+    self.fixed = {LIST: self.list.box.classes(viewbox.BOX), ENDPOINTS: self.endpoints_box}
     self.subscribe(self.changed)
 
   # ---- for its views

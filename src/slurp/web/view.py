@@ -2,7 +2,7 @@
 its panel: the state of its connection, Connect, its login when this browser is to see it, its job list and the
 subtabs this browser opened on it. First in the header, always: the Transfers tab (web/transfers.py: its panel).
 The tabs themselves, their connections and logins, and the transfers are the app's, shared by every view."""
-from . import tabmove, theme
+from . import tabmove, theme, viewbox
 from .toast import toast
 
 TRANSFERS = "transfers" # (the name of the Transfers tab in the header; a cluster tab's: its id)
@@ -46,7 +46,7 @@ class SubtabPanel:
         ui.button(icon="close").props('flat dense round size=xs aria-label="close"').on("click.stop", lambda: self.close_view(name)) \
           .tooltip(self.CLOSE_TIP) # (.stop: the click does not choose the tab it closes)
     with self.area:
-      box = ui.column().classes("w-full")
+      box = ui.column().classes("w-full " + viewbox.BOX)
     return tab, box
 
   def open_view(self, name, make, label=None, icon=None):
@@ -173,7 +173,7 @@ class TabPanel(SubtabPanel):
     self.asked_over = None      # …the login there was then (one before: not the next, it stays hidden)
     self.attached_for = None    # the login of the row the login view was last asked to show (asked once)
     self.init_subtabs()
-    with ui.column().classes("w-full gap-2") as self.box:
+    with ui.column().classes("w-full gap-2 " + viewbox.PANEL) as self.box:
       with ui.row().classes("items-center gap-3") as self.connect_bar:
         self.connect_note = ui.markdown("")
         self.connect_button = ui.button("Connect", on_click=lambda e: self.connect(e)).props("no-caps") # (e: the click, its sender spins)
@@ -211,14 +211,14 @@ class TabPanel(SubtabPanel):
       self.area = ui.column().classes("w-full")
       with self.area:
         from .overview import OverviewView
-        overview_box = ui.column().classes("w-full")
+        overview_box = ui.column().classes("w-full " + viewbox.BOX)
         with overview_box:
           self.overview = OverviewView(self, overview_box)
         self.jobs = JobList(self)
       self.jobs.on_open = self.row_opened
       self.fixed["overview"] = overview_box
       self.fixed_views["overview"] = self.overview
-      self.fixed["jobs"] = self.jobs.box
+      self.fixed["jobs"] = self.jobs.box.classes(viewbox.BOX)
       self.fixed_views["jobs"] = self.jobs # (told when it is shown: a hidden list is not drawn again)
       from .shells import panel_made
       panel_made(self) # (this browser's shells of the tab come into their subtabs: once its page knows its browser tab)

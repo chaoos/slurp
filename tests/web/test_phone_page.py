@@ -6,7 +6,7 @@ import pytest
 pytest.importorskip("nicegui")
 
 from categorykit import opened, until  # noqa: E402
-from slurp.web import narrow, theme  # noqa: E402
+from slurp.web import narrow, theme, viewbox  # noqa: E402
 
 
 def test_the_stylesheet(check):
@@ -53,4 +53,21 @@ def test_what_the_header_has_no_room_for(check, core):
     ok = await until(core, lambda: view.update_entry.visible, 3)
     check("☰: ⬆ slurp <version>, as the header's, while a newer one is known", ok and words(view.update_entry) == "⬆ slurp 99.1" == view.update_button.text,
           (view.update_entry.visible, words(view.update_entry)))
+  simulate(core, scenario)
+
+
+def test_the_views_boxes(check, core):
+  """What web/viewbox.py's script goes by: each view's box, each panel's, by its class (what it does: tests/e2e/test_web_views.py)"""
+  from test_pages import simulate
+  async def scenario(user, server):
+    view = await opened(user, server, core)
+    check("its script is in the page's head", viewbox.JS in theme.head() and ".slurp-view, .slurp-views" in viewbox.JS)
+    with view.area:
+      panel = view.show_cluster(11)
+      panel.open_job("9001")
+      view.show_transfers("endpoints")
+    boxes = {**panel.fixed, **{name: box for name, (_, box, _) in panel.views.items()}, **view.transfers().fixed}
+    check("the boxes of a tab's views, those that stay and one opened, and of Transfers'", len(boxes) == 5 and all(viewbox.BOX in b.classes for b in boxes.values()),
+          {name: b.classes for name, b in boxes.items()})
+    check("the panels' boxes", all(viewbox.PANEL in p.box.classes for p in (panel, view.transfers())))
   simulate(core, scenario)

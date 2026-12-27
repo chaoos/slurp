@@ -76,6 +76,8 @@ pre-commit run --all-files                       # the lint (ruff) and file chec
     - The web UI's tables in a real browser, without the lab (`test_web_tables.py`: at a phone's size and wide, over the
       fake core of `tests/web/`, served by `tables_page.py`): a row's lines on a phone, what a tap reaches, 3000 jobs
       under a finger.
+    - The web UI's views in a real browser, without the lab (`test_web_views.py`: at a phone's size and wide, over the
+      fake core of `tests/web/`, served by `views_page.py`): what is in sight, what scrolls, what a tap reaches.
 - The tests use the installed slurp and stop if it is not this checkout's (another checkout or worktree: install that
   one, or `PYTHONPATH=src`). See `tests/conftest.py` and `tests/e2e/conftest.py`.
 

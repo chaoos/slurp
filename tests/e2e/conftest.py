@@ -18,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # (not at a phone's size: what only a mouse does, pages of their own, a real cluster's; and those that make their own
 # phones)
 NOT_ON_A_PHONE = ("test_web_tabmove", "test_web_shell_background", "test_web_real", "test_web_smoke",
-                  "test_web_phones", "test_web_dialogs", "test_web_tables")
+                  "test_web_phones", "test_web_dialogs", "test_web_tables", "test_web_views")
 
 
 def pytest_collection_modifyitems(config, items):
