@@ -89,8 +89,10 @@ async def flows_drawn(app, browser, page, cases):
     await page_connected(app)
     client = connected_clients(app)[0]
     with client.content, ui.column().classes("w-full").props('data-testid="flow-cases"'): # (as a subtab's box)
-      for _, flow, how in cases:
-        flow_picture(flow, **how)
+      for k, (_, flow, how) in enumerate(cases):
+        picture = flow_picture(flow, **how)
+        if k < len(cases) - 1: # (a phone's, from top to bottom, of the last one only: with twice as many pictures WebKit's
+          picture.narrow.delete() # page stands still so long that slurp takes it for gone)
   async def clear(): # (those drawn before)
     await page.evaluate("() => document.querySelectorAll('[data-testid=\"flow-cases\"]').forEach(e => e.setAttribute('data-testid', 'flow-cases-before'))")
   await browser.run(clear)
