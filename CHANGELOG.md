@@ -36,6 +36,8 @@ version may need the helper of the same version).
     - The click after a tab was dragged counts, and the chosen tab stays in view. The connection has one dot, in its
       colour.
     - A shell no longer stands still after the network changed.
+    - Nothing tapped in a dialog, or typed into a shell, while slurp does not answer is done when it answers again (a
+      **Submit** given up meanwhile was; so was the second of two commands, where the first was lost).
 - Two web links at the machine's name in the tailnet (two HTTPS ports, or one over HTTPS and one plain) no longer get in
   each other's way in one browser.
 - **Long job lists** (thousands of jobs, big arrays) load much faster and ask far less of Slurm:

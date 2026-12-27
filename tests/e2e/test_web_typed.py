@@ -1,13 +1,17 @@
 """What is typed in a browser gets to slurp whole, and what one sees is what a button takes: over a slow way (a phone's data,
 Tailscale through a relay), and over a connection that has died before anyone noticed (a tunnel, a phone between two
 networks). An editor of NiceGUI's says only what changes, by its place in the text: one of these lost, or slurp's older text
-put over what is just being typed, and Save writes a garbled script. In a real browser, over roadkit.py's road."""
+put over what is just being typed, and Save writes a garbled script. And what does something (a tap, a command in a shell)
+while slurp is not reachable is not done later. In a real browser, over roadkit.py's road."""
 import asyncio
+import os
 
 import pytest
 
 pytest.importorskip("nicegui")
 pytest.importorskip("playwright")
+
+from browserkit import PHONE # noqa: E402
 
 SCRIPT = "#!/bin/bash\n#SBATCH --nodes=1\n#SBATCH --mem=8\n#SBATCH --time=00:10:00\nsrun ./app --input a.h5\nsrun ./post --input b.h5\n"
 APP, POST = 4, 5 # (the lines typed at)
@@ -35,7 +39,7 @@ class Editing:
   def __init__(self, w, path):
     self.w, self.path = w, path
 
-  async def open(self):
+  async def open(self, edit=True):
     from nicekit import of_page
     from slurp.web.view import TabPanel
     local_tab(self.w)
@@ -54,8 +58,9 @@ class Editing:
       if await on_web(checked):
         break
       await asyncio.sleep(0.1)
-    await self.press("Edit")
-    await self.w.browser.run(lambda: self.button("Save").wait_for())
+    if edit:
+      await self.press("Edit")
+      await self.w.browser.run(lambda: self.button("Save").wait_for())
     return self
 
   def button(self, name):
@@ -66,13 +71,15 @@ class Editing:
 
   async def at_end_of(self, line):
     await self.w.browser.run(lambda: self.lines.nth(line).click())
-    await self.w.browser.run(lambda: self.keys.press("End"))
+    for _ in range(3): # (on a phone the lines wrap: first to the end of what is in one row)
+      await self.w.browser.run(lambda: self.keys.press("End"))
 
   async def type(self, text, delay=20):
     await self.w.browser.run(lambda: self.keys.type(text, delay=delay))
 
   async def key(self, name):
     await self.w.browser.run(lambda: self.keys.press(name))
+    await asyncio.sleep(0.2) # (CodeMirror waits on Android for what the phone's keyboard makes of Enter)
 
   async def seen(self):
     """The text as the browser shows it"""
@@ -186,7 +193,11 @@ def test_a_field_typed_as_the_network_went(way, check, tmp_path):
     local_tab(w)
     page = await w.open()
     field = page.locator(".q-dialog input")
-    await w.browser.run(lambda: page.get_by_role("button", name="Open a directory…").filter(visible=True).first.click())
+    if PHONE: # (there it is in ⋮)
+      await w.browser.run(lambda: page.get_by_test_id("tab-actions").filter(visible=True).click())
+      await w.browser.run(lambda: page.get_by_test_id("tab-action-directory").filter(visible=True).click())
+    else:
+      await w.browser.run(lambda: page.get_by_role("button", name="Open a directory…").filter(visible=True).first.click())
     await w.browser.run(lambda: field.fill(str(tmp_path / "results")))
     await asyncio.sleep(0.5)
     w.road.set("swallows")
@@ -200,3 +211,96 @@ def test_a_field_typed_as_the_network_went(way, check, tmp_path):
     await w.browser.run(lambda: page.locator(".q-dialog").get_by_role("button", name="Open", exact=True).click())
     check("Open opens that directory", await w.shows("a_file_of_results-new", 10), await w.js("document.body.innerText"))
   way(typed, {"SILENT = 20000": "SILENT = 3000"})
+
+
+# ---- what does something while slurp is not reachable: not done, also not later
+async def not_reachable(w):
+  """The way is cut, and the page says so"""
+  w.road.set("closed")
+  assert await w.until("document.body.classList.contains('slurp-down')", 5)
+
+
+async def tapped(w, button):
+  """The button tapped (clicked) as far as it takes one; then by the keyboard, as one that has the focus"""
+  try:
+    await w.browser.run(lambda: button.click(timeout=1000))
+    return True
+  except Exception: # (Playwright's: something else gets it)
+    return False
+  finally:
+    await w.browser.run(button.focus)
+    await w.browser.run(lambda: w.page.keyboard.press("Enter"))
+
+
+def test_submit_while_slurp_is_not_reachable(way, check, script, tmp_path, monkeypatch):
+  """Tapped, then given up: no job may be submitted when slurp is back, minutes later"""
+  calls, sbatch = tmp_path / "calls", tmp_path / "bin" / "sbatch"
+  sbatch.parent.mkdir()
+  calls.write_text("")
+  sbatch.write_text(f'#!/bin/sh\necho "$@" >> {calls}\necho "Submitted batch job 4711"\n')
+  sbatch.chmod(0o755)
+  monkeypatch.setenv("PATH", f"{sbatch.parent}:{os.environ['PATH']}")
+  submitted = lambda: "job.sh" in calls.read_text()
+  async def submit(w):
+    e = await Editing(w, script).open(edit=False)
+    dialog = e.page.locator(".q-dialog")
+    in_dialog = lambda name: dialog.get_by_role("button", name=name, exact=True)
+    await w.browser.run(lambda: e.page.get_by_role("button", name="Submit…").filter(visible=True).first.click())
+    await w.browser.run(in_dialog("Submit").wait_for)
+    await asyncio.sleep(0.5)
+    await not_reachable(w)
+    check("not reachable: a dialog's button takes no tap, as the page's", not await tapped(w, in_dialog("Submit")))
+    await w.picture("dialog-while-not-reachable")
+    await tapped(w, in_dialog("Cancel"))
+    w.road.set("open")
+    check("back: the same page", await w.until("window.socket.connected", 15) and await w.same())
+    await asyncio.sleep(2)
+    check("nothing was submitted", not submitted(), calls.read_text())
+    await w.browser.run(lambda: in_dialog("Submit").click())
+    for _ in range(50):
+      if submitted():
+        break
+      await asyncio.sleep(0.1)
+    check("now it is", calls.read_text().count("job.sh") == 1, calls.read_text())
+  way(submit)
+
+
+def test_a_shell_while_slurp_is_not_reachable(way, check, tmp_path, monkeypatch):
+  """"cd" typed as the connection dies is lost: what is typed after it must not run where one was before"""
+  from slurp.web import away
+  monkeypatch.setattr(away, "RECONNECT", 5.0)
+  (tmp_path / "old_run").mkdir()
+  (tmp_path / "results.tmp").write_text("the results\n")
+  async def shell(w):
+    from nicegui import background_tasks
+    from nicekit import of_page
+    from slurp.web.shells import open_in
+    from slurp.web.view import TabPanel
+    local_tab(w)
+    page = await w.open()
+    panel = await on_web(lambda: of_page(TabPanel))
+    def opened():
+      with panel.view.client:
+        background_tasks.create(open_in(panel, ["sh", "-c", f"cd {tmp_path}; PS1='$ ' exec bash --norc -i"], "sh"), name="sh")
+    await on_web(opened)
+    term = page.locator(".slurp-term .xterm:visible")
+    prompt = lambda n: f"[...document.querySelectorAll('.slurp-term .xterm-rows > div')].filter(l => l.textContent.trim().startsWith('$')).length >= {n}"
+    check("a shell", await w.until(prompt(1), 10))
+    type_ = lambda text: w.browser.run(lambda: page.keyboard.type(text, delay=20))
+    await w.browser.run(term.click)
+    await type_("pwd\n")
+    await w.until(prompt(2))
+    w.road.set("swallows")
+    await type_("cd old_run\n")
+    check("typed as the connection is gone: the page does not know it yet", await w.js("window.socket.connected"))
+    check("then it does", await w.until("!window.socket.connected", 12))
+    await type_("rm -f *.tmp\n")
+    await w.js("window.dispatchEvent(new Event('resize'))")
+    w.road.set("open")
+    check("back: the same page", await w.until("window.socket.connected", 12) and await w.same())
+    await asyncio.sleep(1.5)
+    check("what was typed after the lost command did not run", (tmp_path / "results.tmp").exists())
+    await type_("touch it_goes_on\n")
+    await asyncio.sleep(1)
+    check("the shell goes on", (tmp_path / "it_goes_on").exists(), await w.js("document.querySelector('.slurp-term .xterm-rows').innerText"))
+  way(shell, {"SILENT = 20000": "SILENT = 3000"})

@@ -10,7 +10,9 @@ from ..links import phoneapp
 from ..links.phones import phone_id
 
 # The pill at the bottom while the page's connection to slurp is down (a second or more: the page is dimmed and takes no
-# clicks meanwhile), and the toast when it is back (drafts, for Roman's OK)
+# clicks meanwhile), and the toast when it is back (drafts, for Roman's OK). Nothing that does something is kept for later
+# either: socket.io would send it when slurp is back, minutes later (a Submit that was given up since; in a shell the second
+# command without the first, which was lost as the connection went). Only what is in a field goes along, and a terminal's size
 DOWN = "slurp not reachable · reconnecting…"
 BACK = "slurp is reachable again"
 
@@ -75,9 +77,19 @@ GONE_SCRIPT = """<script>
       s.on("connect", function () { seen = Date.now(); leaving = false; setTimeout(again, 1000); }); // (what slurp put into one meanwhile is there)
       s.on("disconnect", again);
       var emit = s.emit;
-      s.emit = function (kind, data) { if (kind === "event") said.add(data.id); return emit.apply(this, arguments); };
+      s.emit = function (kind, data) {
+        if (kind === "event") {
+          said.add(data.id);
+          if (!s.connected && !lasts(data)) return s;
+        }
+        return emit.apply(s, arguments);
+      };
     }
     return s;
+  }
+  function lasts(data) { // an event that says how something is, not one that does something
+    var e = mounted_app.elements[data.id], listener = e && e.events.find(function (l) { return l.listener_id === data.listener_id; });
+    return !!listener && /^(update:|(resize|ready|view|virtualScroll|expanded|load)$)/.test(listener.type); // (slurp's logs, lists, HDF5 trees)
   }
   var said = new Set(), before = new Set(); // the elements that said something to slurp since its last ping, and between the two before
   function again() { new Set([...before, ...said]).forEach(say); }
