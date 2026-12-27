@@ -362,7 +362,7 @@ def test_a_page_comes_back_after_a_restart(check):
       ask = lambda head: s.get(base + "/", headers={**head, "NiceGUI-Check": "connect_error"}, allow_redirects=False)
       r = await ask(mine)
       check("its ticket is good: it stays, and tries its socket again", r.status == 204, r.status)
-      h.web_ui_tickets.clear(), h.web_dead.clear()
+      h.web_ui_tickets.clear()
       r = await ask(mine)
       check("its ticket is not known any more: load it anew", (r.status, r.headers.get("Location")) == (303, "/"), r.status)
       await front.command("web_phone_remove", phone=1)

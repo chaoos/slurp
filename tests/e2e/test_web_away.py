@@ -288,3 +288,47 @@ def test_only_time_in_view_counts(way, check):
           and page is w.page)
   way(in_view, {"now - since > 60000": "now - since > 4000"})
 
+
+def test_it_goes_on_asking_whether_its_page_is_there(way, check, monkeypatch):
+  """Asked in the first moment of a drop the answer is yes, and NiceGUI asks no more: a page whose ticket ended after that
+  stayed dimmed for good"""
+  from slurp.links import holder
+  monkeypatch.setattr(holder, "WEB_GRACE", 4.0)
+  async def asks_again(w):
+    await w.open()
+    w.road.set("sockets closed")
+    await w.until("!window.socket.connected")
+    await asyncio.sleep(3)
+    check("NiceGUI asked at once: the page is still there, nothing is loaded", await w.same())
+    check("then its ticket ended: loaded anew by itself", await w.until("window.mark === undefined && window.socket", 15))
+    w.road.set("open")
+    check("…with its address, and it goes on", await w.until("window.socket && window.socket.connected", 15) and await w.js("location.href") == w.url,
+          await w.js("location.href"))
+  way(asks_again, {"LOOK = 15000": "LOOK = 3000"})
+
+
+def test_a_page_left_open_while_slurp_starts_again(way, check):
+  async def started_again(w):
+    await w.open()
+    server, holder = w.front.server, w.front.holder
+    def ended():
+      server.end_link("L1")
+      holder.web_ui_tickets.clear() # (the holder of the slurp before: this one does not know its tickets)
+    await asyncio.to_thread(ended)
+    check("slurp ends: the page says so", await w.shows("Session ended."))
+    await w.js("hide(true)")
+    await asyncio.sleep(1)
+    check("…and stays so while nobody looks at it", await w.same())
+    await w.js("hide(false)")
+    ok = await w.until("window.mark === undefined && window.socket && window.socket.connected", 12)
+    check("in view again, slurp is there with the same link: the page is loaded anew by itself", ok and await w.shows("daint"))
+    await w.js("window.mark = 'this page'")
+    await asyncio.to_thread(server.end_link, "L1")
+    await w.front.command("web_unlink", link="L1")
+    await w.shows("Session ended.")
+    await w.js("hide(true)")
+    await w.js("hide(false)")
+    await asyncio.sleep(1.5)
+    check("…its link ended: it stays as it is, no bare refusal in its place", await w.same() and await w.shows("Session ended."))
+  way(started_again)
+

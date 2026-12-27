@@ -56,7 +56,9 @@ tabs are there, but not the subtabs opened in it, a script's edits that were not
 its shells, unless *Browser shells* in [Options](#options) keeps them for longer.
 
 While slurp does not answer, the page is dimmed and says so (*slurp not reachable · reconnecting…*). Looked at again it
-connects at once. After a minute in view it says what may be wrong, with **Reload**.
+connects at once. After a minute in view it says what may be wrong, with **Reload**. When slurp answers again but has
+not kept the page (it was started again, or the page was away for longer), the page is loaded anew by itself; one that
+says *Session ended.* looks for slurp each time it is shown again.
 
 Nobody looks at a page that is away, so it asks the clusters nothing: its lists, job views, followed files and
 **Watch** go on when it is back, with what is due at once. News that nobody on it asked for (a run that ended, a login

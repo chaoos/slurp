@@ -154,6 +154,12 @@ def test_nicegui_asks_whether_its_page_is_still_there(check, monkeypatch):
       async with s.get(base + f"/?token={token}", headers=probe, allow_redirects=False) as r:
         check("its ticket ended: load the page anew (with its address, so its token; it gets a new ticket)",
               r.status == 303 and r.headers.get("Location") == f"/?token={token}", (r.status, r.headers.get("Location")))
+      async with browser() as before: # (its page was left open while slurp was started again, with the same link)
+        cookie = {"Cookie": f"slurp_web_{front.port}=a-ticket-of-the-holder-before"}
+        async with before.get(base + f"/?token={token}", headers=probe | cookie, allow_redirects=False) as r:
+          check("its ticket is not known here: load the page anew too (it keeps cookies, and its token is good)", r.status == 303, r.status)
+        async with before.get(base + "/?token=wrong", headers=probe | cookie, allow_redirects=False) as r:
+          check("…not with a token that opens nothing", r.status == 403, r.status)
       async with s.get(base + "/?token=wrong", headers=probe, allow_redirects=False) as r:
         check("its token opens nothing (any more): no (it reloads into the refusal)", r.status == 403)
       await front.command("web_app") # (the web UI went away)

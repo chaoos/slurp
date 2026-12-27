@@ -618,7 +618,6 @@ class Holder:
     self.web_ui_version = "" # ... its NiceGUI's version: the paths of its own code (to anyone; others pass nothing)
     self.web_client = None # (an aiohttp session to it)
     self.web_ui_tickets = {} # the web UI: a browser's ticket (its cookie) -> WebTicket
-    self.web_dead = {}       # ... the values of tickets that ended -> when (a page back with one loads anew)
     self.web_sockets = set() # the web UI's sockets passed on: (the browser's websocket, the web UI's, its WebTicket)
     self.web_requests = set() # requests being passed on to the web UI: (their web link, their task)
     self.web_controls = set() # the app's connections for its web commands (web-control)
@@ -1216,7 +1215,7 @@ class Holder:
     self.web = None
     self.web_tickets, self.web_token = {}, "" # (also while the runner ends: nothing opens any more)
     await self.web_ui_set(None)
-    self.web_links, self.web_base, self.web_ui_tickets, self.web_dead, self.web_owner = {}, True, {}, {}, None
+    self.web_links, self.web_base, self.web_ui_tickets, self.web_owner = {}, True, {}, None
     if self.phones is not None:
       self.phones.close()
     self.phones, self.phone_link = None, ""
@@ -1431,7 +1430,6 @@ class Holder:
     for value, t in list(self.web_ui_tickets.items()):
       if t.link == link:
         del self.web_ui_tickets[value]
-        self.web_dead[value] = time.monotonic()
     for l, task in list(self.web_requests):
       if l == link:
         task.cancel()
@@ -1545,10 +1543,6 @@ class Holder:
     for value, t in list(self.web_ui_tickets.items()):
       if not (t.live(now) and self.link_open(t.link)):
         del self.web_ui_tickets[value]
-        self.web_dead[value] = now
-    for value, when in list(self.web_dead.items()):
-      if now - when > 600:
-        del self.web_dead[value]
 
   # ---- the web UI, passed on
   async def web_ui_page(self, request):
@@ -1569,10 +1563,10 @@ class Holder:
       if not await self.web_ui_answers():
         return web.Response(status=503, headers={"Cache-Control": "no-store"}) # (it asks again later)
       presented = cookie_values(request, self.web_cookie(request))
-      if self.web_ticket(request, link) is None and (key or any(v in self.web_dead or v in self.web_ui_tickets for v in presented)):
-        # (its ticket ended, so did its page in the web UI: load it anew; without any ticket, the browser keeps no
-        # cookies for this address: loading again would only repeat. A phone's key says that it does keep them: its page
-        # comes back by itself also when its ticket is not known any more, slurp having started again)
+      if self.web_ticket(request, link) is None and (presented or key):
+        # (its ticket ended, or is one of the holder before this one: so did its page in the web UI: load it anew, the
+        # URL's token is good, or a phone's key. Without any cookie the browser keeps none for this address: loading again
+        # would only repeat)
         return web.Response(status=303, headers={"Location": request.path_qs, "Cache-Control": "no-store"})
       return web.Response(status=204, headers={"Cache-Control": "no-store"})
     if request.method != "GET":

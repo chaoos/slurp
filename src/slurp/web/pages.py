@@ -26,12 +26,15 @@ BACK = "slurp is reachable again"
 # - window.socket, its manager's "ping" and "reconnect_attempt", opts.query.next_message_id (which messages the page has:
 #   NiceGUI says it only at socket.io's own tries, else it loads the page anew), window.nextMessageId;
 # - NiceGUI loads the page anew when one try takes 20 s (timeout): in a network that swallows everything that is an
-#   error page of the browser's in place of this one. So no try has a time limit of socket.io's, but one of this script's.
+#   error page of the browser's in place of this one. So no try has a time limit of socket.io's, but one of this script's;
+# - NiceGUI asks the page's address once whether the page is still there (NiceGUI-Check), and not again until it was
+#   connected. Asked in the first moment of a drop the answer is yes (204); so this script goes on asking.
 GONE_SCRIPT = """<script>
 (function () {
-  var DOWN = %s, BACK = %s, SILENT = 20000;
-  var known = null, seen = 0, tried = 0; // the socket; the last ping of slurp, try to connect
+  var DOWN = %s, BACK = %s, SILENT = 20000, LOOK = 15000;
+  var known = null, seen = 0, tried = 0, looked = 0; // the socket; the last ping of slurp, try to connect, look at the address
   var since = null, back = false, ticked = Date.now(); // down in view since then; the page has just come back; the last tick
+  var leaving = false; // it is loaded anew (once: the browser may have asked about unsaved edits, and the answer was to stay)
   function notice(text, again) {
     var box = document.getElementById("slurp-gone");
     if (!box) {
@@ -60,7 +63,7 @@ GONE_SCRIPT = """<script>
       s.io.timeout(false);
       s.io.on("ping", function () { seen = Date.now(); });
       s.io.on("reconnect_attempt", function () { tried = Date.now(); });
-      s.on("connect", function () { seen = Date.now(); });
+      s.on("connect", function () { seen = Date.now(); leaving = false; });
     }
     return s;
   }
@@ -69,11 +72,22 @@ GONE_SCRIPT = """<script>
     tried = Date.now();
     s.disconnect(); s.connect();
   }
+  function look() { // is the page still there? No (its ticket ended, slurp was started again): loaded anew, by its address
+    if (leaving) return;
+    looked = Date.now();
+    fetch(location.href, {headers: {"NiceGUI-Check": "connect_error"}, redirect: "manual", cache: "no-store"}).then(function (r) {
+      if (!window.slurpEnded && window.socket && window.socket.connected) return;
+      if (r.type === "opaqueredirect" || (!window.slurpEnded && (r.status === 401 || r.status === 403))) {
+        leaving = true; location.reload();
+      }
+    }).catch(function () {});
+  }
   function come() { // in view again, awake, or there is a network
     var s = socket(), now = ticked = Date.now();
     if (hidden()) return;
     since = null;
-    if (window.slurpEnded || !s || (s.connected && now - seen < SILENT)) return;
+    if (window.slurpEnded) { look(); return; } // (it was told; what opens again, e.g. a phone let in, opens again)
+    if (!s || (s.connected && now - seen < SILENT)) return;
     back = true;
     connect(s);
   }
@@ -96,6 +110,7 @@ GONE_SCRIPT = """<script>
     if (since === null) { since = now; return; }
     body.classList.add("slurp-down"); // (down for a second or more: not a blink of the socket)
     if (now - tried > SILENT) connect(s);
+    if (now - since > 5000 && now - looked > LOOK) look();
     if (now - since > 60000) {
       notice(window.slurpGone || "slurp is not reachable from here: its link ended or has a new address, or the connection is down.", true);
     }
