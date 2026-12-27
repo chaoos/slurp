@@ -157,6 +157,26 @@ def test_a_view_comes_back_where_it_was(views, check, phone):
   check("…the job stayed where it was", y() == before, (y(), before))
 
 
+@both_sizes
+def test_the_chosen_tab_is_closed(views, check, phone):
+  """…again and again, by its ✕: the tab chosen next is whole in its row, its ✕ too (what brings it there meets the closed
+  one as well, which is in no row any more: an error in the page, see the fixture views)"""
+  page = views.page(phone)
+  names = [LOG, SCRIPT, "notes.md", "plain.md", "data.h5"]
+  for name in names:
+    views.open(f"file {name}")
+  chosen = page.locator(".slurp-subnav:visible .q-tab--active")
+  for name in reversed(names[1:]):
+    check(f"{name} is the chosen one", name[:12] in chosen.inner_text(), chosen.inner_text())
+    was, close = chosen.get_attribute("id"), chosen.locator(".q-btn")
+    close.tap() if phone else close.click()
+    page.wait_for_function("(id) => !document.getElementById(id)", arg=was)
+    page.wait_for_timeout(300)
+    at = chosen.evaluate("(e) => { const t = e.getBoundingClientRect(), r = e.parentElement.getBoundingClientRect(); return [t.left - r.left, r.right - t.right].map(Math.round); }")
+    check(f"without {name}: the next one is whole in its row", min(at) >= -1, at)
+  check("only the first file is left", LOG[:12] in chosen.inner_text(), chosen.inner_text())
+
+
 # (what is selected in the pager, from a line to another; what is selected now)
 SELECT = """([from, to]) => { const line = (n) => [...document.querySelectorAll('.slurp-pager [data-r]')].find((e) => e.offsetParent && e.dataset.r === String(n)).querySelector('.t').firstChild;
   const s = getSelection(); s.setBaseAndExtent(line(from), 0, line(to), 10); }"""
