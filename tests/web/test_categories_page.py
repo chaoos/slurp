@@ -11,7 +11,7 @@ import pytest
 
 from categorykit import choose, opened, until, with_categories
 from endpointkit import button, dialogs, field, text_of, top
-from nicekit import emit
+from nicekit import back, disconnect, emit
 
 pytest.importorskip("nicegui")
 
@@ -249,6 +249,29 @@ def test_asked_only_while_shown(check, core):
     core.server.push(11, "jobs")
     await settle(core, 0.2)
     check("…it hears the tab no more", len(jobs_asks(core)) == count)
+  simulate(core, scenario)
+
+
+def test_asked_when_its_page_is_back(check, core):
+  """A page that is away (a locked phone) asks the cluster nothing: jobs that come into the category shown meanwhile, by a
+  rule or in the terminal, are asked for once it is back"""
+  from test_pages import simulate
+  _, daint, _ = with_categories(core)
+  async def scenario(user, server):
+    view = await opened(user, server, core)
+    win = await window(core, view)
+    await until(core, lambda: win.asked and not win.fetching, 2)
+    n = len(jobs_asks(core))
+    was = disconnect(user.client)
+    for i in range(3):
+      daint.categories.assign([str(9100 + i)], "CI", {str(9100 + i): f"ci-{i}"})
+      core.server.push(11, "jobs")
+      await until(core, lambda: str(9100 + i) in win.ids(), 2)
+    await until(core, lambda: False, 1.3)
+    check("away: nothing is asked", win.shown and len(jobs_asks(core)) == n, jobs_asks(core)[n:])
+    await back(user.client, was)
+    await until(core, lambda: len(jobs_asks(core)) > n and not win.fetching, 3)
+    check("back: asked, once for all that came", [c[2] for c in jobs_asks(core)[n:]] == [["9100", "9101", "9102"]], jobs_asks(core)[n:])
   simulate(core, scenario)
 
 

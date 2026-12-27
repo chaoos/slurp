@@ -19,6 +19,7 @@ from .. import categoryview as CV
 from .joblist import parts, state_part
 from .help import help_button, help_corner
 from .busy import busy_click
+from .away import away
 
 # where the TUI's texts name its keys or have none, the web's (drafts, for Roman's OK)
 GONE = "the category {} was deleted or moved meanwhile (elsewhere)"
@@ -116,6 +117,7 @@ class CategoriesView:
     self.known = {}            # job id -> [Job] (an array: its tasks), as Slurm reported them
     self.asked = set()         # job ids asked of Slurm (also those it no longer knows)
     self.fetching, self.started = False, 0.0
+    self.waits = False         # jobs came into the category while the page was away: asked when it is back (tick)
     self.loose = {}            # the jobs in no category, {job or array id: [jobs]}
     self.marked = set()        # the job ids marked: Categorize… and Take job out work on them
     self.chosen, self.index = None, 0 # the row chosen, and where it was (gone: the row there)
@@ -278,7 +280,8 @@ class CategoriesView:
     if not self.shown or self.fetching or facts is None or facts["offline"] or self.path == CV.NONE:
       return
     missing = [jid for jid in self.ids() if jid not in self.asked]
-    if missing:
+    self.waits = bool(missing) and away(self.client)
+    if missing and not self.waits:
       self.asks += 1
       self.fetching, self.started = True, time.monotonic()
       self.show_info()
@@ -311,6 +314,8 @@ class CategoriesView:
     self.ask_missing()
 
   def tick(self):
+    if self.waits and not away(self.client):
+      self.ask_missing()
     if self.fetching and self.shown and self.facts is not None:
       self.show_info()
 
