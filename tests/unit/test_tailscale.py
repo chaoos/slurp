@@ -269,7 +269,8 @@ def test_what_the_holder_is_told_of_an_address(check, monkeypatch):
   link = web_link(relay="tailscale://address")
   link.public_host, link.relay_port, link.https = DNS, 41234, False
   webui.link_changed(link)
-  check("its name, its port, plain HTTP", said == [("web_link", {"link": link.id, "expires": link.expires, "host": DNS, "port": 41234, "https": False})], said)
+  check("its name, its port, plain HTTP",
+        said == [("web_link", {"link": link.id, "change": True, "expires": link.expires, "host": DNS, "port": 41234, "https": False})], said)
   webui.app = types.SimpleNamespace(web_links=lambda: [link])
   check("nothing more to tell", webui.links_to_tell() == [])
   link.relay_port = 41235
@@ -279,7 +280,7 @@ def test_what_the_holder_is_told_of_an_address(check, monkeypatch):
   link.public_host, link.relay_port = "a-b-c.trycloudflare.com", 443
   webui.link_changed(link)
   check("Cloudflare: a name of this link alone, at any port",
-        said == [("web_link", {"link": link.id, "expires": link.expires, "host": "a-b-c.trycloudflare.com"})], said)
+        said == [("web_link", {"link": link.id, "change": True, "expires": link.expires, "host": "a-b-c.trycloudflare.com"})], said)
 
 
 def test_a_shell_through_the_tailnet(check, fake):

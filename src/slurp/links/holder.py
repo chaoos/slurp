@@ -53,6 +53,8 @@ from ..cluster.ctty import CTTY
 from ..launch import slurp_command
 from ..private import make_state_dir, private_file, private_log
 from ..resources import icons, logo
+from . import phoneapp, phones
+from .phones import PHONE, phone_id
 
 log = logging.getLogger("slurp.holder")
 
@@ -234,11 +236,14 @@ async def read_frame(reader):
 # the web UI behind the holder (docs/remote/web-access.md)
 
 WEB_DENIED = "slurp: this needs the link's URL, with its token (?token=...)"
-WEB_COMMANDS = ("web_start", "web_stop", "web_app", "web_link", "web_unlink") # (the app's: over its web-control connection)
+WEB_COMMANDS = ("web_start", "web_stop", "web_app", "web_link", "web_unlink", "web_phones", "web_phone_code", "web_phone_number",
+                "web_phone_remove", "web_phone_cut") # (the app's: over its web-control connection)
 WEB_EXPIRY_GRACE = 30.0 # seconds after a web link's end the holder ends it itself, if the app did not (its loop stuck)
 WEB_ISSUE = 300.0 # seconds a browser's web ticket lives until its page's socket opens (its files first, over a slow relay)
 WEB_GRACE = 15.0  # ... and after its last socket closed: a page back within it goes on where it was (the web UI keeps
                   # a page as long, web/server.py RECONNECT); later it is loaded again, with the token of its URL
+PHONE_CUT = 6.0 # seconds a removed phone's pages have to say so, if the app does not have them cut before (web_phone_cut)
+PHONE_BODY_MAX = 4096 # bytes a phone that is not signed in yet may send
 WEB_TICKETS_MAX = 1000
 WEB_MESSAGE_MAX = 2 << 20 # bytes of a websocket message from a browser at most (the web UI's page sends 1 MB at most)
 WEB_BODY_MAX = 1 << 30    # bytes of a request's body (an upload) at most
@@ -255,6 +260,9 @@ UP_DROP = {"connection", "keep-alive", "te", "trailer", "transfer-encoding", "up
            "true-client-ip"}
 DOWN_DROP = {"connection", "keep-alive", "te", "trailer", "transfer-encoding", "upgrade", "proxy-authenticate",
              "content-length", "set-cookie"}
+
+# a phone's key: over HTTPS only (a cookie of plain HTTP goes to every port of the host, also another user's)
+PHONE_COOKIE = "__Host-slurp_phone"
 
 class WebTicket:
   """A browser's ticket to the web UI (its cookie), for one web link: live until its page's socket opens (WEB_ISSUE at
@@ -293,6 +301,19 @@ def host_port(host, https=False):
   """The port in a Host header (none in it: the scheme's own)"""
   tail = host.strip().rsplit("]", 1)[-1]
   return tail.rsplit(":", 1)[1] if ":" in tail else "443" if https else "80"
+
+def other_users(request):
+  """The request comes from a process of another user of this machine, not from tailscaled (root's, a system user's, one's
+  own): it could name any device, and take the places of the phones that wait. Linux only (elsewhere not known: False)"""
+  try:
+    (host, port), (own, own_port) = request.transport.get_extra_info("peername")[:2], request.transport.get_extra_info("sockname")[:2]
+    code = lambda ip, port: f"{int.from_bytes(bytes(map(int, ip.split('.'))), sys.byteorder):08X}:{port:04X}"
+    ends = [code(host, port), code(own, own_port)]
+    with open("/proc/net/tcp") as f:
+      uid = next((int(x[7]) for x in map(str.split, f) if x[1:3] == ends), None)
+  except (OSError, ValueError, TypeError, AttributeError, IndexError):
+    return False
+  return uid is not None and uid >= 1000 and uid != os.getuid()
 
 def private_socket(path):
   """A Unix socket of this user in a directory only this user can enter (the web UI's: what the holder passes on to)"""
@@ -589,6 +610,8 @@ class Holder:
     self.web_token = ""   # web_start's: it opens the pages only until the first web link has a token of its own
     self.web_base = True
     self.web_links = {}   # web link id -> {"token": its own, "host", "port", "https": its address (Cloudflare, Tailscale)}
+    self.phones = None    # the phones signed in (links/phones.py), while the app lets them in
+    self.phone_link = ""  # ... the web link that is their way in: no token opens it, each phone is one of its own (phone-3)
     self.web_tickets = {} # the terminal page: a page load's ticket (its cookie) -> (when it was given (0: its websocket
                           # is open), its web link: "" for web_start's token)
     self.web_ui = None    # the web UI's socket (the app's), while one is registered
@@ -942,7 +965,7 @@ class Holder:
       async with self.web_lock:
         await self.web_stop()
       return {"ok": True}
-    if cmd in ("web_app", "web_link", "web_unlink"):
+    if cmd in WEB_COMMANDS:
       return {"error": "the app sends this over its own connection (web-control)"}
     if cmd == "info":
       self.info = request.get("text", "")
@@ -1047,6 +1070,8 @@ class Holder:
       """/: the web UI, while the app has registered it; else the terminal page"""
       if self.web_client is not None:
         return await self.web_ui_page(request)
+      if "token" not in request.query and self.phones_host(request): # (never the terminal page; it asks again)
+        return web.Response(status=503, text="slurp: the web UI does not answer", headers={"Cache-Control": "no-store"})
       if request.headers.get("NiceGUI-Check"): # (a page of the web UI asks, which is not there now: it asks again)
         if self.token_link(request.query.get("token", "")) is None:
           return web.Response(status=403, text=WEB_DENIED, headers={"Cache-Control": "no-store"})
@@ -1156,6 +1181,8 @@ class Holder:
       127.0.0.1 after it loaded (DNS rebinding), reaches a web link's tunnel in the user's browser"""
       if not request.raw_path.startswith("/"):
         return web.Response(status=400)
+      if request.headers.get("Tailscale-Funnel-Request"): # (Tailscale says so: from the internet, whatever address it names)
+        return web.Response(status=421, text="slurp: not from the internet")
       if not self.allowed_host(request.headers.get("Host", "")):
         return web.Response(status=421, text="slurp: not for this address")
       return await handler(request)
@@ -1163,7 +1190,9 @@ class Holder:
     app = web.Application(middlewares=[guard])
     app.add_routes([web.get("/", index), web.get("/terminal", terminal_page), web.get("/ws", websocket),
                     web.get("/download/{key}", download), web.get("/slurp-icons.ttf", icon_font),
-                    web.get("/fonts/{name}", text_font_file),
+                    web.get("/fonts/{name}", text_font_file), web.get("/phone", self.phone_page),
+                    web.post("/phone/in", self.phone_in), web.post("/phone/wait", self.phone_wait),
+                    web.get(f"/{{name:{phoneapp.NAME}}}", self.phone_app),
                     web.get("/favicon.ico", favicon), web.static("/static", os.path.join(serve_dir, "static"))])
     app.router.add_route("*", "/_nicegui_ws/{tail:.*}", self.web_ui_socket)
     app.router.add_route("*", "/_nicegui/{tail:.*}", self.web_ui_files)
@@ -1184,6 +1213,9 @@ class Holder:
     self.web_tickets, self.web_token = {}, "" # (also while the runner ends: nothing opens any more)
     await self.web_ui_set(None)
     self.web_links, self.web_base, self.web_ui_tickets, self.web_dead, self.web_owner = {}, True, {}, {}, None
+    if self.phones is not None:
+      self.phones.close()
+    self.phones, self.phone_link = None, ""
     for view in [v for v in self.views if v.kind == "web"]:
       view.close(None)
       self.detach(view)
@@ -1216,6 +1248,12 @@ class Holder:
         link = str(request.get("link") or "")                   # Tailscale; "https": false: one of plain HTTP)
         if not link:
           return {"error": "which link?"}
+        if request.get("change") and link not in self.web_links: # (it ended meanwhile: else it would be one again, for good)
+          return {"error": "this web link ended"}
+        if request.get("phones"): # (the phones' way in: no token opens it)
+          why = await self.phones_start(link)
+          if why:
+            return {"error": why}
         entry = self.web_links.setdefault(link, {"token": secrets.token_urlsafe(18), "host": "", "expires": None, "https": True})
         if request.get("host"):
           entry["host"] = host_name(str(request["host"]))
@@ -1230,6 +1268,8 @@ class Holder:
       if cmd == "web_unlink":
         await self.web_unlink(str(request.get("link") or ""))
         return {"ok": True}
+      if cmd in WEB_COMMANDS: # (web_phone…)
+        return await self.phone_command(cmd, request)
     return {"error": f"unknown request {cmd!r}"}
 
   async def web_unlink(self, link):
@@ -1237,7 +1277,143 @@ class Holder:
     if self.web_links.pop(link, None) is None:
       return
     log.info(f"web link {link} ended")
+    if link == self.phone_link: # (the phones stay signed in, for the next time)
+      ended, self.phones, self.phone_link = self.phones, None, ""
+      for p in ended.listed():
+        await self.web_end_of(f"{PHONE}{p['id']}")
+      ended.close()
+    elif self.phones is not None:
+      self.phones.no_codes_of(link)
     await self.web_end_of(link)
+
+  # ---- the phones signed in (links/phones.py)
+  async def phones_start(self, link):
+    """The phones are let in, through this web link -> "" or why not"""
+    if self.phone_link and self.phone_link != link:
+      await self.web_unlink(self.phone_link)
+    if self.phones is None:
+      await asyncio.to_thread(phones.machine) # (a Mac is asked for its id)
+      try:
+        self.phones = phones.Phones()
+      except OSError as e:
+        return str(e)
+    self.phone_link = link
+    self.web_links.setdefault(link, {"token": "", "host": "", "expires": None, "https": True})
+    return ""
+
+  async def phone_command(self, cmd, request):
+    """What the app asks of the phones (its dialog Open on a phone); by: the web link of the page that asks"""
+    if self.phones is None:
+      return {"error": "no phone is let in"}
+    if cmd == "web_phones": # (view: the web link of the terminal page that is the active view: who types in slurp's terminal)
+      code = request.get("code")
+      for phone in filter(None, [self.phones.phone(phone_id(t.link)) for *_, t in self.web_sockets]): # (a page may stay open for days)
+        self.phones.seen(phone)
+      return {"phones": self.phones.listed(), "waiting": self.phones.waiting(), "view": getattr(self.active, "link", None),
+              **({"code": self.phones.code_state(str(code))} if code else {})}
+    by, pid = request.get("by"), request.get("phone")
+    if by and not self.link_open(by):
+      return {"error": "this phone was removed" if phone_id(by) is not None else "this web link ended"}
+    if cmd == "web_phone_code":
+      return self.phones.new_code(by)
+    if cmd == "web_phone_number":
+      try:
+        phone = self.phones.let_in(request.get("number", ""), tuple(request.get("came") or ()))
+      except (phones.Refused, OSError) as e:
+        return {"error": str(e)}
+      log.info(f"phone {phone['id']} signed in")
+      return {"phone": phone["id"], "name": phone["name"]} # (not "id": the app's channel has its own)
+    if not isinstance(pid, int):
+      return {"error": "which phone?"}
+    if cmd == "web_phone_cut":
+      await self.web_end_of(f"{PHONE}{pid}")
+      return {"ok": True}
+    # web_phone_remove: its key is gone at once; its pages say so, then the app has them cut (web_phone_cut), else this does
+    asyncio.get_running_loop().call_later(PHONE_CUT, lambda: asyncio.ensure_future(self.web_end_of(f"{PHONE}{pid}")))
+    try:
+      name = self.phones.remove(pid)
+    except OSError as e:
+      return {"error": str(e)}
+    log.info(f"phone {pid} removed")
+    return {"name": name} if name else {"error": "it is signed out already"}
+
+  def phones_host(self, request):
+    """The request is for the phones' address: its name and its port, over HTTPS (a web link may have another port of the
+    name, or plain HTTP there: nothing of the phones' is there, no key is taken nor given out)"""
+    entry, host = self.web_links.get(self.phone_link) if self.phones is not None else None, request.headers.get("Host", "")
+    return bool(entry and entry["host"] and entry["https"]) and host_name(host) == entry["host"] and host_port(host, True) == str(entry.get("port") or 443)
+
+  def phone_of(self, request):
+    """(at the phones' address) (the phone signed in that asks, its key), (None, "")"""
+    return next(((p, key) for key in cookie_values(request, PHONE_COOKIE) if (p := self.phones.who(key))), (None, ""))
+
+  @staticmethod
+  def keep_phone(response, key):
+    response.set_cookie(PHONE_COOKIE, key, httponly=True, samesite="Strict", secure=True, path="/", max_age=phones.COOKIE_FOR)
+
+  async def phone_page(self, request):
+    """/phone: how a phone is let in (links/phonepage.py)"""
+    from aiohttp import web
+    from .phonepage import PAGE
+    if not self.phones_host(request):
+      return web.Response(status=404)
+    return web.Response(text=PAGE, content_type="text/html", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+                                                                      "X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'"})
+
+  async def phone_app(self, request):
+    """What makes an app of it (links/phoneapp.py)"""
+    from aiohttp import web
+    if not self.phones_host(request):
+      return web.Response(status=404)
+    body, kind = phoneapp.served(request.match_info["name"])
+    return web.Response(body=body, content_type=kind, headers={"Cache-Control": "no-cache"})
+
+  async def phone_asks(self, request):
+    """What a phone that is not signed in sent (JSON); None: not from the page of this very address (a page at another port
+    of the machine's name, or on another machine of the tailnet, is of the same site: its cookies come along), or no such thing"""
+    if not self.phones_host(request) or not self.same_origin(request) or request.content_type != "application/json":
+      return None
+    body = b""
+    async for chunk in request.content.iter_any():
+      body += chunk
+      if len(body) > PHONE_BODY_MAX:
+        return None
+    try:
+      data = json.loads(body)
+    except ValueError:
+      return None
+    return data if isinstance(data, dict) else None
+
+  async def phone_in(self, request):
+    """A phone asks for a number (phones.ask_in)"""
+    data = await self.phone_asks(request) if not other_users(request) else None
+    if data is None or self.phones is None: # (none let in any more, while its body came)
+      return self.phone_answer({"error": "not for this address"}, 403)
+    _, had = self.phone_of(request)
+    if had and "code" not in data: # (signed in: it came by a link on another site, for which a browser keeps the cookie back)
+      return self.phone_answer({"state": "in"})
+    try:
+      return self.phone_answer(self.phones.ask_in(str(data["code"]) if "code" in data else None, request.headers.get("User-Agent", ""), had or None,
+                                                  data.get("touch") is True, data.get("icon") is True,
+                                                  request.headers.get("X-Forwarded-For", ""))) # (as Tailscale says it: the device)
+    except phones.Refused as e:
+      return self.phone_answer({"error": str(e)}, 400)
+
+  async def phone_wait(self, request):
+    """A phone asks whether its number was typed: then this has its key"""
+    data = await self.phone_asks(request)
+    if data is None or self.phones is None:
+      return self.phone_answer({"error": "not for this address"}, 403)
+    state, key = self.phones.fetch(str(data.get("secret") or ""))
+    response = self.phone_answer({"state": state})
+    if key:
+      self.keep_phone(response, key)
+    return response
+
+  @staticmethod
+  def phone_answer(data, status=200):
+    from aiohttp import web
+    return web.json_response(data, status=status, headers={"Cache-Control": "no-store"})
 
   async def web_end_of(self, link):
     """What came in with a web link's token ends: the terminal page's views, the web UI's tickets, sockets and the
@@ -1296,13 +1472,15 @@ class Holder:
       return None
     given = token.encode()
     for link, entry in self.web_links.items():
-      if secrets.compare_digest(given, entry["token"].encode()):
+      if entry["token"] and secrets.compare_digest(given, entry["token"].encode()): # (the phones' way in has none)
         return link
     if self.web_base and self.web_token and secrets.compare_digest(given, self.web_token.encode()):
       return ""
     return None
 
   def link_open(self, link):
+    if (pid := phone_id(link)) is not None:
+      return self.phones is not None and self.phones.there(pid)
     return link in self.web_links or link == "" and self.web_base
 
   def link_host(self, host, https=None):
@@ -1370,19 +1548,25 @@ class Holder:
 
   # ---- the web UI, passed on
   async def web_ui_page(self, request):
-    """The web UI's page (/), or its check of it: the URL's token every time, then the browser's ticket for that link
-    (kept across its tabs and reloads)"""
+    """The web UI's page (/), or its check of it: the URL's token every time (a phone signed in, at the phones' address:
+    its key), then the browser's ticket for that link (kept across its tabs and reloads)"""
     from aiohttp import web
-    link = self.token_link(request.query.get("token", ""))
+    link, key = self.token_link(request.query.get("token", "")), ""
+    if link is None and "token" not in request.query and self.phones_host(request):
+      phone, key = self.phone_of(request)
+      if phone is None: # (not signed in, or removed: how to be let in)
+        return web.Response(status=303, headers={"Location": "/phone", "Cache-Control": "no-store"})
+      link = f"{PHONE}{phone['id']}"
     if link is None:
       return web.Response(status=403, text=WEB_DENIED, headers={"Cache-Control": "no-store"})
     if request.headers.get("NiceGUI-Check"): # the page asks whether it is still there (its socket failed)
       if not await self.web_ui_answers():
         return web.Response(status=503, headers={"Cache-Control": "no-store"}) # (it asks again later)
       presented = cookie_values(request, self.web_cookie(request))
-      if self.web_ticket(request, link) is None and any(v in self.web_dead or v in self.web_ui_tickets for v in presented):
+      if self.web_ticket(request, link) is None and (key or any(v in self.web_dead or v in self.web_ui_tickets for v in presented)):
         # (its ticket ended, so did its page in the web UI: load it anew; without any ticket, the browser keeps no
-        # cookies for this address: loading again would only repeat)
+        # cookies for this address: loading again would only repeat. A phone's key says that it does keep them: its page
+        # comes back by itself also when its ticket is not known any more, slurp having started again)
         return web.Response(status=303, headers={"Location": request.path_qs, "Cache-Control": "no-store"})
       return web.Response(status=204, headers={"Cache-Control": "no-store"})
     if request.method != "GET":
@@ -1398,7 +1582,11 @@ class Holder:
       self.web_ui_tickets[ticket.value] = ticket
     ticket.issued, ticket.socket_seen = time.monotonic(), False # (its page's socket is to come)
     secure = self.https(request)
+    if key:
+      self.phones.seen(phone)
     def page(response):
+      if key: # (anew: the browser keeps it 400 days from now)
+        self.keep_phone(response, key)
       response.set_cookie(self.web_cookie(request), ticket.value, httponly=True, samesite="Strict", secure=secure, path="/")
       response.headers["Cache-Control"] = "no-store"
       response.headers["Referrer-Policy"] = "no-referrer"

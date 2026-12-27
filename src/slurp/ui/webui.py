@@ -341,7 +341,7 @@ class WebUI:
         kw["port"] = link.relay_port
         if not link.https:
           kw["https"] = False # (plain HTTP: its tailnet address)
-    if self.request("web_link", link=link.id, **kw) is not None:
+    if self.request("web_link", link=link.id, change=True, **kw) is not None:
       link.web_expires_sent, link.web_address_sent = kw["expires"], address
 
   def links_to_tell(self):
