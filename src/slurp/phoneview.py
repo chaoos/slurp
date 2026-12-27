@@ -27,8 +27,8 @@ COPIED = "the link for the phone"
 COPY_COMMAND = "copy the command: it is to be run once on the machine slurp runs on"
 COPIED_COMMAND = "the command: run it on the machine slurp runs on"
 ANOTHER = "Another port"
-ANOTHER_SAID = ("The phones must open the new address. An icon on the home screen must be made again; on an iPhone it then asks for a "
-                "number once more.")
+ANOTHER_SAID = ("The phones must open the new address; they stay signed in. An icon on the home screen must be made again; on an iPhone "
+                "it then asks for a number once more.")
 REMOVE = "Remove"
 SIGNED_IN = "Phones signed in"
 NONE_YET = "No phone is signed in."
