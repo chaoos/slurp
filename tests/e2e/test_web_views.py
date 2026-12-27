@@ -395,6 +395,19 @@ def test_a_text_and_a_listing_fill_a_phone(views, check):
   check("…a short list is as high as it is", listing.evaluate(BOX)[3] < 600, listing.evaluate(BOX))
 
 
+def test_a_wheel_scrolls_a_narrow_window(views, check):
+  """A desktop browser's narrow window is laid out as a phone too: its wheel scrolls the page (not in WebKit on Linux, with the rule that keeps a
+  finger from pulling the page down to load it anew)"""
+  rule = "getComputedStyle(document.documentElement).overscrollBehaviorY"
+  check("a phone: pulled down at its top, the page is not loaded anew", views.page().evaluate(rule) == "none")
+  page = views.page(phone=False, viewport={"width": 600, "height": 700})
+  views.open("job 7001")
+  page.mouse.move(300, 400)
+  page.mouse.wheel(0, 300)
+  page.wait_for_timeout(500)
+  check("a narrow window: the wheel scrolls it", page.locator(".slurp-job-bar").count() == 1 and page.evaluate("scrollY") > 200, page.evaluate("scrollY"))
+
+
 def test_a_copy_where_a_page_may_only_during_a_tap(views, check):
   """What a button copies is slurp's answer to the tap: the page begins the copy during the tap (web/clipboard.py)"""
   page = views.page(script=DURING_A_TAP)

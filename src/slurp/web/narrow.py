@@ -21,7 +21,8 @@ FRAME = """
 .nicegui-content { overflow-wrap: anywhere; padding: 8px 10px; }
 .nicegui-content .q-table__container { min-width: 0; max-width: 100%; }
 .q-table, .q-tab, .q-btn { overflow-wrap: normal; }
-html, body { overscroll-behavior-y: none; } /* (pulling down at the top would reload the page) */
+@media (hover: none) { html, body { overscroll-behavior-y: none; } } /* (a finger pulling down at the top would reload the page. Not in a desktop's
+   narrow window: WebKit on Linux does not scroll such a page by the wheel at all) */
 /* the grids of labels and values in one column, a label over its value */
 .nicegui-grid { grid-template-columns: minmax(0, 1fr) !important; }
 .nicegui-grid > .text-weight-bold { margin-top: 6px; }
