@@ -14,7 +14,8 @@ version may need the helper of the same version).
 - **The web UI on a phone**: every view and every dialog fits its screen. The page was up to 583 pixels wide on a screen
   of 390, with buttons beyond its edge. See [On a phone](remote/web-ui.md#on-a-phone).
     - Lists have two lines for each row instead of a row of columns. The buttons of a dialog are always in view. A log or
-      a directory's list fills the screen and is all that scrolls. A finger moves no tab: it swipes their row.
+      a directory's list fills the screen and is all that scrolls. A finger moves no tab: it swipes their row. A path that
+      is too long shows its end, which says which one it is.
     - A terminal has the keys that a phone's keyboard lacks (Esc, Tab, Ctrl, ^C, the arrows), Paste and Copy; a finger
       scrolls it; while the keyboard is there it has all the room that is left.
     - Copy works on an iPhone (Safari lets a page write to the clipboard only during the tap), and a Globus folder of a
@@ -33,17 +34,25 @@ version may need the helper of the same version).
       lines were marked, and **Save** wrote it so. What you type into it, or into a field, as the connection goes is there
       when it is back (the last seconds were lost).
     - What is selected in a file's text stays selected while you scroll and while lines come, and is copied whole.
-    - **Copy the screen** copies what is seen of a shell, also scrolled back (it copied the end of the output).
+    - **Copy the screen** copies what is seen of a shell, also scrolled back (it copied the end of the output), and a line
+      that is wider than the terminal as one line.
     - The transfer wizard's buttons stay in its window when the browser's is low. Quota's table scrolls in its own frame,
       not the whole window.
     - The click after a tab was dragged counts, and the chosen tab stays in view. The connection has one dot, in its
       colour.
     - A shell no longer stands still after the network changed, and has the size of its terminal then.
     - No empty strip is left under every view once a transfer's picture was drawn.
+    - A second browser tab that is closed before it has loaded no longer costs the open page its place in slurp.
     - Nothing tapped in a dialog, or typed into a shell, while slurp does not answer is done when it answers again (a
       **Submit** given up meanwhile was; so was the second of two commands, where the first was lost).
-- Two web links at the machine's name in the tailnet (two HTTPS ports, or one over HTTPS and one plain) no longer get in
-  each other's way in one browser.
+- **Web links**:
+    - Two of them at the machine's name in the tailnet (two HTTPS ports, or one over HTTPS and one plain) no longer get in
+      each other's way in one browser.
+    - Who reaches the port of a link without its token can no longer keep others out: a thousand connections that said
+      nothing did, and filled `holder.log` with 8 MB a second. The web view has 400 at a time (100 on a Mac), and a silent
+      stranger's goes first. Strangers leave nothing in the log any more, and it has an end: at 5 MB it becomes
+      `holder.log.1`, in place of the one before.
+- The `?` key opens the help of a dialog too, as its **?** does (it did nothing there).
 - **Long job lists** (thousands of jobs, big arrays) load much faster and ask far less of Slurm:
     - The batch scripts are no longer loaded with the list (one `scontrol` for each queued job). Those of your own jobs
       are fetched when their row is in sight, once per array, and kept. Until then a queued job shows its `sbatch` line

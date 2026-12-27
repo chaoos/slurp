@@ -143,7 +143,9 @@ changes to the web UI, by hand, on an iPhone (Safari) and on an Android phone (C
 2. A tap on a tab's name never closes the tab; its ✕ does.
 3. Names, commands and paths stay as typed: no capital at the start, `--` and quotes are not changed.
 4. A shell: the key bar does not close the keyboard; Ctrl, then a letter; `ls` and Tab with no space before it; backspace
-   after Enter, after ^C and after a key of the bar; vim (Esc, arrows, `:q`); `less` and the scrollback by finger.
+   after Enter, after ^C and after a key of the bar; vim (Esc, arrows, `:q`); `less` and the scrollback by finger. On
+   Android a word and a space, then Ctrl and `w`: one word goes, no letter more. On the iPhone Tab of the bar, then a word
+   slid or dictated: it comes. **Copy** a path that is longer than the screen is wide: it is one line.
 5. The prompt stays above the keyboard, also after the phone was turned. Going to a shell's subtab does not open the
    keyboard; a tap into it does.
 6. Paste into a shell, over HTTPS and over Tailscale's plain address. A passphrase in a tab's login. Copy a link's
@@ -156,8 +158,8 @@ changes to the web UI, by hand, on an iPhone (Safari) and on an Android phone (C
 With **Open on a phone…** (it changes this machine's `tailscale serve`; it needs `sudo tailscale set --operator=$USER`
 once, and HTTPS certificates switched on in the tailnet's admin console):
 
-9. The camera reads the QR code from the screen and from the terminal, with a light and with a dark theme. The number
-   lets the phone in.
+9. The camera reads the QR code from the screen and from the terminal, with a light and with a dark theme, also in a
+   terminal of 80x24, where the code has less white around it. The number lets the phone in.
 10. Quit slurp and start it, then restart the computer: the phone opens slurp without a number each time.
 11. Add to Home Screen: the icon asks for a number once, then opens slurp in a window of its own. A download there: does
     one get back to slurp?
