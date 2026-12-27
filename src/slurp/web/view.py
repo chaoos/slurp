@@ -2,7 +2,7 @@
 its panel: the state of its connection, Connect, its login when this browser is to see it, its job list and the
 subtabs this browser opened on it. First in the header, always: the Transfers tab (web/transfers.py: its panel).
 The tabs themselves, their connections and logins, and the transfers are the app's, shared by every view."""
-from . import tabmove, theme, viewbox
+from . import away, tabmove, theme, viewbox
 from .toast import toast
 
 TRANSFERS = "transfers" # (the name of the Transfers tab in the header; a cluster tab's: its id)
@@ -482,6 +482,8 @@ class BrowserView:
     tab"""
     from .links import said
     title, message, severity, seconds = data
+    if away.unheard(self.client, severity):
+      return
     said(message, severity, title, seconds) # (clear of the buttons of a link's window, which may be open)
 
   async def look_changed(self):
@@ -499,7 +501,7 @@ class BrowserView:
     whatever it shows; then what the page shows follows (web/options.py)"""
     from .links import said
     from .options import options_changed
-    if data.get("said") and data.get("page") != self.client.id:
+    if data.get("said") and data.get("page") != self.client.id and not away.unheard(self.client, "information"):
       said(data.get("said_web") or data["said"], "information", "Options", 6)
     options_changed(self, data)
 
@@ -511,6 +513,8 @@ class BrowserView:
     if uid != self.shown or self.in_transfers:
       return
     title, message, severity = data
+    if away.unheard(self.client, severity):
+      return
     from .links import SAID # (a link's login or loss is among them: where the links' notifications are, clear of their dialogs' buttons)
     toast(message, caption=title or None, type=self.SEVERITY.get(severity, "info"), multi_line=True, position=SAID)
 
@@ -533,6 +537,8 @@ class BrowserView:
     whatever it shows, titled with the transfer's name"""
     from .cancel import notify
     _tid, name, message, severity, seconds = data
+    if away.unheard(self.client, severity):
+      return
     notify(message, severity, name, seconds)
 
   def transfers(self):

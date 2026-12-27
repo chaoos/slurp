@@ -15,6 +15,7 @@ import time
 from . import theme
 from .. import joblist, transferlist as TL, transferview as TV
 from ..diagnostics import plot_note
+from .away import away
 from .transfers import subtab_of
 from .clipboard import on_copy
 from .help import help_button
@@ -288,7 +289,7 @@ class TransferView:
   def tick(self):
     """Each second while this subtab is the one shown: drawn again (the times in its texts move), the countdown to its
     automatic reload, and the reload when it is due (shared: one that another view made within the time counts)"""
-    if self.box.is_deleted or not self.panel.shows(self.name):
+    if self.box.is_deleted or not self.panel.shows(self.name) or away(self.client):
       return
     self.refresh()
     entry = self.entry()

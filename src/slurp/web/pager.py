@@ -21,6 +21,7 @@ from ..cluster.paths import resolve_path, word_at
 from ..jobnodes import clean
 from ..state import TAIL_BYTES
 from . import files as web_files
+from .away import away
 from .help import help_button
 from .toast import toast
 from .busy import busy_click
@@ -331,7 +332,7 @@ class Pager:
   # ---- following
   def poll(self):
     """Each second, while followed and shown: what was written to the file since (when its end is shown)"""
-    if not self.following or not self.shown() or not web_files.ready(self.panel):
+    if not self.following or not self.shown() or away(self.box.client) or not web_files.ready(self.panel):
       return
     if self.polling or self.reading or self.decoder is None or self.head_only:
       return
@@ -470,8 +471,9 @@ class Pager:
     self.update_status()
 
   def watched(self):
-    if self.shown() and web_files.ready(self.panel) and not self.scheduler.running("rerun"): # (a run that takes longer: the
-      # next one after it; none while the tab does not answer)
+    if (self.shown() and not away(self.box.client) and web_files.ready(self.panel)
+        and not self.scheduler.running("rerun")): # (a run that takes longer: the next one after it; none while the tab
+      # does not answer, or the page is away)
       self.rerun()
 
   def rerun(self):

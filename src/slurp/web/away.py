@@ -1,0 +1,96 @@
+"""A page that is away: it had its connection to slurp and has it no more (a locked phone, another app in front, a
+network that went, a browser tab that was closed). NiceGUI keeps it for a while, and it goes on where it was when it is
+back within that time. Nobody looks at it meanwhile, so:
+
+- its timers ask the cluster nothing: each tick that would looks first (away),
+- quiet news that nobody on this page asked for is dropped (unheard), else all of it appears at once when it is back,
+- a terminal that may show a password prompt ends after a short drop's time (when_away), as when its page went,
+- the time its shells are kept runs from the moment the connection went (web/shells.py).
+
+A page that is being built has no connection yet: it is not away. WebServer.page_opened watches each page, before any
+other handler of its connection is there: so they find it as it is now."""
+
+import asyncio
+import logging
+import time
+
+log = logging.getLogger("slurp.web")
+
+RECONNECT = 15.0 # seconds a short drop of the connection lasts: what ends without its page goes on after it
+NEWS = 60.0 # seconds of quiet news a page that is away still gets: the answer to what was done on it just before (made a
+            # link, closed a tab: said to every page, the one that did it too) may be among them
+
+
+class Presence:
+  """Of one page: since when it is away, and what ends when it stays away"""
+  def __init__(self, client):
+    self.client = client
+    self.since = None # (time.monotonic()) its connection went then; None: it has one, or had none yet
+    self.timer = None # (a handle of the loop) what ends when it stays away, ends then
+    self.ends = {}    # a token -> fn (when_away)
+
+  def left(self):
+    if self.client.has_socket_connection: # (it is back already: the old connection was found dead only now)
+      return
+    if self.since is None:
+      self.since = time.monotonic()
+    self.wait()
+
+  def back(self):
+    self.since = None
+    self.gone()
+
+  def gone(self):
+    if self.timer is not None:
+      self.timer.cancel()
+      self.timer = None
+
+  def wait(self):
+    if self.ends and self.timer is None:
+      self.timer = asyncio.get_running_loop().call_later(RECONNECT, self.stayed)
+
+  def stayed(self):
+    self.timer = None
+    for token in list(self.ends): # (one that ends may take others off)
+      end = self.ends.get(token)
+      if end is not None:
+        try:
+          with self.client:
+            end()
+        except Exception:
+          log.exception("ending what a page that is away had open failed")
+
+
+def watch(client):
+  """(once per page, first) Its connection's coming and going"""
+  presence = client.slurp_presence = Presence(client)
+  client.on_connect(presence.back)
+  client.on_disconnect(presence.left)
+  client.on_delete(presence.gone)
+
+def away_for(client):
+  """The seconds since the page's connection went (0.0: it has one, or had none yet)"""
+  since = getattr(getattr(client, "slurp_presence", None), "since", None)
+  return 0.0 if since is None else time.monotonic() - since
+
+def away(client):
+  """The page had its connection and has it no more: nobody looks at it now; it may come back"""
+  return getattr(getattr(client, "slurp_presence", None), "since", None) is not None
+
+def unheard(client, severity):
+  """News that nobody on this page asked for is not shown: the page is away, and it is no warning and no error"""
+  return severity not in ("warning", "error") and away_for(client) > NEWS
+
+def when_away(client, fn):
+  """fn() (in the page's context) each time the page is away for RECONNECT seconds, until the returned function is
+  called. The page may come back: fn leaves what it shows in a state that can be gone on with, or closed"""
+  presence = getattr(client, "slurp_presence", None)
+  if presence is None: # (a page of a test, not watched)
+    return lambda: None
+  token = object()
+  presence.ends[token] = fn
+  if presence.since is not None: # (opened while it is away: what was asked for just before)
+    presence.wait()
+  def forget():
+    presence.ends.pop(token, None)
+  return forget

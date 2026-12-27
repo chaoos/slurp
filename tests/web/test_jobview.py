@@ -7,7 +7,7 @@ from datetime import datetime
 
 import pytest
 
-from nicekit import emit, of_page
+from nicekit import back, disconnect, emit, of_page
 
 pytest.importorskip("nicegui")
 
@@ -277,6 +277,13 @@ def test_no_reload_while_hidden(check, core, monkeypatch):
     emit(table, "rowClick", [{}, {"key": "9001", "kind": "job"}, 0])
     ok = await until(lambda: len(loads) >= 2, t=4)
     check("shown: it reloads each refresh_seconds", ok, loads)
+    was = disconnect(user.client)
+    await asyncio.sleep(0.3)
+    before = len(loads)
+    await asyncio.sleep(2)
+    check("its page away: no reload", len(loads) == before, (before, loads))
+    await back(user.client, was)
+    check("…it is back: at once", await until(lambda: len(loads) > before, t=2), (before, loads))
     for tabs in user.find(ui.tabs).elements:
       if any(t.label == "Jobs" for t in tabs.default_slot.children):
         tabs.set_value("jobs")

@@ -10,7 +10,7 @@ from datetime import datetime
 
 import pytest
 
-from nicekit import back, disconnect, emit
+from nicekit import back, disconnect, document, emit
 
 pytest.importorskip("nicegui")
 
@@ -343,8 +343,8 @@ def test_a_dead_connection_is_noticed_after_the_new_one(check, core, daint, writ
   async def scenario(user, server):
     page = await user.open("/")
     term = await open_shell(user, server, 1)
-    old, tab_id = list(page._socket_to_document_id), page.tab_id
-    await back(page, tab_id)
+    old, was = list(page._socket_to_document_id), document(page)
+    await back(page, was)
     for sid in old:
       page.handle_disconnect(sid)
     emit(term, "data", "echo still-$((40+2))\r")

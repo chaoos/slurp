@@ -8,6 +8,7 @@ import pytest
 
 pytest.importorskip("nicegui")
 
+from nicekit import back, disconnect  # noqa: E402
 from slurp.cluster import details, remote  # noqa: E402
 from slurp.state import ClusterState  # noqa: E402
 from test_diagnostics import (a_job, buttons, everything, forget, labels, open_job, press, shown,  # noqa: E402
@@ -63,6 +64,13 @@ def test_run_on_the_nodes(check, core, monkeypatch):
     check("Watch: again every 5 s, said", "watching every 5 s" in labels(user) and buttons(user, "Stop watching"))
     ok = await until(lambda: len(runs) >= 3, 8)
     check("…it runs again by itself", ok, runs)
+    was, n = disconnect(user.client), len(runs)
+    panel.views["text 9001 nodes None echo hi"][2].watched() # (its time is up)
+    await asyncio.sleep(0.3)
+    check("…not while its page is away", len(runs) == n, runs[n:])
+    await back(user.client, was)
+    panel.views["text 9001 nodes None echo hi"][2].watched()
+    check("…it is back: again", await until(lambda: len(runs) > n, 3), runs)
     press(user, "Stop watching")
     check("…until it is stopped", "watching every 5 s" not in labels(user) and buttons(user, "Watch"))
     press(user, "Watch")

@@ -18,10 +18,12 @@ import stat
 import threading
 import time
 
+from . import away
+from .away import RECONNECT # seconds NiceGUI keeps a page whose socket dropped: a shorter drop resumes it (the holder keeps the
+                            # browser's ticket as long, holder.WEB_GRACE)
+
 log = logging.getLogger("slurp.web")
 
-RECONNECT = 15.0 # seconds NiceGUI keeps a page whose socket dropped: a shorter drop resumes it (the holder keeps the
-                 # browser's ticket as long, holder.WEB_GRACE)
 SESSION_ENDED = "Session ended."
 
 # A page that ends (its web link ended, the web view stopped, slurp quit) says so and stops reconnecting: else it stays on
@@ -388,6 +390,7 @@ class WebServer:
     through the same one (else the tab loads the page again, through the holder: the token and the ticket again)"""
     link = request.headers.get("x-slurp-link", "")
     self.pages[client.id] = link
+    away.watch(client)
     if not client.has_socket_connection: # (not open in a browser before its socket is there: a GET by curl or a
       self.away.add(client.id)           # prefetch never gets one, and NiceGUI keeps its client for a while)
     def connected():

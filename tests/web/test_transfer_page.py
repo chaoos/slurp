@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from nicekit import emit
+from nicekit import back, disconnect, emit
 from transferkit import shown, text_of, to_transfers, until, view_of, with_tabs
 
 pytest.importorskip("nicegui")
@@ -150,6 +150,11 @@ def test_a_transfer_as_the_terminal_shows_it(check, core):
     view.tick()
     check("…its timer does nothing while it is not the one shown", view.drawn == {} and text_of(view.status) == before)
     panel.open_transfer(t.id)
+    was = disconnect(user.client)
+    view.drawn.clear()
+    view.tick()
+    check("…nor while its page is away", view.drawn == {})
+    await back(user.client, was)
     view.tick()
     check("…shown again: drawn each second, the countdown to its automatic reload", view.drawn != {} and ":" in view.countdown.text,
           view.countdown.text)

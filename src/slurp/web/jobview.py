@@ -9,6 +9,7 @@ from .. import joblist, jobview
 from ..notes import candidates, linked
 from ..cluster import remote
 from ..cluster.paths import job_vars, resolve_path
+from .away import away
 from .joblist import STYLE_CLASS, badge, state_part
 from .help import help_button
 from .toast import toast
@@ -183,7 +184,7 @@ class JobView:
   def tick(self):
     """Each second: the countdown to the automatic reload (counted from this view's last reload), the reload when due;
     the sections' own (the progress' age, the memory watch)"""
-    if not (self.outer.visible and self.panel.box.visible):
+    if not (self.outer.visible and self.panel.box.visible) or away(self.client):
       return
     for section in self.sections:
       section.tick()

@@ -10,6 +10,7 @@ from ..resources import icons
 from ..state import ClusterState
 from ..cluster.jobs import COLLAPSE_MIN, array_task_id, collapse_arrays, fmt_time, progress_for_job
 from . import theme
+from .away import away
 from .busy import busy_click
 from .help import help_button
 from .toast import toast
@@ -318,7 +319,7 @@ class JobList:
   def tick(self):
     """Each second: the countdown (and the refresh when it is due), the load's seconds, whether the list is outdated"""
     cluster = self.cluster()
-    if cluster is None or not self.box.visible or not self.panel.box.visible:
+    if cluster is None or not self.box.visible or not self.panel.box.visible or away(self.client):
       return
     stale = joblist.stale_text(cluster, HINTS)
     self.stale.text = stale or ""

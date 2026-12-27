@@ -15,6 +15,7 @@ from . import theme
 from .. import findings
 from .. import scriptview as sv
 from ..cluster import remote
+from .away import away
 from .files import connection, reachable, ready
 from .findings_list import FindingsList, fix_preview, mark_lines, show_parts
 from .job_actions import answer_of, asking, buttons, command_editor, tell
@@ -257,7 +258,9 @@ class ScriptView:
   def poll(self):
     """Check again when the file changed (e.g. saved in an editor); while editing, said once. One at a time, only while
     the tab answers"""
-    if self.mtime is None or self.polling or not (self.outer.visible and self.panel.box.visible) or not ready(self.panel):
+    if self.mtime is None or self.polling or not (self.outer.visible and self.panel.box.visible):
+      return
+    if away(self.client) or not ready(self.panel):
       return
     path = self.path
     def stat():

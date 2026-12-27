@@ -14,6 +14,7 @@ hidden."""
 from . import theme
 from .. import overviewview as OV
 from ..clusterinfo import HEALTH_STYLES
+from .away import away
 from .help import help_button
 from .busy import busy_click
 
@@ -156,7 +157,7 @@ class OverviewView:
 
   def tick(self):
     """(each second while shown) Drawn (the login this page shows comes and goes); every few seconds asked"""
-    if self.done or self.client.is_deleted:
+    if self.done or self.client.is_deleted or away(self.client):
       return
     self.ticks += 1
     self.draw()

@@ -203,15 +203,21 @@ def emit(element, kind, args):
       handle_event(listener.handler, GenericEventArguments(sender=element, client=element.client, args=args))
 
 
+def document(client):
+  """What a page says of itself at each of its connections: (its id of the browser tab, its own id)"""
+  return client.tab_id, next(iter(client._socket_to_document_id.values()))
+
+
 def disconnect(client):
-  """The page's socket closes (a reload, a closed browser tab, a drop it comes back from) -> its id of the browser tab"""
-  tab_id = client.tab_id
+  """The page's socket closes (a reload, a closed browser tab, a drop it comes back from) -> document(client), for back"""
+  was = document(client)
+  client.page.reconnect_timeout = 300 # (it is kept, as long as a test takes: the simulated server gives a page up after 3 s)
   for sid in list(client._socket_to_document_id):
     client.handle_disconnect(sid)
-  return tab_id
+  return was
 
 
-async def back(client, tab_id, sid="back"):
+async def back(client, was, sid="back"):
   """The page's socket is up again (a new one, as after a drop)"""
-  await client.handle_handshake(sid, tab_id, None, "doc", None)
+  await client.handle_handshake(sid, was[0], None, was[1], None)
   await asyncio.sleep(0.05) # (its handlers are tasks)

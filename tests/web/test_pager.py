@@ -7,7 +7,7 @@ import asyncio
 
 import pytest
 
-from nicekit import emit, of_page
+from nicekit import back, disconnect, emit, of_page
 
 pytest.importorskip("nicegui")
 
@@ -173,6 +173,14 @@ def test_following_a_growing_log(check, core, small, tmp_path):
     panel.show_subtab(f"path {log}")
     ok = await until(lambda: "not shown yet" in p.lines)
     check("…shown again: it comes", ok)
+    was = disconnect(user.client)
+    with open(log, "a") as out:
+      out.write("written while away\n")
+    await asyncio.sleep(2.5)
+    check("not while its page is away (a locked phone)", "written while away" not in p.lines)
+    await back(user.client, was)
+    ok = await until(lambda: "written while away" in p.lines)
+    check("…the page is back: it comes", ok)
     log.write_text("line 000001 anew\n")
     ok = await until(lambda: p.lines[0] == "line 000001 anew" and p.start_pos == 0)
     check("truncated (written anew): read again", ok and p.file_pos == log.stat().st_size, p.lines[:2])

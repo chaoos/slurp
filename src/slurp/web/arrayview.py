@@ -10,6 +10,7 @@ import time
 from . import joblist as joblist_web
 from .clipboard import copy_button
 from . import theme
+from .away import away
 from .help import help_button
 from .. import arrayview, joblist
 from ..cluster import remote
@@ -161,7 +162,7 @@ class ArrayView:
   def tick(self):
     """Each second, while it is shown: the countdown to the automatic reload (counted from this view's last reload),
     the reload when due; the seconds Slurm is asked so far"""
-    if not self.alive() or not (self.outer.visible and self.panel.box.visible):
+    if not self.alive() or not (self.outer.visible and self.panel.box.visible) or away(self.client):
       return
     on, every = joblist.auto_refresh(), joblist.refresh_seconds()
     now = time.time()

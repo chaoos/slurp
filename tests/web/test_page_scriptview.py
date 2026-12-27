@@ -15,7 +15,7 @@ from slurp import scriptview as sv  # noqa: E402
 from slurp.checks import engine as checks  # noqa: E402
 from slurp.cluster import remote  # noqa: E402
 from slurp.state import ClusterState  # noqa: E402
-from nicekit import of_page
+from nicekit import back, disconnect, of_page
 
 SCRIPT = ("#!/bin/bash\n#SBATCH --nodes=1\n#SBATCH --mem=64\n#SBATCH --time=01:00:00\nsrun /bin/true\n"
           "#SBATCH --account=late\n") # (R01 on line 3, S03 on line 6)
@@ -322,6 +322,14 @@ def test_the_poll_one_at_a_time(check, core, fast, monkeypatch, tmp_path):
     n = len(calls)
     stuck.set()
     check("one look at a time while it hangs", ok and n == 1, n)
+    await until(lambda: len(calls) > n + 1)
+    was = disconnect(user.client)
+    await asyncio.sleep(0.3)
+    n = len(calls)
+    await asyncio.sleep(1)
+    check("its page away: it does not look", len(calls) == n, (n, len(calls)))
+    await back(user.client, was)
+    check("…back: it looks again", await until(lambda: len(calls) > n))
   from test_pages import simulate
   simulate(core, scenario)
 

@@ -9,7 +9,7 @@ import os
 
 import pytest
 
-from nicekit import emit
+from nicekit import back, disconnect, emit
 
 pytest.importorskip("nicegui")
 
@@ -139,6 +139,13 @@ def test_the_listing(check, core, local, tree, monkeypatch):
     (tree / "run" / "new.log").write_text("new")
     ok = await until(lambda: "new.log" in names(view), 5)
     check("Follow: listed again every 2 s (a new file shows), said in the status", ok and status(view).endswith(" · following"), status(view))
+    was = disconnect(user.client)
+    (tree / "run" / "newer.log").write_text("newer")
+    await asyncio.sleep(2.4)
+    check("…not while its page is away", "newer.log" not in names(view), names(view))
+    await back(user.client, was)
+    ok = await until(lambda: "newer.log" in names(view), 5)
+    check("…it is back: listed again", ok, names(view))
   from test_pages import simulate
   simulate(core, scenario)
 

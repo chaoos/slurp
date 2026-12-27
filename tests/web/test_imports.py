@@ -15,7 +15,7 @@ sys.meta_path.insert(0, Block())
 
 
 def test_web_imports_no_textual(check):
-  modules = ["slurp.web", "slurp.web.server", "slurp.web.pages", "slurp.web.hub", "slurp.web.workers", "slurp.web.view",
+  modules = ["slurp.web", "slurp.web.server", "slurp.web.away", "slurp.web.pages", "slurp.web.hub", "slurp.web.workers", "slurp.web.view",
              "slurp.web.login", "slurp.web.joblist", "slurp.joblist", "slurp.web.cancel", "slurp.cancel", "slurp.web.arrayview",
              "slurp.arrayview"]
   modules += ["slurp.web.job_checks", "slurp.findings"] # (the Checks of a job)

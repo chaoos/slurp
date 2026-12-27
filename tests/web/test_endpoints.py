@@ -7,7 +7,7 @@ it, the course of its tests), which follows the app and closes with its endpoint
 import pytest
 
 from endpointkit import button, by_testid, choose, click, closed, opened, rclone_here, rows_of, text_of, to_endpoints, top
-from nicekit import emit
+from nicekit import back, disconnect, emit
 from transferkit import texts, to_transfers, until, view_of, with_tabs
 
 pytest.importorskip("nicegui")
@@ -144,6 +144,20 @@ def test_the_list_and_what_acts_on_the_row_chosen(check, core, monkeypatch):
     click(next(b for b in view.box.descendants() if getattr(b, "text", "") == "Reload" or getattr(b, "text", "").endswith("Reload")))
     await until(core, lambda: reloads, 2)
     check("Reload: every endpoint is tested again (the app's reload of all)", reloads == [None], reloads)
+    due = []
+    async def refresh_due(tids=None):
+      due.append(tids)
+    monkeypatch.setattr(core, "transfers_refresh_due", refresh_due)
+    view.shown_at = -10 ** 6 # (its time is up)
+    core.manager.reloaded.clear()
+    was = disconnect(user.client)
+    view.timer.active = False # (its ticks are this test's)
+    view.tick()
+    await until(core, lambda: False, 0.2)
+    check("the automatic reload: not while its page is away", due == [], due)
+    await back(user.client, was)
+    view.tick()
+    check("…it is back: at once", await until(core, lambda: due, 2), due)
     check("nothing of this went to the terminal", core.xfer.notes == [], core.xfer.notes)
     snapshot, sent = repr(core.transfers()), repr(table.rows) + text_of(view.box)
     check("no secret in the snapshot or in the page", AK not in snapshot + sent and SK not in snapshot + sent)

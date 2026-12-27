@@ -12,6 +12,7 @@ import time
 
 from . import theme
 from .clipboard import copy_button
+from .away import away
 from .. import endpointview as EV, joblist
 from .joblist import PARTS_CELL, STYLE_CLASS, parts
 from .transferlist import NAME_CELL
@@ -153,7 +154,7 @@ class EndpointsView:
   def tick(self):
     """Each second while the endpoints are shown: the countdown to the next automatic reload, and the reload when it
     is due (shared with the list of transfers: one that another view made within the time counts)"""
-    if self.box.is_deleted or not self.panel.shows("endpoints"):
+    if self.box.is_deleted or not self.panel.shows("endpoints") or away(self.client):
       return
     on, every, now = joblist.auto_refresh(), joblist.refresh_seconds(), time.time()
     last = max(self.panel.snapshot()["reloaded"], self.shown_at)

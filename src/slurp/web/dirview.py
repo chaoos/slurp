@@ -13,6 +13,7 @@ from . import theme, viewbox
 from .. import files
 from ..cluster import listing as lister, remote
 from ..resources.icons import file_kind
+from .away import away
 from .files import connection, label_of, reachable, ready
 from .joblist import HEADER_CELL, PARTS_CELL, STYLE_CLASS
 from .help import help_button, help_corner
@@ -191,7 +192,7 @@ class DirView:
       return
     if self.typed_at is not None and time.monotonic() - self.typed_at >= SEARCH_PAUSE:
       self.start_search()
-    if (self.following and not self.scanning and ready(self.panel) and self.shown_now()
+    if (self.following and not self.scanning and ready(self.panel) and self.shown_now() and not away(self.box.client)
         and time.monotonic() - self.listed_at >= FOLLOW_EVERY):
       self.list_now()
 

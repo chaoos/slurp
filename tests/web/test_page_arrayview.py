@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from nicekit import emit
+from nicekit import back as came_back, disconnect, emit
 
 pytest.importorskip("nicegui")
 
@@ -260,6 +260,11 @@ def test_cancel_and_reload(check, core, lab):
     made["fail"].clear()
     loads = len(made["loads"])
     view.last_refresh -= 1_000_000 # (its automatic reload is due)
+    was = disconnect(user.client)
+    view.tick()
+    await asyncio.sleep(0.1)
+    check("…not while its page is away", len(made["loads"]) == loads)
+    await came_back(user.client, was)
     view.tick()
     check("the automatic reload when it is due (counted from this view's last one)", await until(lambda: len(made["loads"]) == loads + 1)
           and ":" in view.countdown.text and view.countdown.props.get("icon") == "sym_o_refresh", view.countdown.text)

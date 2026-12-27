@@ -10,6 +10,7 @@ import time
 
 from . import theme
 from .. import joblist, transferlist as TL, transferview as TV
+from .away import away
 from .joblist import HEADER_CELL, PARTS_CELL, icon_parts
 from .help import help_button
 from .toast import toast
@@ -151,7 +152,7 @@ class TransferList:
   def tick(self):
     """Each second while the list is shown: the countdown to the next automatic reload, and the reload when it is due
     (shared: one that another view made within the time counts)"""
-    if self.box.is_deleted or not self.panel.shows("list"):
+    if self.box.is_deleted or not self.panel.shows("list") or away(self.client):
       return
     on, every, now = joblist.auto_refresh(), joblist.refresh_seconds(), time.time()
     last = max(self.panel.snapshot()["reloaded"], self.shown_at)

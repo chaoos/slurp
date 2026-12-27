@@ -48,6 +48,13 @@ slurp's threads log) go to the terminal and to every browser that shows their ta
 run ended: `done`, `failed: …`, `paused`), what a web link says (a login, its relay lost) and what someone did to a
 link (made, extended, a new password, revoked) go to the terminal and to every browser, whatever it shows.
 
+## A page that was away
+
+A page loses its connection to slurp when its computer sleeps, the network changes, or a phone is locked or shows
+another app. Nobody looks at it meanwhile, so it asks the clusters nothing: its lists, job views, followed files and
+**Watch** go on when it is back, with what is due at once. News that nobody on it asked for (a run that ended, a login
+through a link) is left out once it was away for a minute; warnings and errors are shown when it is back.
+
 ## The ☰ menu
 
 **☰ Menu**, first in the header as the terminal's, has what the web UI has of the terminal's menu, in its order:
