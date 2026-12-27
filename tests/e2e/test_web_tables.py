@@ -325,3 +325,49 @@ def test_what_comes_later_moves_nothing(tables, check):
   check("…they are asked for, those of the rows in sight", int(get("asked")) > asked)
   check("…no row became higher, none moved", early["heights"] == late["heights"] and early["seen"] == late["seen"] and early["at"] == late["at"],
         (early["heights"], late["heights"], early["at"], late["at"]))
+
+
+def test_transfers_and_endpoints(tables, check):
+  page = tables.page()
+  tables.transfers("All transfers")
+  tables.settled()
+  help_at_the_right = lambda: page.locator("[data-testid^='help-']:visible").first.evaluate("e => innerWidth - e.getBoundingClientRect().right") < 30
+  check("the bar over them: its ? at the right edge", help_at_the_right())
+  first, other = "results of the ensemble 0", "results of the ensemble 2"
+  cell = lambda column: tables.cell(other, column)
+  check("a transfer: its two ends each on a line of its own, with the column's name", [cell(c).evaluate("e => getComputedStyle(e, '::before').content.replace(/[\"' ]/g, '')")
+        for c in ("From", "To")] == ["From", "To"] and cell("To").bounding_box()["y"] > cell("From").bounding_box()["y"] + 12 and tables.wider() <= 0)
+  chosen = lambda title: "selected" in (tables.row(title).get_attribute("class") or "")
+  cell("From").tap()
+  page.wait_for_function("e => e.classList.contains('selected')", arg=tables.row(other).element_handle())
+  check("a tap on the line under the name chooses the row (a touch screen gives one near a link to the link)", not chosen(first))
+  link = tables.row(other).get_by_role("link")
+  box = link.bounding_box()
+  check("the name is a link, up to the row's edge", box["height"] >= 28 and box["y"] <= tables.row(other).bounding_box()["y"] + 1, box)
+  link.tap(position={"x": 20, "y": 2})
+  page.get_by_text("show all …").filter(visible=True).first.tap()
+  page.get_by_test_id("runs-title").filter(visible=True).wait_for()
+  check("…that opens it, with its runs: each number with its column's name, what went wrong on a line of its own", tables.row("2").evaluate(
+        "e => [...e.children].filter((td) => td.offsetParent && td.classList.contains('slurp-row-label')).length") == 8
+        and tables.cell("2", "Message").bounding_box()["y"] > tables.cell("2", "Job / host").bounding_box()["y"] + 12 and tables.wider() <= 0)
+  back, title = page.get_by_role("button", name="← Back").filter(visible=True).bounding_box(), page.get_by_test_id("runs-title").bounding_box()
+  check("…← Back and ? in one line, under them what it is", help_at_the_right() and title["y"] >= back["y"] + back["height"] - 1
+        and abs(page.locator("[data-testid^='help-']:visible").first.bounding_box()["y"] - back["y"]) < 6, (back, title))
+  tables.transfers("Endpoints")
+  tables.settled()
+  check("the endpoints' bar: its ? at the right edge", help_at_the_right())
+  tables.cell("bucket 3", "Kind").tap()
+  page.wait_for_function("e => e.classList.contains('selected')", arg=tables.row("bucket 3").element_handle())
+  check("an endpoint: a tap under its name chooses it", tables.wider() <= 0 and page.locator(".q-dialog:visible").count() == 0)
+
+
+def test_the_jobs_of_a_category(tables, check):
+  page = tables.page()
+  tables.menu("categories")
+  jobs = page.get_by_test_id("categories-jobs")
+  jobs.locator("tbody tr").nth(4).wait_for(state="attached")
+  high = jobs.locator(".q-table__middle").evaluate("e => e.clientHeight / innerHeight")
+  check("the table leaves the tree over it in reach: at most 60 % of the screen", 0.3 < high <= 0.6, high)
+  labels = jobs.locator("tbody.q-virtual-scroll__content tr").first.evaluate("e => [...e.children].filter((td) => td.classList.contains('slurp-row-label') && td.textContent).map((td) => getComputedStyle(td, '::before').content.replace(/[\"']/g, '').trim())")
+  check("a job's numbers have their columns' names", {"Nodes", "Elapsed", "Node h", "Submit"} <= set(labels), labels)
+  check("a category in the tree has a finger's height", page.locator(".q-tree__node-header:visible").first.bounding_box()["height"] >= 40)

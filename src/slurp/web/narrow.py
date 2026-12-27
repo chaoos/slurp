@@ -151,6 +151,7 @@ DIALOGS_LAYERED = """
 # a rule of one class of a cell wins over the general one)
 TABLES = """
 .slurp-rows .q-table__middle { max-height: calc(100dvh - 100px) !important; overflow-x: hidden; }
+[data-testid="categories-jobs"] .q-table__middle { max-height: 60dvh !important; } /* (under its tree) */
 .slurp-rows :is(.q-table, thead, tbody) { display: block; width: 100%; }
 .slurp-rows .q-virtual-scroll__padding :is(tr, td) { display: block; }
 .slurp-rows thead tr:not(.q-table__progress) { display: flex; height: 40px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--s-line); }
@@ -185,6 +186,10 @@ TABLES = """
 .slurp-rows td > .q-linear-progress { width: 100% !important; }
 /* (a value that says little by itself: its column's header before it) */
 .slurp-rows td.slurp-row-label::before { content: var(--label) " "; position: static; background: none; color: var(--s-muted); font-size: 11.5px; }
+/* (a title that is a link, where a tap beside it chooses the row: it reaches up to the row's edge, not down: a touch
+   screen gives a tap up to 10px beside a link to the link, so the line under it would be the link's too) */
+.slurp-rows tbody > tr > td.slurp-row-title:has(> [role="link"]) { padding: 10px 0 2px; margin: -10px 0 -2px; }
+.slurp-rows .slurp-row-title > [role="link"] { padding: 10px 0 2px; }
 /* the marks' column: a finger's size, over the row's height */
 .slurp-rows tbody > tr:has(> :is(.q-table--col-auto-width, .slurp-row-mark)) { padding-left: 46px; }
 .slurp-rows tbody > tr > td:is(.q-table--col-auto-width:first-child, .slurp-row-mark) { display: flex; align-items: center; justify-content: center; position: absolute; inset: 0 auto 0 0; width: 44px; }
@@ -207,6 +212,12 @@ TABLES = """
 .slurp-controls > [data-testid^="help-"] { margin-left: auto; }
 .slurp-controls + .nicegui-row > :empty { display: none; }
 
+/* a bar of controls (over the transfers, their runs, the endpoints), its ? at the right; slurp-under: one under the others */
+.slurp-bar { flex-wrap: wrap !important; gap: 4px; }
+.slurp-bar > [data-testid^="help-"] { margin-left: auto; }
+.slurp-bar > .slurp-under { flex: 1 1 100%; order: 1; }
+
+.q-tree__node-header { min-height: 40px; }
 """
 
 # (over Quasar's !important rules, and slurp's own of that layer)

@@ -25,19 +25,20 @@ class RunsView:
     self.hint = RUNS_HINT
     with box:
       with ui.column().classes("w-full gap-1") as self.list_box:
-        with ui.row().classes("items-center gap-2 w-full"):
+        with ui.row().classes("items-center gap-2 w-full slurp-bar"):
           ui.button("← Back", on_click=lambda: owner.show_mode("details")).props("no-caps dense flat").tooltip("back to the transfer")
-          self.title = ui.element("div").props('data-testid="runs-title"')
+          self.title = ui.element("div").classes("slurp-under").props('data-testid="runs-title"')
           help_button("TransferRunsScreen")
-        self.table = ui.table(columns=[{"name": key, "label": label, "field": key, "align": "left"} for key, label in TV.RUN_COLUMNS],
-                              rows=[], row_key="key", pagination={"rowsPerPage": 0}).props("flat dense hide-bottom").classes("w-full cursor-pointer")
+        columns = [{"name": key, "label": label, "field": key, "align": "left"} for key, label in TV.RUN_COLUMNS]
+        self.table = ui.table(columns=theme.row_classes(columns, "n", "result", last=("message",), labels=("started", "ended", "took", "bytes", "files", "rate", "how", "where")),
+                              rows=[], row_key="key", pagination={"rowsPerPage": 0}).props("flat dense hide-bottom").classes("w-full cursor-pointer slurp-rows")
         theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
         self.table.add_slot("body-cell-result", RESULT_CELL)
         self.table.on("rowClick", lambda e: self.open_run(e.args[1]["key"]) if len(e.args) > 1 and e.args[1] else None, [[], ["key"], None])
       with ui.column().classes("w-full gap-1") as self.run_box:
-        with ui.row().classes("items-center gap-2 w-full"):
+        with ui.row().classes("items-center gap-2 w-full slurp-bar"):
           ui.button("← Back", on_click=lambda: owner.show_mode("runs")).props("no-caps dense flat").tooltip("back to its runs")
-          self.head = ui.element("div").props('data-testid="run-head"')
+          self.head = ui.element("div").classes("slurp-under").props('data-testid="run-head"')
           help_button("TransferRunScreen")
         with ui.row():
           self.job = ui.button("Its job", icon=theme.icon("jobs"), on_click=busy_click(self.open_job)).props("no-caps dense outline").classes("q-px-sm") \

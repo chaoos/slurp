@@ -123,7 +123,7 @@ async def t_web_wizard(app, pilot):
     check("…the terminal stayed where it was", app.cluster is shown and not app.in_transfers)
     if t is not None:
       await browser.run(lambda: page.get_by_role("tab", name="All transfers").click())
-      await browser.run(lambda: page.get_by_role("row").filter(has_text="from the browser").filter(visible=True).first.click())
+      await browser.run(lambda: page.get_by_role("row").filter(has_text="from the browser").filter(visible=True).first.locator("td").nth(2).click()) # (From: the name is a link)
       await browser.run(lambda: page.get_by_role("button", name="Run now").filter(visible=True).click())
       check("Run now: it copies what the wizard set up", await until(pilot, lambda: t.state == "done", 90) and same_tree(src, os.path.join(dst, "src")),
             (t.state, t.message))

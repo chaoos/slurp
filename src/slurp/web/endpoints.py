@@ -70,14 +70,14 @@ class EndpointsView:
     self.shown_at = time.time()
     self.reloading = False
     with box, ui.column().classes("w-full gap-1") as self.box:
-      with ui.row().classes("items-center gap-2 w-full"):
+      with ui.row().classes("items-center gap-2 w-full slurp-bar"):
         ui.button("New endpoint…", icon=theme.icon("new_script"), on_click=busy_click(self.new), color="primary").props("no-caps dense").classes("q-px-sm")
         ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense outline").classes("q-px-sm").tooltip(EV.TIPS["reload"])
         ui.space()
         self.countdown = ui.button("", icon=theme.icon("reload"), on_click=busy_click(self.toggle_auto_refresh)).props("flat dense no-caps").classes("slurp-countdown") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
         help_button("EndpointsScreen")
-      with ui.row().classes("items-center gap-2 w-full") as self.actions: # (what acts on the row chosen)
+      with ui.row().classes("items-center gap-2 w-full slurp-bar") as self.actions: # (what acts on the row chosen)
         flat = "no-caps dense flat"
         self.buttons = {
           "open": ui.button("Open", on_click=lambda: self.open(self.row.id)).props(flat).tooltip("its window (also: a click on its name)"),
@@ -89,8 +89,9 @@ class EndpointsView:
           "delete": ui.button("Delete", icon=theme.icon("cancel_job"), on_click=busy_click(self.delete), color="negative").props(flat),
         }
       columns = [{"name": key, "label": label, "field": key, "align": "left"} for key, label in EV.COLUMNS]
-      self.table = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
-        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 280px)"')
+      self.table = ui.table(columns=theme.row_classes(columns, "name", "state"), rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
+        .classes("w-full slurp-rows").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 280px)"')
+      theme.row_height(self.table, 62)
       theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
       self.note = ui.element("div").classes("q-px-sm").props('data-testid="endpoints-note"')
       self.timer = ui.timer(1.0, self.tick)

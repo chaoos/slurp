@@ -162,10 +162,12 @@ class CategoriesView:
           with ui.row().classes("items-center gap-2"):
             self.hide = ui.button(CV.BUTTONS["hide"][0], on_click=busy_click(self.hide_pressed)).props(flat).tooltip(CV.tip("hide", web=True))
           columns = [{"name": key, "label": label, "field": key, "align": "left", "sel": None} for key, label in CV.COLUMNS]
+          columns = theme.row_classes(columns, "name", "state", last=("cancelled",), labels=("nodes", "elapsed", "node_h", "gpu_h", "submit", "end"))
           self.table = ui.table(columns=columns, rows=[], row_key="key", selection="multiple", pagination={"rowsPerPage": 0},
                                 on_select=lambda e: self.marks_changed()) \
-            .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 360px)" '
-                                     'data-testid="categories-jobs"')
+            .classes("w-full slurp-rows").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 360px)" '
+                                                'data-testid="categories-jobs"')
+          theme.row_height(self.table, 84)
           theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
           self.table.add_slot("body-cell", TEXT_CELL)
           for key in PARTS_KEYS:

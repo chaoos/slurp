@@ -54,7 +54,7 @@ class TransferList:
     self.shown_at = time.time()
     self.reloading = False
     with ui.column().classes("w-full gap-1") as self.box:
-      with ui.row().classes("items-center gap-2 w-full"):
+      with ui.row().classes("items-center gap-2 w-full slurp-bar"):
         ui.button("New transfer", icon=theme.icon("new_script"), on_click=busy_click(self.new_transfer), color="primary").props("no-caps dense").classes("q-px-sm") \
           .tooltip("set up a transfer")
         ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense outline").classes("q-px-sm") \
@@ -64,7 +64,7 @@ class TransferList:
         self.countdown = ui.button("", icon=theme.icon("reload"), on_click=busy_click(self.toggle_auto_refresh)).props("flat dense no-caps").classes("slurp-countdown") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
         help_button("TransfersScreen")
-      with ui.row().classes("items-center gap-2 w-full") as self.actions: # (what acts on the row chosen)
+      with ui.row().classes("items-center gap-2 w-full slurp-bar") as self.actions: # (what acts on the row chosen)
         self.open_button = ui.button("Open", on_click=lambda: self.open(self.chosen)).props("no-caps dense flat") \
           .tooltip("its details, in a subtab (also: a click on its name)")
         self.pause_button = ui.button("Pause", icon=theme.icon("suspended"), on_click=busy_click(self.pause), color="warning").props("no-caps dense flat") \
@@ -76,7 +76,8 @@ class TransferList:
         self.delete_button = ui.button("Delete", icon=theme.icon("cancel_job"), on_click=busy_click(self.delete), color="negative").props("no-caps dense flat") \
           .tooltip("its settings and history (not the files)")
       self.table = ui.table(columns=[], rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
-        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 280px)"')
+        .classes("w-full slurp-rows").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 280px)"')
+      theme.row_height(self.table, 105)
       self.note = ui.element("div").classes("q-px-sm").props('data-testid="transfers-note"') # (two lines of text)
       self.timer = ui.timer(1.0, self.tick, active=False) # (only while the list is the one shown: active())
     for key in ("from", "to", "state"):
@@ -124,6 +125,7 @@ class TransferList:
     transfers = self.transfers()
     rows = browser_rows(TL.list_rows(transfers, lambda t: snapshot["transfers"][t.id]["ends"], self.sort))
     columns = [{"name": key, "label": TL.header_label(key, label, *self.sort), "field": key, "align": "left"} for key, label in TL.COLUMNS]
+    columns = theme.row_classes(columns, "name", "state", lines=("from", "to"), labels=("from", "to"))
     if columns != self.shown_columns: # (sent to the browser only when they changed)
       self.table.columns = self.shown_columns = columns
     if rows != self.shown_rows:
