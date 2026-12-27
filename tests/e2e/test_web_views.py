@@ -161,6 +161,8 @@ def test_a_view_comes_back_where_it_was(views, check, phone):
 SELECT = """([from, to]) => { const line = (n) => [...document.querySelectorAll('.slurp-pager [data-r]')].find((e) => e.offsetParent && e.dataset.r === String(n)).querySelector('.t').firstChild;
   const s = getSelection(); s.setBaseAndExtent(line(from), 0, line(to), 10); }"""
 SELECTED = "getSelection().toString()"
+# (scrolled by so many lines, and the browser said so to the pager: WebKit does half a second later)
+SCROLL = "(e, rows) => new Promise((said) => { e.addEventListener('scroll', said, {once: true}); e.scrollTop += rows * 18; }).then(() => {})"
 
 @both_sizes
 def test_a_selection_in_a_text_lasts(views, check, phone):
@@ -170,7 +172,7 @@ def test_a_selection_in_a_text_lasts(views, check, phone):
   views.open(f"file {LOG}")
   text = page.locator(".slurp-pager:visible")
   page.get_by_text("step     1  loss", exact=False).filter(visible=True).wait_for()
-  scroll = lambda rows: (text.evaluate("(e, rows) => { e.scrollTop += rows * 18; }", rows), page.wait_for_timeout(200))
+  scroll = lambda rows: (text.evaluate(SCROLL, rows), page.wait_for_timeout(200))
   page.evaluate(SELECT, [3, 5])
   was = page.evaluate(SELECTED)
   check("(three lines selected, without the line numbers)", was.startswith("step     4  loss") and was.count("\n") == 2 and was.endswith("\nstep     6"), was)
