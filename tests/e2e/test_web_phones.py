@@ -309,10 +309,15 @@ async def as_an_app(check, browser_name, out_dir):
     await page.reload()
     check("a way on which nothing ever answers: so too, after some seconds", await shows(page, "slurp is not reachable"),
           await page.locator("body").inner_text())
-    for status in (421, 503, 504, 502): # (no way in yet; its web UI starts; Tailscale waits for it; slurp does not run)
+    async with page.expect_request("**/slurp.webmanifest"): # (it looks by itself)
+      pass
+    await page.get_by_role("button", name="Try again").click()
+    check("Try again while it looks by itself: it says what became of it", await shows(page, "No answer yet. Trying again by itself…", 8),
+          await page.locator("body").inner_text())
+    for status in (421, 503, 504, 502): # (no way in yet; its web UI starts; Tailscale waits for it; nothing is behind it yet)
       serve.set(status)
       await page.reload()
-      check(f"answered with {status}: it says so at once", await shows(page, "Your computer answers, but slurp does not run on it", 2),
+      check(f"answered with {status}: it says so at once", await shows(page, "Your computer answers, but slurp is not ready yet", 2),
             await page.locator("body").inner_text())
     await page.evaluate("window.same = true")
     await page.get_by_role("button", name="Try again").click()
@@ -323,7 +328,7 @@ async def as_an_app(check, browser_name, out_dir):
     check("slurp is quit", await term.quit(), term.text())
     await shows(page, "Session ended.")
     await page.reload()
-    check("loaded anew while slurp does not run: the page says so", await shows(page, "Your computer answers, but slurp does not run on it"),
+    check("loaded anew while slurp does not run: the page says so", await shows(page, "Is the computer awake, with slurp running?"),
           await page.locator("body").inner_text())
     term = place.slurp()
     check("slurp is started: it comes by itself", await is_there(60), await page.locator("body").inner_text())

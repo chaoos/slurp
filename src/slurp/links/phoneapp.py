@@ -51,13 +51,13 @@ AWAY = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name=
 const say = document.getElementById("say");
 function why(status) {
   document.getElementById("why").textContent = status
-    ? "Your computer answers, but slurp does not run on it, or its way in is not there yet. Start slurp there."
+    ? "Your computer answers, but slurp is not ready yet: that takes some seconds after its start."
     : "Is Tailscale switched on on this phone? Is the computer awake, with slurp running?";
 }
 why({{status}});
-let asking = false;
+let asking = false, tried = false; // tried: by the button: it says what became of it (it may ask by itself just then)
 async function look(tapped) {
-  if (tapped) say.textContent = "Trying…";
+  if (tapped) { tried = true; say.textContent = "Trying…"; }
   if (asking || document.hidden) return;
   asking = true;
   const c = new AbortController(), late = setTimeout(() => c.abort(), 5000);
@@ -67,7 +67,8 @@ async function look(tapped) {
   asking = false;
   if (r && r.ok) return location.reload();
   why(r ? r.status : 0);
-  if (tapped) say.textContent = "No answer yet. Trying again by itself…";
+  if (tried) say.textContent = "No answer yet. Trying again by itself…";
+  tried = false;
 }
 document.getElementById("again").onclick = () => look(true);
 setInterval(look, 4000, false);
@@ -76,7 +77,8 @@ addEventListener("online", () => look(false));
 </script></body></html>"""
 
 # Only the two pages themselves go through it, never their files, data, sockets or a download; it keeps nothing but the page above.
-# Tailscale answers 502 when nothing runs behind it, the holder 421 when no phone is let in, 503 while the web UI starts
+# Tailscale answers 502 when nothing is behind it yet, the holder 421 when no phone is let in, 503 while the web UI starts (slurp has
+# ended: its `tailscale serve` too, nothing answers)
 WORKER = """// The service worker of slurp as an app (links/phoneapp.py)
 const AWAY = %s, LATE = 8000;
 self.addEventListener("install", () => self.skipWaiting());
