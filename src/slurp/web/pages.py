@@ -69,13 +69,14 @@ GONE_SCRIPT = """<script>
     if (!box) {
       box = document.createElement("div"); box.id = "slurp-gone";
       part(box, "p", text).id = "slurp-gone-text";
-      part(box, "button", "Reload", function () { location.reload(); });
+      part(box, "button", "Reload", reload);
       box.addEventListener("focusin", function (e) { e.stopPropagation(); }); // (a dialog that is open would take it back)
       document.body.appendChild(box);
     }
     document.getElementById("slurp-gone-text").textContent = text;
     return box;
   }
+  function reload() { location.replace(location.pathname + location.search); } // (location.reload() does nothing in Firefox once one said "stay")
   if (!navigator.cookieEnabled) {
     notice("This page needs cookies for its address (a ticket of this browser): allow them, then reload.");
     return;
@@ -159,7 +160,7 @@ GONE_SCRIPT = """<script>
     refused = refused && /[?&]token=/.test(location.search); // (its link ended: all that its address has is a bare refusal)
     if (!window.slurpEnded && unsaved().length) stay(refused);
     else if (refused) (END_PAGE)(ENDED);
-    else { leaving = true; location.reload(); }
+    else { leaving = true; reload(); }
   }
   window.slurpStay = stay;
   function stay(ended) { // (ended: its link did)
@@ -171,7 +172,7 @@ GONE_SCRIPT = """<script>
     document.body.classList.remove("slurp-down");
     if (box) box.remove(); // (AWAY's)
     show(box = notice(STAYS));
-    if (ended) box.lastChild.onclick = function () { if (unsaved().length) location.reload(); else (END_PAGE)(ENDED); };
+    if (ended) box.lastChild.onclick = function () { if (unsaved().length) reload(); else (END_PAGE)(ENDED); };
   }
   function show(box) { // the edits that are not saved, each to copy, over Reload
     var last = box.lastChild;
