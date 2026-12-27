@@ -256,6 +256,27 @@ def test_a_page_that_slurp_gave_up_shows_what_was_not_saved(way, check, script, 
   way(given_up)
 
 
+def test_a_link_that_ends_while_one_edits(way, check, script):
+  """The page in view was worse off than one that was away: "Session ended." stood in place of the edits"""
+  async def ended(w):
+    e = await Editing(w, script).open()
+    await e.at_end_of(APP)
+    await e.type(" --an-hour-of-work")
+    await w.until("window.slurpUnsaved && window.slurpUnsaved.size")
+    server = w.front.server
+    await asyncio.to_thread(server.end_link, "L1")
+    await w.front.command("web_unlink", link="L1")
+    text = e.page.locator("#slurp-gone textarea")
+    check("the page says that it has ended", await w.shows("This page has ended"), await w.js("document.body.innerText"))
+    check("…and shows the script as it was edited", "a.h5 --an-hour-of-work\n" in await w.browser.run(text.input_value))
+    check("slurp heard that it was told", server.told == (1, 1), server.told)
+    await asyncio.sleep(1)
+    tries = w.road.sockets
+    await asyncio.sleep(3)
+    check("it stays so, and tries to connect no more", w.road.sockets == tries and await w.same() and await w.browser.run(text.is_visible), w.road.sockets - tries)
+  way(ended)
+
+
 # ---- what does something while slurp is not reachable: not done, also not later
 async def not_reachable(w):
   """The way is cut, and the page says so"""

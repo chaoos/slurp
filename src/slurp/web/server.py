@@ -26,10 +26,11 @@ SESSION_ENDED = "Session ended."
 
 # A page that ends (its web link ended, the web view stopped, slurp quit) says so and stops reconnecting: else it stays on
 # the screen under NiceGUI's "Connection lost. Trying to reconnect..." for good. Its socket closes a moment later, once
-# the answer to this script is on its way. A page that was away then ends itself so, when it is back (pages.py)
+# the answer to this script is on its way. A page that was away then ends itself so, when it is back (pages.py). One with
+# edits that are not saved shows them, as it does then too
 END_PAGE = """(said) => {
+  if (window.slurpStay && window.slurpUnsaved && window.slurpUnsaved.size) { window.slurpStay(); return true; }
   window.slurpEnded = true;
-  if (window.slurpUnsaved) window.slurpUnsaved.clear(); // (gone with the page: the browser need not ask about them)
   const s = window.socket;
   if (s) { s.io.reconnection(false); setTimeout(() => { try { s.off(); s.disconnect(); } catch (e) {} }, 300); }
   const box = document.createElement("div");

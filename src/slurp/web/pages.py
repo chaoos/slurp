@@ -139,8 +139,12 @@ GONE_SCRIPT = """<script>
     else if (refused && /[?&]token=/.test(location.search)) (END_PAGE)(ENDED); // (its link ended: all that its address has is a bare refusal)
     else { leaving = true; location.reload(); }
   }
+  window.slurpStay = stay;
   function stay() {
-    stays = true; window.socket.disconnect();
+    var s = window.socket;
+    stays = true;
+    if (s.connected) setTimeout(function () { s.disconnect(); }, 300); // (slurp said it: the answer goes first)
+    else s.disconnect();
     document.body.classList.remove("slurp-down");
     var box = notice(STAYS), reload = box.lastChild;
     window.slurpUnsaved.forEach(function (script, key) {
