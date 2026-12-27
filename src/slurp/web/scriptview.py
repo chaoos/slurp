@@ -64,6 +64,7 @@ class ScriptView:
     self.first_shown = False
     self.told_changed = False
     self.at_line = None     # the line a finding went to (outlined)
+    self.said = None        # what Test said, while the status shows it
     self.running = None     # the check that runs (its results; an older one's are dropped)
     self.live_timer = None
     self.setting = False    # the editor's text is set here, not typed
@@ -192,13 +193,13 @@ class ScriptView:
     if ctx is not self.ctx or (self.editing and self.current_text() != ctx.script.text):
       return # (a newer check, or typed on meanwhile)
     self.findings = found
-    self.show_findings("(checks of the edited, unsaved version)" if self.unsaved() else "")
+    self.show_findings("(checks of the edited, unsaved version)" if self.unsaved() else "", self.said) # (seconds after the others)
 
-  def show_findings(self, note):
+  def show_findings(self, note, said=None):
     self.found.show_summary(findings.summary_parts(self.findings, note))
     self.found.show(self.findings, lines=True)
     self.mark()
-    self.show_status()
+    self.show_status(said)
 
   def mark(self):
     mark_lines(self.editor, self.findings, self.at_line)
@@ -211,6 +212,7 @@ class ScriptView:
 
   def show_status(self, said=None):
     """The path, the summary of the findings (Explain on), while editing whether it is modified; said: what Test said"""
+    self.said = said
     parts = [(self.path, "bold")]
     if said is not None:
       parts.append(said)

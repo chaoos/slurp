@@ -232,6 +232,34 @@ def test_test_submit_and_the_fixed_copy(check, core, fast, tmp_path):
   simulate(core, scenario)
 
 
+def test_what_test_said_stays(check, core, fast, monkeypatch, tmp_path):
+  """The environment is replayed for seconds after the other findings are there: Test may have answered meanwhile"""
+  import threading
+  local_tab(core)
+  path = tmp_path / "job.sh"
+  path.write_text(SCRIPT)
+  replayed = threading.Event()
+  monkeypatch.setattr("slurp.checks.environment.replay_environment", lambda ctx: {} if replayed.wait(10) else {})
+  async def scenario(user, server):
+    await user.open("/")
+    await see(user, "Jobs")
+    panel = the_panel()
+    panel.open_path(str(path))
+    await until(lambda: view_of(panel, path) is not None and "S03" in ids(view_of(panel, path)))
+    v = view_of(panel, path)
+    click(user, "Test")
+    await until(lambda: "Slurm accepts it" in status(v))
+    said = status(v)
+    check("Test answers while the environment is replayed", "Slurm accepts it" in said and "environment" in summary(v), (said, summary(v)))
+    replayed.set()
+    ok = await until(lambda: "environment" not in summary(v))
+    check("…its answer stays when that is done", ok and status(v) == said, (status(v), summary(v)))
+    click(user, "Explain")
+    check("…until something else is said there", "Explain on" in status(v) and "accepts" not in status(v), status(v))
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 class Connection:
   destination, ready, state = "daint", True, "ready"
 
