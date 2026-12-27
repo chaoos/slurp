@@ -12,7 +12,7 @@ def page():
   ui.add_head_html(theme.head())
   tabmove.listen(context.client)
   said = ui.label("").props("id=said")
-  tabs = tabmove.movable(ui.tabs(on_change=lambda e: said.set_text(f"chose {e.value}")).props("dense inline-label no-caps"))
+  tabs = tabmove.movable(ui.tabs(on_change=lambda e: said.set_text(f"chose {e.value}")).props("dense inline-label no-caps").classes("slurp-nav")) # (as the header's)
   with tabs:
     tabmove.pinned(ui.tab("Transfers"))
     for name in ("alpha", "beta", "gamma", "delta"):

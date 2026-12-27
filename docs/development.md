@@ -67,7 +67,8 @@ pre-commit run --all-files                       # the lint (ruff) and file chec
       `web_login_scenarios.py`, `web_cancel_scenarios.py` and `web_shells_scenarios.py`; the holder and the browser in
       `browserkit.py`; `test_web_real.py`: W in slurp's own processes, the holder a process of its own and the app in
       its terminal): Playwright, Chromium by default; others with `--browser firefox --browser webkit` (installed
-      with `python -m playwright install firefox webkit`). `SLURP_HEADED=1` shows the browser (slowly). A failed test
+      with `python -m playwright install firefox webkit`). `SLURP_HEADED=1` shows the browser (slowly). `SLURP_PHONE=1`
+      runs these scenarios in a phone's browser: 390x844, a touch screen, each click a tap. A failed test
       keeps the browser's trace in the output (`python -m playwright show-trace <file>.zip`: each step, the page, the
       network, the console).
 - The tests use the installed slurp and stop if it is not this checkout's (another checkout or worktree: install that

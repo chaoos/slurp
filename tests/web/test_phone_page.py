@@ -33,3 +33,24 @@ def test_fields_take_what_is_typed(check, core):
     check("…but in prose (notes, a reason): capitals, corrections, the spell check", (prose.props.get("autocapitalize"), prose.props.get("autocorrect"),
           prose.props.get("spellcheck")) == ("sentences", "on", "true"), dict(prose.props))
   simulate(core, scenario)
+
+
+def test_what_the_header_has_no_room_for(check, core):
+  from nicegui import ui
+  from test_pages import simulate
+  async def scenario(user, server):
+    view = await opened(user, server, core)
+    with view.area:
+      view.show_cluster(11)
+    panel = view.panels[11]
+    words = lambda e: "".join(getattr(d, "text", "") for d in e.descendants())
+    twins = [e for e in user.client.elements.values() if isinstance(e, ui.menu_item) and str(e.props.get("data-testid", "")).startswith("tab-action-")
+             and any(p is panel.box for p in e.ancestors())]
+    check("⋮ beside the subtabs: the three buttons again, their words", [words(e) for e in twins] == ["Shell on the cluster", "Open a directory…", "Map a directory…"],
+          [words(e) for e in twins])
+    check("☰: This slurp in your browser…, there while the header's own is", view.narrow_items["web_view"].visible == view.links.web.visible)
+    view.hub.dispatch(None, "update", {"version": "99.1"})
+    ok = await until(core, lambda: view.update_entry.visible, 3)
+    check("☰: ⬆ slurp <version>, as the header's, while a newer one is known", ok and words(view.update_entry) == "⬆ slurp 99.1" == view.update_button.text,
+          (view.update_entry.visible, words(view.update_entry)))
+  simulate(core, scenario)

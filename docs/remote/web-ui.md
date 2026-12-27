@@ -37,9 +37,8 @@ while (Options: *Browser shells*).
 Tabs and subtabs move with the mouse, as a browser's own: drag one along its row and drop it where it should go (Esc
 while dragging leaves it where it was). The order is the browser's own: slurp's terminal and the other browsers keep
 theirs, and a reload shows slurp's order again. **Transfers** in the header, a tab's **Overview**, and the Transfers
-tab's **All transfers** and **Endpoints** stay first. The transfers and their
-endpoints are slurp's too; a
-browser's own are whether it shows the Transfers tab, the subtabs it opened there, the sort of the list and the row
+tab's **All transfers** and **Endpoints** stay first. A finger moves no tab: it swipes their row (a touch screen of any
+size). The transfers and their endpoints are slurp's too; a browser's own are whether it shows the Transfers tab, the subtabs it opened there, the sort of the list and the row
 chosen in it. The links and the tabs' drives are slurp's as well ([Links](#links)); a browser's own is only the row
 chosen in their list.
 
@@ -58,6 +57,7 @@ they cannot be chosen), **Options**, **Check for updates** and **About slurp**. 
 its terminal. The terminal menu's **Shell on the cluster**, **Open a directory…** and **Map a directory…** are
 buttons beside a tab's subtabs, its **Transfer data…** and **Endpoints…** are on the Transfers tab (**New
 transfer**, **Endpoints**), and **This slurp in your browser…** is in the header. A click beside the menu closes it.
+On a phone the header has no room for the last one: it is in the menu there, and so is **⬆ slurp <version>**.
 
 The header has slurp's version beside its name (as the terminal's title), **⬆ slurp <version>** while a newer slurp is
 known ([Updates](#updates)), and **? slurp** for [About slurp](#about-slurp).

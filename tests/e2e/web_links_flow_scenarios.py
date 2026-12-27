@@ -257,8 +257,12 @@ async def t_web_links_flow(app, pilot):
     await pilot.pause(0.5)
     narrow = await browser.run(header)
     await browser.run(lambda: page.screenshot(path=os.path.join(uis.OUT, f"web_links_flow_narrow-{BROWSER}.png")))
-    check("a narrow window: the header wraps, its entries for links (This slurp in your browser…, the countdown, the control) and its tabs stay inside the window",
-          narrow == {"scroll": False, "out": []} and await visible(browser, control) and await visible(browser, lambda: page.get_by_role("button", name="This slurp in your browser…")), narrow)
+    check("a narrow window: the header of a phone: the countdown, the control and the tabs stay inside the window", narrow == {"scroll": False, "out": []}
+          and await visible(browser, control), narrow)
+    await browser.run(lambda: page.get_by_test_id("menu").click())
+    check("…This slurp in your browser… is in ☰", await visible(browser, lambda: page.get_by_test_id("menu-web_view"))
+          and await absent(browser, lambda: page.locator("header").get_by_role("button", name="This slurp in your browser…").filter(visible=True)))
+    await browser.run(lambda: page.keyboard.press("Escape"))
   finally:
     if client is not None:
       client.send("exit\r")

@@ -111,3 +111,46 @@ def test_a_drag_without_a_click(served, page, check):
   page.locator(".q-tab", has_text="delta").click()
   page.wait_for_timeout(300)
   check("the next click counts", page.text_content("#said") == "chose delta", page.text_content("#said"))
+
+
+def test_a_finger(served, page, check):
+  """A finger swipes the row of tabs and moves none; a tap chooses; one in the middle of the chosen tab, near its ✕, does
+  not close it (a browser gives such a tap to the small button), one on the ✕ does"""
+  if page.context.browser.browser_type.name != "chromium":
+    pytest.skip("touches are sent through Chromium's protocol")
+  context = page.context.browser.new_context(viewport={"width": 390, "height": 700}, has_touch=True, is_mobile=True)
+  phone = context.new_page()
+  phone.goto(served)
+  phone.wait_for_function("document.querySelector('#order').textContent.length > 0")
+  start = order(phone)
+  tab = lambda name: phone.locator(".q-tab", has_text=name)
+  touch = context.new_cdp_session(phone)
+  def finger(kind, *at):
+    touch.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": x, "y": y} for x, y in at]})
+  phone.add_style_tag(content=".q-tabs { max-width: 300px; }") # (narrower than its tabs)
+  scrolled = lambda: phone.evaluate("document.querySelector('.q-tabs__content').scrollLeft")
+  box = tab("beta").bounding_box()
+  x, y = box["x"] + 20, box["y"] + box["height"] / 2
+  finger("touchStart", (x, y))
+  for step in range(1, 11):
+    finger("touchMove", (x - 8 * step, y))
+    phone.wait_for_timeout(16)
+  finger("touchEnd")
+  phone.wait_for_timeout(400)
+  check("a swipe over the tabs moves the row, and no tab", scrolled() > 20 and order(phone) == start and phone.text_content("#said") == "",
+        (scrolled(), order(phone), phone.text_content("#said")))
+  tab("beta").tap()
+  phone.wait_for_timeout(300)
+  check("the next tap chooses a tab", phone.text_content("#said") == "chose beta", phone.text_content("#said"))
+  check("…on a phone only the chosen tab has its ✕", phone.locator(".q-tab .q-btn:visible").count() == 1)
+  tab("beta").tap()
+  phone.wait_for_timeout(300)
+  check("a tap in the middle of the chosen tab does not close it", phone.text_content("#said") == "chose beta", phone.text_content("#said"))
+  close = tab("beta").locator(".q-btn").bounding_box()
+  phone.touchscreen.tap(close["x"] - 6, close["y"] + close["height"] / 2)
+  phone.wait_for_timeout(300)
+  check("…nor one beside the ✕", phone.text_content("#said") == "chose beta", phone.text_content("#said"))
+  tab("beta").locator(".q-btn").tap()
+  phone.wait_for_timeout(300)
+  check("one on the ✕ does", phone.text_content("#said") == "closed beta", phone.text_content("#said"))
+  context.close()

@@ -26,10 +26,10 @@ Your queued and running jobs and those that ended recently, of the tab's cluster
   your accounts').
 - **☰ Menu** at the left of the header has what slurp does for the tab: the job list, Health, Quota, old files in
   scratch (what the purge would take), Interactive job, New job script, Categories, the guides, the rule catalogue,
-  Options, Check for updates, About. Beside the subtabs: **Shell on the cluster** (in this page, or from your own
-  terminal), **Open a directory…** (home, scratch, project, … or a path), **Map a directory…** (the login directory as
-  a drive, on the machine slurp runs on or on yours); at the right of the header **This slurp in your browser…**
-  (from anywhere, through a link).
+  Options, Check for updates, About. Beside the subtabs (on a phone: in **⋮** there): **Shell on the cluster** (in
+  this page, or from your own terminal), **Open a directory…** (home, scratch, project, … or a path), **Map a
+  directory…** (the login directory as a drive, on the machine slurp runs on or on yours); at the right of the header
+  (on a phone: in ☰ Menu) **This slurp in your browser…** (from anywhere, through a link).
 - **Categories**, like folders (`project X/production runs`): the checkbox of a row marks it (the header's: all or
   none), **Categorize…** puts the marked jobs in a category, an existing one or a new one. The **Category** column
   shows it (sort by it with a click); the filter with `cat:project X` lists only that category (`cat:-`: the jobs in
@@ -745,8 +745,8 @@ apply on this tab's cluster (it has no modules, or no uenv) are greyed out, here
 """),
   "UpdateScreen": ("A newer slurp", """
 slurp asks PyPI (`slurp-ui`) at the start, at most once a day, whether there is a newer version (☰ Menu → **Check for
-updates** asks now); then the header has **⬆ slurp <version>**, which opens this. It says what changed (the
-changelog), how slurp is installed (pipx, uv tool, pip, or a git checkout) and the command that updates it (⧉ beside it
+updates** asks now); then the header (on a phone: ☰ Menu) has **⬆ slurp <version>**, which opens this. It says what
+changed (the changelog), how slurp is installed (pipx, uv tool, pip, or a git checkout) and the command that updates it (⧉ beside it
 copies it), to run on the machine slurp runs on. Then start slurp again: quit it in slurp's terminal and run `slurp`
 there; the running one stays as it is until then. **Skip this version**: no reminder until a newer one. No check at
 all: `"update_check": false` in the config.
@@ -762,6 +762,10 @@ drive of the tab (a click: their list), **This slurp in your browser…**, and t
 click: the connection window). **? slurp** in the header is about slurp in general: how it works, its version, the
 machine it runs on. A reload of this page keeps the tabs (they are slurp's), not the subtabs opened in it; its
 shells come back for a while (Options: Browser shells).
+
+On a phone the same is laid out for its screen: what is beside the subtabs is in **⋮**; **This slurp in your
+browser…**, **About slurp** and **⬆ slurp <version>** are in **☰ Menu**; a tab has its **✕** once it is chosen; a finger
+swipes the rows of tabs.
 """
 WEB_ABOUT = """
 slurp shows the jobs, files and nodes of Slurm clusters, in a terminal or in a browser. It runs on one machine

@@ -164,6 +164,7 @@ class TabPanel(SubtabPanel):
     from nicegui import ui
     from .joblist import JobList
     from .login import LoginView
+    from .menu import entry
     self.view, self.uid = view, uid
     self.row = {}
     self.login_shown_for = None # the login this browser shows (it connected, or the login waited for input): it stays
@@ -189,12 +190,18 @@ class TabPanel(SubtabPanel):
         tabmove.movable(self.subtabs) # (moved with the mouse: this page's order)
         ui.space()
         SIDE = "no-caps dense outline color=grey-8"
-        ui.button("Shell on the cluster", icon="terminal", on_click=self.open_shell).props(SIDE).classes("q-px-sm") \
+        ui.button("Shell on the cluster", icon="terminal", on_click=self.open_shell).props(SIDE).classes("q-px-sm slurp-wide") \
           .tooltip("a shell of this browser's on the tab (on the machine slurp runs on for a local tab), in a subtab")
-        ui.button("Open a directory…", icon="folder_open", on_click=self.open_directory).props(SIDE).classes("q-px-sm") \
+        ui.button("Open a directory…", icon="folder_open", on_click=self.open_directory).props(SIDE).classes("q-px-sm slurp-wide") \
           .tooltip("your home, $SCRATCH, $PROJECT, … or a path: in a new subtab")
-        ui.button("Map a directory…", icon="storage", on_click=self.map_directory).props(SIDE).classes("q-px-sm") \
+        ui.button("Map a directory…", icon="storage", on_click=self.map_directory).props(SIDE).classes("q-px-sm slurp-wide") \
           .tooltip("a directory of the cluster as a drive: on the machine slurp runs on, or on your own (a link)")
+        # (on a phone the three are in a menu: beside them the subtabs had 75 of its 390px)
+        with ui.button(icon="more_vert").props('flat round dense aria-label="Shell, directories" data-testid="tab-actions"').classes("slurp-narrow"):
+          with ui.menu().props("anchor='bottom right' self='top right'"):
+            entry("Shell on the cluster", "terminal", self.open_shell, "tab-action-shell")
+            entry("Open a directory…", "folder_open", self.open_directory, "tab-action-directory")
+            entry("Map a directory…", "storage", self.map_directory, "tab-action-drive")
       with self.subtabs: # (the overview, the first, always there; Jobs with ✕: the menu and the overview open it again)
         with tabmove.pinned(ui.tab(name="overview", label="Overview").props('data-testid="subtab-overview"')):
           ui.tooltip(OVERVIEW_TIP)
@@ -430,7 +437,7 @@ class BrowserView:
         self.connection_dot = ui.element("span").classes("slurp-dot none")
         self.connection = ui.label("").props('data-testid="connection"').on("click", self.open_connection)
         ui.tooltip("the connection of the tab shown: a click opens its window")
-      self.status_page = ui.link("", "#", new_tab=True).classes("text-sm text-primary") # (its site's, while the login fails)
+      self.status_page = ui.link("", "#", new_tab=True).classes("text-sm text-primary slurp-status") # (its site's, while the login fails)
       self.status_page.visible = False
     self.area = ui.column().classes("w-full")
     with self.area: # (the TUI's words)
@@ -678,6 +685,9 @@ class BrowserView:
     self.server.showing[self.client.id] = None if self.in_transfers else self.shown
     if self.connection.text != text:
       self.connection.text = text
+      # (a good or slow connection's words begin with a ● of their own, in the text's colour: the pill's says the level)
+      dotted = text.startswith("●")
+      self.connection.classes(add="slurp-dotted" if dotted else "", remove="" if dotted else "slurp-dotted")
     level = (row or {}).get("level")
     dot = f"slurp-dot {level if level in ('good', 'warn', 'bad') else 'none'}"
     if self.connection_dot.classes != dot.split():
@@ -685,9 +695,6 @@ class BrowserView:
     self.connection_pill.visible = bool(text)
     if self.links is not None: # (of the tab shown now)
       self.links.refresh()
-      # (a good or slow connection's words begin with a ● of their own, in the text's colour: the pill's says the level)
-      dotted = text.startswith("●")
-      self.connection.classes(add="slurp-dotted" if dotted else "", remove="" if dotted else "slurp-dotted")
     url = (row or {}).get("status_page")
     self.status_page.visible = bool(url)
     if url and self.status_page.props.get("href") != url:
