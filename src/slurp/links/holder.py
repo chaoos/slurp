@@ -1341,12 +1341,12 @@ class Holder:
     return bool(origin) and origin == f"{scheme}://{request.headers.get('Host', '').strip().lower()}"
 
   def web_cookie(self, request):
-    """The name of a browser's web ticket: one per port of the address it asked for (two slurps on two local ports do
-    not take each other's: cookies do not tell ports apart), __Host-slurp_web under HTTPS (Cloudflare)"""
-    if self.https(request):
-      return "__Host-slurp_web"
-    port = host_port(request.headers.get("Host", ""))
-    return f"slurp_web_{port}" if port.isdigit() else "slurp_web"
+    """The name of a browser's web ticket: one per port of the address it asked for (two slurps on two local ports, two
+    links at the machine's name in the tailnet do not take each other's: cookies do not tell ports apart),
+    __Host-slurp_web… under HTTPS (without a port at its own, 443: Cloudflare, a Tailscale Service)"""
+    https = self.https(request)
+    name, port = "__Host-slurp_web" if https else "slurp_web", host_port(request.headers.get("Host", ""), https)
+    return f"{name}_{port}" if port.isdigit() and not (https and port == "443") else name
 
   def web_ticket(self, request, link=None):
     """The browser's live web ticket (of that web link), None if it has none. Every value of its cookie counts: a page

@@ -132,9 +132,9 @@ UI's own code, the same for everyone, to anyone who reaches the holder):
   that came through a Cloudflare link says that Cloudflare carries what Copy and Open on my computer send, and can
   read it (it ends the HTTPS). A web link's token opens nothing once the link ended. (Until no link has a token of its
   own, the web view's first token does; it is never shown.)
-- **Then a ticket for this browser** (a cookie, `slurp_web_<port>`, or `__Host-slurp_web` over HTTPS: HttpOnly,
-  SameSite=Strict, no expiry date), for that link, shared by the browser's tabs. It is live until the page's socket
-  opens (5 minutes at most: a slow relay), while one of its sockets is open, and 15 seconds after the last one
+- **Then a ticket for this browser** (a cookie, `slurp_web_<port>`, over HTTPS `__Host-slurp_web`, with the port if it
+  is not 443: HttpOnly, SameSite=Strict, no expiry date), for that link, shared by the browser's tabs. It is live until
+  the page's socket opens (5 minutes at most: a slow relay), while one of its sockets is open, and 15 seconds after the last one
   closed, so a short drop of the connection resumes the page where it was. After that it opens nothing: a browser
   that comes back loads the page again, with the URL's token.
 - **The page's socket** (socket.io, a websocket only) needs the ticket and the page's own address (its Origin): a
