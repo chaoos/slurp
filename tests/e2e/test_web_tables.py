@@ -316,6 +316,24 @@ def test_3000_jobs_under_a_finger(tables, check):
   check("no job was opened by a finger that scrolls", page.locator(".slurp-subnav:visible .q-tab:visible").count() == 2)
 
 
+@pytest.mark.parametrize("phone", [True, False], ids=["phone", "wide"])
+def test_back_to_the_list(tables, check, phone):
+  """A job opened from the middle of the list, or another tab: back, the list is where one left it"""
+  page = tables.page(phone)
+  was = tables.scroll(30000)
+  tables.tap(tables.row(was["seen"][len(was["seen"]) // 2]).locator(".slurp-row-title"))
+  page.locator(".slurp-job-bar:visible").wait_for()
+  tables.tap(page.get_by_role("tab").filter(has_text="Jobs", visible=True).first)
+  tables.wait("m => m.querySelectorAll('tbody tr').length > 3")
+  back = tables.settled()["seen"]
+  same = lambda: was["seen"][1] in back[:3] # (to a row: the place counts from what Quasar takes for the height of the rows not drawn)
+  check("back from a job: the same rows", was["at"] > 20000 and same(), (was["at"], was["seen"][:3], back[:3]))
+  tables.transfers("All transfers")
+  tables.cluster()
+  back = tables.settled()["seen"]
+  check("…from another tab too", same(), (was["seen"][:3], back[:3]))
+
+
 def test_a_phone_is_turned(tables, check):
   """The rows' heights are measured again: a path in two lines needs one when the phone is held sideways (else the old
   heights stay, and what was in view is gone by all the lines that changed)"""
