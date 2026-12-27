@@ -319,7 +319,7 @@ such a rule says so, and a second Save makes it again, as the terminal's Save do
 work: *Light or dark in the web UI* (automatic, as the browser's system, or always light or always dark: every
 browser's pages follow at once; slurp's terminal keeps its own theme; `"web_theme"` in `config.json`, `"light"` or
 `"dark"`, absent: automatic), what a tab shows at the start (its overview or its job list, in the terminal and in a browser), the scrollback of shells,
-**Browser shells** (how long a browser's shell outlives its page), the progress of jobs (with the terminal's warning as
+**Browser shells** (how long a browser's shell runs on without its page), the progress of jobs (with the terminal's warning as
 you type), the relay of links, the rules the checks do not report (a list of checkboxes, with a filter on a rule's id
 or the words of its title), and what slurp remembers with **Forget** (*forgotten (on Save)*). The terminal's look (its
 themes, the icons, the two Copy settings) is shown as *the terminal's: set in slurp's terminal*, with no field; the web
@@ -642,9 +642,10 @@ What a page is told of links and drives is shown at its bottom left, clear of th
 (asked where, as in the terminal: **In slurp**, or **From your own terminal…**, a link: see [Links](#links)),
 **Shell…** of a running job one on a node of the job. They are this browser's own,
 not the terminal's: **Start again** after it ended, **ⓘ Help** (copying and pasting, the keys a browser keeps for
-itself, **Copy the screen**), ✕ closes it. A shell stays a while after its page goes (a reload of the same browser
-tab gets it back, as it was): *Browser shells* in [Options](#options) (5 minutes; 0: it ends with its page). It ends with its tab,
-its web link, or slurp.
+itself, **Copy the screen**), ✕ closes it. A shell stays a while after its page lost the connection (a reload, a closed
+browser tab, a locked phone; the same browser tab gets it back, as it was): *Browser shells* in [Options](#options) (5
+minutes; 0: 15 seconds). If the page is back after that, the shell's subtab says that it ended, with **Start again**. It
+ends with its tab, its web link, or slurp.
 
 **On a touch screen** (a phone, a tablet) each terminal of the page, also the one of a login or of the check of an SSH
 connection, has a bar with the keys that the screen's keyboard does not have: `Esc`, `Tab`, `^C`, the arrows (held down they

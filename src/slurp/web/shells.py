@@ -5,10 +5,12 @@ in the TUI is not shown here, nor one of another browser, nor the reverse.
 
 They belong to the browser tab, not to its page (a reload makes a new page): they are kept by the web link the page
 came through and NiceGUI's id of the browser tab (the same across reloads, a new one in a duplicated tab). When the page
-goes they keep running for "web_shell_minutes" (Options; 0: they end with their page), and a page of the same browser
-tab that comes back meanwhile gets them back: their subtabs, what they wrote meanwhile (the latest output, from a line
-start, the terminal modes set before it first), then live. An ended one keeps its screen until then. They end with
-their subtab (✕), their tab, their web link and the web UI (slurp's end).
+loses its connection (a reload, a closed browser tab, a locked phone) they keep running for "web_shell_minutes"
+(Options), a short drop's time at least (away.RECONNECT: 0 is that), and a page of the same browser tab that comes back
+meanwhile gets them back: their subtabs, what they wrote meanwhile (the latest output, from a line start, the terminal
+modes set before it first), then live. An ended one keeps its screen until then. NiceGUI may keep the page itself for
+longer than that (pages.py): when it is back, their subtabs say that they ended, with Start again. They end with their
+subtab (✕), their tab, their web link and the web UI (slurp's end).
 
 Everything here runs on NiceGUI's loop, and nothing waits on it (the shells' ends are polled, slurp/shells.py)."""
 
@@ -18,7 +20,7 @@ import itertools
 import re
 import time
 
-from . import termkeys, theme
+from . import away, termkeys, theme
 from ..config import web_shell_seconds
 from ..shells import TERMINAL_HELP_KIND, Pty, closes_when_ended, node_shell, numbered, scrollback_lines, shell_argv, shell_kind, shell_place, tab_shell
 from .joblist import STYLE_CLASS
@@ -103,6 +105,7 @@ class Shell:
     self.output = Replay()
     self.view = None   # its ShellView, in the page that has it
     self.size = (80, 24)
+    self.timed_out = None # the terminal that ended because the shells' time was up (BrowserTab.time_up)
 
   @property
   def done(self):
@@ -129,7 +132,7 @@ class Shell:
     if pty is not self.pty:
       return
     started = getattr(pty, "started", None)
-    if closes_when_ended(code, None if started is None else time.monotonic() - started): # (exit, Ctrl-D: its subtab goes)
+    if pty is not self.timed_out and closes_when_ended(code, None if started is None else time.monotonic() - started): # (exit, Ctrl-D: its subtab goes)
       self.owner.close(self)
     elif self.view is not None:
       self.view.show_state()
@@ -151,14 +154,21 @@ class Shell:
     if self.pty is not None:
       self.pty.terminate()
 
+  def time_up(self):
+    """It ends, its subtab stays: its page may come back (it says so then, with Start again)"""
+    self.timed_out = self.pty
+    self.end()
+
 class BrowserTab:
   """The shells of one browser tab (key: the web link and NiceGUI's id of the browser tab), the page that has them now,
-  and their end once no page has them"""
+  and their end once their time without a page's connection is up. It stays in the registry as long as a page has it:
+  what ends all shells of a web link finds them there, also one opened after the page came back"""
   def __init__(self, registry, key):
     self.registry, self.key = registry, key
     self.items = []   # its shells, in the order they were opened
     self.page = None  # the ShellPage that has them (None: their page went)
-    self.timer = None # (a handle of the loop) their end, once their page went
+    self.timer = None # (a handle of the loop) their end, once their page lost its connection
+    self.over = False # their time was up while NiceGUI still keeps their page: they ended, their subtabs are still there
     self.shown = None # the shell its page showed when it went (the next page shows it again)
 
   def take(self, page):
@@ -166,21 +176,37 @@ class BrowserTab:
     if old is not None and old is not page:
       old.lose(self)
     self.page = page
+    self.back()
+
+  def back(self):
+    """A page with its connection has them: their time does not run"""
+    self.over = False
     if self.timer is not None:
       self.timer.cancel()
       self.timer = None
 
-  def left(self):
-    """No page has them any more: they end when their time is up (the setting, as it is now)"""
-    self.page = None
-    if not self.items:
-      self.registry.drop(self)
+  def wait(self):
+    """Their page lost its connection: they end when their time is up (the setting, as it is now), counted from now, not
+    from when NiceGUI gives the page up"""
+    if self.timer is None and not self.over:
+      self.timer = asyncio.get_running_loop().call_later(max(web_shell_seconds(), away.RECONNECT), self.time_up)
+
+  def time_up(self):
+    self.timer = None
+    if self.page is None:
+      self.end()
       return
-    seconds = web_shell_seconds()
-    if seconds <= 0:
+    self.over = True
+    for shell in list(self.items):
+      shell.time_up()
+
+  def left(self):
+    """No page has them any more"""
+    self.page = None
+    if self.over or not self.items:
       self.end()
     else:
-      self.timer = asyncio.get_running_loop().call_later(seconds, self.end)
+      self.wait()
 
   def close(self, shell):
     """A shell ends, its subtab goes"""
@@ -193,13 +219,14 @@ class BrowserTab:
       self.registry.drop(self)
 
   def end(self):
-    """All of them end (their time is up, their tab closed, their web link ended, the web UI stops)"""
+    """All of them end (their time is up, their web link ended, the web UI stops)"""
     if self.timer is not None:
       self.timer.cancel()
       self.timer = None
     for shell in list(self.items):
       self.close(shell)
-    self.registry.drop(self)
+    if self.page is None:
+      self.registry.drop(self)
 
 class ShellPage:
   """A page's side of its browser tab's shells: it finds them once its socket is up (only then the browser tab's id is
@@ -227,6 +254,7 @@ class ShellPage:
     from .server import socket_header
     if self.tab is not None:
       if self.tab.page is self:
+        self.tab.back()
         for view in list(self.views.values()):
           view.resume()
       return
@@ -309,17 +337,19 @@ class ShellPage:
     return view.shell.id if view is not None else None
 
   def disconnected(self):
-    """Its socket dropped (a reload, a closed browser tab; or a short drop it comes back from): nothing is sent to it
-    meanwhile"""
+    """Its socket dropped (a reload, a closed browser tab; or a drop it comes back from): nothing is sent to it
+    meanwhile, and its shells' time runs"""
     if self.client.has_socket_connection: # (it is back already, with a new one: the old one was found dead only now)
       return
     if self.tab is not None and self.tab.page is self:
       self.tab.shown = self.shown_shell()
       for view in self.views.values():
         view.pause()
+      self.tab.wait()
 
   def deleted(self):
-    """The page went for good: its shells run on for their time, unless another page of the browser tab has them"""
+    """The page went for good: its shells run on for the rest of their time, unless another page of the browser tab has
+    them"""
     self.registry.pages.pop(self.client.id, None)
     for view in list(self.views.values()):
       view.gone()
@@ -759,7 +789,7 @@ SSH connection is lost.
 ## Good to know
 
 - **It keeps running in the background**: switching subtabs or tabs does not stop it, and neither does leaving the
-  page (a reload, the browser tab closed): {kept}
+  page (a reload, the browser tab closed, a locked phone): {kept}
 - **It is this browser tab's**: slurp's terminal and other browsers have shells of their own.
 - **The history is limited** (see Scrolling back) and lost when the shell ends: for long output use `less`
   (`command | less`), write it to a file, or run `tmux` / `screen` in the shell.
@@ -771,10 +801,9 @@ SSH connection is lost.
 
 def help_text(shell):
   """The help of a browser's shell (Markdown): what it is (the TUI's words), scrolling, copying, pasting, keys, closing"""
-  seconds = web_shell_seconds()
-  minutes = f"{seconds / 60:g} minute{'s' if seconds != 60 else ''}"
-  kept = ("it ends with its page (☰ Menu → Options: Browser shells)." if seconds <= 0 else
-          f"it runs on for {minutes}, and the same browser tab gets it back meanwhile (☰ Menu → Options: "
+  seconds = max(web_shell_seconds(), away.RECONNECT)
+  time = f"{seconds:g} seconds" if seconds < 60 else f"{seconds / 60:g} minute{'s' if seconds != 60 else ''}"
+  kept = (f"it runs on for {time}, and the same browser tab gets it back meanwhile (☰ Menu → Options: "
           "Browser shells).")
   return (f"# {shell.title}\n" + TERMINAL_HELP_KIND.get(shell.kind, "") + HELP_COMMON.replace("{lines}", str(scrollback_lines()))
           + HELP_CLOSE.replace("{kept}", kept))

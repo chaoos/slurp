@@ -58,9 +58,9 @@ ICONS_NOTE = ("In front of tabs, buttons, menu items, states and files; from the
               "terminal shows boxes without slurp's icon font (slurp --install-font, on the machine of the terminal you look "
               "through) or a Nerd Font.")
 SCROLLBACK_NOTE = "Lines a shell keeps above its screen (0: none), for shells opened from now on."
-WEB_SHELL_NOTE = ("A shell of the web UI keeps running after its page went (a reload, a closed browser tab, the network gone): "
-                  "the same browser tab gets it back meanwhile, with what it wrote; then it ends (0: with its page). It also "
-                  "ends with its tab, its web link and slurp.")
+WEB_SHELL_NOTE = ("A shell of the web UI keeps running after its page lost the connection (a reload, a closed browser tab, a locked "
+                  "phone, the network gone): the same browser tab gets it back meanwhile, with what it wrote; then it ends (0: after "
+                  "15 seconds). It also ends with its tab, its web link and slurp.")
 PROGRESS_NOTE = ("How the progress of a job (n/N or M%) is read from its file: only the file's end (KiB), of it the last "
                  "lines, and the current pace over the last progress values. More finds progress further back and smooths "
                  "the pace, but slows slurp down: every running job's file is read that far at each reload of the job list "

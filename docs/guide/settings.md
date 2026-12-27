@@ -21,8 +21,8 @@ warns about high values), and what slurp remembers (drives on
 the machine slurp runs on, progress files and patterns, the tabs of the next start), with
 Forget. Save writes `config.json`; the settings below are the same, by hand: `"terminal_scrollback"` (lines a shell keeps
 above its screen, default 10000, 0 for none; also a browser's), `"web_shell_minutes"` (how long a shell of the web UI
-keeps running after its page went, a reload or a closed browser tab, so that the same browser tab gets it back:
-default 5, 0: it ends with its page), `"checks_muted"` (rule ids the
+keeps running after its page lost the connection, a reload, a closed browser tab or a locked phone, so that the same
+browser tab gets it back: default 5, 0: 15 seconds), `"checks_muted"` (rule ids the
 checks do not report), `"link_relay"` (the relay of links), `"copy"`,
 `"progress_tail_kib"` (default 64), `"progress_tail_lines"` (600),
 `"progress_pace_points"` (6), `"web_theme"` (the web UI light or dark: `"light"`, `"dark"`; absent: as the

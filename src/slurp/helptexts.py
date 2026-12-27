@@ -734,8 +734,8 @@ The settings slurp keeps in `config.json` (the path is shown at the bottom), to 
   active: when a browser takes over, its theme is used, when a terminal does, the terminal's. **At the start a tab
   shows** its overview (the cluster at a glance; no subtab open) or its job list.
 - **Shells:** how many lines a shell keeps above its screen (scrolled back with the mouse wheel), and how many
-  minutes a shell of the web UI keeps running after its page went (a reload, a closed browser tab), so that the same
-  browser tab gets it back (0: it ends with its page).
+  minutes a shell of the web UI keeps running after its page lost the connection (a reload, a closed browser tab, a
+  locked phone), so that the same browser tab gets it back (0: 15 seconds).
 - **Copying:** for a terminal and for a browser: when copying cannot be confirmed (no clipboard tool on the machine slurp runs on; in a
   browser always), ask how to get the text, or only send it (OSC 52) without asking.
 - **Links:** the relay of links for your own terminal and browser.

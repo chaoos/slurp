@@ -58,12 +58,13 @@ def modify_config(change):
     except OSError as e:
       log.warning(f"cannot write {path}: {e}")
 
-# How long a shell of a browser (the web UI) keeps running after its page went, so that the same browser tab gets it
-# back: "web_shell_minutes" (default, smallest, largest; 0: it ends with its page)
+# How long a shell of a browser (the web UI) keeps running after its page lost its connection (a reload, a closed browser
+# tab, a locked phone), so that the same browser tab gets it back: "web_shell_minutes" (default, smallest, largest; 0: a
+# short drop's time, web/away.py's RECONNECT)
 WEB_SHELL_MINUTES = (5, 0, 1440)
 
 def web_shell_seconds():
-  """How long a browser's shell is kept after its page went, in seconds ("web_shell_minutes" of the config;
+  """How long a browser's shell is kept after its page lost its connection, in seconds ("web_shell_minutes" of the config;
   SLURP_WEB_SHELL_SECONDS overrides it: the tests wait seconds, not minutes)"""
   default, low, high = WEB_SHELL_MINUTES
   try:
