@@ -131,10 +131,12 @@ another name, let the phones in again.
 
 To have nothing listen again, remove the phones.
 
-**Another port**: the port of the address stays the same as long as it is free. If another program has taken it, the
-phones find nothing there. slurp tries again, each minute at least, and the window says why; after three tries it has
-**Another port**, which takes the next free one. The phones stay signed in, but must open the new address. An icon on
-the home screen must be made again; on an iPhone it then asks for a number once more.
+**Another port**: the port of the address stays the same as long as it is free. If another program has taken it with
+`tailscale serve`, that program answers there, and gets the key of each phone that opens slurp's address or has a page
+of slurp's open (see [What a phone can do](#what-a-phone-can-do)). slurp tries again, each minute at least, and the
+window says why; after three tries it has **Another port**, which takes the next free one. The phones stay signed in,
+but must open the new address; delete the old bookmark, it leads to that program. An icon on the home screen must be
+made again; on an iPhone it then asks for a number once more.
 
 ## If it does not open
 
