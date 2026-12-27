@@ -1,6 +1,8 @@
 """The page on a phone (web/narrow.py), as far as it can be seen without a browser: its stylesheet comes last and has
 one condition; what the header has no room for is in ☰ and in ⋮, following what it is a twin of; what is typed in a field
 is taken as it is. How it looks: tests/e2e/test_web_phone.py, and every test_web_* with SLURP_PHONE=1."""
+import re
+
 import pytest
 
 pytest.importorskip("nicegui")
@@ -17,6 +19,8 @@ def test_the_stylesheet(check):
   check("…the opposite: wide enough and (high enough, wider still, or with a mouse)", narrow.WIDE ==
         "not (((max-width: 700px)) or ((max-height: 500px) and (max-width: 950px) and (hover: none)))", narrow.WIDE)
   check("the braces of its blocks are closed", narrow.css().count("{") == narrow.css().count("}"))
+  asked = re.findall(r'matchMedia\("([^"]*)', theme.head())
+  check("each script of the page's head asks for a condition, none for the name it is written by", narrow.NARROW in asked and all(a.startswith("(") for a in asked), asked)
 
 
 def test_fields_take_what_is_typed(check, core):
