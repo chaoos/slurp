@@ -139,9 +139,9 @@ async def fix_preview(path, target, old, new, done):
     help_corner("FixPreviewScreen")
     ui.label(f"Fixed copy of {path}").classes("font-bold")
     ui.label(fixes.fixes_text(done)).style("white-space: pre-wrap")
-    ui.code(fixes.fixes_diff(path, target, old, new), language="diff").classes("w-full") \
+    ui.code(fixes.fixes_diff(path, target, old, new), language="diff").classes("w-full slurp-dialog-body") \
       .style("max-height: 55dvh; overflow: auto")
-    with ui.row().classes("w-full justify-end"):
+    with ui.row().classes("w-full justify-end slurp-dialog-buttons"):
       ui.button("Cancel", on_click=lambda: dialog.submit(False)).props("no-caps flat")
       ui.space() # (Cancel at the left, the actions at the right)
       ui.button(f"Write {target.rsplit('/', 1)[-1]}", on_click=lambda: dialog.submit(True)).props("no-caps")

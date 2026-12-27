@@ -46,19 +46,19 @@ class PathPicker:
     with asking() as self.dialog, ui.card().classes("w-full max-w-5xl").style("height: 85dvh"):
       help_corner("PickPathsScreen")
       ui.label(TW.pick_title(self.name, multi)).classes("text-weight-bold")
-      with ui.row().classes("items-center w-full no-wrap gap-2"):
+      with ui.row().classes("items-center w-full no-wrap gap-2 slurp-path-bar"):
         ui.button("↑ Up", on_click=self.up).props("no-caps dense flat").tooltip(UP_TIP)
-        self.path_field = ui.input(value=self.path).props("dense").classes("col-grow").tooltip(TW.PATH_TIP)
+        self.path_field = ui.input(value=self.path).props("dense").classes("col-grow slurp-path").tooltip(TW.PATH_TIP)
         self.path_field.on("keydown.enter", self.path_submitted)
-        ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat").tooltip(RELOAD_TIP)
+        ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat aria-label=Reload").classes("slurp-icon").tooltip(RELOAD_TIP)
       self.places = ui.row().classes("items-center gap-1")
       self.table = ui.table(columns=[{"name": k, "label": label, "field": k, "align": "left"}
                                      for k, label in (("name", "Name"), ("size", "Size"), ("mtime", "Modified"))],
                             rows=[], row_key="key", pagination={"rowsPerPage": 0}, selection="multiple" if multi else None,
                             on_select=self.selected if multi else None) \
-        .classes("w-full col-grow").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(85dvh - 300px)"')
+        .classes("w-full col-grow slurp-dialog-body slurp-dialog-fill").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(85dvh - 300px)"')
       theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
-      self.status = ui.label("").classes("text-grey-7")
+      self.status = ui.label("").classes("text-grey-7").props('data-testid="path-pick-status"')
       if multi:
         with ui.row().classes("items-center w-full no-wrap gap-2"):
           self.pattern_field = ui.input(placeholder=TW.PATTERN_PLACEHOLDER, on_change=lambda: self.populate()).props("dense clearable") \
@@ -72,7 +72,7 @@ class PathPicker:
           ui.button("Create", on_click=self.new_folder).props("no-caps dense")
           ui.button("Cancel", on_click=self.close_new).props("no-caps dense flat")
         self.new_row.visible = False
-      with ui.row().classes("w-full justify-end gap-2"):
+      with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
         ui.space() # (Cancel at the left, the actions at the right)
         if not multi:

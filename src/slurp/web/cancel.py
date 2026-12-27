@@ -59,7 +59,7 @@ class CancelDialog:
       help_corner("CancelScreen")
       ui.label(title).classes("text-weight-bold")
       ui.label(message).style("white-space: pre-wrap")
-      with ui.column().classes("w-full gap-1 no-wrap").style("max-height: 60dvh; overflow-y: auto"):
+      with ui.column().classes("w-full gap-1 no-wrap slurp-dialog-body").style("max-height: 60dvh; overflow-y: auto"):
         ui.label(cancel.WHY).classes("text-weight-bold")
         self.reasons = ui.radio({key: label for key, label, _, _ in cancel.REASONS}, value=None, on_change=self.reason_changed) \
           .props("dense")
@@ -73,7 +73,7 @@ class CancelDialog:
           .on("click", lambda: self.open_guide(panel)).tooltip(GUIDE_TIP)
         self.details = ui.input(placeholder=cancel.DETAILS).props(f"dense {theme.PROSE}").classes("w-full")
       self.error = ui.label("").classes("text-red-8")
-      with ui.row().classes("w-full justify-end gap-2"):
+      with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
         ui.button(cancel.BACK, on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
         ui.space() # (Cancel at the left, the actions at the right)
         self.ok_button = ui.button(ok_label, on_click=self.ok, color="negative").props("no-caps")

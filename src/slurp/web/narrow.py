@@ -79,11 +79,77 @@ FRAME_LAYERED = """
 .q-notification.slurp-toast { max-width: calc(100vw - 20px) !important; }
 """
 
-PARTS = [FRAME]
-LAYERED = [FRAME_LAYERED]
+# the dialogs
+DIALOGS = """
+/* a dialog whose buttons are in a row of their own (slurp-dialog-buttons), or that has its ✕ in its first row
+   (slurp-dialog-top), is a sheet: from the bottom edge, as wide as the screen, as high as what is in it. Its buttons are
+   always in view, what does not fit scrolls under them. The one part of it that scrolls when it has one
+   (slurp-dialog-body): then its title and what is said over its buttons stay in view too; slurp-dialog-fill: that part
+   takes all the room there is (a list of files, a window's text): the sheet fills the screen. The height is what the
+   browser's bars and the keyboard leave (Quasar says it while an iPhone's keyboard shows) */
+.q-dialog__inner--minimized:has(> .q-card > :is(.slurp-dialog-buttons, .slurp-dialog-top)) { padding: 0; align-items: flex-end; }
+.q-dialog__inner--minimized > .q-card:has(> :is(.slurp-dialog-buttons, .slurp-dialog-top)) { width: 100% !important; min-width: 0;
+  max-width: 100% !important; height: auto !important; max-height: var(--q-dialog-viewport-height, 100dvh) !important; flex-wrap: nowrap; gap: 8px;
+  overflow: hidden auto; overflow-wrap: anywhere; border-width: 1px 0 0; border-radius: 12px 12px 0 0; padding: 14px 12px 0; }
+.q-dialog__inner--minimized > .q-card:has(> .slurp-dialog-fill) { height: var(--q-dialog-viewport-height, 100dvh) !important; border-radius: 0; }
+.q-card:has(> .slurp-dialog-top) { padding-bottom: 12px; }
+.q-card:has(> :is(.slurp-dialog-buttons, .slurp-dialog-top)) > * { flex-shrink: 0; max-width: 100%; }
+.q-dialog :is(.nicegui-row, .nicegui-column, .nicegui-grid, .q-table__container) { min-width: 0; max-width: 100%; }
+.q-card > .slurp-dialog-body { flex: 0 1 auto !important; min-height: 0 !important; height: auto !important; max-height: none !important; overflow: auto;
+  flex-wrap: nowrap; overscroll-behavior: contain; }
+@media (max-height: 649px) { .q-card > .slurp-dialog-body { min-height: 8rem !important; } } /* (on a low screen the whole sheet
+   scrolls before this is a strip; a higher one has the room, and no empty one under a list of one entry) */
+.q-card > .slurp-dialog-fill { flex: 1 1 0 !important; min-height: 9rem !important; }
+.q-card > .slurp-contents.slurp-dialog-body { display: flex; flex-direction: column; gap: inherit; width: 100%; } /* (job_actions.middle()) */
+.q-card > .slurp-dialog-body > * { flex-shrink: 0; }
+.q-card > .q-scrollarea.slurp-dialog-body { overflow: clip; }
+.q-card .q-scrollarea__content { padding: 4px 8px 8px 2px; }
+.q-card > .q-table__container.slurp-dialog-body { overflow: hidden; }
+.q-card > .slurp-dialog-body > .q-table__middle { flex: 0 1 auto; min-height: 0; height: auto !important; max-height: none !important; }
+/* its last row: the buttons; a question's No and Cancel at the left; of a window with many (slurp-last: its Close) those
+   that act side by side; what is ticked there in a row of its own */
+.q-card > .slurp-dialog-buttons { position: sticky; bottom: 0; z-index: 2; background: var(--s-panel); margin: auto -12px 0; width: calc(100% + 24px);
+  max-width: none; padding: 8px 12px; border-top: 1px solid var(--s-line); gap: 4px 6px; }
+.q-card > .slurp-dialog-buttons .q-btn { min-height: 40px; max-width: 100%; overflow-wrap: anywhere; }
+.slurp-dialog-buttons:has(> .slurp-last) { justify-content: flex-start; }
+.slurp-dialog-buttons:has(> .slurp-last) > .q-space { display: none; }
+.slurp-dialog-buttons > .slurp-last { margin-left: auto; }
+.slurp-dialog-buttons > .q-checkbox { order: -1; width: 100%; }
+/* what is said over them: a long error scrolls; under a list what is in it (its place in the list stays the same) */
+.q-card > [data-testid$="-result"] { max-height: 22dvh; overflow: auto; }
+.q-card > [data-testid$="-status"] { max-height: 4.6em; overflow: auto; }
+.q-card > .slurp-dialog-note { height: max(5em, 16dvh) !important; overflow: auto !important; }
+/* its ? in the corner: room beside its title */
+.q-card > .q-btn[data-testid^="help-"] { min-width: 36px; min-height: 36px; }
+.q-card:has(> .q-btn[data-testid^="help-"]) > :is(.text-weight-bold, .font-bold, [data-testid$="-title"]):first-of-type,
+.q-dialog [data-testid="drive-title"] { padding-right: 36px; }
+/* the lists of files: Up, the path, Reload in one row (slurp-icon: of a button its icon alone; its word is its aria-label
+   too); the marks a finger's size: beside one a tap opens the folder, and the marks are gone */
+.q-dialog .slurp-icon .q-icon { margin: 0; }
+.q-dialog tbody:not(.q-virtual-scroll__padding) .q-table--col-auto-width { width: 48px; min-width: 48px; padding: 0; }
+.q-dialog .q-table--col-auto-width > :is(.q-checkbox, .q-radio) { width: 100%; min-height: 36px; justify-content: center; }
+/* a field and its button in one row: the field gives way, not the button's words (NiceGUI's .col-grow never shrinks) */
+.q-dialog .no-wrap:not(.slurp-wrap) > .col-grow { flex: 1 1 0; min-width: 0; }
+.q-dialog .no-wrap > .q-btn { flex-shrink: 0; }
+/* what one chooses from, for a finger; a table of a text scrolls in its frame: its words stay whole */
+.q-dialog :is(.q-radio, .q-checkbox, .q-toggle) { min-height: 36px; }
+.q-dialog .nicegui-code-copy { min-width: 36px; min-height: 36px; }
+.q-dialog .nicegui-markdown table { overflow-wrap: break-word; }
+.q-dialog .q-item { min-height: 40px; }
+/* the setup of the helper: each system's text scrolls in its panel, its buttons are under it */
+.q-dialog .slurp-dialog-panel { height: max(12rem, calc(100dvh - 300px)) !important; }
+"""
+
+# (Quasar's class "block" is display: block !important)
+DIALOGS_LAYERED = """
+.q-dialog .slurp-icon .block { display: none !important; }
+"""
+
+PARTS = [FRAME, DIALOGS]
+LAYERED = [FRAME_LAYERED, DIALOGS_LAYERED]
 
 def css():
-  """The stylesheet of a phone (and what a wide page hides of it)"""
-  return (f"@media {WIDE} {{ .slurp-narrow {{ display: none !important; }} }}\n"
+  """The stylesheet of a phone, and what of it a wide page hides or takes as if it were not there"""
+  return (f"@media {WIDE} {{ .slurp-narrow {{ display: none !important; }} .slurp-contents {{ display: contents; }} }}\n"
           f"@media {NARROW} {{\n.slurp-wide {{ display: none !important; }}\n{''.join(PARTS)}}}\n"
           f"@layer theme {{ @media {NARROW} {{{''.join(LAYERED)}}} }}\n")

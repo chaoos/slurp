@@ -41,7 +41,7 @@ class CheckTerminal:
         cloudflare_note()
       self.status = ui.label("").props('data-testid="ssh-check-status"')
       self.term = ui.xterm({"cols": SIZE[0], "rows": SIZE[1], "scrollback": 5000}, on_data=self.typed).mark("ssh-check-terminal")
-      with ui.row().classes("w-full justify-end gap-2"):
+      with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
         ui.button("Again", on_click=self.again).props("flat no-caps").tooltip(SF.CHECK_AGAIN_TIP)
         ui.button("Close", on_click=self.close, color="primary").props("no-caps").tooltip(SF.web_words(SF.CHECK_CLOSE_TIP))
     self.forget = when_gone(self.client, self.gone) # (its page gone: the check ends with it)

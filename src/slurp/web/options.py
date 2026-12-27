@@ -81,7 +81,7 @@ class OptionsDialog:
       ui.label(OV.TITLE).classes("text-weight-bold")
       self.changed_line = ui.label("").classes("text-amber-9").props('data-testid="options-changed"')
       self.changed_line.visible = False
-      with ui.column().classes("w-full gap-1").style("max-height: 70dvh; overflow-y: auto; flex-wrap: nowrap"): # (the buttons stay in view)
+      with ui.column().classes("w-full gap-1 slurp-dialog-body").style("max-height: 70dvh; overflow-y: auto; flex-wrap: nowrap"): # (the buttons stay in view)
         section(0)
         look("theme")
         look("theme_web")
@@ -122,14 +122,14 @@ class OptionsDialog:
             .props('data-testid="options-rules"'):
           for rid, title in s["rules"]:
             self.rules[rid] = ui.checkbox(f"{rid}  {title}", value=rid in muted).props(f'dense data-testid="options-rule-{rid}"') \
-              .style("white-space: pre")
+              .classes("slurp-pre")
         section(6)
         self.remembered = ui.column().classes("w-full gap-1").props('data-testid="options-remembered"')
         self.draw_remembered()
         note(OV.note("tabs", web=True))
       self.path = ui.label(s["path"]).classes("text-grey-7 text-caption").props('data-testid="options-path"')
       self.result = ui.label("").classes("text-red-8").style("white-space: pre-wrap").props('data-testid="options-result"')
-      with ui.row().classes("w-full justify-end gap-2"):
+      with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props('flat no-caps data-testid="options-cancel"')
         ui.space() # (Cancel at the left, the actions at the right)
         self.save_button = ui.button("Save", on_click=self.save, color="primary").props('no-caps data-testid="options-save"')

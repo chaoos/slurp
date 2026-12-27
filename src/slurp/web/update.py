@@ -82,7 +82,7 @@ async def open_update(view, version=None):
     ui.label(update.installed(info["how"], web=True))
     copy_box(info["command"], lambda: copy_text(info["command"], "the update command"), "copy the command", testid="update-command")
     ui.label(update.restart(web=True))
-    with ui.row().classes("w-full justify-end gap-2"):
+    with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
       async def skip():
         await view.core.update_skip(version, by=by(view), page=view.client.id)
         dialog.close()

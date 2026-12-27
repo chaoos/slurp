@@ -71,6 +71,8 @@ pre-commit run --all-files                       # the lint (ruff) and file chec
       runs these scenarios in a phone's browser: 390x844, a touch screen, each click a tap. A failed test
       keeps the browser's trace in the output (`python -m playwright show-trace <file>.zip`: each step, the page, the
       network, the console).
+    - The web UI's dialogs in a real browser, without the lab (`test_web_dialogs.py`: at a phone's sizes and wide, over
+      the fake core of `tests/web/`, served by `dialogs_page.py`): that they fit, that their buttons are in reach.
 - The tests use the installed slurp and stop if it is not this checkout's (another checkout or worktree: install that
   one, or `PYTHONPATH=src`). See `tests/conftest.py` and `tests/e2e/conftest.py`.
 

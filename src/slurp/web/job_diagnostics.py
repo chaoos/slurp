@@ -76,14 +76,14 @@ class DiagnosticsView:
     self.section, self.job, self.node = section, job, node
     with section.box: # (the dialog goes with the job's view)
       with ui.dialog() as self.dialog, ui.card().classes("w-full max-w-5xl"):
-        with ui.row().classes("items-center w-full no-wrap gap-2"):
+        with ui.row().classes("items-center w-full no-wrap gap-2 slurp-dialog-top"):
           ui.label(f"diagnostics {job.jid}" + (f" {node}" if node else "")).classes("font-bold")
           ui.space()
           self.again_button = ui.button("Again", icon=theme.icon("reload"), on_click=self.again).props("no-caps dense flat").tooltip("measure again")
           help_button("DiagnosticsScreen")
           ui.button("✕", on_click=self.dialog.close).props("flat dense")
         self.status = ui.label("").classes("text-grey-6")
-        self.text = ui.html("", tag="pre").classes("w-full q-ma-none").style("max-height: 70dvh; overflow: auto")
+        self.text = ui.html("", tag="pre").classes("w-full q-ma-none slurp-dialog-body").style("max-height: 70dvh; overflow: auto")
     self.scheduler = PageScheduler(section.view.client, self.dialog)
 
   def again(self):
@@ -256,8 +256,8 @@ class DiagnosticsSection:
       with asking() as dialog, ui.card():
         help_corner("NodeChoiceScreen")
         ui.label(f"Runtime diagnostics of job {job.jid}: on which node?").classes("font-bold")
-        choice = ui.radio({diagnostics.ALL: f"All nodes ({len(nodes)})", **{n: n for n in nodes}}, value=diagnostics.ALL)
-        with ui.row().classes("w-full justify-end"):
+        choice = ui.radio({diagnostics.ALL: f"All nodes ({len(nodes)})", **{n: n for n in nodes}}, value=diagnostics.ALL).classes("slurp-dialog-body")
+        with ui.row().classes("w-full justify-end slurp-dialog-buttons"):
           ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
           ui.space() # (Cancel at the left, the actions at the right)
           ui.button("Query", on_click=lambda: dialog.submit(choice.value)).props("no-caps")

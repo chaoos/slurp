@@ -81,7 +81,7 @@ class SshForm:
     with asking() as self.dialog, ui.card().style(WIDE).props('data-testid="ssh-form"') as self.card:
       help_corner("AddClusterScreen")
       ui.label(data["title"]).classes("text-weight-bold")
-      with ui.column().classes("w-full gap-2").style("max-height: 72dvh; overflow-y: auto; flex-wrap: nowrap"): # (the buttons stay in view)
+      with ui.column().classes("w-full gap-2 slurp-dialog-body").style("max-height: 72dvh; overflow-y: auto; flex-wrap: nowrap"): # (the buttons stay in view)
         ui.label(SF.NOTE).classes("text-grey-7")
         self.site_name = self.site_info = self.clear_button = None
         if self.sites:
@@ -121,7 +121,7 @@ class SshForm:
             .props('data-testid="ssh-config"')
           show_parts(self.config, data.get("config") or [])
       self.result = ui.label("").classes("text-red-8").style("white-space: pre-wrap").props('data-testid="ssh-form-result"')
-      with ui.row().classes("w-full justify-end gap-2"): # (as the endpoints' forms: Cancel; Test, Add)
+      with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"): # (as the endpoints' forms: Cancel; Test, Add)
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
         ui.space() # (Cancel at the left, the actions at the right)
         self.test_button = ui.button("Test", on_click=self.test).props("flat no-caps").tooltip(SF.TEST_TIP)

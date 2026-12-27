@@ -182,8 +182,8 @@ class ProgressSection:
     if self.help_dialog is None:
       with self.box:
         with ui.dialog() as self.help_dialog, ui.card().classes("w-full max-w-4xl"):
-          self.help_text = ui.markdown("")
-          with ui.row().classes("w-full justify-end"):
+          self.help_text = ui.markdown("").classes("slurp-dialog-body")
+          with ui.row().classes("w-full justify-end slurp-dialog-buttons"):
             ui.button("Close", on_click=self.help_dialog.close).props("flat no-caps")
     self.help_text.content = jobprogress.progress_help_markdown(jobprogress.PROGRESS_EVERY, chooser=CHOOSER, options=OPTIONS) \
       .replace("job window", "job view")

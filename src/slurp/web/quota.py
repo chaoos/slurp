@@ -50,9 +50,9 @@ class QuotaWindow:
           .props('data-testid="quota-window"'):
         help_corner("QuotaScreen")
         self.title = ui.label("").classes("text-weight-bold q-pr-lg").props('data-testid="quota-title"')
-        with ui.scroll_area().style("height: min(60dvh, 40rem)"):
+        with ui.scroll_area().classes("slurp-dialog-body slurp-dialog-fill").style("height: min(60dvh, 40rem)"):
           self.body = ui.column().classes("w-full gap-1").props('data-testid="quota-info"')
-        with ui.row().classes("w-full justify-end gap-2"):
+        with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
           ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props('no-caps data-testid="quota-reload"')
           ui.button("Close", on_click=self.dialog.close).props("no-caps flat")
     ends = [T.closes_with_tab(self.view, self.uid, self.dialog),

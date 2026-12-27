@@ -390,12 +390,12 @@ def text_dialog(title, text, note, parent):
   from nicegui import ui
   with parent:
     with ui.dialog() as dialog, ui.card().classes("w-full max-w-5xl"):
-      with ui.row().classes("items-center w-full no-wrap"):
+      with ui.row().classes("items-center w-full no-wrap slurp-dialog-top"):
         ui.label(title).classes("font-bold")
         ui.space()
         ui.button("✕", on_click=dialog.close).props("flat dense")
       ui.label(note).classes("text-grey-7")
-      ui.label(text).classes("w-full q-pa-sm bg-grey-2 rounded-borders") \
+      ui.label(text).classes("w-full q-pa-sm bg-grey-2 rounded-borders slurp-dialog-body") \
         .style("white-space: pre; font-family: monospace; max-height: 70dvh; overflow: auto")
   dialog.on_value_change(lambda e: e.value or dialog.is_deleted or dialog.delete())
   dialog.open()
@@ -620,8 +620,8 @@ class ShellView:
     """How to copy and paste, the keys, closing (the TUI's terminal help, for a browser), and Copy the screen"""
     from nicegui import ui
     with ui.dialog() as dialog, ui.card().classes("w-full max-w-4xl"):
-      ui.markdown(help_text(self.shell)).classes("w-full").style("max-height: 70dvh; overflow: auto")
-      with ui.row().classes("w-full justify-end"):
+      ui.markdown(help_text(self.shell)).classes("w-full slurp-dialog-body").style("max-height: 70dvh; overflow: auto")
+      with ui.row().classes("w-full justify-end slurp-dialog-buttons"):
         ui.button("Copy the screen", icon=theme.icon("copy")).props("no-caps") \
           .on("click", lambda e: self.screen_copied(e, dialog), js_handler=COPY_SCREEN.replace("ID", str(self.term.id)))
         ui.button("Close", on_click=lambda: dialog.submit(None)).props("flat no-caps")
@@ -777,9 +777,9 @@ async def ask_where(title, nodes=None, node=None, missing="", panel=None):
     ui.label(title).classes("text-weight-bold")
     if nodes:
       ui.label(f"The node ({len(nodes)} of the job):")
-      ui.radio(nodes, value=chosen["node"], on_change=lambda e: chosen.update(node=e.value)).mark("shell-node")
+      ui.radio(nodes, value=chosen["node"], on_change=lambda e: chosen.update(node=e.value)).classes("slurp-dialog-body").mark("shell-node")
     ui.label(LV.shell_choice_text(missing or None)).style("white-space: pre-wrap")
-    with ui.row().classes("w-full justify-end"):
+    with ui.row().classes("w-full justify-end slurp-dialog-buttons"):
       ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
       ui.space() # (Cancel at the left, the actions at the right)
       own = ui.button(OWN_TERMINAL, on_click=lambda: dialog.submit("own")).props("flat no-caps")

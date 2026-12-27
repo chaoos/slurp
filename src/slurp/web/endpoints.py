@@ -309,17 +309,17 @@ class EndpointWindow:
       with ui.dialog() as self.dialog, ui.card().style("width: min(110ch, 96vw); max-width: 96vw; max-height: 90dvh") as self.card:
         help_corner("EndpointScreen")
         self.title = ui.element("div").classes("text-weight-bold").props('data-testid="endpoint-title"')
-        with ui.scroll_area().style("height: min(60dvh, 40rem)"):
+        with ui.scroll_area().classes("slurp-dialog-body slurp-dialog-fill").style("height: min(60dvh, 40rem)"):
           self.parts = {}
           for part, head in EV.WINDOW_PARTS:
             ui.label(head).classes("slurp-section")
             self.parts[part] = ui.element("div").classes("w-full q-mb-sm").props(f'data-testid="endpoint-{part}"')
-        with ui.row().classes("w-full justify-end gap-2"):
+        with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
           copy_button(self.copy, EV.TIPS["copy"], "Copy address", "no-caps flat")
           ui.button("Test", icon=theme.icon("check"), on_click=busy_click(self.test), color="primary").props("no-caps").tooltip(EV.TIPS["test"])
           ui.button("Edit…", icon=theme.icon("edit"), on_click=busy_click(self.edit)).props("no-caps flat").tooltip(EV.TIPS["edit_window"])
           self.disconnect_button = ui.button("Disconnect", icon=theme.icon("disconnect"), on_click=busy_click(self.disconnect), color="negative").props("no-caps flat")
-          ui.button("Close", on_click=self.dialog.close).props("no-caps flat")
+          ui.button("Close", on_click=self.dialog.close).props("no-caps flat").classes("slurp-last")
         self.timer = ui.timer(1.0, self.draw) # (how long ago its last test was)
       self.end = self.panel.subscribe(lambda ids: self.draw())
       self.draw()

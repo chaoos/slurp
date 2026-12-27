@@ -17,7 +17,7 @@ from ..cluster import remote
 from ..files import home_of
 from ..newscript import LOG_IN_FIRST
 from .files import connection
-from .job_actions import answer_of, asking, command_editor, in_worker, integer_input, only_one, tell
+from .job_actions import answer_of, asking, command_editor, in_worker, integer_input, middle, only_one, tell
 from .help import help_corner
 from .busy import busy_click
 
@@ -43,23 +43,24 @@ class InteractiveJobForm:
         help_corner("InteractiveJobScreen")
         ui.label(jobactions.interactive_title(self.name_of_tab, self.local, web=True)).classes("text-weight-bold") \
           .props('data-testid="interactive-title"')
-        ui.label(jobactions.INTERACTIVE_EXPLANATION)
-        with ui.row().classes("items-center gap-2 w-full"):
-          self.account = ui.input("account", placeholder=DEFAULT, autocomplete=self.accounts) \
-            .props(f'{FIELD} data-testid="interactive-account"').classes("w-40")
-          self.pick = ui.select({"": PICK, **{a: a for a in self.accounts}}, value="", label="accounts") \
-            .props(f'{FIELD} options-dense data-testid="interactive-accounts"').classes("w-44")
-          self.partition = ui.select({"": DEFAULT}, value="", label="partition") \
-            .props(f'{FIELD} options-dense data-testid="interactive-partition"').classes("w-48")
-        with ui.row().classes("items-center gap-2 w-full"):
-          self.time = ui.input("time", value="01:00:00", autocomplete=jobactions.TIME_LIMITS) \
-            .props(f'{FIELD} autofocus data-testid="interactive-time"').classes("w-36")
-          self.nodes = integer_input("nodes", "1").props(f'{FIELD} data-testid="interactive-nodes"').classes("w-24")
-          self.gpus = integer_input("GPUs/node", "", placeholder="-").props(f'{FIELD} data-testid="interactive-gpus"').classes("w-24")
-          self.name = ui.input("name", value="interactive").props(f'{FIELD} data-testid="interactive-name"').classes("w-44")
-        self.command = command_editor(jobactions.interactive_job_command()).props('data-testid="interactive-command"')
+        with middle():
+          ui.label(jobactions.INTERACTIVE_EXPLANATION)
+          with ui.row().classes("items-center gap-2 w-full"):
+            self.account = ui.input("account", placeholder=DEFAULT, autocomplete=self.accounts) \
+              .props(f'{FIELD} data-testid="interactive-account"').classes("w-40")
+            self.pick = ui.select({"": PICK, **{a: a for a in self.accounts}}, value="", label="accounts") \
+              .props(f'{FIELD} options-dense data-testid="interactive-accounts"').classes("w-44")
+            self.partition = ui.select({"": DEFAULT}, value="", label="partition") \
+              .props(f'{FIELD} options-dense data-testid="interactive-partition"').classes("w-48")
+          with ui.row().classes("items-center gap-2 w-full"):
+            self.time = ui.input("time", value="01:00:00", autocomplete=jobactions.TIME_LIMITS) \
+              .props(f'{FIELD} autofocus data-testid="interactive-time"').classes("w-36")
+            self.nodes = integer_input("nodes", "1").props(f'{FIELD} data-testid="interactive-nodes"').classes("w-24")
+            self.gpus = integer_input("GPUs/node", "", placeholder="-").props(f'{FIELD} data-testid="interactive-gpus"').classes("w-24")
+            self.name = ui.input("name", value="interactive").props(f'{FIELD} data-testid="interactive-name"').classes("w-44")
+          self.command = command_editor(jobactions.interactive_job_command()).props('data-testid="interactive-command"')
         self.result = ui.label("").classes("text-red-8").style("white-space: pre-wrap").props('data-testid="interactive-result"')
-        with ui.row().classes("w-full justify-end gap-2"):
+        with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
           ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
           ui.space() # (Cancel at the left, the actions at the right)
           self.submit_button = ui.button("Submit", on_click=busy_click(self.submit)).props('no-caps data-testid="interactive-submit"')

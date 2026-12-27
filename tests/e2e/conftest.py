@@ -17,7 +17,7 @@ from lab import Lab, missing_tools
 HERE = os.path.dirname(os.path.abspath(__file__))
 # (not at a phone's size: what only a mouse does, pages of their own, a real cluster's, and test_web_phones, which makes
 # its own phones)
-NOT_ON_A_PHONE = ("test_web_tabmove", "test_web_shell_background", "test_web_real", "test_web_smoke", "test_web_phones")
+NOT_ON_A_PHONE = ("test_web_tabmove", "test_web_shell_background", "test_web_real", "test_web_smoke", "test_web_phones", "test_web_dialogs")
 
 
 def pytest_collection_modifyitems(config, items):

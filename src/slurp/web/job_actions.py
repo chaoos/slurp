@@ -109,10 +109,16 @@ async def answer_of(dialog):
     dialog.delete()
   return answer
 
+def middle():
+  """(with it) What is between a dialog's title and what is said over its buttons: on a phone it is the part that scrolls, so
+  that an error is seen beside the button it is about; on a wide page it is not there (web/narrow.py: DIALOGS)"""
+  from nicegui import ui
+  return ui.element("div").classes("slurp-contents slurp-dialog-body")
+
 def buttons(dialog, label, on_click):
   """The buttons of a dialog: Cancel, and the one that answers"""
   from nicegui import ui
-  with ui.row().classes("w-full justify-end gap-2"):
+  with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
     ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
     ui.space() # (Cancel at the left, the actions at the right)
     return ui.button(label, on_click=on_click).props("no-caps unelevated")
@@ -246,7 +252,7 @@ async def categorize_dialog(store, jids, describe):
     help_corner("CategorizeScreen")
     ui.label(f"Categorize {describe}").classes("text-weight-bold")
     ui.label(now).classes("text-grey-7")
-    tree = ui.tree(tree_nodes(jobactions.category_nodes(store)), on_select=picked).classes("w-full") \
+    tree = ui.tree(tree_nodes(jobactions.category_nodes(store)), on_select=picked).classes("w-full slurp-dialog-body") \
       .style("max-height: 18rem; overflow: auto")
     tree.add_slot("default-header", TREE_NODE)
     tree.expand()
@@ -258,7 +264,7 @@ async def categorize_dialog(store, jids, describe):
     path.on("keydown.enter", ok)
     ui.label(jobactions.CATEGORIZE_NOTE).classes("text-grey-7")
     error = ui.label("").classes("text-red-8")
-    with ui.row().classes("w-full justify-end gap-2"):
+    with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
       ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
       ui.space() # (Cancel at the left, the actions at the right)
       ui.button("Take out of its category", color="warning", on_click=lambda: dialog.submit(("remove", None))) \

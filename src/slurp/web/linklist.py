@@ -102,7 +102,7 @@ class LinkList:
           }
         columns = [{"name": name, "label": label, "field": name, "align": "left"} for name, label in COLUMNS]
         self.table = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
-          .classes("w-full").props('flat dense hide-bottom table-style="max-height: 50dvh"')
+          .classes("w-full slurp-dialog-body").props('flat dense hide-bottom table-style="max-height: 50dvh"')
         theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
         self.table.add_slot(f"body-cell-{COLUMNS[0][0]}", LINK_CELL)
         for name, _ in COLUMNS[1:]:
@@ -110,7 +110,7 @@ class LinkList:
         self.table.on("open", lambda e: self.open(f"link|{e.args}"))
         self.row = ChosenRow(self.table, self.show_chosen)
         self.note = ui.element("div").classes("q-px-sm").props('data-testid="links-note"')
-        with ui.row().classes("w-full justify-end"):
+        with ui.row().classes("w-full justify-end slurp-dialog-buttons"):
           ui.button("Close", on_click=self.dialog.close).props("flat no-caps")
         timer = ui.timer(1.0, self.draw) # (durations, how long a link is valid: counted here)
       end = links.subscribe(self.view, self.draw)
@@ -231,7 +231,7 @@ async def question(title, message, label):
     help_corner("ConfirmScreen")
     ui.label(title).classes("text-weight-bold")
     show_parts(ui.element("div"), message)
-    with ui.row().classes("w-full justify-end gap-2"):
+    with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
       ui.button("No", on_click=lambda: dialog.submit(False)).props("flat no-caps")
       ui.space() # (No at the left, the action at the right)
       ui.button(label, color="negative", on_click=lambda: dialog.submit(True)).props("no-caps")

@@ -253,14 +253,14 @@ class PlacementDialog:
     with ui.dialog() as self.dialog, ui.card().classes("w-full max-w-6xl"):
       help_corner("PlacementScreen")
       ui.label(f"Placement of job {job.jid}: where its tasks and threads run").classes("font-bold")
-      with ui.column().classes("w-full gap-2 no-wrap").style("max-height: 70dvh; overflow: auto"):
+      with ui.column().classes("w-full gap-2 no-wrap slurp-dialog-body").style("max-height: 70dvh; overflow: auto"):
         self.problems = ui.element("div").classes("w-full")
         self.map = ui.element("div").classes("w-full")
         with ui.row().classes("items-baseline gap-0"):
           ui.label(placement.LEGEND + ". ").classes("text-grey-6").style("white-space: pre-wrap")
           ui.label("NUMA guide").classes("text-primary cursor-pointer underline").props('data-testid="numa-guide"') \
             .on("click", self.numa_guide).tooltip("the guides at NUMA placement, in a subtab of the tab")
-      with ui.row().classes("w-full justify-end"):
+      with ui.row().classes("w-full justify-end slurp-dialog-buttons"):
         ui.button("Refresh", icon=theme.icon("reload"), on_click=self.probe).props("no-caps flat")
         ui.button("Close", on_click=self.dialog.close).props("no-caps")
     self.scheduler = PageScheduler(view.client, self.dialog)

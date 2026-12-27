@@ -52,9 +52,9 @@ class HealthWindow:
           .props('data-testid="health-window"') as self.card:
         help_corner("ClusterInfoScreen")
         self.title = ui.element("div").classes("q-pr-lg").props('data-testid="health-title"')
-        with ui.scroll_area().style("height: min(70dvh, 48rem)"):
+        with ui.scroll_area().classes("slurp-dialog-body slurp-dialog-fill").style("height: min(70dvh, 48rem)"):
           self.body = ui.column().classes("w-full gap-0").props('data-testid="health-info"')
-        with ui.row().classes("w-full justify-end gap-2"):
+        with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
           self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props('no-caps data-testid="health-reload"')
           ui.button("Close", on_click=self.dialog.close).props("no-caps flat")
     ends = [self.view.hub.subscribe(self.client, self.uid, "overview", self.overview_said), T.closes_with_tab(self.view, self.uid, self.dialog)]

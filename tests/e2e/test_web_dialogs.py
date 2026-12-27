@@ -1,0 +1,177 @@
+"""The web UI's dialogs in a real browser (Playwright: Chromium, and the others with --browser), at a phone's sizes and
+wide, over the fake core of the unit tests (dialogs_page.py: no lab): what only a browser knows, i.e. that a sheet fits the
+screen, that its buttons are in reach, what scrolls, what has the focus. Against the lab: the other test_web_*.py, with and
+without SLURP_PHONE=1."""
+import os
+import subprocess
+import sys
+
+import pytest
+
+pytest.importorskip("nicegui")
+pytest.importorskip("playwright")
+
+from browserkit import phone_options  # noqa: E402
+from linkkit import free_port  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SHEETS = ("about", "close tab", "connection", "copy", "destination", "directory", "drive", "file", "help", "helper", "interactive job", "new script", "notes",
+          "options", "quota", "site", "sources", "ssh", "update", "wizard")
+SIZES = {"upright": (390, 844), "small": (320, 568), "sideways": (844, 390)}
+
+# the dialog on top: where its card is, which of its buttons a tap does not reach, what is wider than it, what has the focus
+SHEET = """() => {
+  const card = [...document.querySelectorAll(".q-dialog__inner > .q-card")].pop(), box = card.getBoundingClientRect();
+  const row = card.querySelector(":scope > .slurp-dialog-buttons");
+  const seen = [...row.querySelectorAll("button")].filter(b => b.offsetParent !== null).map(b => [b, b.getBoundingClientRect()]);
+  const lost = seen.filter(([b, r]) => r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight + 1
+    || !(b.matches(":disabled") || b.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)))).map(([b]) => b.innerText);
+  const middle = card.querySelector(":scope > .slurp-dialog-body"), inside = document.createRange();
+  inside.selectNodeContents(middle || card);
+  return {left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: innerWidth, height: innerHeight, page: document.documentElement.scrollWidth,
+    buttons: seen.length, lost, low: seen.filter(([, r]) => r.height < 36).length, wider: card.scrollWidth - card.clientWidth,
+    middle: middle && middle.offsetHeight, needs: middle && middle.scrollHeight,
+    empty: middle && !middle.matches(".slurp-dialog-fill") ? Math.round(middle.getBoundingClientRect().bottom - inside.getBoundingClientRect().bottom) : 0,
+    focus: document.activeElement.matches("input, textarea, [contenteditable=true]")};
+}"""
+
+# it stands still: its card at one place, of one size, for 150 ms
+STILL = """() => new Promise((done) => {
+  const place = () => JSON.stringify([...document.querySelectorAll(".q-dialog__inner > .q-card")].pop()?.getBoundingClientRect());
+  let last = place(), since = performance.now();
+  const look = () => { const now = place(); if (now !== last) { last = now; since = performance.now(); } performance.now() - since > 150 ? done(true) : requestAnimationFrame(look); };
+  look(); })"""
+
+
+@pytest.fixture(scope="module")
+def served(tmp_path_factory):
+  """The web UI in a process of its own -> (its address, the process)"""
+  folder = str(tmp_path_factory.mktemp("dialogs"))
+  env = dict(os.environ, PYTHONPATH=os.pathsep.join([os.path.join(HERE, "..", "..", "src"), os.environ.get("PYTHONPATH", "")]), HOME=folder,
+             **{name: os.path.join(folder, name.lower()) for name in ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME")})
+  env["SLURP_REFRESH_SECONDS"] = "590" # (as wide as a user's, and none of them comes within a test)
+  env.pop("PYTEST_CURRENT_TEST", None) # (with it, NiceGUI takes its settings from its own test setup)
+  port = free_port()
+  with open(os.path.join(folder, "log"), "w") as log:
+    proc = subprocess.Popen([sys.executable, os.path.join(HERE, "dialogs_page.py"), str(port), folder], env=env, text=True,
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
+    try:
+      if proc.stdout.readline().strip() != "ok":
+        proc.wait(10)
+        raise RuntimeError(open(os.path.join(folder, "log")).read()[-3000:])
+      yield f"http://127.0.0.1:{port}/", proc
+    finally:
+      proc.stdin.close()
+      proc.wait(10)
+
+
+class Dialogs:
+  """The served web UI and a browser: a page (page()) and the dialogs it opens (open())"""
+
+  def __init__(self, url, proc, pw, browser, name):
+    self.url, self.proc, self.pw, self.browser, self.name = url, proc, pw, browser, name
+    self.errors = []
+
+  def page(self, phone=True, size=None):
+    options = phone_options(self.pw, self.name) if phone else {}
+    width, height = size or ((390, 844) if phone else (1280, 720))
+    context = self.browser.new_context(**options | {"viewport": {"width": width, "height": height}})
+    context.set_default_timeout(10000)
+    context.add_init_script("Object.defineProperty(navigator, 'clipboard', {value: undefined})") # (as over http: "copy" is a dialog then)
+    page = context.new_page()
+    page.on("pageerror", lambda e: None if str(e).startswith("ResizeObserver loop") else self.errors.append(str(e)))
+    page.goto(self.url)
+    page.locator(".slurp-subnav:visible").wait_for()
+    page.wait_for_function("window.did_handshake === undefined || window.did_handshake") # (its socket is up: open() finds the page)
+    self.shown = page
+    return page
+
+  def open(self, name):
+    """Open a dialog in the page made last (dialogs_page.py's names) -> its card, once it stands still"""
+    self.proc.stdin.write(name + "\n")
+    self.proc.stdin.flush()
+    answer = self.proc.stdout.readline().strip()
+    assert answer == "ok", f"{name}: {answer}"
+    card = self.shown.locator(".q-dialog__inner > .q-card:has(> .slurp-dialog-buttons)")
+    try:
+      card.wait_for()
+    except Exception as e:
+      raise AssertionError(f"{name}: no dialog with a row of buttons") from e
+    self.shown.wait_for_timeout(200)
+    self.shown.wait_for_function(STILL) # (it slid in, what it asked is there)
+    return card
+
+  def close(self):
+    self.shown.keyboard.press("Escape")
+    self.shown.locator(".q-dialog__inner").wait_for(state="detached")
+
+
+@pytest.fixture
+def dialogs(served, browser_name, check):
+  from playwright.sync_api import sync_playwright
+  with sync_playwright() as pw:
+    browser = getattr(pw, browser_name).launch()
+    try:
+      dialogs = Dialogs(*served, pw, browser, browser_name)
+      yield dialogs
+      check("no error in the page", not dialogs.errors, dialogs.errors)
+    finally:
+      browser.close()
+
+
+@pytest.mark.parametrize("size", SIZES)
+def test_a_dialog_is_a_sheet(dialogs, check, size):
+  """Every one of them on a phone: over the bottom edge, as wide as the screen, never higher than it; all its buttons in
+  reach whatever is in it; nothing pushes it wider"""
+  page = dialogs.page(size=SIZES[size])
+  for name in SHEETS:
+    dialogs.open(name)
+    s = page.evaluate(SHEET)
+    check(f"{name}: at the bottom edge, as wide as the screen, on the screen", abs(s["bottom"] - s["height"]) < 1 and s["left"] == 0 and s["right"] == s["width"]
+          and s["top"] >= 0, s)
+    check(f"{name}: a tap reaches each of its buttons", s["buttons"] and not s["lost"] and not s["low"], s)
+    check(f"{name}: nothing in it is wider than it, nor the page wider than the screen", s["wider"] <= 0 and s["page"] == s["width"], s)
+    check(f"{name}: what scrolls in it has room", s["middle"] is None or s["middle"] >= min(120, s["needs"]), s)
+    check(f"{name}: …and no empty room under it", size != "upright" or s["empty"] <= 16, s)
+    dialogs.close()
+
+
+def test_a_dialog_when_wide(dialogs, check):
+  """A wide page: a card in the middle, as high as what is in it; its first field has the focus"""
+  page = dialogs.page(phone=False)
+  for name, focus in (("ssh", True), ("notes", True), ("close tab", False)):
+    dialogs.open(name)
+    s = page.evaluate(SHEET)
+    check(f"{name}: in the middle", abs(s["left"] + s["right"] - s["width"]) <= 2 and abs(s["top"] + s["bottom"] - s["height"]) <= 2 and s["left"] > 100, s)
+    check(f"{name}: a field has the focus" if focus else f"{name}: no field to have it", s["focus"] is focus, s)
+    dialogs.close()
+
+
+def test_picking_among_many_files(dialogs, check):
+  """The pickers on a phone: the list has the room, scrolls to its last file; a tap beside a mark is the mark's"""
+  page = dialogs.page()
+  card = dialogs.open("sources")
+  rows = card.locator("tbody tr:has(.q-checkbox)")
+  rows.first.wait_for()
+  listed = card.locator(".q-table__middle")
+  check("the list has the room the rest leaves", listed.bounding_box()["height"] > 350, listed.bounding_box())
+  cell = rows.filter(has_text="deep/").locator("td").first.bounding_box()
+  check("the marks' column is wide enough for a finger", cell["width"] >= 44, cell)
+  for x in (3, cell["width"] - 3): # (its left edge, its right one)
+    page.touchscreen.tap(cell["x"] + x, cell["y"] + cell["height"] / 2)
+    page.wait_for_timeout(300)
+  marked = lambda: card.get_by_test_id("path-pick-status").inner_text()
+  check("a tap at the left edge of a mark's column marks the folder, one at its right edge takes it back: neither opens it", "results_of_the_long_run · 0 marked" in marked(), marked())
+  rows.filter(has_text="deep/").locator(".q-checkbox").tap()
+  for _ in range(40):
+    listed.evaluate("e => e.scrollTop = e.scrollHeight")
+    page.wait_for_timeout(50)
+  last = rows.filter(has_text="file499.dat")
+  check("the list goes to its last file", last.is_visible())
+  last.locator(".q-checkbox").tap()
+  page.wait_for_timeout(300)
+  check("two marked, a folder far above and the last file", "· 2 marked" in marked(), marked())
+  s = page.evaluate(SHEET)
+  check("…the buttons in reach", not s["lost"] and s["bottom"] == s["height"], s)
+  card.get_by_role("button", name="Choose the marked").tap()
+  page.locator(".q-dialog__inner").wait_for(state="detached")

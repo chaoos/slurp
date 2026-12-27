@@ -41,7 +41,7 @@ class LoginTerminal:
         cloudflare_note()
       self.status = ui.label("").props('data-testid="login-status"')
       self.term = ui.xterm({"cols": SIZE[0], "rows": SIZE[1], "scrollback": 1000}, on_data=self.typed).mark("transfer-login")
-      with ui.row().classes("w-full justify-end gap-2"):
+      with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
         ui.button("Again", on_click=self.again).props("flat no-caps").tooltip(AGAIN_TIP)
         with ui.button("Close", on_click=self.close, color="primary").props("no-caps"):
           self.close_tip = ui.tooltip(CLOSE_TIP[1])

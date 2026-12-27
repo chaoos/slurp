@@ -28,8 +28,8 @@ async def copy_text(text, label, caption=None, parent=None, position="bottom"):
     ui.label(f"Copy {label}").classes("text-weight-bold")
     ui.label("This browser does not let the page put it on the clipboard here (it does over https and on localhost): "
              "select it and copy it.").classes("text-grey-7")
-    ui.textarea(value=text).props("readonly outlined autogrow").classes("w-full").style("max-height: 50dvh; overflow-y: auto")
-    with ui.row().classes("w-full justify-end"):
+    ui.textarea(value=text).props("readonly outlined autogrow").classes("w-full slurp-dialog-body").style("max-height: 50dvh; overflow-y: auto")
+    with ui.row().classes("w-full justify-end slurp-dialog-buttons"):
       ui.button("Close", on_click=dialog.close).props("flat no-caps")
   await dialog # (open until it is closed)
   if not dialog.is_deleted:

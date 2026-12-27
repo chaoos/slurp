@@ -262,13 +262,13 @@ class Wizard:
       ui.label("Edit the transfer" if editing else "Transfer data").classes("text-weight-bold")
       with ui.row().classes("items-center gap-1"):
         self.goto = [Tipped(f"{i + 1} {name}", lambda i=i: self.go_to(i), "no-caps dense unelevated") for i, name in enumerate(TW.STEPS)]
-      with ui.column().classes("w-full col-grow gap-2").style("overflow-y: auto; min-height: 0"):
+      with ui.column().classes("w-full col-grow gap-2 slurp-dialog-body slurp-dialog-fill").style("overflow-y: auto; min-height: 0"):
         self.panels = []
         for make in (self.build_source, self.build_dest, self.build_options, self.build_route, self.build_summary):
           with ui.column().classes("w-full gap-2") as box:
             make()
           self.panels.append(box)
-      with ui.row().classes("w-full justify-end items-center gap-2"):
+      with ui.row().classes("w-full justify-end items-center gap-2 slurp-dialog-buttons"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
         ui.space() # (Cancel at the left, the actions at the right)
         self.back = ui.button("← Back", on_click=self.back_pressed).props("flat no-caps")
@@ -587,7 +587,7 @@ class Wizard:
       ui.label(f"Log in to {e['name']}").classes("text-weight-bold")
       ui.label(LOGIN_NOTE).classes("text-grey-7")
       login = LoginView(self.core, self.view.hub, self.client, e["uid"])
-      with ui.row().classes("w-full justify-end"):
+      with ui.row().classes("w-full justify-end slurp-dialog-buttons"):
         ui.button("Close", on_click=dialog.close).props("no-caps")
     def changed():
       if login.session is None and not dialog.is_deleted: # (it logged in, or its login was given up: nothing left to show)

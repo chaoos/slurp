@@ -450,13 +450,13 @@ async def ask_directory(panel, cluster, home):
   with asking() as dialog, ui.card().classes("w-full max-w-3xl"):
     help_corner("OpenDirScreen")
     ui.label(f"Open a directory on {cluster.name}").classes("text-weight-bold")
-    places_box = ui.column().classes("w-full gap-0")
+    places_box = ui.column().classes("w-full gap-0 slurp-dialog-body")
     path = ui.input(placeholder="or a path (~/… and relative paths are in your home)").props("dense autofocus").classes("w-full")
     def chosen():
       typed = (path.value or "").strip()
       dialog.submit(files.expand_path(typed, home) if typed else home)
     path.on("keydown.enter", chosen)
-    with ui.row().classes("w-full justify-end gap-2"):
+    with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
       ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
       ui.space() # (Cancel at the left, the actions at the right)
       ui.button("Open", on_click=chosen).props("no-caps")
@@ -468,7 +468,7 @@ async def ask_directory(panel, cluster, home):
       for label, where in places:
         with ui.item(on_click=lambda _, p=where: dialog.submit(p)).props("dense clickable").classes("w-full"):
           with ui.item_section():
-            with ui.row().classes("gap-3 no-wrap items-baseline"):
+            with ui.row().classes("gap-x-3 gap-y-0 no-wrap items-baseline slurp-wrap"):
               ui.label(label).classes("text-weight-bold").style("min-width: 6em")
               ui.label(where).classes("text-grey-7")
       if looking:

@@ -108,9 +108,9 @@ class ConnectionWindow:
         help_corner("ConnectionScreen")
         self.title = ui.element("div").classes("text-weight-bold").props('data-testid="conn-title"')
         self.note = ui.label(MACHINE_NOTE).classes("text-grey-7 text-caption").props('data-testid="conn-note"')
-        with ui.scroll_area().style("height: min(66dvh, 46rem)"):
+        with ui.scroll_area().classes("slurp-dialog-body slurp-dialog-fill").style("height: min(66dvh, 46rem)"):
           self.grid = ui.grid(columns="max-content 1fr").classes("gap-x-4 gap-y-0 w-full").props('data-testid="conn-rows"')
-        with ui.row().classes("w-full items-center gap-2"):
+        with ui.row().classes("w-full items-center gap-2 slurp-dialog-buttons"):
           flat = "no-caps flat"
           self.buttons = {
             "settings": ui.button("SSH settings…", on_click=self.settings).props(flat).tooltip(CV.SETTINGS_TIP),
@@ -125,7 +125,7 @@ class ConnectionWindow:
               .tooltip(CV.web_words(CV.RECONNECT_TIP)),
             "disconnect": ui.button("Disconnect", icon=theme.icon("disconnect"), on_click=self.disconnect, color="negative").props(flat),
           })
-          ui.button("Close", on_click=self.dialog.close).props(flat)
+          ui.button("Close", on_click=self.dialog.close).props(flat).classes("slurp-last")
         timer = ui.timer(1.0, self.draw) # (a tab that went while the snapshot's topic was not heard; the tab the page shows)
       end = T.subscribe_connection(self.view, self.uid, self.draw)
       self.dialog.open()

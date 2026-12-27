@@ -105,14 +105,14 @@ class RulesList:
         }
       columns = [{"name": key, "label": text, "field": key, "align": "left"} for key, text in CV.RULE_COLUMNS]
       self.table = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
-        .classes("w-full").props('flat dense hide-bottom table-style="max-height: 50dvh" data-testid="rules-table"')
+        .classes("w-full slurp-dialog-body").props('flat dense hide-bottom table-style="max-height: 50dvh" data-testid="rules-table"')
       theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
       for key in ("on", "match"):
         self.table.add_slot(f"body-cell-{key}", CELL)
       self.row = ChosenRow(self.table, self.show_chosen)
       self.table.on("rowDblclick", lambda e: self.edit((e.args[1] or {}).get("id") if len(e.args) > 1 else None))
       self.detail = ui.element("div").classes("q-px-sm").props('data-testid="rules-detail"')
-      with ui.row().classes("w-full justify-end"):
+      with ui.row().classes("w-full justify-end slurp-dialog-buttons"):
         ui.button("Close", on_click=self.dialog.close).props("flat no-caps")
     end_jobs = self.view.hub.subscribe(self.client, self.uid, "jobs", lambda _data=None: self.later())
     end_tab = T.closes_with_tab(self.view, self.uid, self.dialog)
@@ -313,7 +313,7 @@ class RulesList:
       help_corner("ConfirmScreen")
       ui.label(title).classes("text-weight-bold")
       ui.label(message).style("white-space: pre-wrap")
-      with ui.row().classes("w-full justify-end gap-2"):
+      with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
         ui.button("No", on_click=lambda: dialog.submit(False)).props("flat no-caps")
         ui.space() # (No at the left, the action at the right)
         ui.button(label, color="negative", on_click=lambda: dialog.submit(True)).props("no-caps")
@@ -329,7 +329,7 @@ class RulesList:
       help_corner("ApplyRuleScreen")
       ui.label(CV.apply_title(rule)).classes("text-weight-bold")
       show(ui.element("div").props('data-testid="rule-apply-text"'), CV.apply_parts(count, path))
-      with ui.row().classes("w-full justify-end gap-2"):
+      with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
         ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
         ui.space() # (Cancel at the left, the actions at the right)
         for answer, label, variant, enabled in CV.apply_choices(count, path):
@@ -351,25 +351,26 @@ class RuleForm:
     self.saving = False
 
   async def ask(self):
-    from .job_actions import asking
+    from .job_actions import asking, middle
     from nicegui import ui
     r = self.rule or {}
     with asking() as self.dialog, ui.card().classes("gap-1").style(FORM_WIDE).props('data-testid="rule-form"'):
       help_corner("RuleFormScreen")
       ui.label(CV.FORM_CHANGE if self.rule else CV.FORM_NEW).classes("text-weight-bold")
-      label, placeholder, note = CV.FORM_PATTERN
-      self.pattern = ui.input(label, value=r.get("pattern", ""), placeholder=placeholder).props(FIELD + " autofocus").classes("w-full q-mt-sm")
-      ui.label(note).classes("text-grey-7")
-      label, placeholder = CV.FORM_CATEGORY
-      self.path = ui.input(label, value=self.category, placeholder=placeholder).props(FIELD).classes("w-full q-mt-sm")
-      ui.label(CV.FORM_SCOPE).classes("text-weight-bold q-mt-sm")
-      self.scope = ui.radio(dict(CV.SCOPE_LABELS), value=r.get("scope", "new")).props("dense")
-      ui.label(CV.FORM_SCOPE_NOTE).classes("text-grey-7")
-      self.on = ui.checkbox(CV.FORM_ON, value=r.get("on", True)).props("dense").classes("q-mt-sm")
-      self.preview = ui.element("div").classes("w-full q-pa-sm q-mt-sm rounded-borders").style("background: rgba(127, 127, 127, 0.1)") \
-        .props('data-testid="rule-preview"')
+      with middle():
+        label, placeholder, note = CV.FORM_PATTERN
+        self.pattern = ui.input(label, value=r.get("pattern", ""), placeholder=placeholder).props(FIELD + " autofocus").classes("w-full q-mt-sm")
+        ui.label(note).classes("text-grey-7")
+        label, placeholder = CV.FORM_CATEGORY
+        self.path = ui.input(label, value=self.category, placeholder=placeholder).props(FIELD).classes("w-full q-mt-sm")
+        ui.label(CV.FORM_SCOPE).classes("text-weight-bold q-mt-sm")
+        self.scope = ui.radio(dict(CV.SCOPE_LABELS), value=r.get("scope", "new")).props("dense")
+        ui.label(CV.FORM_SCOPE_NOTE).classes("text-grey-7")
+        self.on = ui.checkbox(CV.FORM_ON, value=r.get("on", True)).props("dense").classes("q-mt-sm")
+        self.preview = ui.element("div").classes("w-full q-pa-sm q-mt-sm rounded-borders").style("background: rgba(127, 127, 127, 0.1)") \
+          .props('data-testid="rule-preview"')
       self.error = ui.label("").classes("text-red-8").style("white-space: pre-wrap").props('data-testid="rule-error"')
-      with ui.row().classes("w-full justify-end gap-2"):
+      with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
         ui.space() # (Cancel at the left, the actions at the right)
         self.save_button = ui.button("Save", on_click=busy_click(self.save), color="primary").props("no-caps")
