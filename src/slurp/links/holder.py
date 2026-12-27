@@ -337,7 +337,7 @@ def other_users(request):
     return False
   if ends.get((here, there), ("",))[0] != "01": # (not connected any more)
     return True
-  state, uid = ends.get((there, here)) or ends.get((mapped + there, mapped + here)) or ("01", 0)
+  state, uid = ends.get((there, here)) or ends.get((mapped + there, mapped + here)) or ("", 0) # (in neither: it went while they were read)
   return state != "01" or uid >= 1000 and uid != os.getuid()
 
 def web_places():

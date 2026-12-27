@@ -190,8 +190,10 @@ def test_what_is_answered_without_a_key(check):
 def test_a_process_of_another_user_of_this_machine(check, monkeypatch):
   """It could name any device and take the places of the phones that wait. By whatever address it comes: 127.0.0.1 is also ::ffff:127.0.0.1, which
   is in another table of the kernel's; and also if it does not wait for its answer"""
+  import io
   import socket
   import struct
+  from slurp.links import holder
   head = {**HEAD, "Content-Type": "application/json", "Content-Length": 2, "Connection": "close"}
   request = "POST /phone/in HTTP/1.1\r\n" + "".join(f"{k}: {v}\r\n" for k, v in head.items()) + "\r\n{}"
   async def scenario(front):
@@ -233,6 +235,15 @@ def test_a_process_of_another_user_of_this_machine(check, monkeypatch):
         await asyncio.sleep(0.1)
         check(f"…one that {how} takes no place", not h.phones.waits, h.phones.waits)
         h.phones.waits.clear()
+      s = opened(family) # (one that goes while the kernel's tables are read: after its connection's other end, before its own)
+      own = f":{s.getsockname()[1]:04X}"
+      monkeypatch.setattr(holder, "open", lambda path: io.StringIO("".join(x for x in open(path) if not x.split()[1].endswith(own))), raising=False)
+      s.sendall(request.encode())
+      reader, writer = await asyncio.open_connection(sock=s)
+      line = await asyncio.wait_for(reader.readline(), 5)
+      check("…nor one that goes just then", int(line.split()[1]) == 403 and not h.phones.waits, (line, h.phones.waits))
+      writer.close()
+      monkeypatch.delattr(holder, "open")
     monkeypatch.undo()
   with_front(scenario)
 
