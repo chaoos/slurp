@@ -446,12 +446,25 @@ VIRTUAL_JS = """<script>
 })();
 </script>""".replace("NARROW", NARROW)
 
+# (on a phone what slurp says lies over the rows of tabs, for seconds: a tap on it takes it away. One that goes through it
+# meets what is under it, unseen: a tab, the ✕ of a shell, which ends with all that runs in it)
+TOAST_JS = """<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const say = Quasar.Notify.create, narrow = window.matchMedia("NARROW");
+  Quasar.Notify.create = (o) => {
+    const end = say({...o, attrs: {...o.attrs, onClick: () => { if (narrow.matches) end(); }}});
+    return end;
+  };
+});
+</script>""".replace("NARROW", NARROW)
+
 def head():
   """What the page's head gets: the tokens and the shared classes (a phone's last: web/narrow.py), the countdowns', the
-  editors', the tab rows' (the wheel, a tab moved: web/tabmove.py), the tooltips', the tables' and terminals' scripts (their
-  keys for a finger: web/termkeys.py), the views' boxes' (web/viewbox.py), the copy buttons' (web/clipboard.py)"""
+  editors', the tab rows' (the wheel, a tab moved: web/tabmove.py), the tooltips', the notifications', the tables' and
+  terminals' scripts (their keys for a finger: web/termkeys.py), the views' boxes' (web/viewbox.py), the copy buttons'
+  (web/clipboard.py)"""
   from . import clipboard, narrow, tabmove, termkeys, viewbox
-  return (f"<style>{CSS}{tabmove.CSS}{termkeys.CSS}{narrow.css()}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}{tabmove.MOVE_JS}{FINGER_JS}{SORT_JS}{termkeys.KEYS_JS}"
+  return (f"<style>{CSS}{tabmove.CSS}{termkeys.CSS}{narrow.css()}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}{tabmove.MOVE_JS}{FINGER_JS}{TOAST_JS}{SORT_JS}{termkeys.KEYS_JS}"
           f"{TERMINAL_JS}{VIRTUAL_JS}{viewbox.JS}{clipboard.JS}")
 
 def colors():

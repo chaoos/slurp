@@ -551,3 +551,24 @@ def test_a_script_on_a_phone(views, check):
   page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
   page.wait_for_timeout(200)
   check("not while one reads", bar.evaluate(BOX)[1] < header[3] - 10, (header, bar.evaluate(BOX)))
+
+
+def test_a_tap_on_what_slurp_says(views, check):
+  """It lies over the rows of tabs for some seconds: the tap that is to take it away must not close what is under it"""
+  page = views.page()
+  views.open(f"file {LOG}")
+  tab = page.locator('.slurp-subnav [role="tab"]').filter(has_text=os.path.basename(LOG)[:10])
+  close = tab.get_by_role("button", name="close")
+  left, top, right, bottom = close.evaluate(BOX)
+  at = ((left + right) / 2, (top + bottom) / 2)
+  page.evaluate("Quasar.Notify.create({message: 'a transfer: failed: ' + 'the end of its log '.repeat(12), position: 'bottom-right', timeout: 60000, classes: 'slurp-toast slurp-toast-negative'})")
+  said = page.locator(".q-notification")
+  page.wait_for_function("!document.querySelector('.q-notification[class*=\"-enter-\"]')")
+  over = said.evaluate(BOX)
+  check("what slurp says lies over the subtabs", over[0] < at[0] < over[2] and over[1] < at[1] < over[3], (over, at))
+  page.touchscreen.tap(*at)
+  said.wait_for(state="detached")
+  check("a tap on it takes it away, and only it", close.is_visible() and tab.get_attribute("aria-selected") == "true", page.locator(".slurp-subnav").all_inner_texts())
+  page.touchscreen.tap(*at)
+  tab.wait_for(state="hidden")
+  check("…the next one there is for the ✕ again", not page.locator(".slurp-pager:visible").count())

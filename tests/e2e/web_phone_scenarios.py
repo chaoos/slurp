@@ -212,6 +212,7 @@ SAY = "(all) => { window.slurpSaid = all.map((o) => Quasar.Notify.create(o)); }"
 SAID = """() => [...document.querySelectorAll(".q-notification")].filter((e) => !/-(enter|leave)-/.test(e.className)
   && getComputedStyle(e).opacity === "1").length >= 2""" # (both there, no longer coming)
 UNSAY = "() => { window.slurpSaid.forEach((end) => end()); }"
+UNSAID = "(all) => ![...document.querySelectorAll('.q-notification')].some((e) => all.some((o) => e.innerText.includes(o.message)))" # (gone, no longer going)
 
 
 # ---- what a view's steps are made of: each a function of the page -> a coroutine on the browser's loop
@@ -370,7 +371,10 @@ class Walk:
       under = [o for o in (await self.browser.run(with_notifications))["buttons"] if o not in found["buttons"]]
       if under:
         await self.shot(f"{name}-said")
-      await self.browser.run(lambda: page.evaluate(UNSAY))
+      async def without():
+        await page.evaluate(UNSAY)
+        await page.wait_for_function(UNSAID, arg=said)
+      await self.browser.run(without)
       found["buttons"] += [{**o, "what": o["what"] + " (while notifications show)"} for o in under]
     else:
       lost = await self.browser.run(self.tapped_tabs)
