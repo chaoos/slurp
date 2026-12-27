@@ -223,6 +223,16 @@ def test_a_terminal_that_is_too_small(check, monkeypatch):
   in_app(monkeypatch, core, scenario, size=(44, 18))
 
 
+def test_the_code_has_its_place_late(check, monkeypatch):
+  """What is called after a refresh comes too early on a busy machine: the code is in view all the same (80x24)"""
+  core = Core()
+  monkeypatch.setattr(PhonesScreen, "call_after_refresh", lambda self, fn, *args: fn(*args))
+  async def scenario(app, pilot, until):
+    code, body = app.screen.query_one("#ph-qr"), app.screen.query_one("#ph-body")
+    check("it is scrolled to", await until(lambda: code.region.height > 10 and code.region.y == body.region.y), (code.region, body.region, body.scroll_y))
+  in_app(monkeypatch, core, scenario, size=(80, 24))
+
+
 def test_what_counts_is_in_view(check, monkeypatch):
   """80x24: the code; what is said once something is, with the field under it, which has the keyboard once a phone shows its
   number; after New code the code again"""

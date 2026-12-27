@@ -13,6 +13,12 @@ from ... import phoneview as PV
 EVERY = 1.5 # seconds between looks at who waits and who is signed in, while the window is open
 
 
+class Code(Static):
+  """The QR code. In view once it has its place: what is called after a refresh may come before that, on a busy machine"""
+  def on_resize(self):
+    self.screen.look()
+
+
 class PhonesScreen(ModalScreen):
   """The QR code of slurp's address in the tailnet, the number the phone shows, the phones signed in"""
   DEFAULT_CSS = """
@@ -46,7 +52,7 @@ class PhonesScreen(ModalScreen):
       with VerticalScroll(id="ph-body"):
         yield Static(PV.TITLE, id="ph-title", markup=False)
         yield Static("\n".join(PV.HOW), id="ph-how", markup=False)
-        yield Static("", id="ph-qr", markup=False)
+        yield Code("", id="ph-qr", markup=False)
         yield Static("", id="ph-without", markup=False)
         yield Static("", id="ph-state", markup=False)
         with Horizontal(id="ph-ask"):
