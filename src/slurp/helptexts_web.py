@@ -587,8 +587,8 @@ check that runs).
 """),
   # ---- the categories and their rules
   "CategoriesScreen": ("Categories", """
-Your jobs in categories, like folders (`project X/production runs`): the tree on the left (with how many jobs each
-has, the ones in the categories in it counted too), and for the one selected its numbers and its jobs.
+Your jobs in categories, like folders (`project X/production runs`): the tree (with how many jobs each has, the
+ones in the categories in it counted too), and for the one selected its numbers and its jobs.
 
 - **Numbers:** jobs (arrays once, with their tasks), by state, how many of those that ended completed; node, CPU
   and GPU hours (from Slurm's accounting: nodes, CPUs, GPUs times run time); from the first submit to the last end;

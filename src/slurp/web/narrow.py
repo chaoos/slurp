@@ -289,6 +289,13 @@ html { scroll-padding-top: var(--slurp-header, 84px); } /* (a heading gone to is
 .slurp-two-doc { overflow: auto; }
 .slurp-two-doc > * { flex-shrink: 0; max-height: none !important; } /* (the parts of an HDF5 item scroll as one, but its table) */
 .slurp-two-list > .cursor-pointer { padding-top: 9px; padding-bottom: 9px; }
+
+/* the categories: the tree, and under it what is known of the one chosen, which a tap in the tree changes: in sight, so
+   both are lower than the screen; a tree's items and its arrows are of a finger's size (an HDF5 file's too) */
+.slurp-split { flex-direction: column; gap: 8px; }
+.slurp-split > * { width: 100% !important; min-width: 0 !important; flex: none !important; }
+[data-testid="categories-tree"] { max-height: 30dvh !important; }
+[data-testid="categories-jobs"] .q-table__middle { max-height: 60dvh !important; }
 .q-tree__node-header { padding-top: 8px; padding-bottom: 8px; }
 .q-tree__arrow { font-size: 22px; padding: 8px; margin: -8px -4px -8px -8px; }
 

@@ -358,6 +358,27 @@ def test_contents_on_a_phone(views, check):
   check("…the same dataset again: shown", listed.count() == 0)
 
 
+def test_the_categories_on_a_phone(views, check):
+  """What a tap in the tree changes is under it: in sight, so the tree is lower than a third of the screen"""
+  page = views.page()
+  views.open("categories")
+  tree, info, jobs = (page.get_by_test_id(f"categories-{name}").filter(visible=True) for name in ("tree", "info", "jobs"))
+  node = lambda text: tree.locator(".q-tree__node-header").filter(has_text=text)
+  node("proj X").first.wait_for()
+  info.get_by_text("all categories").wait_for()
+  box = tree.evaluate(BOX)
+  check("the tree over what is known of the category chosen, both as wide as the screen", fits(page) and box[2] - box[0] > 360 and box[3] - box[1] <= 254
+        and box[3] < info.evaluate(BOX)[1] < 460 and info.evaluate("e => e.clientWidth") > 360, (box, info.evaluate(BOX)))
+  check("an item is of a finger's size", node("proj X").first.evaluate("e => e.clientHeight") >= 34)
+  node("beta 5.0").first.click()
+  info.get_by_text("beta 5.0", exact=False).first.wait_for()
+  check("a tap on one: its numbers, in sight at once", info.evaluate(BOX)[3] < 844 and page.evaluate("scrollY") == 0, info.evaluate(BOX))
+  node("all categories").first.click()
+  jobs.locator("tbody tr").nth(12).wait_for()
+  height = jobs.locator(".q-table__middle").evaluate("e => e.clientHeight")
+  check("its jobs: at most 60% of the screen (one sees that there is a list, and what is under it)", 300 < height <= 507, height)
+
+
 @both_sizes
 def test_a_transfer(views, check, phone):
   """A phone: what can be done with it under its name, why Run now is off in words, its flow from top to bottom"""

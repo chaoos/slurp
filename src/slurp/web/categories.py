@@ -131,7 +131,7 @@ class CategoriesView:
     self.scheduler = PageScheduler(self.client, self.box) # (the paths of the notes looked up)
     flat = "no-caps dense outline"
     with self.box:
-      with ui.row().classes("w-full no-wrap items-start gap-4"):
+      with ui.row().classes("w-full no-wrap items-start gap-4 slurp-split"): # (a phone: the tree over what it chooses)
         with ui.column().classes("gap-1").style("width: 24rem; min-width: 14rem"):
           self.tree = ui.tree([], on_select=self.tree_chosen).props('no-selection-unset dense data-testid="categories-tree"') \
             .classes("w-full").style("max-height: calc(100dvh - 260px); overflow: auto")
