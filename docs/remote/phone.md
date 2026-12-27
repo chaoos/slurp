@@ -50,10 +50,22 @@ by itself. A phone that does not open slurp for 400 days is signed out (its brow
 whose browser data you delete, or a private window you close: let it in again, and **Remove** the old entry.
 
 Lock the phone, or go to another app, and come back within 5 minutes: the page goes on where it was. Later slurp loads
-it anew, still signed in: the tabs are there, but not the subtabs you opened, what you typed and did not save, nor, unless
-you set it so in Options (*Browser shells*), its shells ([A page that was away](web-ui.md#a-page-that-was-away)).
+it anew, still signed in: the tabs are there, but not the subtabs you opened, what you typed and did not save, nor its
+shells, unless *Browser shells* in Options keeps them ([A page that was away](web-ui.md#a-page-that-was-away)).
 
 Only one slurp on a machine lets phones in: the first one. When it ends, another one that runs there takes over.
+
+## An icon on the home screen
+
+With an icon slurp opens as an app, in a window of its own, without the browser's bars:
+
+- **iPhone, iPad**: open slurp in Safari, then **Share**, **Add to Home Screen**. The icon's window does not share
+  Safari's sign-in: opened the first time it shows a number, to type in **Open on a phone…** once more. It has its own
+  entry there (*iPhone, Home Screen*).
+- **Android**: in Chrome, **⋮**, **Add to Home screen**. It is signed in already.
+
+While slurp cannot be reached, that window (and a tab of the phone's browser that had slurp open before) shows *slurp is
+not reachable*, with what to look at, and opens slurp by itself once it answers.
 
 ## What a phone can do
 
@@ -115,10 +127,10 @@ number once more.
 
 ## If it does not open
 
-- *The browser finds no such address*, or the page does not come: Tailscale is switched off on the phone (a VPN of
-  another app switches it off), or the computer sleeps.
-- *502*, or *Bad Gateway*: the machine answers, but slurp does not run there, or has not opened its way in yet (some
-  seconds after its start).
+- *slurp is not reachable*, no such address, or a page that does not come: Tailscale is switched off on the phone (a VPN
+  of another app switches it off), or the computer sleeps.
+- *Your computer answers, but slurp does not run on it*, or *502 Bad Gateway*: start slurp there. It opens its way in
+  some seconds after its start.
 - The phone asks for a number again: it was removed, or its browser's data were deleted.
 
 slurp sends no notifications to a phone: what happens is shown when you open it.

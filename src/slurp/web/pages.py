@@ -6,6 +6,7 @@ pages only read it."""
 
 import json
 
+from ..links import phoneapp
 from ..links.phones import phone_id
 
 # The pill at the bottom while the page's connection to slurp is down (a second or more: the page is dimmed and takes no
@@ -152,8 +153,20 @@ PHONE_SCRIPT = """<script>
     document.querySelector("#slurp-ended > p")?.after(p);
   }
   setInterval(look, 5000); // (the moment it is looked at again: GONE_SCRIPT)
+  // the phone's own bar over the page has the header's colour, also when Options say light or dark for the web UI
+  new MutationObserver(() => {
+    const colour = getComputedStyle(document.body).getPropertyValue("--s-panel").trim();
+    if (colour) for (const m of document.querySelectorAll('meta[name="theme-color"]')) m.content = colour;
+  }).observe(document.body, {attributes: true, attributeFilter: ["class"]});
 })();
 </script>""" % (json.dumps(GONE_PHONE), json.dumps(WAITS))
+
+# ... and there slurp is an app of its own, once its icon is on the home screen (links/phoneapp.py): what the browser reads of
+# it, and the service worker, whose page "slurp is not reachable" is there in place of the browser's error (its words are for a
+# phone: only where one points with a finger)
+APP = phoneapp.HEAD + phoneapp.theme_color() + """<script>
+if (navigator.serviceWorker && matchMedia("(pointer: coarse)").matches) navigator.serviceWorker.register("/slurp-worker.js").catch(() => {});
+</script>"""
 
 def build(server):
   """Register the pages (again: NiceGUI's test fixture clears them; a page registered again replaces the old one)"""
@@ -172,5 +185,6 @@ def build(server):
     ui.colors(**theme.colors())
     ui.add_body_html(GONE_SCRIPT)
     if phone_id(request.headers.get("x-slurp-link")) is not None:
+      ui.add_head_html(APP)
       ui.add_body_html(PHONE_SCRIPT)
     BrowserView(server, client).build()

@@ -45,7 +45,9 @@ def test_a_phones_page_has_its_own_script(check, core):
     page = lambda link: user.http_client.get("/", headers={"x-slurp-link": link} if link else {})
     phone, web, none = [(await page(link)).text for link in ("phone-3", "ab12", "")]
     check("a phone's page: it waits for slurp by itself, and says what to look at", json.dumps(pages.GONE_PHONE) in phone and json.dumps(pages.WAITS) in phone)
-    check("a web link's, one without: not", all(pages.GONE_PHONE not in p and pages.WAITS not in p for p in (web, none)))
+    app = ("/slurp.webmanifest", "/slurp-app-180.png", "/slurp-worker.js", 'name="theme-color"')
+    check("... it is an app: its manifest, its icon, its service worker, the colour of the phone's bar", all(x in phone for x in app))
+    check("a web link's, one without: nothing of that", not [x for x in (pages.GONE_PHONE, pages.WAITS, *app) if x in web + none])
   simulate(core, scenario)
 
 def test_the_config_is_read_again_only_when_it_changed(check, tmp_path, monkeypatch):

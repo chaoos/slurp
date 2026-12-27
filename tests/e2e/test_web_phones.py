@@ -248,6 +248,98 @@ async def a_page_left_open(check, browser_name, out_dir):
     check("no error in slurp's logs", "Traceback" not in place.log(), place.log())
 
 
+def test_as_an_app(check, browser_name, lab, out_dir):
+  asyncio.run(as_an_app(check, browser_name, out_dir))
+
+async def as_an_app(check, browser_name, out_dir):
+  """The service worker: it answers slurp's own two pages only, no file, no download, no socket; while slurp cannot be reached
+  its page is there, says why, and slurp comes by itself; another version of it takes over"""
+  from slurp.links import phoneapp
+  async with stage(browser_name, out_dir) as (place, serve, phone):
+    term = place.slurp()
+    assert await term.sees("Jobs", 60), term.text() + place.log()
+    page = await phone(IPHONE)
+    await let_in(term, page)
+    await term.send("\x1b")
+    await page.wait_for_function("navigator.serviceWorker.controller !== null")
+    answered = [] # (the path of what the worker answered)
+    page.on("response", lambda r: answered.append(r.url.split(f"{HOST}:8500")[1]) if r.from_service_worker else None)
+    async def is_there(seconds=30):
+      try:
+        await page.wait_for_function("!!document.querySelector('.q-header') && window.socket?.connected", timeout=seconds * 1000)
+        return True
+      except Exception:
+        return False
+    await page.reload()
+    check("slurp, through the worker", await is_there() and answered == ["/"], answered)
+    with open(place.dir + "/result.txt", "w") as f:
+      f.write("42\n")
+    await page.get_by_test_id("tab-actions").filter(visible=True).click()
+    await page.get_by_test_id("tab-action-directory").filter(visible=True).click()
+    field = page.locator(".q-dialog input").first
+    await field.fill(place.dir)
+    await field.press("Enter")
+    row = page.locator("tr").filter(has_text="result.txt")
+    await row.first.wait_for()
+    async with page.expect_download() as got:
+      await row.first.get_by_role("button", name="Download").click()
+    check("a file is downloaded beside it", open(await (await got.value).path()).read() == "42\n" and answered == ["/"], answered)
+    asks = await page.evaluate("fetch('/', {headers: {'NiceGUI-Check': 'x'}, redirect: 'manual'}).then(r => r.status)")
+    other = await page.context.new_page()
+    there = await other.goto(f"https://{HOST}:8500/slurp-app-180.png")
+    check("what the page asks for, and another address: not through the worker", (asks, there.status, there.from_service_worker, answered)
+          == (204, 200, False, ["/"]), (asks, there.status, there.from_service_worker, answered))
+    await other.close()
+    colour = lambda: page.evaluate("[...document.querySelectorAll('meta[name=theme-color]')].map(m => m.content)")
+    light = await colour()
+    await page.evaluate("Quasar.Dark.set(true)")
+    await asyncio.sleep(0.3)
+    check("the bar over the page follows slurp's own light and dark", set(light) == {"#fff"} and set(await colour()) == {"#1f1f22"}, (light, await colour()))
+
+    serve.set("off")
+    await page.reload()
+    check("no way there: the worker's page says what to look at", await shows(page, "slurp is not reachable")
+          and await shows(page, "Is Tailscale switched on on this phone?"), await page.locator("body").inner_text())
+    await page.screenshot(path=os.path.join(out_dir, f"phones_not_reachable-{browser_name}.png"))
+    serve.set("on")
+    check("the way is there again: slurp comes by itself", await is_there(), await page.locator("body").inner_text())
+    serve.set("silent")
+    await page.reload()
+    check("a way on which nothing ever answers: so too, after some seconds", await shows(page, "slurp is not reachable"),
+          await page.locator("body").inner_text())
+    for status in (421, 503, 504, 502): # (no way in yet; its web UI starts; Tailscale waits for it; slurp does not run)
+      serve.set(status)
+      await page.reload()
+      check(f"answered with {status}: it says so at once", await shows(page, "Your computer answers, but slurp does not run on it", 2),
+            await page.locator("body").inner_text())
+    await page.evaluate("window.same = true")
+    await page.get_by_role("button", name="Try again").click()
+    check("Try again: said that it is not there yet, by the same page", await shows(page, "No answer yet. Trying again by itself…", 3)
+          and await page.evaluate("window.same === true"), await page.locator("body").inner_text())
+    serve.set("on")
+    check("... it is: slurp comes by itself", await is_there(), await page.locator("body").inner_text())
+    check("slurp is quit", await term.quit(), term.text())
+    await shows(page, "Session ended.")
+    await page.reload()
+    check("loaded anew while slurp does not run: the page says so", await shows(page, "Your computer answers, but slurp does not run on it"),
+          await page.locator("body").inner_text())
+    term = place.slurp()
+    check("slurp is started: it comes by itself", await is_there(60), await page.locator("body").inner_text())
+
+    serve.own["/slurp-worker.js"] = phoneapp.WORKER.replace("slurp is not reachable", "the second version")
+    for _ in range(3): # (a browser looks for a new one with a page it opens, a moment after it)
+      await page.reload()
+      assert await is_there(), await page.locator("body").inner_text()
+      await asyncio.sleep(2)
+      serve.set("off")
+      await page.reload()
+      if new := await shows(page, "the second version", 5):
+        break
+      serve.set("on")
+    check("another version of the worker takes over", new, await page.locator("body").inner_text())
+    check("no error in slurp's logs", "Traceback" not in place.log(), place.log())
+
+
 def test_what_the_phone_shows(check, browser_name, lab, out_dir, tmp_path, monkeypatch):
   from nicekit import with_front
   monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path)) # (the session holder is in this process: never the user's own phones)
@@ -364,6 +456,8 @@ async def what_the_phone_shows(check, browser_name, out_dir, front, monkeypatch)
     waiting = (await front.command("web_phones"))["waiting"]
     await front.command("web_phone_number", number=await number(mac))
     check("a computer can be let in too, under its name", "Mac, Safari" in waiting and await is_in(mac), (waiting, mac.url))
+    workers = [await one.evaluate("navigator.serviceWorker.getRegistrations().then(r => r.length)") for one in (page, mac)]
+    check("slurp is an app on the phone only", workers == [1, 0], workers)
     cursor = []
     for one in (page, mac):
       await one.get_by_test_id("menu").click()

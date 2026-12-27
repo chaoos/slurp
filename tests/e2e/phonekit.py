@@ -218,10 +218,11 @@ class Term:
 class Serve(TlsEdge):
   """What `tailscale serve` does: HTTPS at the machine's name, passed to the port that is behind it now (target()), a
   connection for each request. mode: "on"; "off" (Tailscale is switched off on the phone: a connection fails at once);
-  "silent" (so too, but nothing says it: a connection waits, and goes on once the way is there again, as TCP's do)"""
+  "silent" (so too, but nothing says it: a connection waits, and goes on once the way is there again, as TCP's do); a number:
+  that status to everything. own: {path: the script that is answered here} (another version of slurp's service worker)"""
   def __init__(self, target):
     super().__init__(HOST, target)
-    self.mode, self.changed, self.writers, self.way = "on", asyncio.Event(), set(), None
+    self.mode, self.changed, self.writers, self.own, self.way = "on", asyncio.Event(), set(), {}, None
 
   async def proxy(self):
     """The way here for a browser that cannot take a name with its port for another address (Firefox, WebKit): an HTTP proxy,
@@ -263,6 +264,14 @@ class Serve(TlsEdge):
     up_writer = None
     try:
       head = await reader.readuntil(b"\r\n\r\n")
+      if self.mode != "on":
+        writer.write(f"HTTP/1.1 {self.mode} No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".encode())
+        return writer.close()
+      if (script := self.own.get(head.split(b" ", 2)[1].decode())) is not None:
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/javascript\r\nConnection: close\r\n"
+                     + f"Content-Length: {len(script.encode())}\r\n\r\n{script}".encode())
+        await writer.drain()
+        return writer.close()
       up_reader, up_writer = await asyncio.open_connection("127.0.0.1", self.target() or 1)
       self.writers.add(up_writer)
       head = re.sub(rb"(?im)^connection: keep-alive\r$", b"Connection: close\r", head)
