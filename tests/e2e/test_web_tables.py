@@ -94,6 +94,14 @@ class Tables:
     self.shown.wait_for_timeout(300)
     return self.settled()
 
+  def scroll_new(self, to):
+    """…a table that has just come: it goes to its top once more when it is measured, however long that takes here"""
+    for _ in range(8):
+      now = self.scroll(to)
+      if abs(now["at"] - to) < 100:
+        break
+    return now
+
   def settled(self):
     """…until neither the place nor the rows drawn change any more"""
     before = None
@@ -306,6 +314,58 @@ def test_3000_jobs_under_a_finger(tables, check):
   swipe(1, 25)
   check("…to the top", tables.settled()["seen"][0] == "sweep", tables.seen())
   check("no job was opened by a finger that scrolls", page.locator(".slurp-subnav:visible .q-tab:visible").count() == 2)
+
+
+def test_a_phone_is_turned(tables, check):
+  """The rows' heights are measured again: a path in two lines needs one when the phone is held sideways (else the old
+  heights stay, and what was in view is gone by all the lines that changed)"""
+  page = tables.page()
+  def turned(width, height, shown):
+    page.set_viewport_size({"width": width, "height": height})
+    page.wait_for_timeout(300)
+    now = tables.settled()
+    check(f"turned to {width}x{height}: what was at the top is in sight", set(shown["seen"][:2]) & set(now["seen"][:5]) and not now["empty"] and tables.wider() <= 0,
+          (shown["seen"], now["seen"], now["at"], now["of"]))
+    return now
+  jobs = tables.scroll_new(40000)
+  turned(844, 390, jobs)
+  turned(390, 844, jobs)
+  tables.menu("scratch")
+  tables.wait("m => m.textContent.includes('/scratch/me')")
+  upright = tables.scroll_new(30000)
+  side = turned(844, 390, upright)
+  check("…(in the middle of the list, its rows are lower now)", jobs["at"] > 39000 and upright["at"] > 29000 and max(side["heights"]) < min(upright["heights"]) - 15,
+        (jobs["at"], upright["at"], upright["heights"][:3], side["heights"][:3]))
+  turned(390, 844, side)
+
+
+def test_a_window_made_narrow_and_wide(tables, check):
+  """The same page with the other kind of rows: what is taken for the height of a row follows (Quasar leaves the row that
+  was at the top in view, not in its place)"""
+  page = tables.page(phone=False)
+  wide = tables.scroll_new(30000)
+  page.set_viewport_size({"width": 420, "height": 720})
+  page.wait_for_timeout(500)
+  narrow = tables.settled()
+  check("made narrow: rows of two lines, the one that was at the top in view", wide["at"] > 29000 and min(narrow["heights"]) > 50 and wide["seen"][1] in narrow["seen"]
+        and not narrow["empty"], (wide["at"], wide["seen"], narrow["seen"], narrow["heights"]))
+  check("…the list is as high as such rows are", narrow["of"] > JOBS * 55, narrow["of"])
+  page.set_viewport_size({"width": 1280, "height": 720})
+  page.wait_for_timeout(500)
+  again = tables.settled()
+  check("made wide again: rows of one line, what was in view there, the list as high as before", max(again["heights"]) < 40 and narrow["seen"][1] in again["seen"]
+        and abs(again["of"] - wide["of"]) < wide["of"] * 0.1, (wide["seen"], again["seen"], wide["of"], again["of"]))
+  held = []
+  page.route("**/nicegui.js", lambda route: held.append(route))
+  with page.expect_request("**/nicegui.js"):
+    page.goto(tables.url, wait_until="commit")
+  page.wait_for_function("!!document.body", polling=50) # (its head's scripts have run; WebKit draws no frame yet to wait by)
+  page.set_viewport_size({"width": 420, "height": 720})
+  page.wait_for_timeout(300)
+  held[0].continue_()
+  tables.cluster()
+  check("made narrow while it loads, before anything is there to measure: no error, and the rows of a narrow page",
+        not tables.errors and min(tables.settled()["heights"]) > 50, tables.errors)
 
 
 def test_what_comes_later_moves_nothing(tables, check):

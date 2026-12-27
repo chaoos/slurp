@@ -269,7 +269,8 @@ def row_classes(columns, title, state=None, act=None, more=(), shown=None, lines
 
 def row_height(table, narrow, wide=28):
   """What a table with virtual scroll takes for the height of a row it has not drawn yet (wide: Quasar's for a dense
-  table), on a phone and else: far from the real one, the place jumps while one scrolls. A phone draws two screens of rows before and after the one shown, not
+  table), on a phone and else: far from the real one, the place jumps while one scrolls. The browser asks again when
+  the page turns narrow or wide (theme.py VIRTUAL_JS). A phone draws two screens of rows before and after the one shown, not
   one: Quasar draws the next ones when the scrolling pauses, a finger's fling goes further than a wheel's turn -> the table"""
   on_a_phone = lambda a, b: f"window.matchMedia('{NARROW}').matches ? {a} : {b}"
   table.props[":virtual-scroll-item-size"] = on_a_phone(narrow, wide)

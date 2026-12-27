@@ -389,33 +389,44 @@ TERMINAL_JS = """<script>
 # (a table with virtual scroll renders only the rows that fit where it is, measured when its rows come: rows that came
 # while it was hidden (its subtab or tab not shown, a list behind Connect) were measured in no room, a dozen drawn under
 # a scrollbar for all of them until a scroll. Each such table of the page: measured again when it comes into view, its
-# height from none to some)
+# height from none to some. It also keeps the heights of the rows it measured: measured again when they are others: the
+# page turned narrow or wide (a phone's rows are two lines; the page's elements are drawn anew, so that row_height is
+# asked again), or on a phone the table's width changed (it was turned: what wrapped fits); the row at the top stays)
 VIRTUAL_JS = """<script>
 (() => {
-  const watched = new WeakSet(), heights = new WeakMap();
+  const narrow = window.matchMedia("NARROW");
+  const watched = new Set(), sizes = new WeakMap();
+  const again = (el) => {
+    const m = /^ng-(\\d+)$/.exec(el.id), c = m && getElement(Number(m[1])), q = c && c.$refs && c.$refs.qRef;
+    if (q && q.resetVirtualScroll) q.resetVirtualScroll();
+  };
   const seen = new ResizeObserver(entries => {
     for (const e of entries) {
-      const el = e.target, h = el.clientHeight, before = heights.get(el) || 0;
-      heights.set(el, h);
-      if (before > 0 || h === 0) continue;
-      const m = /^ng-(\\d+)$/.exec(el.id), c = m && getElement(Number(m[1])), q = c && c.$refs && c.$refs.qRef;
-      if (q && q.resetVirtualScroll) q.resetVirtualScroll();
+      const el = e.target, h = el.clientHeight, w = el.clientWidth, before = sizes.get(el) || [0, w];
+      sizes.set(el, [h, h ? w : before[1]]);
+      if (h > 0 && (before[0] === 0 || narrow.matches && w !== before[1])) again(el);
     }
+  });
+  narrow.addEventListener("change", () => {
+    if (!watched.size) return; // (none yet, maybe no page yet: a table that comes later asks for itself)
+    getElement(0).$root.$forceUpdate();
+    setTimeout(() => { for (const el of watched) if (el.isConnected && el.clientHeight) again(el); }, 0);
   });
   function watch() {
     for (const el of document.querySelectorAll(".q-table__container[id^='ng-']")) {
       if (watched.has(el) || !el.querySelector(".q-virtual-scroll__content")) continue;
       watched.add(el);
-      heights.set(el, el.clientHeight);
+      sizes.set(el, [el.clientHeight, el.clientWidth]);
       seen.observe(el);
     }
+    for (const el of watched) if (!el.isConnected) { watched.delete(el); seen.unobserve(el); }
   }
   let queued = false;
   const later = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; watch(); }); } };
   const start = () => { new MutationObserver(later).observe(document.body, {childList: true, subtree: true}); later(); };
   if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
 })();
-</script>"""
+</script>""".replace("NARROW", NARROW)
 
 def head():
   """What the page's head gets: the tokens and the shared classes (a phone's last: web/narrow.py), the countdowns', the
