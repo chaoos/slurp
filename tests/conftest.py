@@ -75,6 +75,7 @@ class Checks:
   def __init__(self):
     self.count = 0
     self.failed = []
+    self.told = 0 # (how many of failed the test's own end tells)
 
   def __call__(self, name, cond, info=""):
     self.count += 1
@@ -82,16 +83,24 @@ class Checks:
       self.failed.append(f"{name}  {info}" if info != "" else name)
     return bool(cond)
 
+  def failure(self):
+    """What failed since the last time, as pytest's exception"""
+    failed, self.told = self.failed[self.told:], len(self.failed)
+    lines = "\n".join(f"  FAIL  {f}" for f in failed)
+    return pytest.fail.Exception(f"{len(failed)} of {self.count} checks failed:\n{lines}", pytrace=False) if failed else None
+
 
 @pytest.fixture
 def check():
-  return Checks()
+  checks = Checks()
+  yield checks
+  if failure := checks.failure(): # (a fixture checked something after its yield, e.g. that the page threw no error)
+    raise failure
 
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_pyfunc_call(pyfuncitem):
   outcome = yield
   checks = pyfuncitem.funcargs.get("check")
-  if isinstance(checks, Checks) and checks.failed and outcome.excinfo is None:
-    lines = "\n".join(f"  FAIL  {f}" for f in checks.failed)
-    outcome.force_exception(pytest.fail.Exception(f"{len(checks.failed)} of {checks.count} checks failed:\n{lines}", pytrace=False))
+  if isinstance(checks, Checks) and (failure := checks.failure()) and outcome.excinfo is None:
+    outcome.force_exception(failure)
