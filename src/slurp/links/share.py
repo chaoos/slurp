@@ -1101,6 +1101,7 @@ class ShareManager:
     if port is None:
       self.relay_broken(link, "no free HTTPS port at the machine's name in Tailscale's serve configuration")
       return
+    link.relay_port = port # (now, not with its address: another link that starts meanwhile takes the next one)
     delay = 2
     while not self.web_done(link):
       argv = tailscale.name_argv(port, link.web_port)

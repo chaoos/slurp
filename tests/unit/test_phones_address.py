@@ -101,6 +101,22 @@ def test_beside_a_link_without_an_address_yet(check, fake): # noqa: F811
   run(scenario())
 
 
+def test_two_links_that_start_together(check, fake): # noqa: F811
+  """Neither has its port in Tailscale's configuration when the other one looks for a free one"""
+  async def scenario():
+    server = await web_server()
+    port = server.sockets[0].getsockname()[1]
+    m = share.ShareManager()
+    links = [m.create(web_link(relay=share.TAILSCALE + "://name", port=port)) for _ in range(2)]
+    check("each has a port of its own", await until(lambda: all(link.ready() for link in links)) and sorted(link.relay_port for link in links) == [443, 8443],
+          [(link.relay_state, link.relay_port, link.relay_error) for link in links])
+    for link in links:
+      m.revoke(link)
+    await m.stopped()
+    server.close()
+  run(scenario())
+
+
 def test_the_order_of_its_end(check, fake, monkeypatch): # noqa: F811
   """A page is told through the address, so it goes after that; when the web view is gone already, it goes first"""
   async def scenario():
