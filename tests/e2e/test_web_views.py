@@ -2,6 +2,7 @@
 over the fake core of the unit tests (views_page.py: no lab): what only a browser knows, i.e. what is in sight, what
 scrolls, what a tap reaches. Against the lab: the other test_web_*.py, with and without SLURP_PHONE=1."""
 import os
+import re
 import subprocess
 import sys
 
@@ -181,8 +182,11 @@ def test_the_chosen_tab_is_closed(views, check, phone):
 SELECT = """([from, to]) => { const line = (n) => [...document.querySelectorAll('.slurp-pager [data-r]')].find((e) => e.offsetParent && e.dataset.r === String(n)).querySelector('.t').firstChild;
   const s = getSelection(); s.setBaseAndExtent(line(from), 0, line(to), 10); }"""
 SELECTED = "getSelection().toString()"
-# (scrolled by so many lines, and the browser said so to the pager: WebKit does half a second later)
-SCROLL = "(e, rows) => new Promise((said) => { e.addEventListener('scroll', said, {once: true}); e.scrollTop += rows * 18; }).then(() => {})"
+# (the pager scrolled to a row, and drawn there: a browser tells of a scroll later, WebKit without a screen after 500 ms)
+SCROLL = """(e, row) => new Promise((done) => { const was = e.scrollTop;
+  e.addEventListener("scroll", () => requestAnimationFrame(() => requestAnimationFrame(done)), {once: true});
+  e.scrollTop = row * 18;
+  if (e.scrollTop === was) done(); })"""
 
 @both_sizes
 def test_a_selection_in_a_text_lasts(views, check, phone):
@@ -192,7 +196,7 @@ def test_a_selection_in_a_text_lasts(views, check, phone):
   views.open(f"file {LOG}")
   text = page.locator(".slurp-pager:visible")
   page.get_by_text("step     1  loss", exact=False).filter(visible=True).wait_for()
-  scroll = lambda rows: (text.evaluate(SCROLL, rows), page.wait_for_timeout(200))
+  scroll = lambda rows: text.evaluate(SCROLL, text.evaluate("e => e.scrollTop / 18") + rows)
   page.evaluate(SELECT, [3, 5])
   was = page.evaluate(SELECTED)
   check("(three lines selected, without the line numbers)", was.startswith("step     4  loss") and was.count("\n") == 2 and was.endswith("\nstep     6"), was)
@@ -219,6 +223,77 @@ def test_a_selection_in_a_text_lasts(views, check, phone):
   page.get_by_text("and another", exact=True).filter(visible=True).wait_for()
   check("lines come: what was selected still is", was.startswith("step") and page.evaluate(SELECTED) == was, (was, page.evaluate(SELECTED)))
   page.get_by_role("button", name="Stop following", exact=True).click()
+
+
+def test_a_selection_dragged_out_of_a_text(views, check):
+  """A drag with the mouse past an edge of the pager scrolls it: every line from where it began is selected, also where the
+  other end is in what is beside the pager (over it: its buttons)"""
+  page = views.page(phone=False)
+  views.open(f"file {LOG}")
+  text = page.locator(".slurp-pager:visible")
+  page.get_by_text("step     1  loss", exact=False).filter(visible=True).wait_for()
+  box = text.bounding_box()
+  steps = lambda: [int(n) for n in re.findall(r"^step +(\d+)", page.evaluate(SELECTED), re.M)]
+  whole = lambda got: len(got) > 45 and got == list(range(got[0], got[-1] + 1))
+  brief = lambda got: (got[:1], got[-1:], len(got))
+  def drag(row, column, y):
+    """From a row to y, over or under the box, held there until 45 rows went by (the first is no longer near those in sight:
+    it would not be drawn), and let go -> (what was selected, what is)"""
+    began = text.evaluate("e => e.scrollTop")
+    x, y0 = page.evaluate("""([row, column]) => { const e = [...document.querySelectorAll('.slurp-pager [data-r]')].find((e) => e.offsetParent && e.dataset.r === String(row));
+      const b = e.querySelector('.t').getBoundingClientRect(); return [b.left + column, b.top + b.height / 2]; }""", [row, column])
+    page.mouse.move(x, y0)
+    page.mouse.down()
+    page.mouse.move(x + 20, y, steps=8)
+    for i in range(200): # (WebKit scrolls some 15 rows a second)
+      if abs(text.evaluate("e => e.scrollTop") - began) > 45 * 18:
+        break
+      page.wait_for_timeout(50)
+      page.mouse.move(x + 20 + i % 2, y)
+    held = steps()
+    page.mouse.up()
+    page.wait_for_timeout(100)
+    return held, steps()
+  held, got = drag(3, 1, min(box["y"] + box["height"] + 12, 718))
+  check("past the lower edge: every line from the one it began in", whole(held) and held[0] == 4, brief(held))
+  check("…let go there", whole(got) and got[0] == 4, brief(got))
+  text.evaluate(SCROLL, 0)
+  check("…scrolled back to where it began: all of it still", steps() == got, brief(steps()))
+  page.evaluate("getSelection().removeAllRanges()")
+  text.evaluate(SCROLL, 300)
+  held, got = drag(310, 100, box["y"] - 12)
+  check("past the upper edge: every line down to the one it began in", whole(held) and held[-1] == 311, brief(held))
+  check("…let go there", whole(got) and got[-1] == 311, brief(got))
+  text.evaluate(SCROLL, 300)
+  check("…scrolled back to where it began: all of it still", steps() == got, brief(steps()))
+
+
+def test_a_selection_out_of_sight_lasts(views, check):
+  """What is selected stays selected while it is out of sight and the text around it changes, as the pager reads on in a
+  file: lines before it, the first lines gone, lines after it; their numbers known, or not yet"""
+  page = views.page(phone=False)
+  views.open(f"file {LOG}")
+  page.get_by_text("step     1  loss", exact=False).filter(visible=True).wait_for()
+  def text(script): # (t: the pager's text, web/pagertext.js)
+    page.evaluate("""(script) => { const e = [...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent);
+      const lines = (n, what) => Array.from({length: n}, (_, i) => what + ' line ' + i).join('\\n') + '\\n';
+      new Function('t', 'lines', script)(getElement(Number(e.id.slice(3))), lines); }""", script)
+    page.wait_for_timeout(50)
+  for known, first in (("numbered", 1001), ("no numbers yet", None)):
+    now = lambda rows: "null" if first is None else str(first + rows)
+    text(f"t.load(lines(1500, 'first'), {now(0)}, 1, {{top: 600}})")
+    page.evaluate(SELECT, [602, 604])
+    was = page.evaluate(SELECTED)
+    check(f"({known}: three lines selected)", was == "first line 602\nfirst line 603\nfirst line", was)
+    for what, script in (
+        ("lines come before it, read above it", f"t.scrollTo(100); t.draw(); t.prepend(lines(400, 'earlier'), {now(-400)}, 2)"),
+        ("…read below it", f"t.scrollTo(1400); t.draw(); t.prepend(lines(300, 'still earlier'), {now(-700)}, 3)"),
+        ("the first lines go, read below it", f"t.dropTop(500, {now(-200)}, 4)"),
+        ("…read above it", f"t.scrollTo(200); t.draw(); t.dropTop(150, {now(-50)}, 5)"),
+        ("lines come after it", "t.append(lines(200, 'later'), 6, false)")):
+      text(script)
+      got = page.evaluate(SELECTED)
+      check(f"{known}: {what}", got == was, got[:80])
 
 
 # ---- what a view is on a phone

@@ -11,18 +11,21 @@ function escape(text) {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+// (rows is in the flow, not positioned: in a drag past an edge a browser looks for the text next to the pointer, and leaves
+// out what is positioned)
 export default {
   template: `
     <div ref="box" class="slurp-pager" tabindex="0" @scroll="scrolled" @click="clicked"
          style="overflow: auto; overflow-anchor: none; overscroll-behavior: contain; position: relative; font-family: monospace; font-size: 13px; outline: none">
-      <div ref="space" style="position: relative; overflow: clip"><div ref="rows" style="position: absolute; left: 0; top: 0; min-width: 100%"></div></div>
+      <div ref="space" style="position: relative; overflow: clip"><div ref="rows" style="width: max-content; min-width: 100%"></div></div>
     </div>`,
   props: {
     lineHeight: { type: Number, default: 18 },
   },
   mounted() {
     this.lines = [""];
-    this.first = 1;
+    this.first = 1; // the number of the first line (null: not known yet)
+    this.base = 1; // a line drawn is known by base + its row, by its number once there is one: so it keeps its element (put)
     this.gen = 0;
     this.mark = null; // {row, col, len}: a match (len 0: a line gone to)
     this.want = null; // where to scroll once the box has a size ("top", "end", {top: a row}, {row, col, len})
@@ -41,6 +44,7 @@ export default {
     load(text, first, gen, where) {
       this.lines = text.split("\n");
       this.first = first;
+      this.base = first ?? 0;
       this.gen = gen;
       this.mark = where && typeof where === "object" ? where : null;
       this.widest = 0;
@@ -64,7 +68,8 @@ export default {
       const added = parts.length - 1;
       this.lines[0] = parts[added] + this.lines[0];
       this.lines = parts.slice(0, added).concat(this.lines);
-      this.first = first;
+      this.base -= added;
+      this.numbered(first);
       if (this.mark) this.mark.row += added;
       this.measure(parts);
       this.top += added;
@@ -74,7 +79,8 @@ export default {
       // (the first rows go; the view stays on the same lines)
       this.gen = gen;
       this.lines = this.lines.slice(rows);
-      this.first = first;
+      this.base += rows;
+      this.numbered(first);
       if (this.mark) this.mark = this.mark.row >= rows ? { ...this.mark, row: this.mark.row - rows } : null;
       this.top = Math.max(0, this.top - rows);
       this.show("keep");
@@ -88,8 +94,14 @@ export default {
       this.show("keep");
     },
     number(first) {
-      this.first = first;
+      this.numbered(first);
       this.show("keep");
+    },
+    numbered(first) {
+      this.first = first;
+      if (first === null) return;
+      for (const e of this.$refs.rows.children) e.slurpKey += first - this.base;
+      this.base = first;
     },
     show(where) {
       // where: "top", "end", "keep" (the same row at the top), {row, col, len} (that row centred, marked)
@@ -170,14 +182,13 @@ export default {
     },
     put(made) {
       // (made: [[row, its html], …]. A line that is the same as before stays the same element: what is selected in it stays
-      // selected as one scrolls and as lines come; known by its number, which stays when lines come before it)
+      // selected as one scrolls and as lines come, before it too)
       const rows = this.$refs.rows;
-      const key = (r) => (this.first === null ? -1 - r : this.first + r);
       const have = new Map([...rows.children].map((e) => [e.slurpKey, e]));
       let at = rows.firstChild;
       const drop = (until) => { while (at !== until) { const next = at.nextSibling; at.remove(); at = next; } };
       for (const [r, html] of made) {
-        let e = have.get(key(r));
+        let e = have.get(this.base + r);
         if (e && e.slurpHtml === html) {
           drop(e);
           at = e.nextSibling;
@@ -185,7 +196,7 @@ export default {
           const box = document.createElement("div");
           box.innerHTML = html;
           e = box.firstChild;
-          e.slurpKey = key(r);
+          e.slurpKey = this.base + r;
           e.slurpHtml = html;
           rows.insertBefore(e, at);
         }
@@ -194,12 +205,15 @@ export default {
       drop(null);
     },
     selected() {
-      // -> the first and the last row with something selected (none: none; more than SELECTED rows: not kept)
-      const s = window.getSelection();
-      const row = (node) => (node && this.$refs.rows.contains(node) ? Number((node.nodeType === 1 ? node : node.parentElement).closest("[data-r]")?.dataset.r ?? NaN) : NaN);
-      const ends = s && !s.isCollapsed ? [row(s.anchorNode), row(s.focusNode)].sort((a, b) => a - b) : [NaN, NaN];
-      return ends.some(Number.isNaN) || ends[1] - ends[0] > SELECTED || Math.min(Math.abs(ends[0] - this.top), Math.abs(ends[1] - this.top)) > SELECTED
-        ? [Infinity, -1] : ends;
+      // -> the first and the last row with something selected (none: none; more than SELECTED rows: not kept). An end that is
+      // not in a row (a drag past an edge, over what is beside the box): the first or the last one drawn
+      const s = window.getSelection(), rows = this.$refs.rows, none = [Infinity, -1];
+      if (!s || s.isCollapsed) return none;
+      const line = (node) => (rows.contains(node) ? (node.nodeType === 1 ? node : node.parentElement).closest("[data-r]") : null);
+      const first = line(s.getRangeAt(0).startContainer), last = line(s.getRangeAt(s.rangeCount - 1).endContainer);
+      if (!first && !last) return none;
+      const a = (first || rows.firstChild).slurpKey - this.base, z = (last || rows.lastChild).slurpKey - this.base;
+      return z < 0 || z - a > SELECTED || Math.min(Math.abs(a - this.top), Math.abs(z - this.top)) > SELECTED ? none : [a, z];
     },
     report(top, bottom) {
       const box = this.$refs.box;
