@@ -109,6 +109,19 @@ async def flows_drawn(app, browser, page, cases):
   return await browser.run(look)
 
 
+async def flows_gone(app, browser, page):
+  """The flows drawn above are taken out of the page again: with 155 of them WebKit's stands still for up to half a minute on a
+  busy machine; slurp takes it for gone, and what it says meanwhile comes when the test no longer waits for it"""
+  from playwright.async_api import expect
+  async def delete():
+    from nicegui import Client
+    for client in list(Client.instances.values()): # (the page may be away just now: connected_clients does not have it)
+      for e in [e for e in client.elements.values() if e.props.get("data-testid") == "flow-cases"]:
+        e.delete()
+  await asyncio.to_thread(app.webui.server.call, delete(), 30)
+  await browser.run(lambda: expect(page.locator('[data-testid^="flow-cases"]')).to_have_count(0, timeout=90000))
+
+
 async def t_web_transfers_tab(app, pilot):
   """M3's foundation: a transfer made in the app (the lab → this machine, the relay) shows in the browser's Transfers
   tab; its name opens it, with its flow as a picture; Run now of the bar runs it (the files are there, the terminal
@@ -194,6 +207,7 @@ async def t_web_transfers_tab(app, pilot):
     check("…a phone has one from top to bottom, which it shows as a whole", drawn == ["flow-narrow", True, False, "auto", 3], drawn)
     check("…everything the page loaded came through the holder (no other site: Mermaid is NiceGUI's own code)",
           hosts == {f"127.0.0.1:{h.web[1]}"}, hosts)
+    await flows_gone(app, browser, page)
     await browser.run(lambda: page.screenshot(path=os.path.join(uis.OUT, f"web_transfers_tab-{BROWSER}.png")))
     await page_connected(app)
     await browser.run(lambda: page.get_by_role("tab", name="All transfers").click())
