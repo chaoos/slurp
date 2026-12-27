@@ -477,6 +477,27 @@ def test_a_tablets_dialog_while_slurp_does_not_answer(phone, check):
   check("…what says so is over the keyboard too, not under it", 0 <= pill[0] < pill[1] <= 368, pill)
 
 
+def test_what_slurp_says_over_a_tablets_keyboard(phone, check):
+  """It lies over the page's lower part, where a wide page says what it says"""
+  p = phone(width=1024, height=768)
+  p.shell.tap()
+  p.keyboard(400)
+  p.page.evaluate("""() => { for (const position of ["bottom-left", "bottom", "bottom-right"])
+    Quasar.Notify.create({message: "there is no text on the clipboard", position, timeout: 60000, classes: "slurp-toast slurp-toast-warning"});
+    const gone = Object.assign(document.createElement("div"), {id: "slurp-gone"});
+    gone.append(Object.assign(document.createElement("p"), {textContent: "slurp is not reachable"}), Object.assign(document.createElement("button"), {textContent: "Reload"}));
+    document.body.append(gone); }""")
+  where = lambda what: p.page.locator(what).evaluate_all("(all) => all.map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.bottom].map(Math.round); })")
+  p.page.wait_for_function("document.querySelectorAll('.q-notification').length === 3 && !document.querySelector('.q-notification[class*=\"-enter-\"]')")
+  said, gone = where(".q-notification"), where("#slurp-gone > *")
+  check("notifications, wherever they are at the bottom", len(said) == 3 and all(0 <= top < bottom <= 368 for top, bottom in said), said)
+  check("the notice that slurp has been away for a minute, with its button", len(gone) == 2 and all(0 <= top < bottom <= 368 for top, bottom in gone), gone)
+  p.keyboard(0)
+  p.page.wait_for_function("!document.body.classList.contains('slurp-keyboard')")
+  said, gone = where(".q-notification"), where("#slurp-gone")
+  check("without it: at the bottom, and over all of the page", all(600 < top < bottom <= 768 for top, bottom in said) and gone == [[0, 768]], (said, gone))
+
+
 def test_paste_and_copy(phone, check):
   p = phone()
   if p.page.context.browser.browser_type.name == "firefox": # (it asks with a menu of its own, which no test can answer)

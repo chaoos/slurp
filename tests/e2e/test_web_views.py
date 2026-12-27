@@ -883,8 +883,8 @@ def test_a_tap_on_one_of_two_things_slurp_says(views, check):
   page.touchscreen.tap(*at)
   first.wait_for(state="detached")
   check("the first one goes; the second one and the subtab stay", second.count() == 1 and tab.is_visible(), page.locator(".slurp-subnav").all_inner_texts())
-  page.evaluate("document.documentElement.style.setProperty('--slurp-top', '150px')")
-  check("a page moved up by an iPhone's keyboard: what slurp says is where one sees it", second.evaluate(BOX)[1] >= 150, second.evaluate(BOX))
+  page.evaluate("document.documentElement.style.setProperty('--slurp-top', '150px'); document.body.classList.add('slurp-keyboard')")
+  check("a page moved up by an iPhone's keyboard: what slurp says is where one sees it", 150 <= second.evaluate(BOX)[1] <= 200, second.evaluate(BOX))
 
 
 # -> for how many milliseconds after one of the things slurp says began to go a tap at x, y still meets what it says
