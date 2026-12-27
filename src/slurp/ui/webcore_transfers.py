@@ -293,6 +293,8 @@ class TransferCommands:
     for viewer, tids in now.items():
       if before.get(viewer) != tids:
         for tid in tids:
+          if tid not in shown and tid in self.app.transfers.followed:
+            self.app.transfers.followed[tid] = 0 # (nobody showed it: what is known of its run may be 15 s old)
           shown.add(tid)
     for viewer, tids in before.items():
       if now.get(viewer) != tids:

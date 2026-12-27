@@ -42,10 +42,17 @@ def test_a_transfer_whose_page_is_away(check, monkeypatch):
         check("…and not any more once that one shows something else", t.id not in shown)
         await core.transfers_shown(("p1", "transfers"), [t.id]) # (said just before it went, heard only now)
         check("a page that is away says that it shows it: not counted", t.id not in shown)
+        looks, later = [], WT.time.monotonic() + 15
+        monkeypatch.setattr(app.transfers, "poll", lambda transfer: (looks.append(transfer.id), app.transfers.polling.discard(transfer.id)))
+        app.transfers.followed[t.id] = later # (its run goes on on a cluster; nobody shows it: the next look at it)
+        await pilot.pause(1.5)
+        check("(its run is not looked at yet)", not looks)
         server.away.clear()
         n = len(asked)
         ok = await until(pilot, lambda: len(asked) > n and t.id in shown, 3)
         check("the page is back: both again", ok)
+        check("…its run at once, not when it was due", await until(pilot, lambda: looks, 3) and WT.time.monotonic() < later - 5, looks)
+        app.transfers.followed.pop(t.id)
         await core.transfers_shown(("p1", "transfers"))
         check("…counted once: it shows something else, nobody shows it", t.id not in shown, shown.views)
       finally:
