@@ -236,8 +236,9 @@ def test_a_job_on_a_phone(views, check):
   page.get_by_role("button", name="Placement").filter(visible=True).click()
   page.locator(".slurp-map", has_text="NUMA 3").wait_for()
   page.locator(".q-card:has(.slurp-map)").evaluate("e => { e.style.overflowWrap = 'anywhere'; }") # (as a phone's dialogs say of their texts)
-  height, lines, wide = page.locator(".slurp-map").evaluate("m => [m.clientHeight, m.textContent.trimEnd().split('\\n').length, m.scrollWidth > m.clientWidth + 100]")
+  height, lines, wide = page.locator(".slurp-map").evaluate("m => [m.scrollHeight, m.textContent.trimEnd().split('\\n').length, m.scrollWidth > m.clientWidth + 20]")
   check("the map of a placement: a line of it is one line, it scrolls sideways", lines > 30 and height / lines < 26 and wide, (height, lines, wide))
+  check("…down one scrolls the dialog, not the map in it", page.locator(".slurp-map").evaluate("m => m.scrollHeight - m.clientHeight") < 4)
 
 
 def test_an_array_on_a_phone(views, check):
