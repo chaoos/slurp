@@ -12,7 +12,7 @@ pytest.importorskip("playwright")
 
 from browserkit import phone_options  # noqa: E402
 from linkkit import free_port  # noqa: E402
-from views_page import LINES, LOG  # noqa: E402
+from views_page import LINES, LOG, SCRIPT  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -267,3 +267,44 @@ def test_a_text_and_a_listing_fill_a_phone(views, check):
   page.get_by_placeholder("search names", exact=False).fill("notes")
   page.get_by_text("file07.dat").wait_for(state="hidden")
   check("…a short list is as high as it is", listing.evaluate(BOX)[3] < 600, listing.evaluate(BOX))
+
+
+def test_a_script_on_a_phone(views, check):
+  page = views.page()
+  views.open(f"file {SCRIPT}")
+  page.get_by_text("R01 · line 4", exact=False).filter(visible=True).first.wait_for()
+  bar = page.locator(".slurp-script-bar:visible")
+  buttons = bar.locator(".q-btn").filter(visible=True)
+  check("nothing is wider than the screen", fits(page))
+  check("its bar: what is needed most, in one line", [b.strip() for b in buttons.all_inner_texts()][:4] == ["Check", "Edit", "Test", "Submit…"]
+        and bar.evaluate("e => e.clientHeight") < 50, (buttons.all_inner_texts(), bar.evaluate("e => e.clientHeight")))
+  editor = page.locator(".slurp-script-text:visible .cm-scroller")
+  check("its lines wrap: none is wider than the screen", editor.evaluate("e => e.scrollWidth <= e.clientWidth"), editor.evaluate("e => [e.scrollWidth, e.clientWidth]"))
+  more = page.get_by_test_id("script-more").filter(visible=True)
+  more.click()
+  menu = page.locator(".q-menu:visible")
+  menu.get_by_test_id("script-rules").wait_for()
+  check("⋮: the rest, in the words of the wide page's buttons", menu.locator(".q-item:visible .q-item__section--main").all_inner_texts()
+        == ["Explain", "Reload", "Edit outside", "Fixed copy…", "Rule catalogue"], menu.inner_text())
+  menu.get_by_test_id("script-explain").click()
+  page.get_by_text("Explain on", exact=False).filter(visible=True).wait_for()
+  check("…Explain does what the button does", "⟵" in page.locator(".cm-content:visible").inner_text())
+  buttons.filter(has_text="Edit").click()
+  page.get_by_text("editing", exact=False).filter(visible=True).first.wait_for()
+  check("while one edits it is one line too: Save and Done for Edit", [b.strip() for b in buttons.all_inner_texts()][:5] == ["Check", "Save", "Done", "Test", "Submit…"]
+        and bar.evaluate("e => e.clientHeight") < 60, buttons.all_inner_texts())
+  more.click()
+  menu.get_by_test_id("script-reload").wait_for()
+  check("…Explain is not in ⋮ then", menu.get_by_test_id("script-explain").is_hidden())
+  page.keyboard.press("Escape")
+  menu.wait_for(state="hidden")
+  page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+  page.wait_for_timeout(200)
+  header, (_, top, _, bottom) = page.locator("header").evaluate(BOX), bar.evaluate(BOX)
+  check("…and stays in sight, under the header, while the page scrolls", page.evaluate("scrollY") > 50 and abs(top - header[3]) <= 1 and bottom < 160,
+        (page.evaluate("scrollY"), header, top, bottom))
+  buttons.filter(has_text="Done").click()
+  page.get_by_text("editing", exact=False).filter(visible=True).first.wait_for(state="hidden")
+  page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+  page.wait_for_timeout(200)
+  check("not while one reads", bar.evaluate(BOX)[1] < 60, bar.evaluate(BOX))

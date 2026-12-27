@@ -5,7 +5,8 @@ in it. The browser does two things for it (JS):
   A box of the class BOX is at its top when it is shown first, later where it was;
 - a view that is a list or a text of its own fills a phone's screen (the class FILL; the part of it that scrolls: GROW;
   web/narrow.py: on a phone only): its height is what the screen has left under its top, which depends on what is over
-  it (the header, the subtabs, the login's status page). Else it scrolls inside a page that scrolls."""
+  it (the header, the subtabs, the login's status page). Else it scrolls inside a page that scrolls. What stays under
+  the header while the page scrolls goes by the header's height (--slurp-header)."""
 
 BOX, PANEL = "slurp-view", "slurp-views" # (a view's box; a panel's: a tab's, Transfers')
 FILL, GROW = "slurp-fill", "slurp-grow"
@@ -29,11 +30,15 @@ JS = """<script>
   window.addEventListener("scroll", () => {
     if (shown && owed === null && !held() && shown.offsetParent !== null) places.set(shown, window.scrollY);
   }, {passive: true});
+  function set(name, px) {
+    const style = document.documentElement.style, value = `${Math.round(px)}px`;
+    if (style.getPropertyValue(name) !== value) style.setProperty(name, value);
+  }
   function fill() {
-    const e = held() ? null : visible(".FILL");
-    if (!e) return;
-    const top = `${Math.round(e.getBoundingClientRect().top + window.scrollY)}px`, style = document.documentElement.style;
-    if (style.getPropertyValue("--slurp-fill-top") !== top) style.setProperty("--slurp-fill-top", top);
+    if (held()) return;
+    const header = document.querySelector("header"), e = visible(".FILL");
+    if (header) set("--slurp-header", header.offsetHeight);
+    if (e) set("--slurp-fill-top", e.getBoundingClientRect().top + window.scrollY);
   }
   let queued = false;
   const later = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; fill(); }); } };

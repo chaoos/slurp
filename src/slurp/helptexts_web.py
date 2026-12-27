@@ -234,6 +234,7 @@ A batch script with the findings of the checks below it.
   copy with the safe fixes. **Submit…** shows the `sbatch` command to edit (after naming the errors found); **Array**
   makes it an array job (`1-100`, `0-9:2`, `1,5,7`, `%50`: at most 50 at a time), written into the command's
   `--array`. **Rule catalogue** opens the catalogue.
+- On a phone **Explain**, **Reload**, **Edit outside**, **Fixed copy…** and **Rule catalogue** are in **⋮**.
 """),
   "SubmitScriptScreen": ("Submit a job script", """
 The `sbatch` command that submits the script, in its directory: edit it as you like (more options, a dependency,

@@ -277,6 +277,18 @@ VIEWS = """
 .slurp-grow > .q-table__middle { flex: 0 1 auto; min-height: 0; max-height: none !important; overscroll-behavior: contain; }
 .slurp-line { width: 100%; overflow-x: auto; white-space: nowrap; word-break: normal !important; overflow-wrap: normal; scrollbar-width: none; }
 
+/* a script: its bar in one line (its words alone), under the header while one edits; its lines wrap: one longer than the
+   screen is read as a whole */
+.slurp-script-bar { gap: 4px; }
+.slurp-script-bar > .q-btn { min-height: 40px; }
+.slurp-script-bar > .q-btn:not(.q-btn--round) .q-icon { display: none; }
+.slurp-script-bar > [data-testid="script-more"] { margin-left: auto; min-width: 36px; }
+.slurp-script-bar.slurp-editing { position: sticky; top: var(--slurp-header, 84px); z-index: 5; margin: -4px 0; padding: 4px 0; background: var(--s-bg); }
+.slurp-script-text, .slurp-script-text .cm-editor { height: auto !important; min-height: 0; max-height: 60dvh; }
+.cm-content { white-space: break-spaces !important; overflow-wrap: anywhere !important; flex-shrink: 1 !important; min-width: 0; }
+.cm-tooltip { padding: 6px 10px; font-size: 13px; overflow-wrap: anywhere; } /* (a line's findings: a tap on it) */
+@media (hover: none) { .cm-editor:has(.cm-content[contenteditable="true"]) .cm-tooltip { display: none; } } /* (it would stay over what one types) */
+
 /* a job: what can be done with it, a label beside its value (one over the other took twice the height), a file's path
    under what it is, a plot under its numbers, the presets (a tap runs one at once) of a finger's size; the map of a
    placement scrolls sideways: its lines are to be compared */

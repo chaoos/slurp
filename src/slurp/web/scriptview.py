@@ -19,6 +19,7 @@ from .files import connection, reachable, ready
 from .findings_list import FindingsList, fix_preview, mark_lines, show_parts
 from .job_actions import answer_of, asking, buttons, command_editor, tell
 from .help import help_button, help_corner
+from .menu import entry
 from .toast import toast
 from .busy import busy_click
 
@@ -72,29 +73,36 @@ class ScriptView:
     self.scheduler = PageScheduler(self.client, self.box)
     self.results = PageScheduler(self.client) # (what Submit and Test answer: said also once the subtab is closed)
     with self.box:
-      with ui.row().classes("items-center gap-2 w-full") as self.bar:
+      with ui.row().classes("items-center gap-2 w-full slurp-script-bar") as self.bar:
         def button(label, on_click, tooltip=None, **kw):
           b = ui.button(label, on_click=busy_click(on_click), **kw).props("no-caps dense")
           return b.tooltip(tooltip) if tooltip else b
+        # (on a phone the bar is one line, which stays in sight while one edits: what is needed less is in ⋮)
+        less = [("Explain", self.explain, "explain", "script-explain"), ("Reload", self.reload_pressed, "reload", "script-reload"),
+                ("Edit outside", self.edit_outside, "edit", "script-outside"), ("Fixed copy…", self.fixed_copy, "file", "script-fixed-copy"),
+                ("Rule catalogue", lambda: self.catalogue(""), "rules", "script-rules")]
         button("Check", self.check,
                "all checks: the script, its paths, programs and quota on the cluster, then its environment (its module loads "
                "and sources replayed after a fresh login, the programs' libraries)", icon=theme.icon("check"))
-        self.explain_button = button("Explain", self.explain, "what Slurm makes of each #SBATCH line", icon=theme.icon("explain"))
+        self.explain_button = button("Explain", self.explain, "what Slurm makes of each #SBATCH line", icon=theme.icon("explain")).classes("slurp-wide")
         self.edit_button = button("Edit", self.edit, "edit it here, checked as you type; Save writes it", icon=theme.icon("edit"))
         self.save_button = button("Save", self.save, "write it to the file and check it fully", color="positive")
         self.done_button = button("Done", self.done, "stop editing")
         button("Reload", self.reload_pressed,
                "read the script from the file again (while editing: into the editor, after asking if there are unsaved "
-               "changes)", icon=theme.icon("reload"))
+               "changes)", icon=theme.icon("reload")).classes("slurp-wide")
         button("Edit outside", self.edit_outside,
-               "open it in your own editor ($VISUAL / $EDITOR), in a shell of this browser's; checked again when saved")
+               "open it in your own editor ($VISUAL / $EDITOR), in a shell of this browser's; checked again when saved").classes("slurp-wide")
         button("Test", self.test, "sbatch --test-only: would Slurm accept it, and when would it start?", icon=theme.icon("test"))
-        button("Fixed copy…", self.fixed_copy, "the fixes that are safe to make, in a copy of the script")
+        button("Fixed copy…", self.fixed_copy, "the fixes that are safe to make, in a copy of the script").classes("slurp-wide")
         button("Submit…", self.submit_pressed, color="primary", icon=theme.icon("submit"))
-        button("Rule catalogue", lambda: self.catalogue(""))
+        button("Rule catalogue", lambda: self.catalogue("")).classes("slurp-wide")
+        with ui.button(icon="more_vert").props('flat round dense aria-label="more" data-testid="script-more"').classes("slurp-narrow"):
+          with ui.menu().props("anchor='bottom right' self='top right'"):
+            self.more = {label: entry(label, theme.icon(icon), busy_click(on_click), testid) for label, on_click, icon, testid in less}
         help_button("ScriptScreen")
       self.status = ui.element("div").classes(f"w-full {STATUS}")
-      self.editor = ui.codemirror("", language="Shell", on_change=self.typed).classes("w-full")
+      self.editor = ui.codemirror("", language="Shell", on_change=self.typed).classes("w-full slurp-script-text")
       self.editor.disable()
       self.found = FindingsList(self.catalogue, self.copy, self.mute, self.go_to_line, self.mute_in_script)
       ui.timer(sv.POLL, self.poll) # (in its box: it ends with the subtab)
@@ -217,7 +225,8 @@ class ScriptView:
   def show_buttons(self):
     """Save and Done while editing; Edit and Explain while not"""
     self.save_button.visible = self.done_button.visible = self.editing
-    self.edit_button.visible = self.explain_button.visible = not self.editing
+    self.edit_button.visible = self.explain_button.visible = self.more["Explain"].visible = not self.editing
+    self.bar.classes(**{"add" if self.editing else "remove": "slurp-editing"}) # (on a phone it stays in sight then)
 
   def current_text(self):
     return (self.editor.value or "") if self.editing else self.text
