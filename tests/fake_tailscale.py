@@ -19,8 +19,9 @@ def change(fn):
     with open(PATH) as f:
       data = json.load(f)
     out = fn(data)
-    with open(PATH, "w") as f:
+    with open(PATH + ".part", "w") as f:
       json.dump(data, f)
+    os.replace(PATH + ".part", PATH) # (a test looks at it meanwhile: never at half a file)
     return out
 
 def entry(port, target, host):
@@ -50,13 +51,15 @@ def main(args):
   elif args[0] == "serve" and any(a.startswith("--https=") for a in args):
     port = int(next(a for a in args if a.startswith("--https=")).split("=", 1)[1])
     host = data["status"]["Self"]["DNSName"].rstrip(".")
-    key = str(os.getpid())
-    change(lambda d: d.setdefault("serve", {}).setdefault("Foreground", {}).__setitem__(key, entry(port, args[-1], host)))
+    key, ends = str(os.getpid()), {signal.SIGTERM, signal.SIGINT}
     def gone(*_):
       change(lambda d: d.get("serve", {}).get("Foreground", {}).pop(key, None))
       sys.exit(0)
-    signal.signal(signal.SIGTERM, gone)
-    signal.signal(signal.SIGINT, gone)
+    signal.pthread_sigmask(signal.SIG_BLOCK, ends) # (its end may come as soon as the entry is there: the entry goes with it all the same)
+    change(lambda d: d.setdefault("serve", {}).setdefault("Foreground", {}).__setitem__(key, entry(port, args[-1], host)))
+    for s in ends:
+      signal.signal(s, gone)
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, ends)
     print(f"Available within your tailnet:\n\nhttps://{host}" + ("" if port == 443 else f":{port}") + f"/\n|-- proxy {args[-1]}\n\nPress Ctrl+C to exit.", flush=True)
     while True:
       time.sleep(0.2)

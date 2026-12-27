@@ -36,6 +36,7 @@ NOT_INSTALLED = (f"Tailscale is not installed on the machine slurp runs on. Inst
 MAC_APP = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 SERVICE_PORT = 443
 NAME_PORTS = (443, 8443, *range(8444, 8500)) # (the ports tried for a link at the machine's name)
+PHONE_PORTS = range(8500, 8520) # (... for the phones signed in: of their own, so that no web link has their port when slurp starts)
 TIMEOUT = 20
 
 
@@ -291,6 +292,9 @@ def clear_stale():
     clear_service(service, entry.get("port"))
     forget(service)
   return list(stale)
+
+# sh: the command ends once sh's own stdin does, i.e. slurp did, however (macOS: a process cannot ask the system for that)
+WATCHED = 'exec 3<&0; "$@" </dev/null 3<&- & p=$!; { cat <&3 >/dev/null; kill $p; } >/dev/null 2>&1 & trap "kill $p" TERM INT; wait $p'
 
 def name_argv(port, web_port):
   """The foreground tailscale serve of a link at the machine's name"""

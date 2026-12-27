@@ -5,6 +5,7 @@ that is gone configured is cleared at the next start), by the machine's name (ta
 free port, gone with the link), by the tailnet address (passed to the web view); a shell through the tailnet address;
 what the setup says."""
 import asyncio
+import fcntl
 import json
 import os
 import shutil
@@ -35,10 +36,12 @@ class Fake:
     self.path = path
 
   def set(self, **data):
-    current = self.read() if os.path.exists(self.path) else {}
-    current.update(data)
-    with open(self.path, "w") as f:
-      json.dump(current, f)
+    with open(self.path + ".lock", "w") as lock: # (as fake_tailscale.py: its processes change the file too)
+      fcntl.flock(lock, fcntl.LOCK_EX)
+      current = self.read() if os.path.exists(self.path) else {}
+      with open(self.path + ".part", "w") as f:
+        json.dump({**current, **data}, f)
+      os.replace(self.path + ".part", self.path)
     tailscale._cached, tailscale._config_cached = (0.0, None, None), (0.0, None)
 
   def read(self):

@@ -329,6 +329,10 @@ class Link:
   server: object = None
   tunnel: object = None          # asyncio process of the relay tunnel
   task: object = None
+  phones: bool = False           # the way in of the phones signed in (links/phones.py): no link of anyone's, without a token, at an address that stays
+  keep_port: int = 0             # ... its port at the machine's name, kept (0: none yet)
+  port_taken: int = 0            # ... so often in a row that port was another's
+  again: bool = False            # ... to be tried again now, not after the pause
   web_ended: bool = False        # a web link that ended: what came through it was told and its token is gone (end_web)
   web_ending: object = None      # (the task telling it)
 
@@ -603,6 +607,28 @@ def by_whom(by):
   terminal; else a page of the web UI, by the id of the web link its browser came through ("": not known)"""
   return "" if by is None else f" (from the web UI, a browser that came through web link {by})" if by else " (from the web UI)"
 
+async def aside(fn, *args):
+  """fn(*args) in a thread that slurp's end does not wait for (it does for those of asyncio.to_thread: a tailscale that
+  hangs would hold Quit for its 20 s)"""
+  import threading
+  loop = asyncio.get_running_loop()
+  future = loop.create_future()
+  def done(result, error):
+    if not future.done():
+      future.set_exception(error) if error is not None else future.set_result(result)
+  def run():
+    result = error = None
+    try:
+      result = fn(*args)
+    except Exception as e:
+      error = e
+    try:
+      loop.call_soon_threadsafe(done, result, error)
+    except RuntimeError: # (the loop is closed)
+      pass
+  threading.Thread(target=run, name="tailscale", daemon=True).start()
+  return await future
+
 class ShareManager:
   """The links of the app and their sessions. events(kind, link, session, message) is called on the event loop for
   "login", "failure", "locked", "ended", "relay", "closed", and for what someone did to a link: "created", "extended",
@@ -612,6 +638,7 @@ class ShareManager:
 
   def __init__(self, events=lambda *a: None, end_web=None):
     self.links = []
+    self.phones = None # the phones' way in (Link.phones), while there is one: not one of the links
     self.events = events
     self.end_web = end_web
     from . import tailscale
@@ -649,7 +676,76 @@ class ShareManager:
     self.changed("created", link, by)
     return link
 
+  # ---- the phones' way in (docs/remote/phone.md): a web link at the machine's name, always at the same port (the icon and
+  # the bookmark on the phone have its address), kept up until stop_phones. ui/webcore_phones.py says when
+  def start_phones(self, link):
+    link.auth, self.phones = "token", link
+    audit(f"the phones' way in starts: link {link.id}")
+    link.task = asyncio.ensure_future(self._run(link))
+
+  async def stop_phones(self, at_once=False):
+    """Its pages hear it first (end_web), then its address goes. at_once: the web view behind it is gone already: its
+    address first. In no case it stays longer: a phone sends its key there, and anyone on this machine can take the port
+    once the web view left it"""
+    link = self.phones
+    if link is None:
+      return
+    link.revoked = True
+    if at_once:
+      await self.cut_phones()
+    if self.end_web is not None:
+      try:
+        await asyncio.wait_for(self.end_web(link), 30)
+      except Exception as e:
+        log.warning(f"ending the phones' way in: {e!r}")
+    await self.cut_phones()
+    self.phones = None
+    audit(f"the phones' way in stopped: link {link.id}")
+
+  async def cut_phones(self):
+    """Its tailscale serve ends now, and does not start again"""
+    link = self.phones
+    if link is None:
+      return
+    link.revoked = link.web_ended = True
+    proc = link.tunnel
+    if proc is not None and proc.returncode is None:
+      try:
+        proc.terminate()
+      except ProcessLookupError:
+        pass
+      await ended([proc])
+
+  async def _phones(self, link):
+    """Tailscale may start after slurp, be switched off for a while, get another name: asked again until the way in ends"""
+    delay = self.PHONES_AGAIN
+    while not self.web_done(link):
+      started = time.monotonic()
+      try:
+        await self._tailscale_web(link)
+      except Exception as e: # (else it ended for good here, and nothing said so)
+        log.exception("the phones' way in")
+        self.relay_broken(link, str(e) or repr(e))
+      if time.monotonic() - started > 60:
+        delay = self.PHONES_AGAIN
+      await self.pause(link, delay)
+      delay = min(delay * 2, 60)
+    link.relay_state = "closed"
+
+  async def pause(self, link, seconds):
+    """Until the next try: over at once when the link ended, or someone looks (link.again)"""
+    until = time.monotonic() + seconds
+    while time.monotonic() < until and not self.web_done(link) and not link.again:
+      await asyncio.sleep(0.2)
+    link.again = False
+
+  def ways_in(self):
+    return self.links + ([self.phones] if self.phones is not None else [])
+
   async def _run(self, link):
+    if link.phones:
+      await self._phones(link)
+      return
     if link.cloudflare:
       await self._cloudflare(link)
       return
@@ -900,6 +996,8 @@ class ShareManager:
 
   def relay_ready(self, link):
     link.relay_state, link.relay_error, link.relay_note = "ready", "", ""
+    if link.phones:
+      link.keep_port = link.relay_port
     audit(f"link {link.id}: Tailscale ({link.way}" + (f" {link.service}" if link.service else "") + f") ready at {link.address()}")
     self.events("relay", link, None, "")
 
@@ -909,9 +1007,9 @@ class ShareManager:
     link.relay_state = "connecting"
     self.events("relay", link, None, "")
     try:
-      found = await asyncio.to_thread(tailscale.state)
+      found = await aside(tailscale.state)
       try:
-        config = await asyncio.to_thread(tailscale.serve_config)
+        config = await aside(tailscale.serve_config)
       except tailscale.Unavailable:
         config = {}
       link.way, link.service = tailscale.choose(parse_relay(link.relay)[1], found, config)
@@ -975,23 +1073,32 @@ class ShareManager:
     """The way "name": tailscale serve in the foreground (a process of slurp's: Tailscale drops its configuration when
     it ends) at a free HTTPS port of the machine's name; a new one when it ends before the link"""
     from . import tailscale
-    taken = tailscale.used_ports(config) | {l.relay_port for l in self.links if l is not link and l.tailscale and l.way == "name" and not l.finished}
-    port = next((p for p in tailscale.NAME_PORTS if p not in taken), None)
+    taken = tailscale.used_ports(config) | {l.relay_port for l in self.ways_in() if l is not link and l.tailscale and l.way == "name" and not l.finished}
+    port = link.keep_port or next((p for p in (tailscale.PHONE_PORTS if link.phones else tailscale.NAME_PORTS) if p not in taken), None)
+    link.port_taken = link.port_taken + 1 if link.keep_port in taken else 0
+    if link.port_taken: # (never another one by itself: the phones know this address)
+      self.relay_broken(link, f"port {port} of the machine's name, the phones' address, is taken in Tailscale's serve configuration")
+      return
     if port is None:
       self.relay_broken(link, "no free HTTPS port at the machine's name in Tailscale's serve configuration")
       return
     delay = 2
     while not self.web_done(link):
       argv = tailscale.name_argv(port, link.web_port)
+      watched = link.phones and not sys.platform.startswith("linux") # (it must not outlive slurp: see stop_phones)
+      if watched:
+        argv = ["sh", "-c", tailscale.WATCHED, "sh", *argv]
       log.debug(f"tailscale serve of link {link.id}: {shlex.join(argv)}")
       started = time.monotonic()
       try:
-        proc = link.tunnel = await asyncio.create_subprocess_exec(*argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        proc = link.tunnel = await asyncio.create_subprocess_exec(*argv, stdin=subprocess.PIPE if watched else subprocess.DEVNULL, stdout=subprocess.PIPE,
                                                                   stderr=subprocess.PIPE, start_new_session=True,
                                                                   preexec_fn=die_with_parent if sys.platform.startswith("linux") else None)
       except OSError as e:
         self.relay_broken(link, f"cannot run tailscale: {e}")
         return
+      if self.web_done(link): # (it ended while this started: nobody knew of the process)
+        proc.terminate()
       errors = []
       async def said():
         while line := await proc.stderr.readline():
@@ -1012,6 +1119,8 @@ class ShareManager:
       link.relay_state = "broken"
       link.relay_losses = [t for t in link.relay_losses if time.monotonic() - t < UNSTABLE] + [time.monotonic()]
       self.relay_broken(link, " | ".join(errors) or f"tailscale serve ended with {proc.returncode}")
+      if link.phones: # (_phones asks Tailscale anew: it may have another name by then, or be off)
+        return
       if time.monotonic() - started > 60:
         delay = 2
       await asyncio.sleep(delay)
@@ -1019,6 +1128,7 @@ class ShareManager:
       link.relay_state = "connecting"
       self.events("relay", link, None, "")
 
+  PHONES_AGAIN = 2 # seconds until the phones' way in is tried again, twice as many each time, a minute at most
   WATCH = 30 # seconds between looks at a service slurp configured (cleared by someone: again; changed: left alone)
 
   async def _tailscale_service(self, link, found):
@@ -1168,7 +1278,7 @@ class ShareManager:
     return [s for l in self.links for s in l.live_sessions]
 
   def shutdown(self):
-    for link in self.links:
+    for link in self.ways_in():
       if link.service and link.relay_state not in ("closed", "broken"): # (a Tailscale Service slurp configured: cleared
         from . import tailscale                                          # now, its watch does not run any more)
         tailscale.clear_service(link.service, link.web_port)
@@ -1188,7 +1298,7 @@ class ShareManager:
 
   async def stopped(self, timeout=5):
     """shutdown(), then wait until the processes it ended are gone (the relays' tunnels, the drives' servers)"""
-    procs = [p for link in self.links for p in (link.tunnel, *(s.proc for s in link.sessions)) if p is not None]
+    procs = [p for link in self.ways_in() for p in (link.tunnel, *(s.proc for s in link.sessions)) if p is not None]
     self.shutdown()
     await ended(procs, timeout)
 
