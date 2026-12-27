@@ -325,8 +325,8 @@ with **Mute … everywhere**), the open job views and script views check again.
 
 **Guides** (the ☰ menu, a help's **Guides**) opens the guides of the tab shown in a subtab of the page (**¶ Guides**),
 with the numbers of its cluster ([Checks and the rule catalogue](../guide/checks.md)): its facts are asked once on the
-cluster (*asking the cluster for its numbers …* until then), the contents beside them. Where the terminal's guides
-name a key, a browser's name the control (*Interactive job in the ☰ Menu*, *New job script… above the job list*).
+cluster (*asking the cluster for its numbers …* until then), the contents beside them (on a phone the contents come first, and **Contents** goes back to them; the rule
+catalogue's too). Where the terminal's guides name a key, a browser's name the control (*Interactive job in the ☰ Menu*, *New job script… above the job list*).
 **Rule catalogue** (the ☰ menu, a job's or a script's Checks, a finding's rule, a help's **Rule catalogue**) opens the
 catalogue of the tab in its subtab (**☑ Rule catalogue**), at a rule when one was clicked; the rules that do not apply
 on the tab's cluster are greyed out, in the contents too. Its search field shows only the rules that match as you type
@@ -410,7 +410,7 @@ following**); **Reload** reads it again, **Download** brings it to this computer
 one scrolls and while lines come.
 
 **A Markdown file** (`.md`, `.markdown`, `.mdown`, `.mdx`) is shown rendered (its first MiB), with its contents beside
-it (a click on a heading goes there) and **Reload**. A web address in it opens in a new browser tab, a link to a
+it (a click on a heading goes there; on a phone: **Contents**) and **Reload**. A web address in it opens in a new browser tab, a link to a
 heading of it goes there, a link to a path (relative to the file's directory) opens that path in slurp; no link takes
 slurp's page away.
 
@@ -435,7 +435,8 @@ at. The line of the file (its size, the reads over SSH), the tree (a click shows
 members are listed then, 5000 at most, the rest counted), an item's description and attributes, a scalar's value, a
 string named `*.md` rendered (sanitized, its links never take the page away), a dataset in pages of 200 rows × 50
 columns (**Rows ↑**, **Rows ↓**, **Cols ←**, **Cols →**, never past the end; values shortened as the terminal's), the
-selection field with numpy slicing (**Apply**). A click on an external link opens its file in a subtab of its own, at
+selection field with numpy slicing (**Apply**). On a phone the item takes the tree's place, a group's is under it, and
+**Contents** goes back to the tree. A click on an external link opens its file in a subtab of its own, at
 the link's target. **↻ Reload** opens the file again (e.g. while a job writes it). The file is closed with its subtab,
 its tab and its page. Without h5py on the machine slurp runs on, `h5dump -H`'s text is shown in the pager instead
 (**Run again**), as in the terminal.

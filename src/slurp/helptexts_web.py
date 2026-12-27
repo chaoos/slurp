@@ -203,8 +203,8 @@ your scratch, project, … (`$SCRATCH`, `$PROJECT`, `$STORE`, `$WORK`, those set
 field below (`~/…` and relative paths are in your home). **Open** opens it, **Cancel** does not.
 """),
   "MarkdownScreen": ("Markdown", """
-A Markdown file, rendered, with its table of contents on the left (click a heading to go there). Links to other
-files open them; web addresses open in a new browser tab. **↻ Reload** reads it again.
+A Markdown file, rendered, with its table of contents beside it (click a heading to go there; on a phone:
+**Contents**). Links to other files open them; web addresses open in a new browser tab. **↻ Reload** reads it again.
 """),
   "CoreScreen": ("Core dump", """
 A core dump: which program crashed, with which signal, when, on which node (from the ELF notes, read with GDB), and
@@ -727,7 +727,8 @@ An HDF5 file, read in place (only the parts you look at are fetched).
 
 - The tree: groups and datasets (a click shows one, its arrow opens a group: its members are listed then); beside it
   the one shown: attributes, shape, type, and the data in pages of 200 rows (**Rows ↑**, **Rows ↓**) and of columns
-  (**Cols ←**, **Cols →**). An external link opens its file in a subtab of its own.
+  (**Cols ←**, **Cols →**). An external link opens its file in a subtab of its own. On a phone a group is shown under
+  the tree, any other item in its place: **Contents** goes back to the tree.
 - The selection field takes numpy slicing like `0:10, 3` (**Apply**). A string dataset named `*.md` is rendered as
   Markdown.
 - **Reload** reads it again.
@@ -736,11 +737,13 @@ An HDF5 file, read in place (only the parts you look at are fetched).
   "GuidesScreen": ("Guides", """
 How to use the cluster well, with this cluster's numbers: Slurm basics, job scripts, common mistakes, arrays and
 dependencies, software, filesystems and quotas, NUMA placement, GPUs, failed jobs. Rule ids are links into the
-rule catalogue; the contents on the left go to a section (a click); web addresses open in a new browser tab.
+rule catalogue; the contents beside it go to a section (a click; on a phone they come first, and **Contents** goes
+back to them); web addresses open in a new browser tab.
 """),
   "RuleCatalogueScreen": ("Rule catalogue", """
 All rules of the checks, by category: what each finds, why it matters, how to fix it, often with an example.
-The contents on the left go to a rule (a click); rule ids in the text are links. Findings everywhere link here.
+The contents beside it go to a rule (a click; on a phone they come first, and **Contents** goes back to them); rule
+ids in the text are links. Findings everywhere link here.
 
 The search field at the top shows only the rules that contain all its words (in the id, title, texts or example; an id
 like E01 or a word like memory, uenv, error), as you type; a single match is shown at once; its **✕** shows all

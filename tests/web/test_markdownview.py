@@ -37,6 +37,14 @@ def test_markdown(check, core, tmp_path):
     v.reload()
     ok = await until(lambda: "Changed" in v.doc.props.get("innerHTML", ""))
     check("Reload: read again", ok)
+    back = next(b for b in v.box.descendants() if getattr(b, "text", "") == "Contents")
+    check("a phone shows the text, its headings behind Contents", v.panes.shows == "doc" and back.visible and "slurp-narrow" in back.classes)
+    emit(back, "click", {})
+    check("…Contents: them", v.panes.shows == "list" and not back.visible)
+    md.write_text("no headings\n")
+    v.reload()
+    ok = await until(lambda: "no headings" in v.doc.props.get("innerHTML", ""))
+    check("…a text without any: the text, no Contents", ok and v.panes.shows == "doc" and not back.visible, v.panes.shows)
   from test_pages import simulate
   simulate(core, scenario)
 

@@ -9,18 +9,22 @@ The tab's facts (which software stacks it has) come from the app (core.tab_facts
 shows as active, as the terminal's."""
 
 import asyncio
+import re
 from functools import lru_cache
 
 from ..checks import engine as checks
 from ..state import log
-from .guides import LINK, TO_ELEMENT, keyless, own_links, target
+from . import panes
+from .guides import LINK, keyless, own_links, target
 from .help import help_button
+from .viewbox import FILL
 
 NAME = "rules" # (its subtab's, one per tab)
 LABEL = "Rule catalogue" # (the terminal's subtab: its title; its icon: the subtab's)
 TITLE = "Rule catalogue"
 SEARCH = "search the rules: words, an id (E01), a severity …" # (the terminal's, without its keys: / and Esc clears)
 INACTIVE = "opacity: 0.45" # (the terminal's text-opacity 45%)
+SEARCHED = re.compile(r"^\*\*(Search:\*\* .*)$", re.M) # (the introduction's line of a search: how many rules match)
 
 
 def web_markdown(text):
@@ -65,20 +69,23 @@ class CatalogueView:
     self.parts = {} # a part's id (a rule's, a category's, "" the top) -> its ui.markdown
     self.drawn = 0 # (the draw shown: a newer one replaces one that is still rendered)
     self.shown = 0 # (the last draw that ended: its number, as drawn counted it when it began)
+    self.panes = panes.Panes() # (a phone shows the contents first, then what one taps)
     with box:
-      with ui.column().classes("w-full gap-1") as self.box:
-        with ui.row().classes("items-center gap-2 w-full no-wrap"):
+      with ui.column().classes(f"w-full gap-1 {FILL}") as self.box:
+        with ui.row().classes("items-center gap-2 w-full no-wrap slurp-bar"):
+          self.panes.contents()
           self.title = ui.label(self.title_text()).classes("text-weight-bold")
           self.search = ui.input(placeholder=SEARCH, on_change=lambda e: self.searched(e.value)) \
-            .props('dense clearable debounce=300 data-testid="rules-search"').classes("grow")
+            .props('dense clearable debounce=300 data-testid="rules-search"').classes("grow slurp-under")
           self.search.on("keydown.enter", lambda: self.searched(self.search.value, go=True))
           self.search.on("keydown.esc", lambda: self.search.set_value(""))
           help_button("RuleCatalogueScreen")
-        self.note = ui.label("").classes("text-grey-7")
+        # (how many rules the search shows: said at the top of the document, which a phone does not show beside the list)
+        self.note = ui.label("").classes("text-grey-7 slurp-narrow")
         self.note.visible = False
-        with ui.row().classes("w-full no-wrap gap-4 items-start"):
-          self.toc = ui.column().classes("gap-0 shrink-0").style("width: 18rem; max-height: 75dvh; overflow: auto")
-          self.doc = ui.column().classes("grow min-w-0 gap-0 no-wrap").style("max-height: 75dvh; overflow: auto")
+        with self.panes.row():
+          self.toc = ui.column().classes(f"gap-0 shrink-0 {panes.LIST}").style("width: 18rem; max-height: 75dvh; overflow: auto")
+          self.doc = ui.column().classes(f"grow min-w-0 gap-0 no-wrap {panes.DOC}").style("max-height: 75dvh; overflow: auto")
           self.doc.on("click", self.clicked, js_handler=LINK)
     background_tasks.create(self.load(), name="rule catalogue", context=panel.view.client)
 
@@ -119,7 +126,11 @@ class CatalogueView:
         if s["inactive"]:
           part.style(INACTIVE)
       self.parts.setdefault(s["id"], part)
-      if not s["id"]:
+      if not s["id"]: # (its introduction, over the rules; a phone, which shows the contents alone, has an entry for it)
+        found = SEARCHED.search(s["markdown"])
+        self.note.text, self.note.visible = found.group(1).replace("**", "") if found else "", found is not None
+        with self.toc:
+          ui.label(TITLE).classes("cursor-pointer text-primary slurp-narrow").on("click", lambda _, part=part: self.scroll_to(part))
         continue
       level, text = heading(s["markdown"])
       with self.toc:
@@ -137,9 +148,7 @@ class CatalogueView:
       self.scroll_to(part)
 
   def scroll_to(self, part):
-    from nicegui import ui
-    with self.box:
-      ui.run_javascript(TO_ELEMENT.replace("ID", part.html_id))
+    self.panes.to_element(part)
 
   def searched(self, text, go=False):
     """The search changed (as typed, or Enter: go): only the rules that match it, a single match shown"""

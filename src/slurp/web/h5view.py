@@ -15,10 +15,11 @@ import os
 
 from . import theme
 from .. import h5view as HV
-from . import files
+from . import files, panes
 from .help import help_button
 from .job_actions import STYLES, show_parts, tell
 from .busy import busy_click
+from .viewbox import FILL
 
 PAGING = [("Rows ↑", -1, 0), ("Rows ↓", 1, 0), ("Cols ←", 0, -1), ("Cols →", 0, 1)] # (the terminal's bindings' words)
 MORE = "\0more" # (the key of a group's line "… n more members not listed")
@@ -72,22 +73,25 @@ class H5View:
     self.selections = {}   # dataset path -> the selection applied to it
     self.pager = None      # without h5py: h5dump -H's text in the pager
     self.opening = False   # (the file is being opened: Reload waits for it)
+    self.panes = panes.Panes() # (a phone shows the tree, with the group chosen under it; any other item in its place)
     with box:
-      with ui.column().classes("w-full gap-1") as self.box:
-        with ui.row().classes("items-center gap-2 w-full no-wrap"):
-          self.status = ui.label("").style("word-break: break-all")
+      with ui.column().classes(f"w-full gap-1 {FILL}") as self.box:
+        with ui.row().classes("items-center gap-2 w-full no-wrap slurp-bar"):
+          with ui.element("div").classes("slurp-line"): # (the status sets its own classes)
+            self.status = ui.label("").style("word-break: break-all")
+          self.panes.contents()
           ui.space()
           self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense flat") \
             .tooltip("open the file again (e.g. while a job writes it)")
           help_button("H5Screen")
-        with ui.row().classes("w-full no-wrap gap-4 items-start") as self.body:
-          self.tree_box = ui.column().classes("shrink-0 gap-0") \
+        with self.panes.row() as self.body:
+          self.tree_box = ui.column().classes(f"shrink-0 gap-0 {panes.LIST}") \
             .style("width: 24rem; max-width: 40%; max-height: 75dvh; overflow: auto; border: 1px solid var(--s-line); border-radius: 4px")
           with self.tree_box: # (until the file is open: the tree's place, as a skeleton; its tree replaces it)
             with ui.column().classes("w-full gap-2 q-pa-sm").props('data-testid="h5-pending"'):
               for width in ("50%", "70%", "65%", "80%", "45%"):
                 ui.skeleton("text").style(f"width: {width}")
-          with ui.column().classes("grow min-w-0 gap-1"):
+          with ui.column().classes(f"grow min-w-0 gap-1 {panes.DOC}"):
             self.info = ui.element("div").classes("w-full").style("max-height: 30dvh; overflow: auto")
             self.doc = ui.markdown("").classes("w-full").style("max-height: 40dvh; overflow: auto")
             self.doc.on("click", js_handler=LINK)
@@ -189,6 +193,7 @@ class H5View:
     self.set_status(f"{self.path} · cannot open", "red")
     self.tree_box.clear() # (no tree: nor its skeleton)
     self.message([(f"cannot open {self.path}", "red")])
+    self.panes.show("both") # (the tree is empty)
     if error:
       tell(error, "error", caption=self.caption())
 
@@ -292,11 +297,16 @@ class H5View:
     """A click on an item: it is shown (an external link: its file opens)"""
     key = (e.args or {}).get("key") if isinstance(e.args, dict) else None
     item = self.items.get(key) if isinstance(key, str) else None
-    if item is None or item is self.current and item["kind"] != "external":
+    if item is None:
       return
+    if item is self.current and item["kind"] != "external": # (on a phone: from the tree back to it)
+      return self.show_pane(item)
     await self.show(item)
 
   # ---- the item chosen
+  def show_pane(self, item):
+    self.panes.show("both" if item["kind"] == "group" else "doc")
+
   def message(self, parts):
     show_parts(self.info, parts)
     self.doc.visible = False
@@ -306,6 +316,7 @@ class H5View:
     self.current, self.row0, self.col0, self.page = item, 0, 0, None
     self.seq += 1
     seq, kind, path = self.seq, item["kind"], item["path"]
+    self.show_pane(item)
     if kind == "error":
       return self.message([(f"{path}\n{item['error']}", "red")])
     if kind == "external":

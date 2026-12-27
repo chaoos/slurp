@@ -254,14 +254,16 @@ TABLES_LAYERED = """
 # the views
 VIEWS = """
 /* a bar of controls. slurp-group: some of them in one line, its field as wide as the others leave (when wide it is not
-   there: css()); slurp-full: one on a line of its own; slurp-loose: a row in a bar whose controls flow with the others.
+   there: css()); slurp-full: one on a line of its own (slurp-under: under the others); slurp-loose: a row in a bar whose controls flow with the others.
    A directory's: Back, its path; its places and Shell here under them */
 .slurp-bar { flex-wrap: wrap !important; gap: 4px; }
 .slurp-group { display: flex; align-items: center; gap: 4px; flex: 1 1 340px; min-width: 0; }
 :is(.slurp-bar, .slurp-group) > .q-field { flex: 1 1 0; width: auto; min-width: 0; }
 .slurp-group > .q-btn { flex: none; white-space: nowrap; }
 .slurp-group > .q-checkbox { flex: none; min-height: 36px; margin-right: 6px; }
-.slurp-bar > .slurp-full { flex: 1 1 100%; }
+.slurp-bar > :is(.slurp-full, .slurp-under) { flex: 1 1 100%; }
+.slurp-bar > .slurp-under { order: 1; }
+.slurp-bar > [data-testid^="help-"] { margin-left: auto; }
 .slurp-loose { display: contents; }
 .slurp-path-bar { flex-wrap: wrap !important; gap: 4px; }
 .slurp-path-bar > .slurp-path { flex: 1 1 calc(100% - 80px); min-width: 0; }
@@ -276,6 +278,19 @@ VIEWS = """
 .q-table__container.slurp-grow { display: flex; flex-direction: column; flex: 0 1 auto !important; }
 .slurp-grow > .q-table__middle { flex: 0 1 auto; min-height: 0; max-height: none !important; overscroll-behavior: contain; }
 .slurp-line { width: 100%; overflow-x: auto; white-space: nowrap; word-break: normal !important; overflow-wrap: normal; scrollbar-width: none; }
+
+/* a list and what its entries lead to (web/panes.py): the list, or the document, or both, the list then as high as it is, up
+   to 55%; each scrolls in itself; an entry is of a finger's size */
+html { scroll-padding-top: var(--slurp-header, 84px); } /* (a heading gone to is not under the header, where the page scrolls too) */
+.slurp-two { flex-direction: column; gap: 8px; }
+.slurp-two > * { width: 100% !important; max-width: none !important; max-height: none !important; flex: 1 1 0; min-height: 0; overscroll-behavior: contain; }
+.slurp-two:not(.slurp-two-at-doc, .slurp-two-both) > .slurp-two-doc, .slurp-two-at-doc > .slurp-two-list, .slurp-two-list:empty { display: none !important; }
+.slurp-two-both > .slurp-two-list { flex: 0 0 auto; max-height: 55% !important; }
+.slurp-two-doc { overflow: auto; }
+.slurp-two-doc > * { flex-shrink: 0; max-height: none !important; } /* (the parts of an HDF5 item scroll as one, but its table) */
+.slurp-two-list > .cursor-pointer { padding-top: 9px; padding-bottom: 9px; }
+.q-tree__node-header { padding-top: 8px; padding-bottom: 8px; }
+.q-tree__arrow { font-size: 22px; padding: 8px; margin: -8px -4px -8px -8px; }
 
 /* a script: its bar in one line (its words alone), under the header while one edits; its lines wrap: one longer than the
    screen is read as a whole */

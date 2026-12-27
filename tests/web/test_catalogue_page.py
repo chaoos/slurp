@@ -106,6 +106,8 @@ def test_the_search(check, core, monkeypatch):
           and len(expected) > 1 and f"{len(expected)} of {len(checks.RULES)} rules match" in part_text(rules, ""),
           (shown(rules), part_text(rules, "")[-300:]))
     check("…more than one match: not moved", to == [], to)
+    check("…on a phone, which shows the contents without the document: how many match over them", rules.note.visible and "slurp-narrow" in rules.note.classes
+          and rules.note.text == f"Search: {len(expected)} of {len(checks.RULES)} rules match “uenv view”.", rules.note.text)
     n = rules.drawn
     search.value = "R07"
     ok = await drawn(core, rules, n + 1)
@@ -117,11 +119,13 @@ def test_the_search(check, core, monkeypatch):
     ok = await drawn(core, rules, n + 1)
     check("no match: said, with the web's words", ok and [k for k in shown(rules) if k in checks.RULES] == [] and "(clear the search to show all)" in part_text(rules, "")
           and "Esc" not in part_text(rules, ""), part_text(rules, "")[-200:])
+    check("…on a phone too", rules.note.visible and rules.note.text.endswith("rules match “nothing-like-this” (clear the search to show all)."), rules.note.text)
     n = rules.drawn
     emit(search, "keydown.esc", {})
     ok = await drawn(core, rules, n + 1)
     check("Esc in the field clears it: all of them again (the terminal's Esc)", ok and search.value == "" and len([k for k in shown(rules) if k in checks.RULES]) == len(checks.RULES))
     check("…the field has its ✕ too", "clearable" in search.props)
+    check("…nothing said of a search", not rules.note.visible and rules.note.text == "", rules.note.text)
   simulate(core, scenario)
 
 

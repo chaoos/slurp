@@ -103,6 +103,7 @@ def test_the_tree_an_item_and_a_page(check, core, monkeypatch, tmp_path, caplog)
     check("…a group not listed yet: listed when expanded (lazy), the root open and chosen", child(top["children"], "/results").get("lazy") is True
           and "children" not in child(top["children"], "/results") and h5v.tree.props["expanded"] == ["/"] and h5v.tree.props["selected"] == "/")
     check("…the root shown: its description", "group with 5 members" in info(h5v) and calls(core, "h5_show") == [(7, "/", "group", "", 0, 0)], info(h5v))
+    check("…what a phone shows: the tree and the group under it, no way back needed", h5v.panes.shows == "both" and not h5v.panes.button.visible, h5v.panes.shows)
     check("no group listed but those it opened with", calls(core, "h5_list") == [] and out == [])
     emit(h5v.tree, "load", {"key": "/results"})
     await until(core, lambda: out, 2)
@@ -116,6 +117,18 @@ def test_the_tree_an_item_and_a_page(check, core, monkeypatch, tmp_path, caplog)
           "rows 0–199 (200 of 300, Rows ↑ ↓: page) · columns 0–49 (50 of 60, Cols ← →: page)", page_line(h5v))
     check("…the selection field, the paging: only what moves the page on", h5v.selection_row.visible and h5v.paging.visible
           and enabled(h5v) == {"Rows ↑": False, "Rows ↓": True, "Cols ←": False, "Cols →": True}, enabled(h5v))
+    back = button(h5v.box, "Contents")
+    check("…a phone shows it in the tree's place, with a way back", h5v.panes.shows == "doc" and back.visible and "slurp-narrow" in back.classes, h5v.panes.shows)
+    emit(back, "click", {})
+    n = len(core.calls)
+    check("…Contents: the tree again", h5v.panes.shows == "list" and not back.visible, h5v.panes.shows)
+    emit(h5v.tree, "pick", {"key": "/results/big"})
+    await until(core, lambda: h5v.panes.shows == "doc", 2)
+    check("…the same dataset again: it is shown, not asked for", h5v.panes.shows == "doc" and len(core.calls) == n, (h5v.panes.shows, core.calls[n:]))
+    emit(back, "click", {})
+    await pick(core, h5v, "/results")
+    check("…a group: under the tree", h5v.panes.shows == "both", h5v.panes.shows)
+    await pick(core, h5v, "/results/big")
     await press(core, h5v, "Rows ↓")
     check("Rows ↓: the next 200 rows (the last 100)", calls(core, "h5_page")[-1] == (7, "/results/big", "", 200, 0)
           and len(h5v.table.rows) == 100 and h5v.table.rows[0]["_row"] == "200" and h5v.table.rows[-1]["_row"] == "299"
@@ -340,6 +353,7 @@ def test_what_cannot_be_opened(check, core, monkeypatch, tmp_path, caplog):
     check("a file that cannot be opened: said as the terminal says it, and what failed", h5v.status.text == "/x/b.h5 · cannot open"
           and h5v.status.classes == ["text-red-8"] and info(h5v) == "cannot open /x/b.h5"
           and "opening an HDF5 file failed: cannot read the HDF5 file over SSH (bad signature)" in notes(user), (h5v.status.text, notes(user)))
+    check("…also on a phone: no tree to go back to", h5v.panes.shows == "both" and not h5v.panes.button.visible, h5v.panes.shows)
     core.h5_answers["open"] = {"handle": 5, "status": "/x/b.h5  1 kB · Reload (e.g. while a job writes it)", "listings": {"/": ([], 0)}}
     emit(button(h5v.box, "Reload"), "click", {})
     await until(core, lambda: h5v.handle == 5, 2)
