@@ -4,7 +4,7 @@ from textual import on
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
-from textual.widgets import Button, Static
+from textual.widgets import Button, Input, Static
 from ...resources import icons
 
 from ...helptexts import EVERYWHERE, VIEW_HELP # noqa: F401 (moved to slurp/helptexts.py, for both frontends)
@@ -142,5 +142,8 @@ def add_help_button(screen):
     container.mount(Button("?", classes="help-corner", compact=True, tooltip="about this window: what it shows, what it can do, its keys (?)",
                            action="app.view_help"), before=0) # (an action: the dialog's handler of its buttons does not get to stop the press)
     screen._bindings.bind("question_mark", "app.view_help") # (a dialog has none of the app's keys; in a text field ? is typed)
+    for field in screen.query(Input):
+      if field.type != "text": # (it takes digits only, and no other key goes on from it)
+        field._bindings.bind("question_mark", "app.view_help", show=False, priority=True)
   except Exception:
     pass
