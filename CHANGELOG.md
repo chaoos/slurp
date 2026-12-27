@@ -50,9 +50,12 @@ version may need the helper of the same version).
     - Nothing typed into a shell while slurp does not answer, and nothing tapped once the page is dimmed for it, is done
       when it answers again (a **Submit** given up meanwhile was; so was the second of two commands, where the first was
       lost).
+    - On a tablet the notifications and *slurp not reachable* are over the on-screen keyboard (they were behind it).
 - **Web links**:
     - Two of them at the machine's name in the tailnet (two HTTPS ports, or one over HTTPS and one plain) no longer get in
       each other's way in one browser.
+    - Two of them at the machine's name in the tailnet that are made at the same moment get a port each (both took 443, and
+      the second did not open as long as the first was there).
     - Who reaches the port of a link without its token can no longer keep others out: a thousand connections that said
       nothing did, and filled `holder.log` with 8 MB a second. The web view has 400 at a time (100 on a Mac), and a silent
       stranger's goes first. Strangers leave nothing in the log any more, and it has an end: at 5 MB it becomes
@@ -63,7 +66,8 @@ version may need the helper of the same version).
     - Where Tailscale's service does not run, slurp says how to start it (`sudo systemctl start tailscaled`); it said
       `sudo tailscale up`, which does not start it.
 - In the terminal the `?` key opens the help of a dialog too, as its **?** does (it did nothing there; in a text field
-  it is typed, as before). A click on the **?** leaves the keyboard to the field one types in.
+  it is typed, as before), and that of **Old files in scratch** also from its field for the days. A click on the **?**
+  leaves the keyboard to the field one types in.
 - **Long job lists** (thousands of jobs, big arrays) load much faster and ask far less of Slurm:
     - The batch scripts are no longer loaded with the list (one `scontrol` for each queued job). Those of your own jobs
       are fetched when their row is in sight, once per array, and kept. Until then a queued job shows its `sbatch` line
