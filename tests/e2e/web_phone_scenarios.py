@@ -4,6 +4,7 @@ each step a finger's tap (Locator.tap(): a click would be the mouse's), and afte
 one for a phone:
 
   width     the page is not wider than the screen
+  deep      nothing empty lies under the page (it would scroll to nothing)
   header    the header is at most 96 px high (a row more while the login's status page shows), nothing of it off the screen
   tab       a tap in the middle of the chosen tab, and of the chosen subtab, closes nothing; both are in view in their rows
   targets   what a finger taps in the header, the subtabs, a dialog, a menu is at least 32 x 32 px (not links in a text
@@ -33,7 +34,7 @@ from web_shells_scenarios import web_link
 from web_stage4_lab import h5_file, old_files
 
 BROWSER = "chromium"
-SAYS = {"width": "the page is not wider than the screen", "header": "its header is low and on the screen",
+SAYS = {"width": "the page is not wider than the screen", "deep": "nothing empty lies under it", "header": "its header is low and on the screen",
         "tab": "the chosen tab is in view, a tap on it closes nothing", "targets": "what a finger taps is 32 px or more",
         "fields": "its fields have 16 px letters", "buttons": "its buttons are on the screen, nothing over them", "cut": "nothing in it is cut",
         "words": "its words are whole, a button's inside it"}
@@ -46,7 +47,7 @@ WAIT = 15000 # ms (for what a view shows; a view that does not open ends its ste
 # screen (width, height; the page's own innerWidth grows with a page that is too wide), header: how high it may be,
 # said: notifications show (only the buttons are looked at)
 LOOK = r"""(o) => {
-  const out = {width: [], header: [], tab: [], targets: [], fields: [], buttons: [], cut: [], words: []};
+  const out = {width: [], deep: [], header: [], tab: [], targets: [], fields: [], buttons: [], cut: [], words: []};
   const styles = new Map();
   const style = (e) => { if (!styles.has(e)) styles.set(e, getComputedStyle(e)); return styles.get(e); };
   const rect = (e) => e.getBoundingClientRect();
@@ -95,6 +96,8 @@ LOOK = r"""(o) => {
       const far = all(document.body, "*").filter((e) => rect(e).right > o.width + 1 && !swiped(e, document.body));
       for (const e of far.filter((e) => !far.some((x) => x !== e && e.contains(x))).slice(0, 8)) add("width", e, rect(e), "beyond the right edge");
     }
+    const deep = document.documentElement.scrollHeight, end = Math.max(o.height, Math.ceil(rect(document.querySelector(".q-layout")).bottom + scrollY));
+    if (deep > end + 1) add("deep", null, {left: 0, top: end, width: o.width, height: deep - end}, `the page is ${deep} px high, what is in it ${end}`);
     const header = document.querySelector(".q-header");
     if (header && shown(header)) {
       const status = all(header, ".slurp-status")[0], most = o.header + (status ? Math.ceil(rect(status).height) + 4 : 0);

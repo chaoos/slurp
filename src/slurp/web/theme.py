@@ -179,6 +179,7 @@ body.body--dark .slurp-flow :is(.edgeLabel, .edgeLabel p, .edgeLabel span, .labe
 body.body--dark .slurp-flow .edgeLabel rect { fill: var(--s-panel) !important; }
 body.body--dark .slurp-flow :is(.flowchart-link, .edgePath path) { stroke: var(--s-muted) !important; }
 body.body--dark .slurp-flow :is(marker path, .arrowheadPath, .arrowMarkerPath) { fill: var(--s-muted) !important; stroke: var(--s-muted) !important; }
+.mermaidTooltip { top: 0; } /* (Mermaid's empty tooltip, which stays in the page: under it, it would make each view 6px higher than the window) */
 
 /* a file's pager (pagertext.js): the panel's colour, its sticky line numbers on the same (light or dark) */
 .slurp-pager { background: var(--s-panel); --slurp-pager-bg: var(--s-panel); }
