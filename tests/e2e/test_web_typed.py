@@ -287,6 +287,10 @@ def test_a_link_that_ends_while_one_edits(way, check, script):
     tries = w.road.sockets
     await asyncio.sleep(3)
     check("it stays so, and tries to connect no more", w.road.sockets == tries and await w.same() and await w.browser.run(text.is_visible), w.road.sockets - tries)
+    for name in ("Copy", "Reload"):
+      await w.browser.run(e.page.locator("#slurp-gone").get_by_role("button", name=name).click)
+    check("Reload, once they are copied: what the page says without edits, not the refusal at the address of a link that ended", await w.shows("Session ended.") and await w.same(),
+          await w.js("document.body.innerText"))
   way(ended)
 
 

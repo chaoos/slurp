@@ -156,12 +156,13 @@ GONE_SCRIPT = """<script>
   }
   function gone(refused) { // it is not: loaded anew, by its address
     if (leaving || stays) return;
-    if (!window.slurpEnded && unsaved().length) stay();
-    else if (refused && /[?&]token=/.test(location.search)) (END_PAGE)(ENDED); // (its link ended: all that its address has is a bare refusal)
+    refused = refused && /[?&]token=/.test(location.search); // (its link ended: all that its address has is a bare refusal)
+    if (!window.slurpEnded && unsaved().length) stay(refused);
+    else if (refused) (END_PAGE)(ENDED);
     else { leaving = true; location.reload(); }
   }
   window.slurpStay = stay;
-  function stay() {
+  function stay(ended) { // (ended: its link did)
     var s = window.socket, box = document.getElementById("slurp-gone"), left = unsaved();
     edited.forEach(function (e, id) { if (left.indexOf(id) < 0) edited.delete(id); });
     stays = true; // (from here on slurp may take the editors away)
@@ -170,6 +171,7 @@ GONE_SCRIPT = """<script>
     document.body.classList.remove("slurp-down");
     if (box) box.remove(); // (AWAY's)
     show(box = notice(STAYS));
+    if (ended) box.lastChild.onclick = function () { if (unsaved().length) location.reload(); else (END_PAGE)(ENDED); };
   }
   function show(box) { // the edits that are not saved, each to copy, over Reload
     var last = box.lastChild;
