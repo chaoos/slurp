@@ -737,7 +737,7 @@ COPY_SCREEN = """(e) => {
   for (let i = 0, on = false; i < s.terminal.rows; i++) {
     const line = b.getLine(b.viewportY + i), next = b.getLine(b.viewportY + i + 1), goes = on; // (goes: on from the row before)
     if (!line) break;
-    const free = next?.isWrapped && !line.getCell(cols - 1).getChars();
+    const last = line.getCell(cols - 1), free = next?.isWrapped && !last.getChars() && last.getWidth() > 0; // (width 0: a wide letter's second half)
     const wide = free && next.getCell(0).getWidth() === 2; // (its last cell: a wide letter had no room)
     on = next?.isWrapped && (!free || wide || b.type === "normal");
     let end = cols - (wide ? 1 : 0);

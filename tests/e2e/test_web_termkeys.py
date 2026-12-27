@@ -574,6 +574,8 @@ def test_copy_a_long_line(phone, check):
   long = "\x1b[2J\x1b[H" + "a" * cols + "bcd" + "\x1b[3;1Hshort"
   was = copied(long)
   check("…a line that it lets go on in the next row is one", was == "a" * cols + "bcd\nshort", was)
+  was = copied("\x1b[2J\x1b[H" + "a" * (cols - 2) + "\u6f22" + "bcd\x1b[3;1Hshort")
+  check("…also one whose row ends with a wide letter", was == "a" * (cols - 2) + "\u6f22" + "bcd\nshort", was)
   was = copied(long + "\x1b[1;1Hone\x1b[K\x1b[2;1Htwo\x1b[K") # (as vim draws after a jump)
   check("…two lines drawn over it are two", was == "one\ntwo\nshort", was)
   was = copied(long + "\x1b[1;1H" + "x" * (cols - 1) + "\u6f22\u5b57\x1b[K")
