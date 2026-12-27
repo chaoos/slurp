@@ -685,6 +685,9 @@ class BrowserView:
     self.connection_pill.visible = bool(text)
     if self.links is not None: # (of the tab shown now)
       self.links.refresh()
+      # (a good or slow connection's words begin with a ● of their own, in the text's colour: the pill's says the level)
+      dotted = text.startswith("●")
+      self.connection.classes(add="slurp-dotted" if dotted else "", remove="" if dotted else "slurp-dotted")
     url = (row or {}).get("status_page")
     self.status_page.visible = bool(url)
     if url and self.status_page.props.get("href") != url:

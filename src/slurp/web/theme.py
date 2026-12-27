@@ -114,6 +114,7 @@ body .bg-cyan-1 { background: var(--s-cyan-bg) !important; }
 .slurp-dot.idle { background: transparent; border: 1.5px solid var(--s-muted); }
 .slurp-dot.busy { background: transparent; border: 1.5px solid var(--s-warn); animation: slurp-pulse 1.1s ease-in-out infinite alternate; }
 .slurp-dot.none { display: none; }
+.slurp-dot:not(.none) + .slurp-dotted::first-letter { font-size: 0; line-height: 0; } /* (a ● in the words too: one is enough) */
 
 /* buttons and dialogs: flat (no shadow), slightly rounded; a dialog's card with room around its contents */
 .q-btn:not(.q-btn--round) { border-radius: 6px; }
