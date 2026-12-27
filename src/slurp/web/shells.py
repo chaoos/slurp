@@ -494,7 +494,7 @@ class ShellView:
   def watch(self, size=False):
     """The terminal fitted to its place whenever that changes (its subtab or tab shown, the window resized) and
     focused when it comes into view; size: and its size now (to be awaited)"""
-    script = WATCH.replace("ID", str(self.term.id)).replace("SIZE", SIZE if size else "return null;")
+    script = WATCH.replace("SIZE", SIZE if size else "return null;").replace("ID", str(self.term.id)) # (SIZE has an ID in it)
     return self.term.client.run_javascript(script, timeout=SIZE_WAIT)
 
   async def measure(self):
@@ -703,6 +703,7 @@ WATCH = """(() => {
     let shown = false;
     const frame = c.$el.parentElement;
     const fit = c.terminal.slurpFit = () => {
+      if (!c.$el) return; // (its subtab was closed meanwhile)
       if (getComputedStyle(frame).position !== "fixed")
         frame.style.setProperty("--slurp-term-top", Math.round(c.$el.getBoundingClientRect().top + window.scrollY) + "px");
       window.slurpKeys.dress(c);

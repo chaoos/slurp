@@ -66,7 +66,10 @@ def simulate(core, scenario):
       server = WebServer(core)
       servers.append(server)
       pages.build(server)
-      user.javascript_rules[re.compile(r".*slurp: the size of a shell", re.S)] = lambda m: [100, 30] # (xterm.js, fitted)
+      def fitted(m): # (xterm.js; a script with a name left in it is an error in the page, which then says nothing for 5 s)
+        assert not re.search(r"\b(ID|SIZE)\b", m.string), m.string
+        return [100, 30]
+      user.javascript_rules[re.compile(r".*slurp: the size of a shell", re.S)] = fitted
       try:
         await scenario(user, server)
       finally:
