@@ -251,7 +251,36 @@ TABLES_LAYERED = """
 .slurp-rows tbody > tr > td.bg-blue-1 { background: transparent !important; }
 """
 
-PARTS = [FRAME, TABLES, DIALOGS]
+# the views
+VIEWS = """
+/* a bar of controls: slurp-full: one of them on a line of its own; slurp-loose: a row in a bar whose controls flow with
+   the others */
+.slurp-bar { flex-wrap: wrap !important; }
+.slurp-bar > .q-field { flex: 1 1 0; min-width: 0; }
+.slurp-bar > .slurp-full { flex: 1 1 100%; }
+.slurp-loose { display: contents; }
+
+/* a job: what can be done with it, a label beside its value (one over the other took twice the height), a file's path
+   under what it is, a plot under its numbers, the presets (a tap runs one at once) of a finger's size; the map of a
+   placement scrolls sideways: its lines are to be compared */
+.slurp-job-bar .q-btn { min-height: 40px; }
+.slurp-job-bar > .slurp-reload { width: 7.5rem; } /* (its words grow while it loads: each minute, the page would jump by a line) */
+.slurp-reload .q-btn__content { flex-wrap: nowrap; justify-content: start; }
+.nicegui-grid.slurp-facts { grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) !important; column-gap: 10px; row-gap: 3px; }
+.slurp-facts > .text-weight-bold { margin-top: 0; }
+.slurp-file { width: 100%; flex-wrap: wrap !important; row-gap: 0; padding: 7px 0; border-bottom: 1px solid var(--s-line); }
+.slurp-file > .slurp-file-path { order: 1; flex: 1 1 100%; }
+.slurp-plot { flex-wrap: wrap !important; }
+.slurp-plot > .slurp-plot-text { flex: 1 1 calc(100% - 4rem); columns: 3; column-gap: 8px; orphans: 1; widows: 1; white-space: pre-line; } /* (its three lines side by side) */
+.slurp-plot > .nicegui-echart { order: 1; flex: 1 1 100%; }
+.slurp-plot:has(> .nicegui-echart.hidden) > .slurp-plot-text { display: none; }
+.slurp-presets { gap: 4px; }
+.slurp-presets .q-btn { min-width: 44px; min-height: 40px; }
+.slurp-map { overflow-x: auto; }
+.slurp-map > * { white-space: pre !important; }
+"""
+
+PARTS = [FRAME, TABLES, VIEWS, DIALOGS]
 LAYERED = [FRAME_LAYERED, TABLES_LAYERED, DIALOGS_LAYERED]
 
 def css():

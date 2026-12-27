@@ -54,7 +54,8 @@ def served(tmp_path_factory):
   """The web UI in a process of its own -> (its address, the process)"""
   folder = str(tmp_path_factory.mktemp("views"))
   env = dict(os.environ, PYTHONPATH=os.pathsep.join([os.path.join(HERE, "..", "..", "src"), os.environ.get("PYTHONPATH", "")]),
-             **{name: os.path.join(folder, name.lower()) for name in ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME")})
+             **{name: os.path.join(folder, name.lower()) for name in ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME")})
+  env["SLURP_REFRESH_SECONDS"] = "590" # (as wide as a user's, and none of them comes within a test)
   env.pop("PYTEST_CURRENT_TEST", None) # (with it, NiceGUI takes its settings from its own test setup)
   port = free_port()
   with open(os.path.join(folder, "log"), "w") as log:
@@ -130,3 +131,45 @@ def test_a_view_comes_back_where_it_was(views, check, phone):
   check("a guide opened from a dialog in the middle of the job: its top", y() < 60, y())
   views.open("job 7001")
   check("…the job stayed where it was", y() == before, (y(), before))
+
+
+# ---- what a view is on a phone
+
+BOX = "e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }"
+
+def fits(page):
+  """Nothing makes the page wider than the screen"""
+  return page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+def test_a_job_on_a_phone(views, check):
+  page = views.page()
+  views.open("job 7001")
+  box = lambda text, **kw: page.get_by_text(text, **kw).filter(visible=True).first.evaluate(BOX)
+  page.get_by_text("file00.dat").filter(visible=True).first.wait_for()
+  check("nothing is wider than the screen", fits(page))
+  page.get_by_role("button", name="Reload", exact=False).filter(visible=True).first.click()
+  middles = sorted((t + b) / 2 for _, t, _, b in page.locator(".slurp-job-bar .q-btn").filter(visible=True).evaluate_all(f"all => all.map({BOX})"))
+  lines = 1 + sum(b - a > 15 for a, b in zip(middles, middles[1:]))
+  check("what can be done with it is in two lines, also while it loads again", lines == 2, (lines, middles, page.locator(".slurp-job-bar .q-btn").filter(visible=True).all_inner_texts()))
+  label, value = box("WorkDir", exact=True), box("sbatch job1.sh")
+  check("a label is beside its value", box("Submitted with", exact=True)[1] == value[1] and value[0] > label[0] + 90, (label, value))
+  kind, note, path = box("script", exact=True), box("300 Bytes"), page.locator(".slurp-file-path", has_text="submit_the").evaluate(BOX)
+  check("a file: what it is and its size in a line, its path under it, from the left edge", note[1] < path[1] and abs(note[1] - kind[1]) < 8 and path[0] == kind[0], (kind, note, path))
+  presets = page.locator(".slurp-presets .q-btn").evaluate_all(f"all => all.map({BOX})")
+  check("the presets are of a finger's size, apart from each other", len(presets) > 3 and all(b - t >= 40 and r - x >= 44 for x, t, r, b in presets)
+        and all(a[2] + 4 <= b[0] for a, b in zip(presets, presets[1:]) if a[1] == b[1]), presets)
+  command = page.get_by_placeholder("command, e.g. nvidia-smi").evaluate(BOX)
+  check("the command to run on the nodes has a line of its own", command[2] - command[0] > 300, command)
+  chart = page.locator(".slurp-plot .nicegui-echart").first
+  chart.scroll_into_view_if_needed()
+  place, said = chart.evaluate(BOX), page.locator(".slurp-plot-text").first.evaluate(BOX)
+  check("a plot takes the whole line, its numbers over it in one", place[2] - place[0] > 350 and said[3] <= place[1] and said[3] - said[1] < 30, (place, said))
+  page.get_by_text("300 Bytes").filter(visible=True).first.click()
+  page.locator(".cm-content:visible").wait_for()
+  check("a tap beside its path opens a file too", "submit_the_training.sh" in page.get_by_role("tab", selected=True).last.inner_text())
+  views.open("job 7001")
+  page.get_by_role("button", name="Placement").filter(visible=True).click()
+  page.locator(".slurp-map", has_text="NUMA 3").wait_for()
+  rows = page.evaluate("""() => { const m = document.querySelector('.slurp-map'), r = document.createRange(); r.selectNodeContents(m);
+    return [new Set([...r.getClientRects()].map(x => Math.round(x.top))).size, m.textContent.trimEnd().split('\\n').length, m.scrollWidth > m.clientWidth]; }""")
+  check("the map of a placement: a line of it is one line, it scrolls sideways", abs(rows[0] - rows[1]) <= 1 and rows[2], rows)

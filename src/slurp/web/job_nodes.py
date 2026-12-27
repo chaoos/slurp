@@ -19,12 +19,12 @@ class NodesSection:
     self.view = view
     with ui.column().classes("w-full gap-1") as self.box:
       ui.label("Run on the nodes of the job").classes(SECTION)
-      with ui.row().classes("items-center gap-2 w-full no-wrap"):
-        self.cmd = ui.input(placeholder="command, e.g. nvidia-smi").props("dense").classes("grow")
+      with ui.row().classes("items-center gap-2 w-full no-wrap slurp-bar"):
+        self.cmd = ui.input(placeholder="command, e.g. nvidia-smi").props("dense").classes("grow slurp-full")
         self.cmd.on("keydown.enter", self.run_pressed)
         self.node = ui.select({"": "all nodes"}, value="").props("dense options-dense").classes("w-56")
         ui.button("Run", on_click=busy_click(self.run_pressed)).props("no-caps dense")
-      with ui.row().classes("items-center gap-2"):
+      with ui.row().classes("items-center gap-2 slurp-presets"):
         for name, cmd in PRESETS.items():
           ui.button(name, on_click=lambda cmd=cmd: self.preset(cmd)).props("no-caps dense flat")
     self.box.visible = False

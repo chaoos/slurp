@@ -94,15 +94,15 @@ class JobView:
     from .job_nodes import NodesSection
     from .job_progress import ProgressSection
     with self.box: # (the TUI's job window, in its order)
-      with ui.row().classes("items-center gap-2 w-full"):
-        self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=lambda: self.load(refresh_job=True)).props("no-caps dense") \
+      with ui.row().classes("items-center gap-2 w-full slurp-job-bar"):
+        self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=lambda: self.load(refresh_job=True)).props("no-caps dense").classes("slurp-reload") \
           .tooltip("the job's state, times, files and progress again")
         self.actions = ActionsBar(self) # (Cancel job, Restart job, Run array, Array, Shell…, Notes…, Categorize…)
         ui.space()
         self.countdown = ui.button("", icon=theme.icon("reload"), on_click=self.panel.jobs.toggle_auto_refresh).props("flat dense no-caps").classes("slurp-countdown") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
         help_button("JobScreen")
-      self.info = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline")
+      self.info = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline slurp-facts")
       self.notes = ui.markdown("").classes("w-full q-pa-sm rounded-borders").style("border: 1px solid var(--s-line)")
       self.notes.on("click", self.note_link, js_handler=NEW_TAB)
       self.notes_shown = None # (the notes shown, their paths looked up for them)
@@ -235,9 +235,9 @@ class JobView:
         ui.label("loading ...").classes("text-grey-6")
       for e in self.details["files"]:
         entry = jobview.file_entry(e, self.job)
-        with ui.row().classes("gap-2 items-baseline no-wrap slurp-wrap" + (" cursor-pointer" if entry["openable"] else "")) as row:
+        with ui.row().classes("gap-2 items-baseline no-wrap slurp-file" + (" cursor-pointer" if entry["openable"] else "")) as row:
           ui.label(f"{entry['kind']:<10}").classes("text-weight-bold").style("white-space: pre; font-family: monospace")
-          ui.label(entry["label"]).classes("" if entry["openable"] else "text-grey-6")
+          ui.label(entry["label"]).classes("slurp-file-path" if entry["openable"] else "text-grey-6")
           if entry["note"]:
             ui.label(entry["note"]).classes("text-grey-6")
           if entry["error"]:

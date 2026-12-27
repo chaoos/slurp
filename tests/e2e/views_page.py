@@ -58,9 +58,15 @@ def make_files(folder):
   return work
 
 
+def placement_lines(host):
+  """What placement.sh says of a node with 128 CPUs, 4 NUMA domains, 4 tasks"""
+  return [f"HOST={host}", *[f"CPU={k},{k},{k // 32}" for k in range(128)], *[f"GPU={k},0000:0{k},{k}" for k in range(4)],
+          *[f"PROC=0|{k}|{100 + k}|train|{32 * k}-{32 * k + 31}|32|{' '.join(f'{c}:1' for c in range(32 * k, 32 * k + 32))}" for k in range(4)]]
+
 def fake_core(work):
   """The fake core with its tabs and what they have -> (it, the transfer's id)"""
   import h5kit
+  import slurp.checks.placement as placement
   import slurp.web.arrayview as arrayview
   import test_diagnostics
   import test_page_arrayview
@@ -88,6 +94,9 @@ def fake_core(work):
              Entry("sacct", "all accounting fields of the job and its steps", note="sacct -o ALL")]
     return {"files": files, "sstat": {}, "nodes": ["nid001", "nid002"] if job.running else [], "progress": jobs.JobProgress(37, 100, "37/100")}
   details.load_details = load_details
+  watch = details.memory_watch("7001", running, tab="Local")
+  watch["samples"][:] = [(time.time() - 60 * (30 - k), (2 + k % 5) * 2 ** 30, None, (3 + k % 3) * 2 ** 30, None) for k in range(30)]
+  placement.probe = lambda job: placement.analyse({k: placement_lines(f"nid00{k + 1}") for k in range(2)})
   h5kit.Reader(core)
   transfer = core.transfer("long run", daint, local, paths=["/data/run/with/a/long/path/of/many/parts", "/data/*.log"],
     runs=[{"number": 1, "started": time.time() - 900, "ended": time.time() - 835, "result": "done", "bytes": 10 * 2 ** 30, "files": 9}],

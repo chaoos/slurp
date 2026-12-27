@@ -323,7 +323,7 @@ class ActionsBar:
     def cancelled(done): # (Cancel job: until the job shows it, no longer queued or running)
       job = view.job
       return not done or job is None or not (job.queued or job.running)
-    with ui.row().classes("items-center gap-2") as self.row:
+    with ui.row().classes("items-center gap-2 slurp-loose") as self.row:
       self.cancel = button("Cancel job", self.cancel_pressed, until=cancelled, color="negative", icon=theme.icon("cancel_job"))
       self.restart = button("Restart job", self.restart_pressed, color="primary", icon=theme.icon("restart"))
       self.run_array = button("Run array", self.run_array_pressed, "submit the array again with another range", icon=theme.icon("restart"))

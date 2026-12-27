@@ -255,7 +255,7 @@ class PlacementDialog:
       ui.label(f"Placement of job {job.jid}: where its tasks and threads run").classes("font-bold")
       with ui.column().classes("w-full gap-2 no-wrap slurp-dialog-body").style("max-height: 70dvh; overflow: auto"):
         self.problems = ui.element("div").classes("w-full")
-        self.map = ui.element("div").classes("w-full")
+        self.map = ui.element("div").classes("w-full slurp-map")
         with ui.row().classes("items-baseline gap-0"):
           ui.label(placement.LEGEND + ". ").classes("text-grey-6").style("white-space: pre-wrap")
           ui.label("NUMA guide").classes("text-primary cursor-pointer underline").props('data-testid="numa-guide"') \

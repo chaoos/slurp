@@ -60,7 +60,7 @@ def plot_options(points, color):
   the binary unit of the largest value"""
   scale, unit = unit_of(max((v for _, v in points), default=0))
   return {"animation": False, "grid": {"left": 56, "right": 16, "top": 28, "bottom": 24}, "tooltip": {"trigger": "axis"},
-          "xAxis": {"type": "time"}, "yAxis": {"type": "value", "min": 0, "name": unit},
+          "xAxis": {"type": "time", "axisLabel": {"hideOverlap": True}}, "yAxis": {"type": "value", "min": 0, "name": unit},
           "series": [{"type": "line", "step": "end", "showSymbol": False, "color": COLORS[color],
                       "data": [[t * 1000, round(v / scale, 2)] for t, v in points]}]}
 
@@ -140,11 +140,11 @@ class DiagnosticsSection:
             self.error = ui.label("").classes(STYLE_CLASS["yellow"])
         self.plots = [] # (the sample's field, its colour, the chart, what it says without one, the text beside it)
         for _, label, index, color in diagnostics.PLOTS: # (CPU, GPU)
-          with ui.row().classes("items-center gap-2 w-full no-wrap"):
+          with ui.row().classes("items-center gap-2 w-full no-wrap slurp-plot"):
             ui.label(label).classes("w-10")
             chart = ui.echart(plot_options([], color)).classes("grow").style("height: 8rem; min-width: 0")
             note = ui.label("").classes("grow text-grey-6")
-            text = ui.label("-").classes("w-48").style("white-space: pre")
+            text = ui.label("-").classes("w-48 slurp-plot-text")
           self.plots.append((index, color, chart, note, text))
     self.box.visible = False
     background_tasks.create(self.attach(), name="memory watch", context=self.box)

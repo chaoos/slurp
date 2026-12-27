@@ -204,7 +204,7 @@ body.body--dark .slurp-flow :is(marker path, .arrowheadPath, .arrowMarkerPath) {
 .slurp-lifted .q-tooltip, .q-tooltip.slurp-old { display: none; }
 
 /* text that keeps its spaces (on a phone it wraps: narrow.py) */
-.slurp-pre { white-space: pre; }
+.slurp-pre, .slurp-plot-text { white-space: pre; }
 
 /* the page's content: at most 1600px wide, centred, 16px from the edges */
 .nicegui-content { max-width: 1600px; margin: 0 auto; padding: 12px 16px; }
