@@ -71,6 +71,7 @@ html, body { overscroll-behavior-y: none; } /* (pulling down at the top would re
 .q-notifications { position: fixed; top: 0; left: 0; right: 0; display: flex; flex-direction: column; z-index: 9500; pointer-events: none; }
 .q-notification.slurp-toast { overflow-wrap: anywhere; pointer-events: none; }
 .q-notification.slurp-toast .q-notification__message { max-height: 30dvh; overflow: hidden; }
+#slurp-down { top: 9px; bottom: auto; } /* (slurp not reachable: over the header, which says it is) */
 """
 
 # the terminals (web/termkeys.py: their frame, the bar of keys, how they are over the keyboard)

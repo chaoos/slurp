@@ -15,7 +15,7 @@ import pytest
 pytest.importorskip("nicegui")
 pytest.importorskip("playwright")
 
-from browserkit import BrowserThread # noqa: E402
+from browserkit import PHONE, BrowserThread # noqa: E402
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")) # (nicekit and its fakes)
 
@@ -189,7 +189,9 @@ def test_a_drop_in_view(way, check):
     await w.open()
     w.road.set("closed")
     check("the connection went: said within seconds, over the dimmed page", await w.until("document.body.classList.contains('slurp-down')", 5))
-    check("…in one line, also on a phone", await w.js("document.getElementById('slurp-down').offsetHeight") < 40)
+    top, bottom, height = await w.js("(() => { const r = document.getElementById('slurp-down').getBoundingClientRect(); return [r.top, innerHeight - r.bottom, r.height]; })()")
+    check("…in one line, also on a phone", height < 40, height)
+    check("…at the bottom; on a phone at the top: there the buttons of a dialog are at the bottom", 0 < (top if PHONE else bottom) < 20, (top, bottom))
     await w.picture("dimmed")
     await w.news("renamed")
     w.road.set("open")
