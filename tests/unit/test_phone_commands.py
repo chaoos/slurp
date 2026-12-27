@@ -231,6 +231,37 @@ def test_the_file_cannot_be_read(check, core, monkeypatch, caplog):
   asyncio.run(run())
 
 
+def test_their_folder_cannot_be_read(check, core, monkeypatch, caplog):
+  """(a home whose ticket ran out) The way in fails at the file's lock, the list at the file: two reasons in turn, each minute"""
+  async def run():
+    warned = lambda: [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    async def minutes(n):
+      caplog.clear()
+      for _ in range(n):
+        later(core)
+        await settle(core, 2)
+      return warned()
+    signed_in()
+    await settle(core)
+    core.app.web_port = None # (the web view stopped: the way in ends)
+    await settle(core, 1)
+    load = phones.load
+    def no_folder(name):
+      def fail(*_):
+        raise PermissionError(13, "Permission denied", name)
+      return fail
+    monkeypatch.setattr(phones, "load", no_folder("phones.json"))
+    monkeypatch.setattr(phones, "taken", lambda: "[Errno 13] Permission denied: 'phones.json.lock'")
+    said = await minutes(4)
+    check("a phone is signed in: said once", len(core.phone_list) == 1 and core.app.link_manager.phones is None and len(said) == 1, (said, core.phone_list))
+    monkeypatch.setattr(phones, "load", load)
+    check("it can be read again: nothing said", await minutes(1) == [])
+    monkeypatch.setattr(phones, "load", no_folder("phones.json"))
+    said = await minutes(2)
+    check("...and no more: said again", len(said) == 1, said)
+  asyncio.run(run())
+
+
 def test_remove_without_a_way_in(check, core):
   async def run():
     signed_in()

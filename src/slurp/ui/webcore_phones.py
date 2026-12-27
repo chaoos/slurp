@@ -34,6 +34,7 @@ class PhoneCommands:
   phone_asking = None # (the task) the holder is asked whether the way in is still there
   phone_over = False # slurp ends: it does not start again
   phone_why = ""     # why it did not start
+  phone_unread = ""  # why their file could not be read, as warned of last
   phone_port = 0     # its port, kept (also when the config cannot be written)
   phone_unsure = ""  # a way in that the holder did not confirm: it may have it, and the file's lock with it
 
@@ -42,6 +43,7 @@ class PhoneCommands:
     return self.phone_list
 
   def phones_seen(self, phones):
+    self.phone_unread = ""
     self.phone_list = tuple(phones)
     share.phone_names = {f"{store.PHONE}{p['id']}": p["name"] for p in phones} # (the log's: share.by_whom)
 
@@ -91,9 +93,9 @@ class PhoneCommands:
     try:
       self.phones_seen(await asyncio.to_thread(lambda: store.shown(store.load())))
     except OSError as e:
-      if self.phone_why != str(e): # (once: it is read each minute, and a warning comes up in slurp's terminal)
+      if self.phone_unread != str(e): # (once: it is read each minute, and a warning comes up in slurp's terminal)
         log.warning(f"the phones signed in: {e}")
-      self.phone_why = str(e)
+      self.phone_unread = self.phone_why = str(e)
     finally:
       self.phone_task = None
 
