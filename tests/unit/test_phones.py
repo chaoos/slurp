@@ -73,6 +73,19 @@ def test_a_third_wrong_number_while_another_phone_waits(check, store):
         and store.let_in(b["number"])["id"] == 1)
 
 
+def test_the_tries_of_two_phones(check, store):
+  """Said is what the one with the fewest left has: the next wrong number is one for both"""
+  a = store.ask_in(None, IPHONE)
+  free = lambda: next(n for n in (f"{i:04}" for i in range(5)) if n not in {w["number"] for w in store.waits.values()})  # noqa: E731
+  with pytest.raises(phones.Refused, match="2 tries left"):
+    store.let_in(free())
+  b = store.ask_in(None, IPHONE)
+  for said, over in (("1 try left", []), ("1 try left", [a]), ("begin again on the phone", [a, b])):
+    with pytest.raises(phones.Refused, match=said):
+      store.let_in(free())
+    check(f"{said}: over for {len(over)}", [w for w in (a, b) if store.fetch(w["secret"]) == ("wrong", None)] == over)
+
+
 def test_no_two_of_one_number(check, store, monkeypatch):
   drawn = iter([7, 7, 7, 8])
   monkeypatch.setattr(phones.secrets, "randbelow", lambda n: next(drawn))

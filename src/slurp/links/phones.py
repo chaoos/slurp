@@ -223,7 +223,7 @@ class Phones:
     if w is None:
       for o in them:
         o["wrong"] += 1
-      left = WRONG_MOST - min(o["wrong"] for o in them) # (of the one with the most: another's own page says that it is over)
+      left = min((WRONG_MOST - o["wrong"] for o in them if o["wrong"] < WRONG_MOST), default=0) # (the fewest that one of them has: the page of one that has none says so)
       raise Refused(f"No phone that waits shows {typed or 'that'}: "
                     + (f"look again ({left} {'try' if left == 1 else 'tries'} left)." if left > 0 else "begin again on the phone."))
     phone = self.who(w["had"])
