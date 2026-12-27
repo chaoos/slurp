@@ -25,7 +25,7 @@ from textual.widgets import Button, Static
 
 
 from ..state import log
-from ..cluster.ctty import CTTY
+from ..cluster.ctty import CTTY, openpty
 from ..resources import icons
 
 # ---------------------------------------------------------------------------
@@ -187,7 +187,7 @@ class TerminalSession:
       return
     self.stream = pyte.ByteStream(self.vt)
     self.started = time.monotonic()
-    master, slave = os.openpty()
+    master, slave = openpty()
     self.fd = master
     self.set_winsize(cols, rows)
     log.debug(f"running command: {shlex.join(self.args)}")

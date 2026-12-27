@@ -50,7 +50,7 @@ import threading
 import time
 
 from .. import __version__
-from ..cluster.ctty import CTTY
+from ..cluster.ctty import CTTY, openpty
 from ..launch import slurp_command
 from ..private import make_state_dir, private_file, private_log
 from ..resources import icons, logo
@@ -668,7 +668,7 @@ class Holder:
 
   # ---- the app in its pseudo terminal
   def start_app(self):
-    master, slave = os.openpty()
+    master, slave = openpty()
     self.master = master
     self.set_size(self.cols, self.rows)
     env = os.environ | {"SLURP_INNER": "1", "SLURP_HOLDER": self.path, "SLURP_HOLDER_KEY": self.key}

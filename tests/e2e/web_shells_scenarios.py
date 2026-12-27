@@ -244,6 +244,12 @@ async def t_web_shell_on_a_phone(app, pilot):
         await android("erase" if not text else "insertText" if back is None else "imeSetComposition", text, back or 0)
       await typed("\n")
       check("Android's keyboard: a backspace over a space and into the word before it, which is corrected", await shown("mended-16"))
+      await typed("read -r word; echo \"read-$((2*4))-$word\"\n")
+      for text in ("\u314e", "\ud558", "\ud55c"): # (a syllable of Korean, each letter in the last one's place)
+        await android("imeSetComposition", text)
+      await android("insertText", "\ud55c")
+      await typed("\n")
+      check("…where the terminal itself edits the line (read): a backspace takes a whole letter", await shown("read-8-\ud55c"))
       if shutil.which("less"):
         await typed("seq 1 500 | less\n")
         await browser.run(lambda: page.wait_for_function("document.querySelector('[data-testid=shell] .xterm-rows').textContent.trim().endsWith(':')", timeout=15000))

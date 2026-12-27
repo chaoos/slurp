@@ -1,14 +1,18 @@
 """Shells for both frontends (slurp/shells.py): what the tab's shell and a node shell run and are called, their numbers,
 the kinds of terminals, the scrollback and how long a browser's shell outlives its page (the settings), and Pty: a
 command in a pseudo terminal of its own on an asyncio loop (its size from a browser, bounded; its input in order; its end
-and exit code without waiting on the loop; one that ignores its hangup killed)"""
+and exit code without waiting on the loop; one that ignores its hangup killed); a backspace over a letter of several bytes,
+in every terminal that is typed in"""
 import asyncio
+import os
 import time
 import types
 
 from slurp.config import update_config, web_shell_seconds
+from slurp.links import holder, share
 from slurp.shells import Pty, node_shell, numbered, scrollback_lines, shell_argv, shell_kind, shell_place, tab_shell
 from slurp.state import ClusterState
+from slurp.ui.terminal import TerminalSession
 
 
 class Connection:
@@ -103,4 +107,53 @@ def test_a_pty(check, tmp_path):
       await asyncio.sleep(0.05)
     await asyncio.sleep(0.3)
     check("a command that is not there: said in the terminal, and its end", gone.done and gone.code not in (None, 0), failed)
+  asyncio.run(main())
+
+
+def test_a_backspace_takes_a_letter(check, monkeypatch):
+  """A program that reads a line leaves its editing to the terminal, which took the last byte of ü alone"""
+  asks = ["sh", "-c", "printf 'ready '; read a b; printf \"got <$a> <$b>\""]
+  keys = "f\u00fc\x7fa \u314e\x7f\ud558\x7f\ud55c\r".encode() # (fü, corrected to fa; a syllable that is composed, as a phone's keyboard does it)
+  nothing = lambda *a: None
+  app = types.SimpleNamespace(shell=None, shell_changed=nothing, shell_ended=nothing, refresh_terminal=nothing, close_shell=nothing)
+  async def main():
+    async def answer(out, write):
+      sent = False
+      for _ in range(200):
+        text = out.decode(errors="replace")
+        if "got" in text and text.endswith(">"):
+          return text[text.index("got"):]
+        if "ready" in text and not sent:
+          write(keys)
+          sent = True
+        await asyncio.sleep(0.05)
+      return text
+    out = bytearray()
+    pty = Pty(asks, out.extend, nothing)
+    pty.start(80, 24)
+    got = await answer(out, pty.write)
+    check("a browser's shell", got == "got <fa> <\ud55c>", got)
+    out = bytearray()
+    session = TerminalSession(app, asks, "test")
+    session.taps.append(lambda kind, data: out.extend(data) if kind == "data" else None)
+    session.ensure(80, 24)
+    got = await answer(out, session.write)
+    check("the terminal UI's", got == "got <fa> <\ud55c>", got)
+    out = bytearray()
+    channel = share._Channel(types.SimpleNamespace(_started=nothing, _ended=nothing), None, None)
+    channel.session, channel.mode, channel.term = types.SimpleNamespace(bytes_in=0, bytes_out=0), "shell", "xterm"
+    channel.chan = types.SimpleNamespace(write=out.extend, exit=nothing, close=nothing)
+    channel.start_shell(asks)
+    got = await answer(out, lambda data: channel.data_received(data, None))
+    check("a shared one", got == "got <fa> <\ud55c>", got)
+    out = bytearray()
+    monkeypatch.setattr(holder, "slurp_command", lambda *args: asks)
+    held = holder.Holder("/nonexistent", [], 80, 24)
+    held.active = types.SimpleNamespace(send=out.extend)
+    held.start_app()
+    got = await answer(out, held.to_app)
+    check("slurp's own under the session holder (your editor runs in it)", got == "got <fa> <\ud55c>", got)
+    held.proc.wait()
+    await asyncio.sleep(0.1)
+    os.close(held.master)
   asyncio.run(main())

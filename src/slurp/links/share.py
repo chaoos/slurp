@@ -60,7 +60,7 @@ from datetime import datetime
 
 from ..state import log
 from ..private import make_state_dir, private_log, state_dir # noqa: F401 (state_dir: share.state_dir(), as before)
-from ..cluster.ctty import CTTY
+from ..cluster.ctty import CTTY, openpty
 from .phones import phone_id
 
 try:
@@ -1412,7 +1412,7 @@ class _Channel(asyncssh.SSHServerSession if asyncssh else object):
   def start_shell(self, argv):
     session = self.session
     session.term = self.term
-    master, slave = os.openpty()
+    master, slave = openpty()
     self.fd = master
     self.winsize(*self.size)
     session.proc = self.proc = subprocess.Popen([sys.executable, "-c", CTTY, *argv], stdin=slave, stdout=slave, stderr=slave,
