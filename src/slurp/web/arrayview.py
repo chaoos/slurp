@@ -95,7 +95,8 @@ class ArrayView:
           self.groups_box = ui.column().classes("w-full gap-3")
         with ui.tab_panel("tasks").classes("q-pa-none"):
           self.table = ui.table(columns=self.columns(), rows=[], row_key="key", pagination={"rowsPerPage": 0}) \
-            .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 330px)"')
+            .classes("w-full slurp-rows").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 330px)"')
+          theme.row_height(self.table, 62)
       ui.timer(1.0, self.tick) # (in its box: they end with the subtab)
       ui.timer(5.0, self.refresh_progress) # (the job list reads the progress of running tasks)
     self.table.add_slot("body-cell-progress", PROGRESS_CELL)
@@ -246,8 +247,8 @@ class ArrayView:
 
   # ---- the tasks as a table (sorted here: the TUI's order of times and durations)
   def columns(self):
-    return [{"name": key, "label": arrayview.header_label(key, label, *self.sort), "field": key, "align": "left",
-             } for key, label in arrayview.TASK_COLUMNS]
+    columns = [{"name": key, "label": arrayview.header_label(key, label, *self.sort), "field": key, "align": "left"} for key, label in arrayview.TASK_COLUMNS]
+    return theme.row_classes(columns, "task", "state", more=("exit", "submit", "wait", "start", "end"), shown=self.sort[0])
 
   def progress(self):
     """(index, task) -> the task's progress, as the tab's job list has it now"""

@@ -155,7 +155,9 @@ a header sorts by it, the filter field filters as `/` does (`cat:a/b`, `cat:-`),
 rows (the header's: all or none; a mark the filter hides stays), **Categorize…** for the marked ones, **New job
 script…** (the terminal's `n` there: see [New job script](#new-job-script)). A click on a row opens the job (or the
 array) in a subtab of this browser's, next to **Jobs**; ✕ closes it. Jobs itself has a ✕ too ([The overview and
-Jobs](#the-overview-and-jobs)).
+Jobs](#the-overview-and-jobs)). On a phone each job has two lines instead of a row of columns, and *finished since*,
+whose jobs, **group arrays** and **Only problems** are behind a button beside the filter field, coloured while they list
+other jobs than usual; **New job script** is in the ☰ menu only.
 
 ## A job
 

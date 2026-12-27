@@ -2,6 +2,8 @@
 system until the page chooses), and the classes the views share: the toasts, the busy state of a control or a part of
 the page, the pill that says slurp is not reachable. In the page's head (no files from elsewhere: nothing from a CDN)."""
 
+from .narrow import NARROW, row_classes, row_height # noqa: F401 (the tables' two: what the views call them by)
+
 ACCENT = "#2f5fd0" # (the page's one accent: buttons, links, the chosen tab)
 ACCENT_DARK = "#6f95f0"
 

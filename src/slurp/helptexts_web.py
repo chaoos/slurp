@@ -39,6 +39,10 @@ Your queued and running jobs and those that ended recently, of the tab's cluster
   still works, the changes go to the cluster with the next load.
 - **New job script…** writes a new job script from a template; **Only problems** shows only the jobs with problems;
   the filter field filters by any text.
+- **On a phone** a job has two lines: its name and its state, under them the rest. The columns' names over the list are
+  swiped, a tap on one sorts by it; the nodes, the start, the end and the command of a job show while it is sorted by
+  them. **finished since**, whose jobs, **group arrays** and **Only problems** are behind the button beside the filter
+  field (coloured while they list other jobs than usual); **New job script** is in ☰ Menu.
 """),
   "JobScreen": ("Job view", f"""
 Everything about one job.

@@ -7,6 +7,7 @@ import time
 
 from .. import joblist
 from ..resources import icons
+from ..state import ClusterState
 from ..cluster.jobs import COLLAPSE_MIN, array_task_id, collapse_arrays, fmt_time, progress_for_job
 from . import theme
 from .busy import busy_click
@@ -27,14 +28,16 @@ PRESETS = [v for _, v in joblist.SINCE_CHOICES if v != "custom"] # (the values o
 HINTS = {"problems": "Only problems: all", "marked": "Categorize…; the header's checkbox: none", "hidden": ": Categories (☰ Menu → Categories), Show in the job list",
          "reload": " (Reload)", "abort": " · Abort", "connect": "click Connect to load the jobs"}
 
+FOLD = "which jobs are listed" # (a phone's button beside the filter: finished since, whose, arrays, only problems)
+
 # parts: each its words in its classes, an icon (i) in front of them if it has one
 PARTS = '<span v-for="p in props.value" :class="p.c"><q-icon v-if="p.i" :name="p.i" class="slurp-pi"/>{{ p.t }}</span>'
 PARTS_CELL = ('<q-td :props="props"><q-spinner v-if="props.row[props.col.name + \'_spin\']" size="1em" color="grey-6"/>'
               f'<template v-else>{PARTS}</template></q-td>')
 TEXT_CELL = ('<q-td :props="props"><q-spinner v-if="props.row[props.col.name + \'_spin\']" size="1em" color="grey-6"/>'
              '<template v-else>{{ props.value }}</template></q-td>')
-JOBID_CELL = ('<q-td :props="props"><span :style="{paddingLeft: props.row.under ? \'1.5em\' : \'0\'}">'
-              '<span v-if="props.row.kind === \'array\'" class="cursor-pointer q-pr-xs" @click.stop="$parent.$parent.$emit(\'toggle\', props.row.array)">'
+JOBID_CELL = ('<q-td :props="props" :class="props.row.kind === \'array\' ? \'slurp-row-soft slurp-row-first\' : \'\'"><span :style="{paddingLeft: props.row.under ? \'1.5em\' : \'0\'}">'
+              '<span v-if="props.row.kind === \'array\'" class="cursor-pointer q-pr-xs slurp-toggle" @click.stop="$parent.$parent.$emit(\'toggle\', props.row.array)">'
               '{{ props.row.open ? \'▾\' : \'▸\' }}</span>'
               f'{PARTS}</span></q-td>')
 PROGRESS_CELL = ('<q-td :props="props"><q-spinner v-if="props.row.progress_spin" size="1em" color="grey-6"/>'
@@ -149,32 +152,35 @@ class JobList:
     self.on_open = None # fn(row) when a row is opened (the job, the array)
     self.on_screen = True # its subtab and its tab are shown in this page (shown_changed)
     self.dirty = False    # it changed while hidden: drawn when it is shown again
+    self.unfolded = False # (on a phone: what says which jobs are listed is shown, beside the filter)
     with ui.column().classes("w-full gap-1") as self.box:
       with ui.column().classes("slurp-panel w-full gap-1"): # (its controls and its status, on a panel)
-        with ui.row().classes("items-center gap-2 w-full"):
+        with ui.row().classes("items-center gap-2 w-full slurp-controls") as self.controls: # (slurp-fold: on a phone folded away)
           self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload_or_abort).props("no-caps dense").classes("q-px-sm")
-          ui.label("finished since")
+          ui.label("finished since").classes("slurp-fold")
           self.since = ui.select({v: label for label, v in joblist.SINCE_CHOICES}, value="1d", on_change=self.since_chosen) \
-            .props("dense options-dense").classes("w-32").tooltip("also list the jobs that finished within this time")
-          self.since_custom = ui.input(placeholder="e.g. 3d12h").props("dense").classes("w-28") \
+            .props("dense options-dense").classes("w-32 slurp-fold").tooltip("also list the jobs that finished within this time")
+          self.since_custom = ui.input(placeholder="e.g. 3d12h").props("dense").classes("w-28 slurp-fold") \
             .tooltip("s, m, h, d, w, mo, y, combined (1d12h); Enter: load")
           self.since_custom.on("keydown.enter", self.since_typed)
           self.scope = ui.select({"me": "my jobs", "all": "all my accounts"}, value="me", on_change=self.scope_chosen) \
-            .props("dense options-dense").classes("w-44") \
+            .props("dense options-dense").classes("w-44 slurp-fold") \
             .tooltip("whose jobs are listed: yours, or those of one or all of your Slurm accounts")
-          self.group = ui.switch("group arrays", value=self.collapse, on_change=self.group_changed).props("dense") \
+          self.group = ui.switch("group arrays", value=self.collapse, on_change=self.group_changed).props("dense").classes("slurp-fold") \
             .tooltip("big arrays as one row (on) or every task individually (off)")
           with ui.input(placeholder="filter jobs by name, command, ID, state, user, account, "
                         "path, category… (cat:a/b: only that category)", on_change=self.filter_changed) \
-              .props("dense outlined clearable debounce=300").classes("w-96") as self.filter_input: # (the TUI's words; the list filtered once the typing paused)
+              .props("dense outlined clearable debounce=300").classes("w-96 slurp-filter") as self.filter_input: # (the TUI's words; the list filtered once the typing paused)
             with self.filter_input.add_slot("prepend"):
               ui.icon(symbol("filter"), size="18px")
+          self.fold_button = ui.button(icon="sym_o_tune", on_click=self.fold, color=None) \
+            .props(f'flat dense aria-label="{FOLD}" aria-expanded=false data-testid="jobs-fold"').classes("slurp-narrow")
           self.problems_box = ui.chip("Only problems", icon=theme.icon("failed"), color=None, selectable=True,
-                                      on_selection_change=self.problems_changed).classes("slurp-chip").props("dense clickable") \
+                                      on_selection_change=self.problems_changed).classes("slurp-chip slurp-fold").props("dense clickable") \
             .tooltip("only the jobs whose checks found errors or warnings")
           self.categorize_button = ui.button("Categorize…", on_click=self.categorize).props("no-caps dense flat")
           ui.space()
-          ui.button("New job script…", icon=theme.icon("new_script"), on_click=self.new_script).props('no-caps dense flat data-testid="new-script"') \
+          ui.button("New job script…", icon=theme.icon("new_script"), on_click=self.new_script).props('no-caps dense flat data-testid="new-script"').classes("slurp-wide") \
             .tooltip("a commented job script with the cluster's numbers, written to a file and opened in the script view")
           self.countdown = ui.button("", icon=theme.icon("reload"), on_click=self.toggle_auto_refresh).props("flat dense no-caps").classes("slurp-countdown") \
             .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
@@ -198,7 +204,7 @@ class JobList:
       self.skeleton.visible = False
       self.table = ui.table(columns=[], rows=[], row_key="key", selection="multiple", pagination={"rowsPerPage": 0},
                             on_select=lambda e: self.marks_changed()) \
-        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 230px)"')
+        .classes("w-full slurp-rows").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 230px)"')
     for key in ("category", "state", "eta_now", "checks", "err"):
       self.table.add_slot(f"body-cell-{key}", PARTS_CELL)
     for key in ("cmd",):
@@ -257,8 +263,10 @@ class JobList:
         rows.append(job_row(item, cluster, under))
     self.keys = keys
     columns = [{"name": k, "label": joblist.header_label(k, label, *self.sort), "field": k, "align": "left"} for k, label in columns]
+    columns = theme.row_classes(columns, "name", "state", more=("nodes", "start", "end", "cmd"), shown=self.sort[0], last=("cmd",), soft=("category",), tail=("time",))
     if columns != self.shown_columns: # (sent to the browser only when they changed)
       self.table.columns = self.shown_columns = columns
+      theme.row_height(self.table, 84 if self.sort[0] == "cmd" else 62) # (sorted by Command: its line under the two)
     if rows != self.shown_rows:
       self.table.rows = self.shown_rows = rows
       self.table.selected = [r for r in rows if r["key"] in self.marked]
@@ -297,6 +305,8 @@ class JobList:
     elif self.scope.value != cluster.scope:
       self.scope.set_value(cluster.scope)
     self.categorize_button.visible = bool(self.marked)
+    usual = cluster.scope == "me" and since == ClusterState.since_value and self.collapse
+    self.fold_button.props(remove="color") if usual else self.fold_button.props("color=primary") # (what is folded lists others than usual)
     where = cluster.destination or "the machine slurp runs on" # (as the terminal says it: "this machine" would be the browser's computer in a page)
     no_slurm = cluster.no_slurm
     self.no_slurm.content = (f"**No Slurm on {where}**\n\nsqueue is not found there, so there are "
@@ -354,6 +364,13 @@ class JobList:
       background_tasks.create(self.core.fetch_scripts(self.uid, list(dict.fromkeys(ids))), name="batch scripts of the jobs shown")
 
   # ---- this browser's view of it
+  def fold(self):
+    """On a phone: what says which jobs are listed (finished since, whose, arrays, only problems) shown under the filter, or
+    folded away again"""
+    self.unfolded = not self.unfolded
+    self.controls.classes(toggle="slurp-open")
+    self.fold_button.props(f"aria-expanded={'true' if self.unfolded else 'false'}")
+
   def sort_by(self, key):
     self.sort = joblist.next_sort(key, *self.sort)
     self.refresh()

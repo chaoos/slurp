@@ -115,8 +115,9 @@ class JobView:
       columns = [{"name": k, "label": label, "field": k, "align": "left"} for k, label in jobview.STEP_COLUMNS]
       state = next(i for i, c in enumerate(columns) if c["name"] == "state")
       columns.insert(state + 1, {"name": "cancel", "label": "", "field": "cancel", "align": "left"}) # (a button, while it runs)
+      columns = theme.row_classes(columns, "name", "state", act="cancel", more=("exit", "tasks", "nodes", "total"), last=("cmd",), labels=("maxrss",))
       self.steps = ui.table(columns=columns,
-                            rows=[], row_key="key", pagination={"rowsPerPage": 0}).props("flat dense hide-bottom").classes("w-full")
+                            rows=[], row_key="key", pagination={"rowsPerPage": 0}).props("flat dense hide-bottom").classes("w-full slurp-rows")
       theme.sortable(self.steps) # (a click on a header sorts; the order slurp gives first)
       self.steps.add_slot("body-cell-state", '<q-td :props="props"><span v-if="props.value" :class="props.row.state_c">'
                           '<q-icon v-if="props.row.state_i" :name="props.row.state_i" class="slurp-pi"/>{{ props.value }}</span></q-td>')

@@ -145,11 +145,114 @@ DIALOGS_LAYERED = """
 .q-dialog .slurp-icon .block { display: none !important; }
 """
 
-PARTS = [FRAME, DIALOGS]
-LAYERED = [FRAME_LAYERED, DIALOGS_LAYERED]
+# the tables. slurp-rows: a table whose rows are two lines (its columns' classes: row_classes). A row is a box that wraps:
+# its marks' column at the left over its height, then the title and the state, under them the rest, what is empty left
+# out. The header stays, one row of words that a finger swipes: a tap on one sorts. (:where(): it counts for nothing, so
+# a rule of one class of a cell wins over the general one)
+TABLES = """
+.slurp-rows .q-table__middle { max-height: calc(100dvh - 100px) !important; overflow-x: hidden; }
+.slurp-rows :is(.q-table, thead, tbody) { display: block; width: 100%; }
+.slurp-rows .q-virtual-scroll__padding :is(tr, td) { display: block; }
+.slurp-rows thead tr:not(.q-table__progress) { display: flex; height: 40px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--s-line); }
+.slurp-rows thead tr:not(.q-table__progress) > th { flex: none; display: flex; align-items: center; height: 40px; border: 0; }
+.slurp-rows thead tr:not(.q-table__progress) > th.slurp-row-more { display: none; }
+.slurp-rows thead tr:not(.q-table__progress) > th:is(.q-table--col-auto-width, .slurp-row-mark) { width: 46px; justify-content: center; padding: 0; }
+.slurp-rows thead tr.q-table__progress, .slurp-rows thead tr.q-table__progress > th { display: block; height: 0; min-height: 0; padding: 0; }
+.slurp-rows :where(tbody:not(.q-virtual-scroll__padding)) > tr { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; position: relative;
+  height: auto; min-height: 44px; padding: 8px 10px; border-bottom: 1px solid var(--s-line); }
+.slurp-rows :where(tbody:not(.q-virtual-scroll__padding)) > tr::after { content: ""; order: 3; flex: 0 0 100%; height: 0; } /* (here the first line ends) */
+.slurp-rows :where(tbody:not(.q-virtual-scroll__padding) > tr) > td { display: block; order: 4; height: auto; padding: 0; border: 0; min-width: 0; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.slurp-rows :where(tbody:not(.q-virtual-scroll__padding)) > tr > td:is(:empty, .slurp-row-more) { display: none; } /* (not the empty cell that holds the place of the rows not drawn) */
+.slurp-rows .slurp-row-title { order: 1; flex: 1 1 0; font-size: 14px; font-weight: 600; }
+.slurp-rows .slurp-row-state { order: 2; max-width: 62%; white-space: normal; text-align: right; }
+.slurp-rows .slurp-row-state .slurp-badge { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.slurp-rows .slurp-row-state .slurp-badge .q-icon { margin-right: 4px; vertical-align: -3px; }
+.slurp-rows .slurp-row-state .slurp-badge + .slurp-badge { margin-left: 4px; }
+.slurp-rows .slurp-row-act { order: 5; margin-left: auto; overflow: visible; }
+.slurp-rows .slurp-row-line { flex: 1 0 100%; }
+.slurp-rows tbody > tr > td.slurp-row-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.slurp-rows .slurp-row-last { order: 6; flex: 1 0 100%; }
+.slurp-rows tbody > tr > td.slurp-row-kept { display: block; min-height: 20px; } /* (what it sorts by comes later: its line is there already) */
+/* (what gives way: it takes what the others of its line leave, at most its own width, so it pushes nothing to a third
+   line; of a path the end stays longest; of a time and its limit the time) */
+.slurp-rows .slurp-row-soft { display: flex; flex: 100 1 0; min-width: 40px; max-width: max-content; }
+.slurp-rows .slurp-row-tail { flex: 200 1 0; min-width: 84px; max-width: max-content; }
+.slurp-rows .slurp-row-soft > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.slurp-rows .slurp-row-soft > span:not(:last-child) { flex-shrink: 1000; }
+.slurp-rows .slurp-row-soft.slurp-row-first { flex-grow: 9999; }
+.slurp-rows td:has(> .q-linear-progress) { flex: 1 1 28px; max-width: 64px; } /* (a bar: what the texts leave) */
+.slurp-rows td > .q-linear-progress { width: 100% !important; }
+/* (a value that says little by itself: its column's header before it) */
+.slurp-rows td.slurp-row-label::before { content: var(--label) " "; position: static; background: none; color: var(--s-muted); font-size: 11.5px; }
+/* the marks' column: a finger's size, over the row's height */
+.slurp-rows tbody > tr:has(> :is(.q-table--col-auto-width, .slurp-row-mark)) { padding-left: 46px; }
+.slurp-rows tbody > tr > td:is(.q-table--col-auto-width:first-child, .slurp-row-mark) { display: flex; align-items: center; justify-content: center; position: absolute; inset: 0 auto 0 0; width: 44px; }
+.slurp-rows tbody > tr > td.q-table--col-auto-width > :is(.q-checkbox, .q-radio) { width: 100%; height: 100%; justify-content: center; }
+/* the row under a finger, the marked ones: the whole row (Quasar draws them cell by cell) */
+.slurp-rows tbody > tr > td:not(.slurp-row-label)::before, .slurp-rows tbody > tr > td::after { content: none; }
+.slurp-rows tbody > tr:is(.selected, :has(> .bg-blue-1)) { background: var(--s-info-bg); }
+.slurp-rows tbody > tr.cursor-pointer:active { background: var(--s-code); }
+.slurp-rows tbody tr:hover > td { background: transparent; }
+
+/* the job list: ▸ of an array for a finger; over the list the filter, the rest of what says which jobs are listed is folded */
+.slurp-rows td:has(.slurp-toggle) { overflow: visible; }
+.slurp-rows .slurp-toggle { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 36px; margin: -8px 0 -8px -12px; padding: 0; font-size: 16px;
+  position: relative; z-index: 1; }
+.slurp-controls > .q-space { display: none; }
+.slurp-controls > .slurp-filter { order: 2; flex: 1 1 calc(100% - 56px); width: auto; }
+.slurp-controls > .slurp-narrow { order: 2; width: 40px; height: 40px; }
+.slurp-controls > .slurp-fold { order: 3; }
+.slurp-controls:not(.slurp-open) > .slurp-fold:not(.q-chip--selected) { display: none; }
+.slurp-controls > [data-testid^="help-"] { margin-left: auto; }
+.slurp-controls + .nicegui-row > :empty { display: none; }
+
+"""
+
+# (over Quasar's !important rules, and slurp's own of that layer)
+TABLES_LAYERED = """
+.slurp-rows .q-virtual-scroll__padding tr { height: auto !important; }
+.slurp-rows tbody > tr > td.bg-blue-1 { background: transparent !important; }
+"""
+
+PARTS = [FRAME, TABLES, DIALOGS]
+LAYERED = [FRAME_LAYERED, TABLES_LAYERED, DIALOGS_LAYERED]
 
 def css():
   """The stylesheet of a phone, and what of it a wide page hides or takes as if it were not there"""
   return (f"@media {WIDE} {{ .slurp-narrow {{ display: none !important; }} .slurp-contents {{ display: contents; }} }}\n"
           f"@media {NARROW} {{\n.slurp-wide {{ display: none !important; }}\n{''.join(PARTS)}}}\n"
           f"@layer theme {{ @media {NARROW} {{{''.join(LAYERED)}}} }}\n")
+
+
+def row_classes(columns, title, state=None, act=None, more=(), shown=None, lines=(), last=(), soft=(), tail=(), labels=(), wrap=(), mark=None):
+  """The columns of a table (ui.table's, unchanged but for their cells' classes) whose rows are two lines on a phone (its
+  class slurp-rows; TABLES says how each class looks; a wide page does not show them) -> new columns. By their names:
+  title and state are the first line, act (a button) is at the end of the second; lines: each on a line of its own, last:
+  the same, after all others; soft: shortened before a third line is needed, tail: so too, but its beginning (84px) stays;
+  wrap: shown whole, on as many lines as it takes; labels: the column's header stands before the value; mark: what says that the row is
+  marked (a table's own column for it needs no name here). more: left out on a phone, but the one the table is sorted by
+  (shown): that one with its header (shown None, the browser sorts: their headers are left out too)"""
+  kinds = {title: "slurp-row-title", state: "slurp-row-state", act: "slurp-row-act", mark: "slurp-row-mark"}
+  flags = (("slurp-row-line", lines), ("slurp-row-last", last), ("slurp-row-soft", soft), ("slurp-row-tail", tail), ("slurp-row-wrap", wrap))
+  def one(c):
+    name = c["name"]
+    left_out, sorted_by = name in more and name != shown, name in more and name == shown
+    named = name in labels or sorted_by and name not in last
+    classes = [kinds.get(name), left_out and "slurp-row-more", sorted_by and name in last and "slurp-row-kept", *(flag for flag, names in flags if name in names),
+               named and "slurp-row-label"]
+    head = "slurp-row-mark" if name == mark else "slurp-row-more" if left_out and shown is None else ""
+    new = {**c, "classes": " ".join(filter(None, classes)), "headerClasses": head}
+    if named: # (a string of CSS: no quote, no backslash in it)
+      new["style"] = "--label: '%s'" % "".join(ch for ch in c["label"] if ch not in "'\\▲▼").strip()
+    return new
+  return [one(c) for c in columns]
+
+def row_height(table, narrow, wide=28):
+  """What a table with virtual scroll takes for the height of a row it has not drawn yet (wide: Quasar's for a dense
+  table), on a phone and else: far from the real one, the place jumps while one scrolls. A phone draws two screens of rows before and after the one shown, not
+  one: Quasar draws the next ones when the scrolling pauses, a finger's fling goes further than a wheel's turn -> the table"""
+  on_a_phone = lambda a, b: f"window.matchMedia('{NARROW}').matches ? {a} : {b}"
+  table.props[":virtual-scroll-item-size"] = on_a_phone(narrow, wide)
+  for side in ("before", "after"): table.props[f":virtual-scroll-slice-ratio-{side}"] = on_a_phone(2, 1)
+  return table
