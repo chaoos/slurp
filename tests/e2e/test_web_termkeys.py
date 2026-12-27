@@ -298,6 +298,29 @@ def test_over_the_keyboard(phone, check):
   check("…and upright as it was", p.size(p.shell) == [wide, high], p.size(p.shell))
 
 
+def test_a_lower_window_is_no_keyboard(phone, check):
+  """Beside another app (a phone's split screen), or in a tablet's smaller window, the page is lower at the same width"""
+  p = phone()
+  over = lambda: p.page.evaluate("[document.body.classList.contains('slurp-keyboard'), getComputedStyle(document.querySelector('.slurp-term')).position === 'fixed']")
+  p.turn(390, 420)
+  p.shell.tap()
+  p.settled()
+  check("lower, then a tap into the terminal: it stays in the page, no keyboard is there yet", over() == [False, False], over())
+  p.keyboard(180)
+  check("the keyboard comes: over it", over() == [True, True] and p.page.evaluate("document.querySelector('.slurp-term').getBoundingClientRect().height") == 240, over())
+  p.keyboard(0)
+  check("…goes: back in the page", over() == [False, False], over())
+  p.turn(390, 844)
+  p.shell.tap()
+  p.keyboard(400)
+  check("(high again, and the keyboard is there)", over() == [True, True], over())
+  p.turn(390, 500) # (the other app comes while one types: how much of it is the keyboard cannot be told)
+  p.keyboard(0)
+  p.page.evaluate("document.activeElement.blur()")
+  p.page.wait_for_function("!document.body.classList.contains('slurp-keyboard')", timeout=5000)
+  check("made lower while one types: back in the page once nothing has the focus", over() == [False, False], over())
+
+
 def test_a_tabs_login(phone, check):
   """It keeps its 100 columns (it is slurp's terminal's too): in a frame, with the line of its cursor in sight"""
   p = phone()

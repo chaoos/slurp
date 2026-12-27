@@ -302,7 +302,8 @@ window.slurpKeys = (() => {
     }
   });
 
-  // ---- the keyboard: what is seen of the page gets lower than it was at this width. A phone turned while the keyboard is
+  // ---- the keyboard: what is seen of the page gets lower than it was at this width, while a field has the focus (without one
+  // a page that gets lower is only lower: beside another app, in a smaller window). A phone turned while the keyboard is
   // there keeps it: how high the page is without is not known then, only that a keyboard leaves less than 65%% of a screen,
   // the browser's bars more. Closed by the phone's own key (Android), it leaves the focus where it was, and then any tap,
   // also one on a key of the bar, would open it again: the terminal gives the focus up a moment later (not at once: a
@@ -314,8 +315,9 @@ window.slurpKeys = (() => {
     if (!FINGER.matches || Math.abs(seen.scale - 1) > .01) return; // (zoomed in: a part of the page)
     const w = Math.round(seen.width), h = seen.height;
     const s = [screen.width, screen.height], side = Math.abs(w - s[0]) < Math.abs(w - s[1]) ? s[1] : s[0]; // (iOS: as held upright)
-    const known = w in highest || !up || h >= .65 * side;
-    if (known) highest[w] = Math.max(highest[w] ?? 0, h);
+    const typing = document.activeElement?.matches("input, textarea, [contenteditable]");
+    const known = !typing || w in highest || !up || h >= .65 * side;
+    if (known) highest[w] = typing ? Math.max(highest[w] ?? 0, h) : h;
     const was = up;
     up = !known || highest[w] - h > %(keyboard)d;
     if (up) { clearTimeout(closed); closed = 0; }
@@ -326,6 +328,7 @@ window.slurpKeys = (() => {
   }
   if (window.visualViewport) {
     for (const kind of ["resize", "scroll"]) window.visualViewport.addEventListener(kind, () => { if (document.body) look(); });
+    document.addEventListener("focusout", () => setTimeout(look, 500)); // (the keyboard is gone then)
     document.addEventListener("DOMContentLoaded", look);
   }
 
