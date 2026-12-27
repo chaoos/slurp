@@ -15,6 +15,7 @@ tab's login. A reload loses a form that is not saved."""
 
 import asyncio
 
+from . import theme
 from .. import sshform as SF
 from .help import help_corner
 
@@ -95,14 +96,14 @@ class SshForm:
           self.site_info = ui.element("div").classes("w-full q-pa-sm").style("border-left: 4px solid var(--s-accent)").props('data-testid="ssh-site-info"')
           self.site_info.visible = False
         with ui.row().classes("w-full"):
-          field("name", *SF.NAME).props("autofocus" if not data["full"] else "")
+          field("name", *SF.NAME).props(theme.AUTOFOCUS if not data["full"] else "")
         with ui.row().classes("w-full"):
           field("destination", *SF.DESTINATION, autocomplete=list(data["hosts"]))
         ui.label(data["hint"]).classes("text-grey-7").props('data-testid="ssh-hosts-hint"')
         with ui.expansion(SF.FULL_TITLE, value=bool(data["full"])).classes("w-full").props("dense") as self.full, ui.column().classes("w-full gap-2"):
           for label, key, placeholder in SF.FIELDS:
             with ui.row().classes("w-full items-center no-wrap gap-2"):
-              field(key, label, placeholder).props("autofocus" if data["full"] and key == "host" else "")
+              field(key, label, placeholder).props(theme.AUTOFOCUS if data["full"] and key == "host" else "")
               if key == "identities":
                 ui.button("Browse…", on_click=self.browse_identity).props("no-caps dense flat").tooltip(SF.BROWSE_TIP)
             hint(key)

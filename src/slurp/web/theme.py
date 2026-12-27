@@ -231,6 +231,10 @@ body.slurp-down #popup { display: none; } /* (NiceGUI's own "Connection lost": t
 LITERAL = "autocapitalize=off autocorrect=off spellcheck=false"
 PROSE = "autocapitalize=sentences autocorrect=on spellcheck=true"
 
+# the field a dialog opens with the cursor in; not under a finger: the keyboard would come with it and cover half of what
+# was opened before one read it (asked in the browser: only it knows)
+AUTOFOCUS = """:autofocus="!matchMedia('(pointer: coarse)').matches\""""
+
 def field_defaults():
   """The look of every field (NiceGUI's defaults of its classes, for the elements made afterwards): outlined, dense; what
   is typed in it is taken as it is"""

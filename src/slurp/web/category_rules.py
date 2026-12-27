@@ -359,7 +359,7 @@ class RuleForm:
       ui.label(CV.FORM_CHANGE if self.rule else CV.FORM_NEW).classes("text-weight-bold")
       with middle():
         label, placeholder, note = CV.FORM_PATTERN
-        self.pattern = ui.input(label, value=r.get("pattern", ""), placeholder=placeholder).props(FIELD + " autofocus").classes("w-full q-mt-sm")
+        self.pattern = ui.input(label, value=r.get("pattern", ""), placeholder=placeholder).props(FIELD + " " + theme.AUTOFOCUS).classes("w-full q-mt-sm")
         ui.label(note).classes("text-grey-7")
         label, placeholder = CV.FORM_CATEGORY
         self.path = ui.input(label, value=self.category, placeholder=placeholder).props(FIELD).classes("w-full q-mt-sm")

@@ -35,7 +35,7 @@ class SitePick:
       help_corner("SiteClusterScreen")
       ui.label(SF.SITE_TITLE).classes("text-weight-bold")
       self.search = ui.input(placeholder=SF.web_words(SF.SITE_SEARCH), on_change=lambda: self.populate()) \
-        .props("dense outlined clearable autofocus").classes("w-full")
+        .props("dense outlined clearable " + theme.AUTOFOCUS).classes("w-full")
       columns = [{"name": key, "label": label, "field": key, "align": "left"} for key, label in SF.SITE_COLUMNS]
       columns[0]["classes"] = "text-weight-bold"
       self.table = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \

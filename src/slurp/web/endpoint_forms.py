@@ -176,7 +176,7 @@ class RcloneForm:
         ui.label(EV.rclone_note(kind, EV.ELSEWHERE)).classes("text-grey-7")
         if cloudflare:
           cloudflare_note()
-        self.name = ui.input("Name", value=d["name"] if d else "", placeholder=EV.NAME_HINT).props(FIELD + " autofocus").classes("w-full")
+        self.name = ui.input("Name", value=d["name"] if d else "", placeholder=EV.NAME_HINT).props(FIELD + " " + theme.AUTOFOCUS).classes("w-full")
         self.fields, self.secrets = {}, {}
         for key, label, hint, _required in EV.FIELDS[kind]:
           if isinstance(hint, list):
@@ -318,10 +318,10 @@ class GlobusForm:
           self.login_button = ui.button("Log in to Globus", on_click=self.login).props("no-caps dense outline")
         self.name = None
         if not tab:
-          self.name = ui.input("Name", value=d["name"] if d else "", placeholder=EV.GLOBUS_NAME_HINT).props(FIELD + " autofocus").classes("w-full")
+          self.name = ui.input("Name", value=d["name"] if d else "", placeholder=EV.GLOBUS_NAME_HINT).props(FIELD + " " + theme.AUTOFOCUS).classes("w-full")
         with ui.row().classes("w-full items-center gap-2 no-wrap"):
           self.search_field = ui.input(EV.SEARCH_LABEL, placeholder=EV.SEARCH_HINT, value=suggested if not self.collection else "") \
-            .props(FIELD + (" autofocus" if tab else "")).classes("col-grow").on("keydown.enter", self.search)
+            .props(FIELD + (" " + theme.AUTOFOCUS if tab else "")).classes("col-grow").on("keydown.enter", self.search)
           self.search_button = ui.button("Search", on_click=self.search).props("no-caps dense outline")
         columns = [{"name": key, "label": label, "field": key, "align": "left"} for key, label in EV.RESULT_COLUMNS]
         self.results = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \

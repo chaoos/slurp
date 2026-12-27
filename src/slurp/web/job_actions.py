@@ -207,7 +207,7 @@ async def run_array_dialog(parent, args, states, ids):
     help_corner("RunArrayScreen")
     ui.label(f"Run the array of job {parent} with another range").classes("text-weight-bold")
     with ui.row().classes("items-center gap-4"):
-      fields = [ui.input(label, value=str(value), on_change=update).props("dense autofocus" if label == "start" else "dense")
+      fields = [ui.input(label, value=str(value), on_change=update).props("dense " + (theme.AUTOFOCUS if label == "start" else ""))
                 .classes("w-28") for label, value in (("start", start), ("stop", stop), ("step", 1))]
     warning = ui.element("div").classes("w-full")
     command = command_editor("")
@@ -223,7 +223,7 @@ async def notes_dialog(jid, text, what=None, shown="in the job view"):
     help_corner("NotesScreen")
     ui.label(f"Notes of {what}" if what else f"Notes of job {jid}").classes("text-weight-bold")
     ui.label(notes_note(shown, web=True)).classes("text-grey-7")
-    editor = ui.textarea(value=text).props(f'outlined autofocus {theme.PROSE} input-style="min-height: 18rem"').classes("w-full")
+    editor = ui.textarea(value=text).props(f'outlined {theme.AUTOFOCUS} {theme.PROSE} input-style="min-height: 18rem"').classes("w-full")
     buttons(dialog, "Save", lambda: dialog.submit(editor.value))
   return await answer_of(dialog)
 
@@ -260,7 +260,7 @@ async def categorize_dialog(store, jids, describe):
       tree.select(current[0])
     tree.visible = bool(store.paths)
     path = ui.input(value=current[0] if len(current) == 1 else "", placeholder=jobactions.CATEGORIZE_PLACEHOLDER) \
-      .props("autofocus").classes("w-full")
+      .props(theme.AUTOFOCUS).classes("w-full")
     path.on("keydown.enter", ok)
     ui.label(jobactions.CATEGORIZE_NOTE).classes("text-grey-7")
     error = ui.label("").classes("text-red-8")

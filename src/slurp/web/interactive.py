@@ -12,6 +12,7 @@ It asks: only its buttons and Esc close it. It goes when its tab is closed (web/
 
 import subprocess
 
+from . import theme
 from .. import jobactions
 from ..cluster import remote
 from ..files import home_of
@@ -54,7 +55,7 @@ class InteractiveJobForm:
               .props(f'{FIELD} options-dense data-testid="interactive-partition"').classes("w-48")
           with ui.row().classes("items-center gap-2 w-full"):
             self.time = ui.input("time", value="01:00:00", autocomplete=jobactions.TIME_LIMITS) \
-              .props(f'{FIELD} autofocus data-testid="interactive-time"').classes("w-36")
+              .props(f'{FIELD} {theme.AUTOFOCUS} data-testid="interactive-time"').classes("w-36")
             self.nodes = integer_input("nodes", "1").props(f'{FIELD} data-testid="interactive-nodes"').classes("w-24")
             self.gpus = integer_input("GPUs/node", "", placeholder="-").props(f'{FIELD} data-testid="interactive-gpus"').classes("w-24")
             self.name = ui.input("name", value="interactive").props(f'{FIELD} data-testid="interactive-name"').classes("w-44")

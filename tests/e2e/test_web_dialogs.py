@@ -133,6 +133,7 @@ def test_a_dialog_is_a_sheet(dialogs, check, size):
     check(f"{name}: nothing in it is wider than it, nor the page wider than the screen", s["wider"] <= 0 and s["page"] == s["width"], s)
     check(f"{name}: what scrolls in it has room", s["middle"] is None or s["middle"] >= min(120, s["needs"]), s)
     check(f"{name}: …and no empty room under it", size != "upright" or s["empty"] <= 16, s)
+    check(f"{name}: no field took the focus (the keyboard would cover it)", not s["focus"], s)
     dialogs.close()
 
 

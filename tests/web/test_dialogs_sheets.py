@@ -1,7 +1,7 @@
 """Every dialog of the web UI is a sheet on a phone (web/narrow.py: DIALOGS), as far as its code tells: its card has a row of
 buttons, or its ✕ in its first row, by the class the stylesheet knows them by; without it a phone shows a card in the
-middle, as high as what is in it, its buttons below the screen. How they look:
-tests/e2e/test_web_dialogs.py."""
+middle, as high as what is in it, its buttons below the screen. And no field takes the focus by itself under a finger. How
+they look: tests/e2e/test_web_dialogs.py."""
 import ast
 import glob
 import os
@@ -77,6 +77,18 @@ def test_what_is_no_sheet_is_found(check):
   before = 'def f(self):\n  self.d = ui.dialog().props("persistent")\n  with self.d, ui.card():\n    with ui.row().classes("%s"):\n      pass'
   check("made before its with", (one(before % "gap-2"), one(before % "slurp-dialog-buttons")) == ([False], [True]))
   check("its class in another dialog of the module does not count", one(before % "slurp-dialog-buttons" + '\n  with asking() as e, ui.card():\n    pass') == [True, False])
+
+
+def test_no_field_takes_the_focus_under_a_finger(check):
+  """The keyboard would come with the dialog, over half of it: a field with the cursor in it from the start says so by
+  theme.AUTOFOCUS, which asks the browser whether a finger points there"""
+  from nicegui.props import Props
+  plain = [f"{name}:{number}" for name, text in sources() for number, line in enumerate(text.split("\n"), 1)
+           if re.search(r"""["' ]autofocus\b""", line)]
+  check("no field has it unconditionally", plain == [], plain)
+  check("the fields that have it", sum(text.count("theme.AUTOFOCUS") for _, text in sources()) >= 14)
+  check("…it is one prop, beside others", Props.parse(f"dense {theme.AUTOFOCUS} clearable") == {
+    "dense": True, ":autofocus": "!matchMedia('(pointer: coarse)').matches", "clearable": True}, Props.parse(f"dense {theme.AUTOFOCUS} clearable"))
 
 
 def test_what_scrolls_in_a_dialog(check):

@@ -451,7 +451,7 @@ async def ask_directory(panel, cluster, home):
     help_corner("OpenDirScreen")
     ui.label(f"Open a directory on {cluster.name}").classes("text-weight-bold")
     places_box = ui.column().classes("w-full gap-0 slurp-dialog-body")
-    path = ui.input(placeholder="or a path (~/… and relative paths are in your home)").props("dense autofocus").classes("w-full")
+    path = ui.input(placeholder="or a path (~/… and relative paths are in your home)").props("dense " + theme.AUTOFOCUS).classes("w-full")
     def chosen():
       typed = (path.value or "").strip()
       dialog.submit(files.expand_path(typed, home) if typed else home)

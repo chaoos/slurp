@@ -3,6 +3,7 @@ slurp/coreview.py decides what it reads and says): what the core is from (gdb --
 the tab's connection), its size and date, and Open with GDB: the command, editable, then GDB in a shell of this
 browser's (a subtab of its own, where the TUI runs it in its terminal pane)."""
 
+from . import theme
 from .. import coreview
 from ..cluster import remote
 from .files import connection, reachable
@@ -23,7 +24,7 @@ async def gdb_dialog(default_args):
   with asking() as dialog, ui.card().classes("w-full max-w-4xl"):
     help_corner("GdbCommandScreen")
     ui.label(coreview.GDB_TITLE).classes("text-weight-bold")
-    command = ui.input(coreview.GDB_LABEL, value=shlex.join(default_args)).props("autofocus").classes("w-full")
+    command = ui.input(coreview.GDB_LABEL, value=shlex.join(default_args)).props(theme.AUTOFOCUS).classes("w-full")
     command.on("keydown.enter", run)
     ui.label(coreview.GDB_HELP).classes("text-grey-7")
     with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):

@@ -93,7 +93,7 @@ async def name_dialog(title, value, note, label):
   with asking() as dialog, ui.card().classes("w-full max-w-2xl").props('data-testid="category-name"'):
     help_corner("NameScreen")
     ui.label(title).classes("text-weight-bold")
-    field = ui.input(value=value, placeholder=CV.NAME_PLACEHOLDER).props("autofocus").classes("w-full")
+    field = ui.input(value=value, placeholder=CV.NAME_PLACEHOLDER).props(theme.AUTOFOCUS).classes("w-full")
     field.on("keydown.enter", ok)
     ui.label(note).classes("text-grey-7")
     error = ui.label("").classes("text-red-8")
