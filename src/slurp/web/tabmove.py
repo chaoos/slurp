@@ -34,6 +34,7 @@ MOVE_JS = """<script>
 (() => {
   let down = null; // where the finger came down, until its click
   document.addEventListener("pointerdown", (e) => { down = e.pointerType === "touch" ? {x: e.clientX, y: e.clientY} : null; }, true);
+  document.addEventListener("pointercancel", () => { down = null; }, true); // (it swipes: no click comes)
   document.addEventListener("click", (e) => {
     const at = down;
     down = null; // (once: Enter on a ✕ later came from no finger)

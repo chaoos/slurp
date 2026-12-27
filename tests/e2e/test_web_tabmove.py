@@ -139,6 +139,10 @@ def test_a_finger(served, page, check):
   phone.wait_for_timeout(400)
   check("a swipe over the tabs moves the row, and no tab", scrolled() > 20 and order(phone) == start and phone.text_content("#said") == "",
         (scrolled(), order(phone), phone.text_content("#said")))
+  tab("beta").locator(".q-btn").evaluate("e => e.click()")
+  phone.wait_for_timeout(300)
+  check("…a click on a ✕ after it that no finger makes (Enter of a tablet's keyboard) closes the tab", phone.text_content("#said") == "closed beta",
+        phone.text_content("#said"))
   tab("beta").tap()
   phone.wait_for_timeout(300)
   check("the next tap chooses a tab", phone.text_content("#said") == "chose beta", phone.text_content("#said"))
