@@ -3,7 +3,9 @@ once per session in pytest's temporary directory), with real ssh, sshfs and pseu
 
 Every test here is marked ``lab``. On Python before 3.12, or without sshd/ssh/ssh-keygen, they are skipped, unless SLURP_REQUIRE_LAB=1 (as in the
 CI), where that is an error. Their logs, screenshots and the like go to <basetemp>/lab0/out/ (pytest --basetemp=DIR
-keeps them where you want)."""
+keeps them where you want).
+
+SLURP_PHONE=1: the web UI's scenarios at a phone's size, each click a tap (browserkit.py); the others are skipped."""
 
 import os
 import sys
@@ -13,6 +15,9 @@ import pytest
 from lab import Lab, missing_tools
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# (not at a phone's size: what only a mouse does, pages of their own, a real cluster's, and test_web_phones, which makes
+# its own phones)
+NOT_ON_A_PHONE = ("test_web_tabmove", "test_web_shell_background", "test_web_real", "test_web_smoke", "test_web_phones")
 
 
 def pytest_collection_modifyitems(config, items):
@@ -23,6 +28,8 @@ def pytest_collection_modifyitems(config, items):
   for item in items:
     if str(item.path).startswith(HERE + os.sep):
       item.add_marker(pytest.mark.lab)
+      if os.environ.get("SLURP_PHONE") == "1" and (not item.path.stem.startswith("test_web_") or item.path.stem in NOT_ON_A_PHONE):
+        item.add_marker(pytest.mark.skip(reason="not at a phone's size (SLURP_PHONE=1)"))
       if skip:
         item.add_marker(skip)
 

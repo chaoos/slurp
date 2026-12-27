@@ -10,10 +10,10 @@ import os
 
 import ui_scenarios as uis
 from ui_scenarios import check, until
-from browserkit import BrowserThread, HolderThread
+from browserkit import PHONE, BrowserThread, HolderThread
 from web_cancel_scenarios import visible
 from web_endpoints_scenarios import absent
-from web_scenarios import open_page, row, shows, to_job_list
+from web_scenarios import open_page, press_tab_close, row, shows, to_job_list
 from web_shells_scenarios import web_link
 
 BROWSER = "chromium"
@@ -88,23 +88,24 @@ async def t_web_tabsbar(app, pilot):
     ok = ok and await shown_tab(browser, page, "lab")
     check("the terminal and the second browser show the new tab, the first browser the lab's", ok)
     question = lambda p: p.get_by_role("dialog").filter(has_text=f"Close the tab {NAME}?").filter(visible=True)
-    await browser.run(lambda: tab(page, NAME).get_by_test_id("tab-close").click())
+    await press_tab_close(browser, page, NAME)
     check("✕ of a tab the page does not show: its question, with who else shows the tab", await visible(browser, lambda: question(page))
           and await visible(browser, lambda: question(page).get_by_text("It closes in every view: in slurp's terminal and in every browser, with the shells and subtabs each has "
                                                                          "open in it (slurp's terminal shows it now and 1 other page of the web UI shows it).")))
-    check("…the click did not choose the tab it closes", await shown_tab(browser, page, "lab", 2000))
+    if not PHONE: # (there the ✕ is only in the chosen tab)
+      check("…the click did not choose the tab it closes", await shown_tab(browser, page, "lab", 2000))
     await browser.run(lambda: page.mouse.click(5, 5))
     await asyncio.sleep(0.5)
     await browser.run(lambda: page.screenshot(path=os.path.join(uis.OUT, f"web_tabsbar-{BROWSER}.png")))
     check("…a click beside the question does not close it", await visible(browser, lambda: question(page), 2000) and extra in app.clusters)
     await browser.run(lambda: page.keyboard.press("Escape"))
     check("…Esc does; the tab stays", await absent(browser, lambda: question(page)) and extra in app.clusters)
-    await browser.run(lambda: tab(page, NAME).get_by_test_id("tab-close").click())
+    await press_tab_close(browser, page, NAME)
     await browser.run(lambda: question(page).get_by_role("button", name="No").click())
     check("No: the tab stays", await absent(browser, lambda: question(page)) and extra in app.clusters)
 
     # ---- Close tab, while the terminal and the other browser show the tab
-    await browser.run(lambda: tab(page, NAME).get_by_test_id("tab-close").click())
+    await press_tab_close(browser, page, NAME)
     await browser.run(lambda: question(page).get_by_role("button", name="Close tab").click())
     ok = await until(pilot, lambda: extra not in app.clusters, 15)
     check("Close tab: closed by the app; slurp's terminal goes back to the tab it showed before", ok and app.clusters == before and app.cluster is lab,

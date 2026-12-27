@@ -7,7 +7,11 @@ runs Textual (with eager tasks, which aiohttp does not take).
 - BrowserThread: Chromium, Firefox or WebKit through Playwright (headless; --headed with SLURP_HEADED=1). Its steps are
   coroutines run on its loop and awaited from the app's: run(lambda: page.goto(url)); its events too: on(page, ...).
 - tunnel(): the user's ssh -L of a web link through the lab's relay, with the link's password (as the link window
-  shows it)."""
+  shows it).
+
+SLURP_PHONE=1: every browser is a phone's (its size, its touch screen, its user agent) and every click is a tap in the
+middle of the element, as a finger does it. context(phone=True): one such browser in an ordinary run (its clicks are the
+mouse's: tap() there)."""
 import asyncio
 import os
 import shlex
@@ -19,6 +23,34 @@ from slurp.links import holder as holder_module
 # Playwright looks for its browsers under $XDG_CACHE_HOME when that is set, and the UI sessions set it for slurp: the
 # place they were installed to (python -m playwright install), taken before
 os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "ms-playwright"))
+
+
+PHONE = os.environ.get("SLURP_PHONE") == "1"
+
+
+def phone_options(pw, name):
+  """What a context of a phone gets: Playwright's own descriptions (their user agents follow its browsers' versions:
+  Quasar looks at them), at two pixels per px (three make the traces' pictures large)"""
+  if name == "firefox": # (it knows no is_mobile)
+    return {"viewport": {"width": 390, "height": 844}, "has_touch": True}
+  options = dict(pw.devices["iPhone 15" if name == "webkit" else "Pixel 7"])
+  options.pop("default_browser_type", None)
+  if name == "chromium":
+    options["viewport"] = {"width": 390, "height": 844}
+  return options | {"device_scale_factor": 2}
+
+def clicks_are_taps():
+  """Locator.click of the async API taps (once per process), but a right or a double click"""
+  from playwright.async_api import Locator
+  if getattr(Locator, "slurp_click", None) is not None:
+    return
+  Locator.slurp_click = click = Locator.click
+  async def tapped(self, **options):
+    if options.get("button", "left") != "left" or options.get("click_count", 1) != 1:
+      return await click(self, **options)
+    known = ("force", "modifiers", "no_wait_after", "position", "timeout", "trial")
+    await self.tap(**{name: value for name, value in options.items() if name in known})
+  Locator.click = tapped
 
 
 class HolderThread:
@@ -89,6 +121,8 @@ class BrowserThread:
       raise ValueError(f"{name} cannot map a host name to this machine")
 
   def start(self):
+    if PHONE:
+      clicks_are_taps()
     ready = threading.Event()
     failed = []
     def run():
@@ -139,8 +173,11 @@ class BrowserThread:
     reports it as one)"""
     await self.on(page, "pageerror", lambda e: None if str(e).startswith("ResizeObserver loop") else errors.append(str(e)))
 
-  async def context(self, **options):
-    """A new browser (its own cookies): a context of this browser, its trace recorded"""
+  async def context(self, phone=False, **options):
+    """A new browser (its own cookies): a context of this browser, its trace recorded; phone: a phone's (as each with
+    SLURP_PHONE=1)"""
+    if PHONE or phone:
+      options = phone_options(self.pw, self.name) | options
     async def make():
       ctx = await self.browser.new_context(**options)
       ctx.set_default_timeout(20000)

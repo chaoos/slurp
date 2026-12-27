@@ -14,7 +14,7 @@ from browserkit import BrowserThread, HolderThread
 from slurp.config import load_config, update_config
 from web_cancel_scenarios import visible
 from web_endpoints_scenarios import absent
-from web_scenarios import open_page, row, shows, to_job_list
+from web_scenarios import header_action, open_page, row, shows, tab_action, to_job_list
 from web_shells_scenarios import web_link
 
 BROWSER = "chromium"
@@ -58,7 +58,7 @@ async def t_web_link_setup(app, pilot):
       return True
 
     # ---- a shell from the user's own terminal
-    await browser.run(lambda: page.get_by_role("button", name="Shell on the cluster").filter(visible=True).click())
+    await tab_action(browser, page, "shell")
     where = lambda: dialog("From your own terminal: slurp makes a one-time link")
     check("Shell on the cluster asks where: In slurp, or From your own terminal…", await visible(browser, where)
           and await browser.run(lambda: where().get_by_role("button", name="From your own terminal…").is_enabled()))
@@ -123,7 +123,7 @@ async def t_web_link_setup(app, pilot):
     check("…exit ends it; a link for one login takes no more", code is not None and await until(pilot, lambda: not link.live_sessions and not link.open(), 10), code)
 
     # ---- a web link, from the browser
-    await browser.run(lambda: page.get_by_role("button", name="This slurp in your browser…").click())
+    await header_action(browser, page, "web_view")
     web = lambda: dialog("Remote web access: this slurp on")
     check("This slurp in your browser… (the header): the setup of a web link, in a browser's words",
           await visible(browser, web) and await visible(browser, lambda: web().get_by_test_id("link-setup-intro").get_by_text("slurp's web UI, as this page"))

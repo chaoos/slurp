@@ -14,7 +14,7 @@ from ui_scenarios import check, until
 from browserkit import BrowserThread, HolderThread
 from web_cancel_scenarios import visible
 from web_endpoints_scenarios import absent
-from web_scenarios import open_page, row, shows, to_job_list
+from web_scenarios import header_action, open_page, row, shows, to_job_list
 from web_shells_scenarios import web_link
 
 BROWSER = "chromium"
@@ -82,7 +82,7 @@ async def t_web_documents(app, pilot):
           and await browser.run(lambda: page.get_by_role("tab", name="Rule catalogue").count()) == 1)
 
     # ---- ? slurp: About
-    await browser.run(lambda: page.get_by_test_id("about").click())
+    await header_action(browser, page, "about")
     host = socket.getfqdn()
     check("? slurp: About, with the host name of the machine slurp runs on", await visible(browser, lambda: page.get_by_test_id("about-dialog"))
           and await shows(browser, page, host) and await shows(browser, page, "the web UI, in a browser"), host)

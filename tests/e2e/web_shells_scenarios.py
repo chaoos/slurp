@@ -12,7 +12,7 @@ from ui_scenarios import check, until
 from browserkit import BrowserThread, HolderThread
 from slurp.config import update_config
 from slurp.ui.screens.links import LinkScreen, LinkSetupScreen
-from web_scenarios import open_page, row, shows, to_job_list
+from web_scenarios import open_page, row, shows, tab_action, to_job_list
 
 BROWSER = "chromium"
 
@@ -66,7 +66,6 @@ async def t_web_shell(app, pilot):
     check("the browser opens the web UI with the link's token", status == 200 and "● SSH" in await row(browser, page, "lab", "● SSH"), status)
     async def open_shell():
       from playwright.async_api import expect
-      await page.get_by_role("button", name="Shell on the cluster").filter(visible=True).click()
       await expect(page.get_by_text(re.compile(r"^Shell on \S*lab$"))).to_be_visible(timeout=10000) # (asked where, as the TUI)
       await page.get_by_role("button", name="In slurp").click()
       term = page.get_by_test_id("shell").filter(visible=True)
@@ -84,6 +83,7 @@ async def t_web_shell(app, pilot):
       except AssertionError:
         return False
       return True
+    await tab_action(browser, page, "shell")
     ok = await browser.run(open_shell)
     check("Shell on the cluster, In slurp: the lab's shell in the page's terminal; echo hi there shows hi", ok)
     lines = await browser.run(lambda: page.get_by_test_id("shell").filter(visible=True).inner_text())
