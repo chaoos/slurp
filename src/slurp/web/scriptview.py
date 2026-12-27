@@ -26,12 +26,6 @@ from .toast import toast
 from .busy import busy_click
 
 STATUS = "q-px-xs"
-# (the browser asks before a page with unsaved edits goes: a reload, closing its tab; its own words. Which they are: a page
-# that slurp has given up shows them, web/pages.py)
-UNSAVED_JS = """(() => { const u = window.slurpUnsaved = window.slurpUnsaved || new Map();
-  if (!window.slurpUnsavedAsks) { window.slurpUnsavedAsks = true;
-    window.addEventListener('beforeunload', (e) => { if (u.size) { e.preventDefault(); e.returnValue = ''; } }); }
-  if (%s) u.set(%s, %s); else u.delete(%s); })()"""
 
 
 async def confirm(title, message, label, color="negative"):
@@ -70,7 +64,7 @@ class ScriptView:
     self.running = None     # the check that runs (its results; an older one's are dropped)
     self.live_timer = None
     self.setting = False    # the editor's text is set here, not typed
-    self.unsaved_said = False
+    self.edits_said = None  # what the page was told of the edits last: whether there are any, and the saved text
     self.outer = box
     with box:
       self.box = ui.column().classes("w-full gap-2")
@@ -390,13 +384,13 @@ class ScriptView:
     return self.editing and self.current_text() != self.saved_text
 
   def say_unsaved(self):
-    """The browser asks before the page goes while there are unsaved edits (told when that changes)"""
-    from nicegui import ui
-    unsaved = self.unsaved()
-    if unsaved != self.unsaved_said:
-      self.unsaved_said = unsaved
-      key = repr(str(id(self)))
-      ui.run_javascript(UNSAVED_JS % ("true" if unsaved else "false", key, json.dumps({"id": self.editor.id, "path": self.path}), key))
+    """The page knows of the edits (told when that changes): while some are not saved the browser asks before the page goes (a
+    reload, closing its tab), and a page that has lost slurp shows them (web/pages.py)"""
+    edits = (self.unsaved(), self.saved_text) if self.editing else None
+    if edits != self.edits_said:
+      self.edits_said = edits
+      path = self.path if self.editing else None
+      self.editor.client.run_javascript(f"window.slurpEdited?.({self.editor.id}, {json.dumps(path)}, {json.dumps(self.unsaved())})")
 
   async def save(self):
     """Save: the edited text into the file (asking first if something else changed it meanwhile), then the full check"""

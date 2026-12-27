@@ -105,6 +105,14 @@ class Editing:
     check("…and Save writes just that", saved == wanted, saved)
 
 
+async def give_up(w, e, ticket="live"):
+  """slurp has the page no more, which is away (for more than five minutes; ticket "ended": slurp was started again)"""
+  from nicegui import Client
+  await on_web(lambda: Client.instances[e.view.client.id].delete())
+  if ticket == "ended":
+    w.front.holder.web_ui_tickets.clear()
+
+
 @pytest.fixture
 def script(tmp_path):
   path = tmp_path / "job.sh"
@@ -219,7 +227,6 @@ def test_a_page_that_slurp_gave_up_shows_what_was_not_saved(way, check, script, 
   """It was away for more than five minutes: such a page is loaded anew, but not with the edits in it. The browser asked
   whether to leave it, and again with each try, on a page that was dimmed for good; an iPhone's does not even ask"""
   async def given_up(w):
-    from nicegui import Client
     e = await Editing(w, script).open()
     asked = []
     async def stay(dialog):
@@ -228,13 +235,11 @@ def test_a_page_that_slurp_gave_up_shows_what_was_not_saved(way, check, script, 
     await w.browser.on(e.page, "dialog", lambda dialog: asyncio.ensure_future(stay(dialog)))
     await e.at_end_of(APP)
     await e.type(" --an-hour-of-work")
-    await w.until("window.slurpUnsaved && window.slurpUnsaved.size")
+    await w.until("window.slurpUnsaved().length")
     await w.js("hide(true)")
     w.road.set("closed")
     await w.until("!window.socket.connected")
-    await on_web(lambda: Client.instances[e.view.client.id].delete())
-    if ticket == "ended":
-      w.front.holder.web_ui_tickets.clear()
+    await give_up(w, e, ticket)
     w.road.set("open")
     await w.js("hide(false)")
     text = e.page.locator("#slurp-gone textarea")
@@ -262,7 +267,7 @@ def test_a_link_that_ends_while_one_edits(way, check, script):
     e = await Editing(w, script).open()
     await e.at_end_of(APP)
     await e.type(" --an-hour-of-work")
-    await w.until("window.slurpUnsaved && window.slurpUnsaved.size")
+    await w.until("window.slurpUnsaved().length")
     server = w.front.server
     await asyncio.to_thread(server.end_link, "L1")
     await w.front.command("web_unlink", link="L1")
@@ -275,6 +280,26 @@ def test_a_link_that_ends_while_one_edits(way, check, script):
     await asyncio.sleep(3)
     check("it stays so, and tries to connect no more", w.road.sockets == tries and await w.same() and await w.browser.run(text.is_visible), w.road.sockets - tries)
   way(ended)
+
+
+def test_edits_that_slurp_never_heard_of(way, check, script):
+  """The first letters since Edit, typed as the connection went: slurp cannot say that they are not saved"""
+  async def unheard(w):
+    e = await Editing(w, script).open()
+    await e.at_end_of(APP)
+    check("nothing is edited yet", await w.js("window.slurpUnsaved().length") == 0)
+    w.road.set("swallows")
+    await e.type(" --an-hour-of-work")
+    check("the page knows of them, slurp does not", await w.js("window.slurpUnsaved().length") == 1 and await e.slurps() == SCRIPT)
+    await w.js("hide(true)")
+    await asyncio.sleep(3.5)
+    w.road.set("closed") # (the dead connection ends, as when a phone finds another network)
+    await give_up(w, e)
+    w.road.set("open")
+    await w.js("hide(false)")
+    check("the page was given up: it shows them", await w.shows("This page has ended", 10) and "a.h5 --an-hour-of-work\n" in await w.browser.run(e.page.locator("#slurp-gone textarea").input_value),
+          await w.js("document.body.innerText.slice(0, 200)"))
+  way(unheard, {"SILENT = 20000": "SILENT = 3000"})
 
 
 # ---- what does something while slurp is not reachable: not done, also not later

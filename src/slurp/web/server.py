@@ -29,7 +29,7 @@ SESSION_ENDED = "Session ended."
 # the answer to this script is on its way. A page that was away then ends itself so, when it is back (pages.py). One with
 # edits that are not saved shows them, as it does then too
 END_PAGE = """(said) => {
-  if (window.slurpStay && window.slurpUnsaved && window.slurpUnsaved.size) { window.slurpStay(); return true; }
+  if (window.slurpUnsaved?.().length) { window.slurpStay(); return true; }
   window.slurpEnded = true;
   const s = window.socket;
   if (s) { s.io.reconnection(false); setTimeout(() => { try { s.off(); s.disconnect(); } catch (e) {} }, 300); }

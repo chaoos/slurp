@@ -42,7 +42,8 @@ STAYS = "This page has ended, with edits that are not saved. Copy them, then rel
 #   it was connected. Asked in the first moment of a drop the answer is yes (204); so this script goes on asking. And it loads
 #   the page anew when it is not: with edits that are not saved the browser asked first, and again with each try, on a page
 #   that was dimmed for good (an iPhone's does not ask: they were gone). So its "connect_error" is taken over: what is not
-#   saved is shown instead, to copy (another subtab, where it may be, cannot be opened without slurp);
+#   saved is shown instead, to copy (another subtab, where it may be, cannot be opened without slurp). Which edits those are the
+#   page knows better than slurp, which may not have heard of the last ones: it compares each editor's text with what is saved;
 # - sessionStorage.__nicegui_tab_closed: whether the page of this browser tab was closed: then the next one is its
 #   reload, and has its shells (web/shells.py). NiceGUI says so in beforeunload, which iOS does not always send, and no
 #   phone when it throws away a page that is not shown: there it is noted as soon as the page is hidden. Not on a computer:
@@ -117,6 +118,22 @@ GONE_SCRIPT = """<script>
     else if (c && c.terminal) c.$emit("resize", {cols: c.terminal.cols, rows: c.terminal.rows});
   }
   window.slurpSay = say;
+  // the editors one edits a script in: where it is, its text when slurp last said that it is the file's, whether slurp says that it
+  // has other edits (it may not have heard of the last ones), whether they were copied out of a notice
+  var edited = new Map();
+  window.slurpEdited = function (id, path, unsaved) { // (slurp says it; path null: edited no more)
+    var c = getElement(id), was = edited.get(id);
+    if (path === null || !c || !c.editor) edited.delete(id);
+    else edited.set(id, {path: path, unsaved: unsaved, saved: unsaved && was ? was.saved : c.editor.state.doc});
+  };
+  window.slurpUnsaved = unsaved;
+  function unsaved() { // the editors with edits that are neither saved nor copied
+    return Array.from(edited.keys()).filter(function (id) {
+      var c = getElement(id), e = edited.get(id);
+      return !e.copied && (stays || c && c.editor && (e.unsaved || !c.editor.state.doc.eq(e.saved))); // (no editor: its tab was closed)
+    });
+  }
+  window.addEventListener("beforeunload", function (e) { if (unsaved().length) { e.preventDefault(); e.returnValue = ""; } }); // (the browser asks, in its own words)
   var early = setInterval(function () { if (socket()) clearInterval(early); }, 100); // (what is said from the start on)
   function connect(s) { // a new try, now (one that hangs is given up)
     s.io.opts.query.next_message_id = window.nextMessageId;
@@ -135,29 +152,36 @@ GONE_SCRIPT = """<script>
   }
   function gone(refused) { // it is not: loaded anew, by its address
     if (leaving || stays) return;
-    if (!window.slurpEnded && window.slurpUnsaved && window.slurpUnsaved.size) stay();
+    if (!window.slurpEnded && unsaved().length) stay();
     else if (refused && /[?&]token=/.test(location.search)) (END_PAGE)(ENDED); // (its link ended: all that its address has is a bare refusal)
     else { leaving = true; location.reload(); }
   }
   window.slurpStay = stay;
   function stay() {
-    var s = window.socket;
-    stays = true;
+    var s = window.socket, left = unsaved();
+    edited.forEach(function (e, id) { if (left.indexOf(id) < 0) edited.delete(id); });
+    stays = true; // (from here on slurp may take the editors away)
     if (s.connected) setTimeout(function () { s.disconnect(); }, 300); // (slurp said it: the answer goes first)
     else s.disconnect();
     document.body.classList.remove("slurp-down");
-    var box = notice(STAYS), reload = box.lastChild;
-    window.slurpUnsaved.forEach(function (script, key) {
-      var c = getElement(script.id);
-      if (!c || !c.editor) return;
+    show(notice(STAYS));
+  }
+  function show(box) { // the edits that are not saved, each to copy, over Reload
+    var last = box.lastChild;
+    if (phone && document.activeElement) document.activeElement.blur(); // (its keyboard would cover them)
+    unsaved().forEach(function (id) {
+      var script = edited.get(id), text, copy;
+      function take() { var c = getElement(id); if (c && c.editor) text.value = c.editor.state.doc.toString(); }
       part(box, "p", script.path);
-      var text = part(box, "textarea", c.editor.state.doc.toString()); text.readOnly = true;
-      var copy = part(box, "button", "Copy", function () {
+      text = part(box, "textarea", ""); text.readOnly = true; take();
+      copy = part(box, "button", "Copy", function () {
+        take(); // (the editor may still have the keys)
         text.select();
-        if (document.execCommand("copy")) { copy.textContent = "Copied"; window.slurpUnsaved.delete(key); } // (asked about no more)
+        if (!document.execCommand("copy")) return;
+        copy.textContent = "Copied"; script.copied = true; // (asked about no more)
       });
     });
-    box.appendChild(reload);
+    box.appendChild(last);
   }
   function come() { // in view again, awake, or there is a network
     var s = socket(), now = ticked = Date.now();
