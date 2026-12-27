@@ -47,8 +47,9 @@ version may need the helper of the same version).
       for a second).
     - No empty strip is left under every view once a transfer's picture was drawn.
     - A second browser tab that is closed before it has loaded no longer costs the open page its place in slurp.
-    - Nothing tapped in a dialog, or typed into a shell, while slurp does not answer is done when it answers again (a
-      **Submit** given up meanwhile was; so was the second of two commands, where the first was lost).
+    - Nothing typed into a shell while slurp does not answer, and nothing tapped once the page is dimmed for it, is done
+      when it answers again (a **Submit** given up meanwhile was; so was the second of two commands, where the first was
+      lost).
 - **Web links**:
     - Two of them at the machine's name in the tailnet (two HTTPS ports, or one over HTTPS and one plain) no longer get in
       each other's way in one browser.
@@ -57,8 +58,12 @@ version may need the helper of the same version).
       stranger's goes first. Strangers leave nothing in the log any more, and it has an end: at 5 MB it becomes
       `holder.log.1`, in place of the one before. Nor can they fill the memory (80 connections with large requests took
       1.5 GB in 3 seconds).
-- The `?` key opens the help of a dialog too, as its **?** does (it did nothing there). A click on the **?** leaves the
-  keyboard to the field one types in.
+    - On a Mac the `tailscale serve` of a link by the machine's name ends with slurp also when slurp was killed; it went
+      on, to a port of the Mac that another program could take.
+    - Where Tailscale's service does not run, slurp says how to start it (`sudo systemctl start tailscaled`); it said
+      `sudo tailscale up`, which does not start it.
+- In the terminal the `?` key opens the help of a dialog too, as its **?** does (it did nothing there; in a text field
+  it is typed, as before). A click on the **?** leaves the keyboard to the field one types in.
 - **Long job lists** (thousands of jobs, big arrays) load much faster and ask far less of Slurm:
     - The batch scripts are no longer loaded with the list (one `scontrol` for each queued job). Those of your own jobs
       are fetched when their row is in sight, once per array, and kept. Until then a queued job shows its `sbatch` line
