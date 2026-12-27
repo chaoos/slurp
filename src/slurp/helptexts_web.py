@@ -791,7 +791,8 @@ directory…**. **☰ Menu** at the left of the header has what slurp does for t
 drive of the tab (a click: their list), **This slurp in your browser…**, and the state of the tab's connection (a
 click: the connection window). **? slurp** in the header is about slurp in general: how it works, its version, the
 machine it runs on. A reload of this page keeps the tabs (they are slurp's), not the subtabs opened in it; its
-shells come back for a while (Options: Browser shells).
+shells come back for a while (Options: Browser shells). A page that lost its connection (a locked phone, a computer that
+slept) goes on where it was within 5 minutes; later it is loaded anew.
 
 On a phone the same is laid out for its screen: what is beside the subtabs is in **⋮**; **This slurp in your
 browser…**, **About slurp** and **⬆ slurp <version>** are in **☰ Menu**; a tab has its **✕** once it is chosen; a finger

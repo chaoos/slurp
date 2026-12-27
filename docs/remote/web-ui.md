@@ -51,7 +51,11 @@ link (made, extended, a new password, revoked) go to the terminal and to every b
 ## A page that was away
 
 A page loses its connection to slurp when its computer sleeps, the network changes, or a phone is locked or shows
-another app. Nobody looks at it meanwhile, so it asks the clusters nothing: its lists, job views, followed files and
+another app. Back within 5 minutes it goes on where it was. Later it is loaded anew, by itself, as by a reload: slurp's
+tabs are there, but not the subtabs opened in it, a script's edits that were not saved, and what was typed in forms; nor
+its shells, unless *Browser shells* in [Options](#options) keeps them for longer.
+
+Nobody looks at a page that is away, so it asks the clusters nothing: its lists, job views, followed files and
 **Watch** go on when it is back, with what is due at once. News that nobody on it asked for (a run that ended, a login
 through a link) is left out once it was away for a minute; warnings and errors are shown when it is back.
 

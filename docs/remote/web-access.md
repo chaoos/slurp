@@ -135,9 +135,10 @@ UI's own code, the same for everyone, to anyone who reaches the holder):
   own, the web view's first token does; it is never shown.)
 - **Then a ticket for this browser** (a cookie, `slurp_web_<port>`, over HTTPS `__Host-slurp_web`, with the port if it
   is not 443: HttpOnly, SameSite=Strict, no expiry date), for that link, shared by the browser's tabs. It is live until
-  the page's socket opens (5 minutes at most: a slow relay), while one of its sockets is open, and 15 seconds after the last one
-  closed, so a short drop of the connection resumes the page where it was. After that it opens nothing: a browser
-  that comes back loads the page again, with the URL's token.
+  the page's socket opens (5 minutes at most: a slow relay), while one of its sockets is open, and 5 minutes after the
+  last one closed: a page that was away (a locked phone, a computer that slept, a network that changed) goes on where it
+  was. After that it opens nothing: a browser that comes back loads the page again, with the URL's token. The end of its
+  link ends it at once, with the pages it opened, also those that are away.
 - **A phone that is signed in** ([Open on a phone](phone.md)) needs no token in the URL: it has a key of its own, in a
   cookie (`__Host-slurp_phone`: HttpOnly, SameSite=Strict, HTTPS only, 400 days) that slurp gives it once its number was
   typed, and keeps as a hash. It is taken only at the phones' own address (the machine's name in the tailnet, its port,

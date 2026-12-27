@@ -97,10 +97,11 @@ def build(server):
   from fastapi import Request
   from nicegui import Client, ui
   from . import download, theme
+  from .away import KEEP
   from .view import BrowserView
   download.route(server) # (the files a page offers its browser)
 
-  @ui.page("/")
+  @ui.page("/", reconnect_timeout=KEEP)
   async def index(client: Client, request: Request):
     server.page_opened(client, request)
     ui.add_head_html(theme.head())

@@ -7,7 +7,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from nicekit import back, disconnect, emit
+from nicekit import back, browser, client_id, connected, disconnect, emit, open_socket, with_front
 from test_transfer_login import dialogs, part, typed, written  # noqa: F401 (written: a fixture)
 
 pytest.importorskip("nicegui")
@@ -192,7 +192,7 @@ def test_a_terminal_that_asks_for_a_password_does_not_wait_for_a_page_that_is_aw
     await user.open("/")
     await user.should_see("Local")
     view = view_of(user)
-    answers = []
+    answers, waiting = [], len(user.client.slurp_presence.ends)
     async def ask():
       with view.client:
         terminal = (sshcheck.CheckTerminal(view, {"title": "Check of the connection to daint", "argv": asks}) if kind == "check" else
@@ -223,5 +223,132 @@ def test_a_terminal_that_asks_for_a_password_does_not_wait_for_a_page_that_is_aw
     emit(part(dialog, ui.button, "Close"), "click", {})
     ok = await until(lambda: task.done() and not dialogs(user))
     check("Close closes it: not logged in", ok and answers == [None if kind == "check" else False], answers)
-    check("…nothing of it waits any more", not user.client.slurp_presence.ends)
+    check("…nothing of it waits any more", len(user.client.slurp_presence.ends) == waiting)
   simulate(core, scenario)
+
+
+# ---- the page's own time, with real sockets through the holder
+
+CLOSED = ("CLOSE", "CLOSED", "CLOSING")
+
+def test_the_times(check):
+  """The page and the ticket its socket needs are kept for the same time; NiceGUI's pings stay as they were"""
+  from slurp.links import holder
+  async def scenario(front):
+    from nicegui import Client, core
+    async with browser() as s:
+      async with s.get(front.base + f"/?token={front.holder.web_token}") as r:
+        cid = client_id(await r.text())
+    check("a page without a connection is kept for 5 minutes, and so is its browser's ticket", away.KEEP == holder.WEB_GRACE == 300
+          and Client.instances[cid].page.resolve_reconnect_timeout() == 300)
+    check("a dead connection is found as soon as before", (core.sio.eio.ping_interval, core.sio.eio.ping_timeout) == (12, 6),
+          (core.sio.eio.ping_interval, core.sio.eio.ping_timeout))
+  with_front(scenario)
+
+
+def test_a_page_goes_on_after_more_than_a_short_drop(check, monkeypatch):
+  monkeypatch.setattr(away, "RECONNECT", 0.5)
+  async def scenario(front):
+    from nicegui import Client
+    base = front.base
+    token = (await front.command("web_link", link="L1"))["token"]
+    async with browser() as s:
+      async with s.get(base + f"/?token={token}") as r:
+        cid = client_id(await r.text())
+      _, ws, answer = await open_socket(s, base, cid)
+      page = Client.instances.get(cid)
+      check("open", connected(answer) and front.server.browsers() == 1, answer)
+      await ws.close()
+      await asyncio.sleep(2)
+      check("away for longer than a short drop: kept, open in no browser", Client.instances.get(cid) is page and front.server.browsers() == 0
+            and away.away_for(page) > 1.5, front.server.pages)
+      async with s.get(base + f"/?token={token}", headers={"NiceGUI-Check": "connect_error"}, allow_redirects=False) as r:
+        check("…it asks whether it is still there: yes", r.status == 204, r.status)
+      status, ws, answer = await open_socket(s, base, cid)
+      check("…it is back: the same page", connected(answer) and Client.instances.get(cid) is page and not away.away(page)
+            and front.server.browsers() == 1, (status, answer))
+      async with browser() as other:
+        status, _, _ = await open_socket(other, base, cid)
+        check("another browser, which knows its id: not", status == 403, status)
+      await ws.close()
+  with_front(scenario)
+
+
+def test_a_links_end_ends_its_pages_that_are_away(check):
+  """At once, not after the minutes they are kept: the pages, their browser's ticket, their sockets; also those of a page
+  that came back"""
+  async def scenario(front):
+    from nicegui import Client
+    h, base = front.holder, front.base
+    token = (await front.command("web_link", link="L1"))["token"]
+    kept = (await front.command("web_link", link="L2"))["token"]
+    probe = {"NiceGUI-Check": "connect_error"}
+    async with browser() as s, browser() as other:
+      ids = []
+      for tab in ("tab-1", "tab-2"):
+        async with s.get(base + f"/?token={token}") as r:
+          ids.append(client_id(await r.text()))
+        _, ws, answer = await open_socket(s, base, ids[-1], tab=tab)
+        assert connected(answer), answer
+        await ws.close()
+      _, back_again, answer = await open_socket(s, base, ids[1], tab="tab-2")
+      async with other.get(base + f"/?token={kept}") as r:
+        ids.append(client_id(await r.text()))
+      _, ws, _ = await open_socket(other, base, ids[2])
+      await ws.close()
+      await until(lambda: away.away(Client.instances[ids[0]]) and away.away(Client.instances[ids[2]]))
+      check("a page of the link is away, one came back; one of another link is away", connected(answer) and front.server.browsers() == 1
+            and [away.away(Client.instances[i]) for i in ids] == [True, False, True])
+      await asyncio.to_thread(front.server.end_link, "L1", None)
+      check("the link ends: both pages are gone from the web UI at once, the other link's is kept", list(front.server.pages) == [ids[2]]
+            and [i in Client.instances for i in ids] == [False, False, True], front.server.pages)
+      await front.command("web_unlink", link="L1")
+      closed = await back_again.receive(timeout=5)
+      while closed.type.name == "TEXT": # (what was on its way)
+        closed = await back_again.receive(timeout=5)
+      check("…the socket of the one that came back is closed", closed.type.name in CLOSED, closed)
+      check("…no ticket of it is left", [t.link for t in h.web_ui_tickets.values()] == ["L2"], h.web_ui_tickets)
+      for i, tab in zip(ids, ("tab-1", "tab-2")):
+        status, _, _ = await open_socket(s, base, i, tab=tab)
+        check(f"…{tab} comes back: refused", status == 403, status)
+      async with s.get(base + f"/?token={token}", headers=probe, allow_redirects=False) as r:
+        check("…it asks whether it is still there: no", r.status == 403, r.status)
+      status, ws, answer = await open_socket(other, base, ids[2])
+      check("the other link's page comes back as it was", connected(answer), (status, answer))
+      await ws.close()
+  with_front(scenario)
+
+
+def test_a_reload_leaves_no_page_behind_for_minutes(check, monkeypatch):
+  monkeypatch.setattr(away, "RECONNECT", 0.6)
+  async def scenario(front):
+    from nicegui import Client
+    base = front.base
+    async with browser() as s:
+      ids, sockets = [], []
+      async def load(tab):
+        async with s.get(base + f"/?token={front.holder.web_token}") as r:
+          ids.append(client_id(await r.text()))
+        _, ws, answer = await open_socket(s, base, ids[-1], tab=tab)
+        assert connected(answer), answer
+        sockets.append(ws)
+      there = lambda: [i in Client.instances for i in ids] # noqa: E731
+      await load("tab-2")
+      await sockets[-1].close() # (another browser tab, away)
+      for _ in range(3):
+        await load("tab-1")
+        if len(ids) < 4:
+          await sockets[-1].close()
+      check("three loads of a browser tab: the pages before are there for a moment", there() == [True] * 4, there())
+      ok = await until(lambda: there() == [True, False, False, True], 3)
+      check("…then only the last one; another browser tab's page that is away is kept", ok and front.server.browsers() == 1, there())
+      await load("tab-1") # (the page before still has its connection: a slow relay)
+      await asyncio.sleep(1)
+      check("the page before has its connection: it stays", there() == [True, False, False, True, True], there())
+      await sockets[3].close()
+      ok = await until(lambda: there() == [True, False, False, False, True], 3)
+      check("…until that went", ok, there())
+      await sockets[4].close()
+      await asyncio.sleep(1.2)
+      check("the last page is away: kept", there()[-1] and not there()[3], there())
+  with_front(scenario)

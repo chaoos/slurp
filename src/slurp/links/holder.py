@@ -240,8 +240,8 @@ WEB_COMMANDS = ("web_start", "web_stop", "web_app", "web_link", "web_unlink", "w
                 "web_phone_remove", "web_phone_cut") # (the app's: over its web-control connection)
 WEB_EXPIRY_GRACE = 30.0 # seconds after a web link's end the holder ends it itself, if the app did not (its loop stuck)
 WEB_ISSUE = 300.0 # seconds a browser's web ticket lives until its page's socket opens (its files first, over a slow relay)
-WEB_GRACE = 15.0  # ... and after its last socket closed: a page back within it goes on where it was (the web UI keeps
-                  # a page as long, web/server.py RECONNECT); later it is loaded again, with the token of its URL
+WEB_GRACE = 300.0 # ... and after its last socket closed: a page back within it goes on where it was (the web UI keeps
+                  # a page as long, web/away.py KEEP); later it is loaded again, with the token of its URL
 PHONE_CUT = 6.0 # seconds a removed phone's pages have to say so, if the app does not have them cut before (web_phone_cut)
 PHONE_BODY_MAX = 4096 # bytes a phone that is not signed in yet may send
 WEB_TICKETS_MAX = 1000

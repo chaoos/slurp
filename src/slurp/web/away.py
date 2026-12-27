@@ -1,5 +1,5 @@
 """A page that is away: it had its connection to slurp and has it no more (a locked phone, another app in front, a
-network that went, a browser tab that was closed). NiceGUI keeps it for a while, and it goes on where it was when it is
+network that went, a browser tab that was closed). NiceGUI keeps it for KEEP, and it goes on where it was when it is
 back within that time. Nobody looks at it meanwhile, so:
 
 - its timers ask the cluster nothing: each tick that would looks first (away),
@@ -16,7 +16,10 @@ import time
 
 log = logging.getLogger("slurp.web")
 
-RECONNECT = 15.0 # seconds a short drop of the connection lasts: what ends without its page goes on after it
+KEEP = 300.0 # seconds NiceGUI keeps a page without a connection (pages.py), and the holder the ticket its socket needs
+             # (holder.WEB_GRACE: the same time, else one of them is kept for nothing)
+RECONNECT = 15.0 # seconds a short drop of the connection lasts: what ends without its page goes on after it. NiceGUI
+                 # derives its pings from it (server.py: every 12 s, answered within 6 s; from KEEP: minutes)
 NEWS = 60.0 # seconds of quiet news a page that is away still gets: the answer to what was done on it just before (made a
             # link, closed a tab: said to every page, the one that did it too) may be among them
 ENDED = "ended while this page was away · Again, or Close" # (a terminal that when_away ended, in its dialog's status line)
