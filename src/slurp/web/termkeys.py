@@ -88,13 +88,18 @@ window.slurpKeys = (() => {
     const code = c.toUpperCase().charCodeAt(0);
     return code >= 64 && code <= 95 ? String.fromCharCode(code - 64) : c;
   };
-  // what a terminal sends (typed, pasted, its own answers, which begin with ESC): with Ctrl held the first character is
-  // that key with Ctrl
+  // what a terminal sends: with Ctrl held one character is that key with Ctrl; more than one is no key (a word that was slid,
+  // dictated or suggested): as it is, its first letter with Ctrl could be an Enter. What begins with ESC is an arrow or the
+  // terminal's own answer: Ctrl stays
   function typed(id, d) {
     if (!armed.has(id) || typeof d !== "string" || !d || d.charCodeAt(0) === 27) return d;
     arm(id, false);
-    return control(d[0]) + d.slice(1);
+    return [...d].length > 1 ? d : control(d);
   }
+  document.addEventListener("paste", (e) => { // (nor is what the browser itself pastes)
+    const host = e.target.closest?.(HOSTS);
+    if (host) arm(host.id.slice(3), false); // ("ng-12")
+  }, true);
 
   // ---- a word a phone's keyboard still composes (Android: every word, until a space): xterm.js has not sent it yet
   let composing = null; // the field it is composed in
@@ -117,11 +122,12 @@ window.slurpKeys = (() => {
     anew(t);
   }
   document.addEventListener("input", (e) => {
-    const host = e.target.closest?.(HOSTS), id = host && Number(host.id.slice(3)); // ("ng-12")
+    const host = e.target.closest?.(HOSTS), id = host && Number(host.id.slice(3));
     if (!host || !armed.has(id) || !e.data || e.inputType !== "insertCompositionText") return;
+    if ([...e.data].length > 1) { arm(id, false); return; } // (a word that was slid: it is composed as ever)
     const t = terminal(id); // (Ctrl, then a letter that is only composed: no word, it is taken now that it is in the field)
     anew(t);
-    t.input([...e.data].pop());
+    t.input(e.data);
   });
 
   // ---- the bar

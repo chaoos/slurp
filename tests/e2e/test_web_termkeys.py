@@ -35,6 +35,13 @@ AT_ONCE = """(() => {
   };
 })()"""
 
+# the browser's own paste into a terminal (a phone's bubble over the text)
+PASTES = """(e, text) => {
+  const data = new DataTransfer();
+  data.setData("text/plain", text);
+  e.querySelector("textarea").dispatchEvent(Object.defineProperty(new Event("paste", {bubbles: true}), "clipboardData", {value: data}));
+}"""
+
 @pytest.fixture(scope="module")
 def served():
   port = free_port()
@@ -233,6 +240,18 @@ def test_ctrl(phone, check):
   p.write(p.shell, "\x1b[6n") # (a program asks where the cursor is: the terminal answers)
   check("the terminal's own answers go as they are, Ctrl stays", p.sent(n) == ["\x1b[1;1R"] and armed() == "true", (p.sent(n), armed()))
   p.page.keyboard.type("c")
+  # ---- what is no key: it goes as it is, and Ctrl is off
+  for text, mode, sent in (("df -h", "l", "df -h"), ("d", "l", "d"), ("df -h", "h", "\x1b[200~df -h\x1b[201~")): # (h: the program is told what is pasted)
+    p.write(p.shell, "\x1b[?2004" + mode)
+    n = len(p.sent())
+    p.key("ctrl")
+    p.shell.evaluate(PASTES, text)
+    check(f"Ctrl, then the browser's own paste of {text!r} (2004{mode}): there is no ^D in it", p.sent(n) == [sent] and armed() == "false", (p.sent(n), armed()))
+  p.write(p.shell, "\x1b[?2004l")
+  n = len(p.sent())
+  p.key("ctrl")
+  p.page.keyboard.insert_text("make")
+  check("Ctrl, then a whole word (slid, dictated, suggested): there is no ^M in it, an Enter", p.sent(n) == ["make"] and armed() == "false", (p.sent(n), armed()))
   if p.protocol is None:
     return
   # ---- a keyboard that composes (Android)
@@ -259,6 +278,12 @@ def test_ctrl(phone, check):
   p.key("ctrl")
   p.compose("w")
   check("Ctrl and a letter after a word: that key alone, no backspace", p.sent(n) == ["\x17"], p.sent(n))
+  n = len(p.sent())
+  p.key("ctrl")
+  p.compose("make")
+  off = armed()
+  p.commit("make ")
+  check("Ctrl and a word that is slid there: it goes as it is once it is over, Ctrl is off", p.sent(n) == ["make "] and off == "false", (p.sent(n), off))
   n = len(p.sent())
   p.compose("ab")
   p.key("ctrl")
