@@ -1004,7 +1004,9 @@ class ShareManager:
 
   def relay_broken(self, link, error):
     link.relay_state, link.relay_error = "broken", error
-    log.warning(f"tailscale of link {link.id}: {error}")
+    # (a warning comes up in slurp's terminal and its pages. The phones' way in is tried each minute for as long as one is
+    # signed in, Tailscale switched off or not, and is in no list: the dialog Open on a phone says why there is none)
+    (log.info if link.phones else log.warning)(f"tailscale of link {link.id}: {error}")
     self.events("relay", link, None, error)
 
   def relay_ready(self, link):

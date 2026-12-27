@@ -91,7 +91,8 @@ class PhoneCommands:
     try:
       self.phones_seen(await asyncio.to_thread(lambda: store.shown(store.load())))
     except OSError as e:
-      log.warning(f"the phones signed in: {e}")
+      if self.phone_why != str(e): # (once: it is read each minute, and a warning comes up in slurp's terminal)
+        log.warning(f"the phones signed in: {e}")
       self.phone_why = str(e)
     finally:
       self.phone_task = None

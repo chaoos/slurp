@@ -155,7 +155,8 @@ def test_its_end_is_not_confirmed(check, fake, monkeypatch): # noqa: F811
   run(scenario())
 
 
-def test_tailscale_later_never_plain_http(check, fake): # noqa: F811
+def test_tailscale_later_never_plain_http(check, fake, caplog): # noqa: F811
+  caplog.set_level("INFO", "slurp")
   async def scenario():
     server = await web_server()
     port = server.sockets[0].getsockname()[1]
@@ -175,6 +176,9 @@ def test_tailscale_later_never_plain_http(check, fake): # noqa: F811
     fake.set(prefs=ready)
     link.again = True
     check("then it is there", await until(link.ready, 5) and link.https and link.relay_error == "", link.address())
+    said = [r for r in caplog.records if "tailscale of link" in r.getMessage()]
+    check("none of the tries is a warning, which would come up in the terminal, each minute for as long as Tailscale is off",
+          len(said) >= 3 and all(r.levelname == "INFO" for r in said), [(r.levelname, r.getMessage()) for r in said])
     new = status()
     new["Self"]["DNSName"], new["CertDomains"] = "box-1.tail1234.ts.net.", ["box-1.tail1234.ts.net"]
     fake.set(status=new)

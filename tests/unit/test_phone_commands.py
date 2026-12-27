@@ -218,6 +218,19 @@ def test_why_it_cannot_start(check, core, monkeypatch):
   asyncio.run(run())
 
 
+def test_the_file_cannot_be_read(check, core, monkeypatch, caplog):
+  async def run():
+    def unreadable():
+      raise PermissionError(13, "Permission denied", "phones.json")
+    monkeypatch.setattr(phones, "load", unreadable)
+    for _ in range(3):
+      later(core)
+      await settle(core, 1)
+    said = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    check("said once, not each minute (a warning comes up in the terminal)", len(said) == 1 and "Permission denied" in said[0], said)
+  asyncio.run(run())
+
+
 def test_remove_without_a_way_in(check, core):
   async def run():
     signed_in()
