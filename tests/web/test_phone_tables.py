@@ -104,3 +104,23 @@ def test_the_job_list(check, core):
     group.value = True
     check("…", await until(lambda: not coloured()), fold.props)
   simulate(core, scenario)
+
+
+def test_old_files_in_scratch(check, core):
+  from categorykit import until, with_categories
+  from test_pages import simulate
+  from test_scratch_page import click_row, marked, open_scratch, push, result, snap
+  with_categories(core)
+  core.scratch_snap[11] = snap(state="searching", running=True)
+  async def scenario(user, server):
+    window, _view = await open_scratch(user, server, core)
+    out = lambda: [c["name"] for c in window.table.columns if "slurp-row-more" in c["classes"]]
+    push(core, 11, res=result(), seq=2)
+    await until(core, lambda: window.table.rows, 2)
+    click_row(window, "old1.dat")
+    check("a file: the time searched by, not the other one", out() == ["mtime"], window.table.columns)
+    check("…its columns still sort, but for the mark, and have the marks", [c["name"] for c in window.table.columns if not c.get("sortable")] == ["mark"] and marked(window) == ["old1.dat"])
+    push(core, 11, res=result(by="mtime"), by="mtime", seq=3)
+    await until(core, lambda: out() == ["atime"], 2)
+    check("searched by the last modification: that one", out() == ["atime"], window.table.columns)
+  simulate(core, scenario)

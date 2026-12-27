@@ -194,6 +194,8 @@ TABLES = """
 .slurp-rows tbody > tr:has(> :is(.q-table--col-auto-width, .slurp-row-mark)) { padding-left: 46px; }
 .slurp-rows tbody > tr > td:is(.q-table--col-auto-width:first-child, .slurp-row-mark) { display: flex; align-items: center; justify-content: center; position: absolute; inset: 0 auto 0 0; width: 44px; }
 .slurp-rows tbody > tr > td.q-table--col-auto-width > :is(.q-checkbox, .q-radio) { width: 100%; height: 100%; justify-content: center; }
+.slurp-rows .slurp-mark { box-sizing: border-box; width: 20px; height: 20px; border: 2px solid; border-radius: 3px; }
+.slurp-rows span.slurp-mark { color: var(--s-muted); }
 /* the row under a finger, the marked ones: the whole row (Quasar draws them cell by cell) */
 .slurp-rows tbody > tr > td:not(.slurp-row-label)::before, .slurp-rows tbody > tr > td::after { content: none; }
 .slurp-rows tbody > tr:is(.selected, :has(> .bg-blue-1)) { background: var(--s-info-bg); }
@@ -212,10 +214,16 @@ TABLES = """
 .slurp-controls > [data-testid^="help-"] { margin-left: auto; }
 .slurp-controls + .nicegui-row > :empty { display: none; }
 
-/* a bar of controls (over the transfers, their runs, the endpoints), its ? at the right; slurp-under: one under the others */
+/* a bar of controls (over the transfers, their runs, the endpoints, old files in scratch), its ? at the right. slurp-group: some
+   of them in one line, its field as wide as the others leave (when wide it is not there: css()); slurp-full: one on a line of
+   its own, slurp-under: one under the others */
 .slurp-bar { flex-wrap: wrap !important; gap: 4px; }
 .slurp-bar > [data-testid^="help-"] { margin-left: auto; }
-.slurp-bar > .slurp-under { flex: 1 1 100%; order: 1; }
+.slurp-group { display: flex; align-items: center; gap: 4px; flex: 1 1 340px; min-width: 0; }
+:is(.slurp-bar, .slurp-group) > .q-field { flex: 1 1 0; width: auto; min-width: 0; }
+.slurp-group > .q-btn { flex: none; white-space: nowrap; }
+.slurp-bar > :is(.slurp-full, .slurp-under) { flex: 1 1 100%; }
+.slurp-bar > .slurp-under { order: 1; }
 
 .q-tree__node-header { min-height: 40px; }
 """
@@ -231,7 +239,7 @@ LAYERED = [FRAME_LAYERED, TABLES_LAYERED, DIALOGS_LAYERED]
 
 def css():
   """The stylesheet of a phone, and what of it a wide page hides or takes as if it were not there"""
-  return (f"@media {WIDE} {{ .slurp-narrow {{ display: none !important; }} .slurp-contents {{ display: contents; }} }}\n"
+  return (f"@media {WIDE} {{ .slurp-narrow {{ display: none !important; }} :is(.slurp-group, .slurp-contents) {{ display: contents; }} }}\n"
           f"@media {NARROW} {{\n.slurp-wide {{ display: none !important; }}\n{''.join(PARTS)}}}\n"
           f"@layer theme {{ @media {NARROW} {{{''.join(LAYERED)}}} }}\n")
 

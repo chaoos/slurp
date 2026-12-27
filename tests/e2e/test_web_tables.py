@@ -361,6 +361,33 @@ def test_transfers_and_endpoints(tables, check):
   check("an endpoint: a tap under its name chooses it", tables.wider() <= 0 and page.locator(".q-dialog:visible").count() == 0)
 
 
+def test_old_files_in_scratch(tables, check):
+  page = tables.page()
+  tables.menu("scratch")
+  tables.wait("m => m.textContent.includes('/scratch/me')")
+  seen = tables.settled()
+  path = seen["seen"][1]
+  title = tables.row(path).locator(".slurp-row-title")
+  check("a file: its whole path, wrapped (its end says what it is)", title.evaluate("e => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight + 1 && e.clientHeight > 30")
+        and tables.wider() <= 0, title.bounding_box())
+  check("…the time searched by, not the other one, nor its header", tables.cell(path, "Last access").is_visible() and not tables.cell(path, "Last modified").is_visible()
+        and tables.shown.locator("th", has_text="Last modified").filter(visible=True).count() == 0)
+  boxes = lambda: page.locator("[data-testid=scratch-files] .slurp-mark:visible").all_text_contents()
+  check("an empty box says that a tap marks it", len(boxes()) > 5 and set(boxes()) == {""}, set(boxes()))
+  tables.row(path).tap()
+  page.locator("[data-testid=scratch-files] .slurp-mark:visible", has_text="check").wait_for()
+  check("…and it is marked", boxes().count("check") == 1, boxes()[:4])
+  field = lambda name: page.locator(".q-field", has=page.get_by_test_id(f"scratch-{name}")).bounding_box()
+  bar = [field(name) for name in ("dir", "by", "days", "exclude")]
+  check("the fields: each on a line of its own, wide enough to read", all(b["y"] > a["y"] + 30 for a, b in zip(bar, bar[1:])) and all(b["width"] > 100 for b in bar), bar)
+  page = tables.page(phone=False)
+  tables.menu("scratch")
+  tables.wait("m => m.textContent.includes('/scratch/me')")
+  bar = [field(name) for name in ("dir", "by", "days")]
+  check("wide: both times, the fields in one line, no empty box", tables.cell(path, "Last access").is_visible() and tables.cell(path, "Last modified").is_visible()
+        and max(b["y"] for b in bar) - min(b["y"] for b in bar) < 3 and boxes() == [], (bar, boxes()[:3]))
+
+
 def test_the_jobs_of_a_category(tables, check):
   page = tables.page()
   tables.menu("categories")
