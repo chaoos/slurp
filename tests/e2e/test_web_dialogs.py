@@ -42,6 +42,12 @@ STILL = """() => new Promise((done) => {
   const look = () => { const now = place(); if (now !== last) { last = now; since = performance.now(); } performance.now() - since > 150 ? done(true) : requestAnimationFrame(look); };
   look(); })"""
 
+# an iPhone's keyboard: less of the page is seen (the visual viewport), the page stays as high as it was
+KEYBOARD = """(px) => {
+  const height = Object.getOwnPropertyDescriptor(VisualViewport.prototype, "height").get;
+  Object.defineProperty(visualViewport, "height", {get: () => height.call(visualViewport) - px, configurable: true});
+  visualViewport.dispatchEvent(new Event("resize")); }"""
+
 
 @pytest.fixture(scope="module")
 def served(tmp_path_factory):
@@ -135,6 +141,26 @@ def test_a_dialog_is_a_sheet(dialogs, check, size):
     check(f"{name}: …and no empty room under it", size != "upright" or s["empty"] <= 16, s)
     check(f"{name}: no field took the focus (the keyboard would cover it)", not s["focus"], s)
     dialogs.close()
+
+
+def test_a_sheet_over_the_keyboard(dialogs, check):
+  """While one types, the sheet ends where the phone's keyboard begins: its buttons and the field are in view. (No browser of a
+  test has a keyboard: Android's makes the page lower, as the viewport asks for; an iPhone's covers it, and Quasar says so)"""
+  for name in ("notes", "ssh", "sources", "new script"):
+    page = dialogs.page()
+    dialogs.open(name)
+    field = page.locator(".q-dialog textarea:visible, .q-dialog input:not([role=combobox]):visible").first
+    field.tap()
+    if dialogs.name == "webkit":
+      page.evaluate(KEYBOARD, 336)
+    else:
+      page.set_viewport_size({"width": 390, "height": 508})
+    page.wait_for_timeout(200)
+    page.wait_for_function(STILL)
+    s, at = page.evaluate(SHEET), field.bounding_box()
+    check(f"{name}: all of it is over the keyboard, a tap reaches each of its buttons", s["top"] >= 0 and abs(s["bottom"] - 508) < 1 and not s["lost"], s)
+    check(f"{name}: the field typed in is in view", at["y"] >= s["top"] and at["y"] + at["height"] <= 508 and field.evaluate("e => e === document.activeElement"), (at, s))
+    page.close()
 
 
 def test_a_sheet_over_a_page_wider_than_the_screen(dialogs, check):
