@@ -43,7 +43,9 @@ def make_files(folder):
       f.write(text)
   write(LOG, "".join(f"step {k:>5}  loss {1 / k:.6f}  {'a long line of a log ' * (k % 7)}\n" for k in range(1, LINES + 1)))
   write(SCRIPT, SCRIPT_TEXT)
-  write("notes.md", "# Run notes\n\nall **fine**\n\n## A table\n\n| step | energy | what was changed before it |\n|---|---|---|\n| 1 | 0.5 | nothing |\n\n```\n"
+  write("notes.md", "# Run notes\n\nall **fine**\n\n## A table\n\n| step | energy | what was changed before it |\n|---|---|---|\n| 1 | 0.5 | nothing |\n\n"
+        "| Partition | Max time | CPUs/node | Sockets × cores × threads | GPUs/node | Memory/node | Whole nodes |\n|---|---|---|---|---|---|---|\n"
+        "| normal (default) | 1-00:00:00 | 128 | 2 × 64 × 1 | 4 | 250 GB | no |\n\n```\n"
         + "a wide line of code " * 8 + "\n```\n" + "".join(f"\n## Part {k}\n\n{'Words of this part, enough for a few lines on a phone. ' * 6}\n" for k in range(12)))
   write("plain.md", "no heading here, only words " * 30)
   for k in range(40):

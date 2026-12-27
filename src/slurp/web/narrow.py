@@ -289,6 +289,7 @@ html { scroll-padding-top: var(--slurp-header, 84px); } /* (a heading gone to is
 .slurp-two-doc { overflow: auto; }
 .slurp-two-doc > * { flex-shrink: 0; max-height: none !important; } /* (the parts of an HDF5 item scroll as one, but its table) */
 .slurp-two-list > .cursor-pointer { padding-top: 9px; padding-bottom: 9px; }
+.nicegui-markdown table { overflow-wrap: break-word; } /* (its columns are as wide as their words: it scrolls in its frame) */
 
 /* the categories: the tree, and under it what is known of the one chosen, which a tap in the tree changes: in sight, so
    both are lower than the screen; a tree's items and its arrows are of a finger's size (an HDF5 file's too) */

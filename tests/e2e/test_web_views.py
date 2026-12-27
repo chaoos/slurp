@@ -337,6 +337,11 @@ def test_contents_on_a_phone(views, check):
   doc.get_by_text("Part 11").wait_for()
   check("a Markdown file: its text, as wide as the screen, down to its end", fits(page) and listed.count() == 0 and doc.evaluate("e => e.clientWidth") > 360
         and 820 < doc.evaluate(BOX)[3] <= 844, doc.evaluate(BOX))
+  # (how high each of its columns' names is, in lines, and how many words it has)
+  heads = doc.locator("table").nth(1).locator("th").evaluate_all(
+    "(all) => all.map((e) => { const r = document.createRange(); r.selectNodeContents(e); return [new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size, e.innerText.split(' ').length]; })")
+  check("a wide table: its words whole, it scrolls in its frame", all(lines <= words for lines, words in heads)
+        and doc.locator("table").nth(1).evaluate("e => e.scrollWidth > e.clientWidth && e.clientWidth <= 370"), heads)
   contents.click()
   entry("Part 11").wait_for()
   check("Contents: its headings in the text's place, each of a finger's size", doc.count() == 0 and entry("Part 11").evaluate("e => e.clientHeight") >= 36)
