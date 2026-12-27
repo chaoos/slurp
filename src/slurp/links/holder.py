@@ -1283,7 +1283,8 @@ class Holder:
           if not said or time.monotonic() - said > 600:
             said = time.monotonic()
             log.warning(f"the web view takes no connection for now: {e}")
-          await asyncio.sleep(0.01 if self.web_room(0) else 1) # (one that goes leaves the new one its files)
+          gone = [self.web_room(len(self.web_open)) for _ in range(2)] # (they leave the new one its files: it needs two)
+          await asyncio.sleep(0.01 if any(gone) else 1)
           continue
         try:
           while not self.web_room(most): # (it waits, and those after it in the socket's own queue)
