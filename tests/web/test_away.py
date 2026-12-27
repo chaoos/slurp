@@ -209,7 +209,7 @@ def test_a_terminal_that_asks_for_a_password_does_not_wait_for_a_page_that_is_aw
     await asyncio.sleep(0.4)
     check("a short drop: it goes on", ok and first.running and "answer what it asks" in said(), said())
     was = disconnect(user.client)
-    ok = await until(lambda: first.done)
+    ok = await until(lambda: first.done, 10) # (after 3 s more it is killed, where a hangup is ignored: a run under nohup)
     check("away for longer: it is ended", ok and first.proc.poll() is not None and not server.shells.ptys)
     await back(user.client, was, "back-2")
     check("…the dialog is there when the page is back, and says so", dialogs(user) == [dialog] and answers == []
@@ -219,7 +219,7 @@ def test_a_terminal_that_asks_for_a_password_does_not_wait_for_a_page_that_is_aw
     second = next(iter(server.shells.ptys))
     check("Again: once more, in the same terminal", ok and second.running and "answer what it asks" in said(), said())
     disconnect(user.client)
-    await until(lambda: second.done)
+    await until(lambda: second.done, 10)
     emit(part(dialog, ui.button, "Close"), "click", {})
     ok = await until(lambda: task.done() and not dialogs(user))
     check("Close closes it: not logged in", ok and answers == [None if kind == "check" else False], answers)
