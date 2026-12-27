@@ -29,8 +29,6 @@ BORDER = {"green": "var(--s-ok)", "cyan": "var(--s-cyan)", "yellow": "var(--s-wa
 BOX = "border: 1px solid var(--s-line); border-radius: 6px; padding: 2px 10px" # (the terminal's round border)
 LINK = "text-primary cursor-pointer"
 RATE_COLOR = "#2e7d32" # (the terminal's plot: green)
-# (a page of another site, in a new tab of this browser: it does not get at this page (window.opener), nor its address)
-OPEN_ELSEWHERE = 'window.open(%s, "_blank", "noopener,noreferrer");'
 TEXT = "white-space: pre-wrap; font-family: monospace; margin: 0" # (lines as they came: errors, the check's columns, the log)
 
 
@@ -268,17 +266,20 @@ class TransferView:
     from nicegui import ui
     text, paths, connect = self.cards[side]
     self.put(text, TV.card_parts(t, side, e))
-    rows = [(path, index, (self.target_of(t, index, e) or ("",))[0] == "copy") for path, index in TV.card_paths(t, side)]
+    rows = [(path, index, *(self.target_of(t, index, e) or ("", ""))) for path, index in TV.card_paths(t, side)]
     if self.drawn.get(paths.id) != rows:
       self.drawn[paths.id] = rows
       paths.clear()
       with paths:
-        for path, index, copied in rows:
-          link, click = ui.label(path).classes(LINK).style("text-decoration: underline; word-break: break-all"), lambda index=index: self.open_end(index)
-          if copied:
-            on_copy(link, click)
+        for path, index, how, what in rows:
+          click = lambda index=index: self.open_end(index)
+          if how == "url": # (a link: the browser opens the tab itself; opened by slurp's answer it is a popup, which e.g. an iPhone's blocks)
+            link = ui.link(path, what, new_tab=True).props('rel="noopener noreferrer"') # (it does not get at this page, nor its address)
+          elif how == "copy":
+            link = on_copy(ui.label(path), click)
           else:
-            link.on("click", click, [])
+            link = ui.label(path).on("click", click, [])
+          link.classes(LINK).style("text-decoration: underline; word-break: break-all")
     label = TV.card_button(t, e)
     connect.visible = label is not None
     if label:
@@ -461,8 +462,7 @@ class TransferView:
 
   async def open_end(self, index):
     """A click on a path (index: a source's, -1: the destination): it opens in the tab of its cluster; the address of
-    an S3, SMB or WebDAV endpoint is copied, a Globus collection's folder opens in Globus's web app"""
-    from nicegui import ui
+    an S3, SMB or WebDAV endpoint is copied (a Globus collection's folder is a link to Globus's web app)"""
     from .clipboard import copy_text
     from .files import open_transfer_path
     entry = self.entry()
@@ -476,9 +476,6 @@ class TransferView:
     how, what = target
     if how == "copy":
       await copy_text(what, "its address", caption=t.name, parent=self.outer)
-    elif how == "url":
-      import json
-      ui.run_javascript(OPEN_ELSEWHERE % json.dumps(what))
     elif how == "closed":
       self.tell(TV.tab_closed(what), "warning", t)
     else:
