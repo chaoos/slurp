@@ -1,7 +1,7 @@
 """The web UI on a phone, in a real browser (Playwright) through the session holder, against the lab: the walk. A phone's
 page (browserkit's context(phone=True): its size, its touch screen; also in an ordinary run) goes through every view,
 each step a finger's tap (Locator.tap(): a click would be the mouse's), and after each view fits() looks whether it is
-one for a phone:
+one for a phone, as it is and turned sideways:
 
   width     the page is not wider than the screen
   deep      nothing empty lies under the page (it would scroll to nothing)
@@ -14,6 +14,8 @@ one for a phone:
             one that closes it does
   cut       nothing in a dialog or a menu is cut, or makes all of it scroll sideways (a part of it that scrolls may be wider)
   words     a button's words are inside it, and no plain word is broken over two lines (a part squeezed to a few letters)
+  held      a finger on a part that scrolls goes on to what is around it once the part is at its end, if there is more of that
+            (overscroll-behavior: the last lines of a log stay under the screen's edge otherwise)
 
 What does not hold is a failed check that names it; a picture of each view (web_phone_<view>-<browser>.png) is in the
 lab's out directory. Three scenarios, each with a page of its own: t_web_phone_jobs (then again at other sizes),
@@ -37,8 +39,9 @@ BROWSER = "chromium"
 SAYS = {"width": "the page is not wider than the screen", "deep": "nothing empty lies under it", "header": "its header is low and on the screen",
         "tab": "the chosen tab is in view, a tap on it closes nothing", "targets": "what a finger taps is 32 px or more",
         "fields": "its fields have 16 px letters", "buttons": "its buttons are on the screen, nothing over them", "cut": "nothing in it is cut",
-        "words": "its words are whole, a button's inside it"}
+        "words": "its words are whole, a button's inside it", "held": "a finger brings up all of it"}
 SIZES = ((320, 568), (360, 640), (844, 390)) # (a small phone, a common one, one held sideways)
+TURNED = {"width": 844, "height": 390} # (every view is also looked at so)
 HEADER = 96
 WAIT = 15000 # ms (for what a view shows; a view that does not open ends its steps after that)
 
@@ -47,7 +50,7 @@ WAIT = 15000 # ms (for what a view shows; a view that does not open ends its ste
 # screen (width, height; the page's own innerWidth grows with a page that is too wide), header: how high it may be,
 # said: notifications show (only the buttons are looked at)
 LOOK = r"""(o) => {
-  const out = {width: [], deep: [], header: [], tab: [], targets: [], fields: [], buttons: [], cut: [], words: []};
+  const out = {width: [], deep: [], header: [], tab: [], targets: [], fields: [], buttons: [], cut: [], words: [], held: []};
   const styles = new Map();
   const style = (e) => { if (!styles.has(e)) styles.set(e, getComputedStyle(e)); return styles.get(e); };
   const rect = (e) => e.getBoundingClientRect();
@@ -139,6 +142,17 @@ LOOK = r"""(o) => {
           add("words", n.parentElement, parts[0], `the word "${word[0]}" is broken over ${parts.length} lines`);
       }
     }
+
+    // ---- what scrolls and, at its end, keeps a finger from moving what is around it (overscroll-behavior), though that goes on under it
+    const goes = (e) => scrolls(e, "Y") && e.scrollHeight > e.clientHeight + 1;
+    const around = (e) => {
+      for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) if (goes(a)) return a;
+      return !top && document.documentElement.scrollHeight > o.height + 1 && document.body;
+    };
+    for (const e of all(top || document.body, "*")) {
+      const more = scrolls(e, "Y") && style(e).overscrollBehaviorY !== "auto" && around(e);
+      if (more) add("held", e, rect(e), `a finger on it does not move ${more === document.body ? "the page" : what(more).slice(0, 80)}, which goes on under it`);
+    }
   }
   if (!top) return out;
 
@@ -173,7 +187,7 @@ LOOK = r"""(o) => {
         if (!scrolls(a, "X") && (control || s.textOverflow !== "ellipsis")) return add("cut", e, r, `cut at the side by ${what(a).slice(0, 80)}`);
         left = Math.max(left, L); right = Math.min(right, R);
       }
-      if (s.overflowY !== "visible" && (up < T - 4 || down > B + 4)) {
+      if (scrolls(a, "Y") || s.overflowY !== "visible" && (up < T - 4 || down > B + 4)) { // (of what scrolls the part in sight counts)
         if (!scrolls(a, "Y") && s.webkitLineClamp === "none") return add("cut", e, r, `cut above or below by ${what(a).slice(0, 80)}`);
         up = Math.max(up, T); down = Math.min(down, B);
       }
@@ -346,9 +360,9 @@ class Walk:
     """What of the view shown is not for a phone: failed checks, with a picture"""
     page = self.page
     screen = page.viewport_size
-    async def look(said=False):
+    async def look(said=False, size=screen):
       await page.wait_for_function(STILL)
-      return await page.evaluate(LOOK, {**screen, "header": HEADER, "said": said})
+      return await page.evaluate(LOOK, {**size, "header": HEADER, "said": said})
     async def asked():
       """(whether a dialog or a menu shows, whether the browser is a touch screen's)"""
       return await page.evaluate("""() => [[...document.querySelectorAll(".q-dialog__inner > *, .q-menu")].some((e) => e.getBoundingClientRect().height),
@@ -359,6 +373,8 @@ class Walk:
       return
     found = await self.browser.run(look)
     await self.shot(name)
+    if touch and screen != TURNED:
+      await self.turned(name, look)
     if layer:
       from slurp.web import toast
       long = "a notification of two or three lines, as slurp says them when a job was cancelled or a file could not be read"
@@ -382,6 +398,18 @@ class Walk:
     self.say(name, found)
     if lost:
       await self.again()
+
+  async def turned(self, name, look):
+    """The view held sideways, as it is, and upright again"""
+    page, screen = self.page, self.page.viewport_size
+    async def sideways():
+      await page.set_viewport_size(TURNED)
+      return await look(size=TURNED)
+    found = await self.browser.run(sideways)
+    if any(found.values()):
+      await self.shot(f"{name}-turned")
+    self.say(f"{name}, turned", found)
+    await self.browser.run(lambda: page.set_viewport_size(screen))
 
   async def tapped_tabs(self):
     """The chosen tab and the chosen subtab tapped in the middle -> those whose ✕ heard it, those that no tap reaches"""
