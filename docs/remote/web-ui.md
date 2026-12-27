@@ -77,11 +77,11 @@ once more.
 On a narrow screen (a phone, upright or sideways, or a narrow window of any browser) the same page is laid out for it.
 How a phone gets there and stays signed in is in [slurp on your phone](phone.md).
 
-- **The header** has two rows: **☰**, the connection and the links, under them the tabs and **+**. A finger swipes the
-  tabs and the subtabs; a tab has its **✕** once it is chosen. **Shell on the cluster**, **Open a directory…** and
-  **Map a directory…** are in **⋮** beside the subtabs, **This slurp in your browser…**, **About slurp** and a newer
-  slurp in **☰**. What slurp says is shown at the top of the screen; a tap on it takes it away (over an open dialog the
-  tap goes to the dialog).
+- **The header** has two rows: **☰**, the connection (whose it is, and under that how it is) and the links, under them
+  the tabs and **+**. A finger swipes the tabs and the subtabs; a tab has its **✕** once it is chosen. **Shell on the
+  cluster**, **Open a directory…** and **Map a directory…** are in **⋮** beside the subtabs, **This slurp in your
+  browser…**, **About slurp** and a newer slurp in **☰**. What slurp says is shown at the top of the screen; a tap on it
+  takes it away (over an open dialog the tap goes to the dialog).
 - **A list has two lines for each row**: a job's name and state, under them its number, category, progress, time used and
   time limit, findings and error output. A job's steps, an array's tasks, the transfers and their runs, the endpoints, a
   category's jobs and old files in scratch look the same. A number that says little by itself has its column's name

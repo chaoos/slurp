@@ -305,6 +305,41 @@ def fits(page):
   """Nothing makes the page wider than the screen"""
   return page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
+# (are these words of an element's text to be read: not behind its edge, nor where the … of their line is)
+READ = """(e, words) => {
+  const text = e.firstChild, box = e.getBoundingClientRect(), from = text.data.indexOf(words), start = text.data.lastIndexOf("\\n", from) + 1;
+  const rect = (a, b) => { const r = document.createRange(); r.setStart(text, a); r.setEnd(text, b); return r.getBoundingClientRect(); };
+  const it = rect(from, from + words.length), line = rect(start, (text.data + "\\n").indexOf("\\n", from));
+  return from >= 0 && it.top >= box.top - 1 && it.bottom <= box.bottom + 1 && it.right <= box.right + .5 - (line.right > box.right + .5 ? 11 : 0);
+}"""
+
+def test_the_header_says_how_the_connection_is(views, check):
+  """A phone's header: whose connection it is, and under it how it is, beside all else that a header can have; a tap anywhere
+  on it opens its window. On a wide page it is one line"""
+  who = "user@daint.alps.cscs.ch"
+  states = {f"● SSH {who} · 2400 ms · slow": "2400 ms · slow", f"SSH {who}: no answer for 34 s": "no answer for 34 s",
+            f"SSH {who}: connection lost (Connection to daint.alps.cscs.ch closed by remote host.), reconnecting in 5 s": "connection lost"}
+  page = views.page()
+  words, header = page.get_by_test_id("connection"), page.locator("header")
+  high = header.evaluate("e => e.offsetHeight")
+  for line, state in states.items():
+    views.open(f"connection {line}")
+    for width in (390, 360, 320):
+      page.set_viewport_size({"width": width, "height": 700})
+      page.wait_for_timeout(100)
+      what = state if width > 340 else state[:10] # (its first words on the narrowest)
+      check(f"{width}: {what}", words.evaluate(READ, what), (words.inner_text(), words.evaluate(BOX)))
+      got = header.evaluate("e => e.offsetHeight")
+      check(f"{width}: …the header is as high as before, and not wider than the screen", got == high and fits(page), (got, high))
+  page.locator("header .slurp-pill").tap(position={"x": 6, "y": 6})
+  page.get_by_test_id("conn-title").wait_for()
+  page = views.page(False)
+  for line in states:
+    views.open(f"connection {line}")
+    got = page.get_by_test_id("connection").inner_text()
+    check("wide: the terminal's words, in one line", got == line, got)
+
+
 def test_a_job_on_a_phone(views, check):
   page = views.page()
   views.open("job 7001")

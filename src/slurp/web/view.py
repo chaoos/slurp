@@ -2,10 +2,13 @@
 its panel: the state of its connection, Connect, its login when this browser is to see it, its job list and the
 subtabs this browser opened on it. First in the header, always: the Transfers tab (web/transfers.py: its panel).
 The tabs themselves, their connections and logins, and the transfers are the app's, shared by every view."""
+import re
+
 from . import away, tabmove, theme, viewbox
 from .toast import toast
 
 TRANSFERS = "transfers" # (the name of the Transfers tab in the header; a cluster tab's: its id)
+WHOSE = re.compile(r"^((?:● )?SSH \S+(?::| ·)) ") # (the start of a connection's words: remote.connection_status)
 
 
 def tab_dot(row):
@@ -682,8 +685,8 @@ class BrowserView:
       words = "Transfers"
     elif row is None:
       words = ""
-    elif "status" in row:
-      words = row["status_login"] if panel is not None and panel.login.card.visible else row["status"]
+    elif "status" in row: # (whose it is, a new line, how it is: two lines on a phone, web/narrow.py; a wide page shows a space)
+      words = WHOSE.sub("\\1\n", row["status_login"] if panel is not None and panel.login.card.visible else row["status"])
     else:
       words = f"{row['where']} · {row['connection'].split(' ', 1)[-1]}" # (its dot: the pill's, in the level's colour)
     text = " · ".join(part for part in (words, self.core.transfers()["footer"]) if part)

@@ -31,17 +31,21 @@ FRAME = """
 
 /* the header: ☰, the connection, the time a web link has left, the links; under them the tabs and +; the login's status
    page under these. The rest of it is in ☰ */
-.slurp-header { display: grid !important; grid-template-columns: auto minmax(0, 1fr) auto auto 40px; gap: 2px 6px !important;
-  padding: 4px 8px !important; }
+.slurp-header { display: grid !important; grid-template-columns: auto minmax(min(144px, 40vw), 1fr) auto auto 40px; gap: 2px 6px !important;
+  padding: 4px 8px !important; } /* (144px: the connection's "no answer for 34 s"; the words of the links give way to it) */
 .slurp-header > * { display: none; }
 .slurp-header > [data-testid="menu"] { display: inline-flex; grid-area: 1 / 1; min-width: 40px; min-height: 40px; }
-.slurp-header > .slurp-pill { display: flex; grid-area: 1 / 2; justify-self: start; min-width: 0; max-width: 100%; min-height: 32px; }
-.slurp-header > .slurp-pill > [data-testid="connection"] { flex: 1 1 auto; min-width: 0; line-height: 32px; white-space: nowrap;
+.slurp-header > .slurp-pill { display: flex; grid-area: 1 / 2; justify-self: start; min-width: 0; max-width: 100%; min-height: 32px; position: relative; }
+/* (whose connection it is, and how it is, each a line that ends in … by itself: the whole in one line was cut before "connection lost") */
+.slurp-header > .slurp-pill > [data-testid="connection"] { flex: 1 1 auto; min-width: 0; line-height: 15px; white-space: pre;
   overflow: hidden; text-overflow: ellipsis; }
-.slurp-header > [data-testid="web-timer"] { display: inline-flex; grid-area: 1 / 3; min-height: 40px; }
-.slurp-header > [data-testid="links"] { display: inline-flex; grid-area: 1 / 4 / 2 / 6; max-width: 34vw; min-height: 40px; }
+.slurp-header > .slurp-pill > .slurp-dot:not(.none) + .slurp-dotted { text-indent: -.25em; } /* (the space after the ● that is not shown) */
+.slurp-header > .slurp-pill > [data-testid="connection"]::after { content: ""; position: absolute; inset: 0; } /* (a tap anywhere on it is one on its words) */
+.slurp-header > [data-testid="web-timer"] { display: inline-flex; grid-area: 1 / 3; min-height: 40px; white-space: nowrap; }
+.slurp-header > [data-testid="links"] { display: inline-flex; grid-area: 1 / 4 / 2 / 6; min-width: 40px; max-width: 34vw; min-height: 40px; }
 .slurp-header > [data-testid="links"] .q-btn__content { flex-wrap: nowrap; min-width: 0; }
 .slurp-header > [data-testid="links"] .block { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 374px) { .slurp-header > [data-testid="links"] .q-icon { display: none; } } /* (its words say it) */
 .slurp-header > .slurp-nav { display: flex; grid-area: 2 / 1 / 3 / 5; min-width: 0; margin: 0; }
 .slurp-header > [data-testid="tab-add"] { display: inline-flex; grid-area: 2 / 5; min-width: 40px; min-height: 40px; }
 .slurp-header > .slurp-status { display: block; grid-row: 3; grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

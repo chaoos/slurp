@@ -70,6 +70,7 @@ def fake_core(work):
   import h5kit
   import slurp.checks.placement as placement
   import slurp.web.arrayview as arrayview
+  import test_connwindow
   import test_diagnostics
   import test_page_arrayview
   from categorykit import with_categories
@@ -78,6 +79,7 @@ def fake_core(work):
   from slurp.cluster.details import Entry
   core = FakeCore(TABS)
   local, daint, jureca = with_categories(core)
+  daint.connection = test_connwindow.connection()
   for k in range(14):
     daint.categories.assign([str(8100 + k)], f"proj X/production/an ensemble with a long name {k:02}/beta 5.{k}", {str(8100 + k): f"e{k}"})
   now = datetime.now()
@@ -113,6 +115,15 @@ def wizard(view):
   from slurp.web.transferwizard import open_wizard
   background_tasks.create(open_wizard(view), name="wizard", context=view.client)
 
+def connection(view, words):
+  """daint, its connection as the terminal's footer would say it (cluster/remote.py: connection_status), beside what else is in
+  the header of a page that came through a web link: its time, the links"""
+  view.links.deadline, view.links.text = lambda: (5025, "w1", ""), lambda: "2 links, 1 session open"
+  view.core.rows[1].update(status=words, status_login=words, level="good" if words.startswith("●") else "bad")
+  view.show_cluster(11)
+  view.update(view.core.tabs())
+  view.links.refresh()
+
 def views(work, transfers):
   """name -> what opens it: fn(view, the rest of the line)"""
   from slurp.web import catalogue, categories, guides
@@ -126,7 +137,7 @@ def views(work, transfers):
           "catalogue": lambda view, rule: catalogue.open_catalogue(local(view), *[rule] * bool(rule)),
           "categories": lambda view, _: categories.open_categories(view.show_cluster(11)), "daint": lambda view, _: view.show_cluster(11),
           "transfers": lambda view, name: view.show_transfers(name or "list"), "transfer": lambda view, name: view.show_transfers(transfers[name]),
-          "wizard": lambda view, _: wizard(view)}
+          "wizard": lambda view, _: wizard(view), "connection": connection}
 
 
 async def serve(core, port):
