@@ -523,18 +523,18 @@ def client_commands(link, web_ui=True):
   beside = "; it opens slurp's web UI, beside this terminal (both work at the same time)" if web_ui else ""
   if link.cloudflare:
     return [("Open in your browser (anywhere: nothing to install, no password)", link.url(),
-             "the address is the key: whoever has it gets this slurp, until you revoke the link or it expires. Each "
-             "new tunnel (also after a lost one) has a new address: copy it again then" + beside),
+             "the address is the key: whoever has it gets this slurp, until you revoke the link or it expires (a phone let in "
+             "through it stays signed in). Each new tunnel (also after a lost one) has a new address: copy it again then" + beside),
             *([(TERMINAL_PAGE[0], link.url("/terminal"), TERMINAL_PAGE[1])] if web_ui else [])]
   if link.local:
     return [("Open in your browser (on the machine slurp runs on: no password)", link.url(),
              "the address with its token is the key: whoever on this machine has it gets this slurp, until you revoke "
-             "the link or it expires" + beside),
+             "the link or it expires (a phone let in through it stays signed in)" + beside),
             *([(TERMINAL_PAGE[0], link.url("/terminal"), TERMINAL_PAGE[1])] if web_ui else [])]
   if link.by_address: # (Tailscale)
     return [("Open in your browser (on a device in your tailnet: no password)", link.url(),
              "the address with its token is the key: whoever in your tailnet has it gets this slurp, until you revoke "
-             "the link or it expires" + beside),
+             "the link or it expires (a phone let in through it stays signed in)" + beside),
             *([(TERMINAL_PAGE[0], link.url("/terminal"), TERMINAL_PAGE[1])] if web_ui else [])]
   if link.kind == "web":
     local = 8000

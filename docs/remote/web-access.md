@@ -55,8 +55,9 @@ no password, no relay, and nothing else listens. Made in the terminal, slurp ope
 desktop there (`xdg-open`, `open` on macOS; never a browser in the terminal: without a display it says so, and the
 address is in the link window to copy); the link window's **Open** opens it again (in the web UI: in a new tab of that
 browser). The address with its token is the key: whoever on that machine has it gets this slurp (localhost is the
-whole machine's, other users' too), until you revoke the link or it expires. Elsewhere, such as your own computer
-while slurp runs on a cluster, the address leads nowhere: take *direct* or a relay.
+whole machine's, other users' too), until you revoke the link or it expires (a [phone](phone.md) let in through it stays
+signed in). Elsewhere, such as your own computer while slurp runs on a cluster, the address leads nowhere: take *direct*
+or a relay.
 
 **Through Tailscale** (the relay *Tailscale*), when the machine slurp runs on is in your tailnet (Tailscale installed
 and logged in there; you install it, slurp does not, and without it the setup panel says how): the link window shows an
