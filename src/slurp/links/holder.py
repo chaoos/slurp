@@ -285,11 +285,11 @@ class WebTicket:
     self.value, self.link = secrets.token_urlsafe(18), link
     self.issued = time.monotonic()
     self.sockets = 0
-    self.socket_seen = False
-    self.closed = 0.0
+    self.socket_seen = False # (since the last page load)
+    self.closed = float("-inf")
 
   def live(self, now):
-    return bool(self.sockets) or (now - self.closed < WEB_GRACE if self.socket_seen else now - self.issued < WEB_ISSUE)
+    return bool(self.sockets) or now - self.closed < WEB_GRACE or not self.socket_seen and now - self.issued < WEB_ISSUE
 
 def cookie_values(request, name):
   """Every value of a cookie the request carries (aiohttp keeps only one of several with the same name: another page on

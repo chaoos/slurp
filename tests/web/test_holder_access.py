@@ -132,6 +132,30 @@ def test_tabs_of_a_browser_share_its_ticket(check):
   with_front(scenario)
 
 
+def test_a_load_whose_socket_never_opens(check, monkeypatch):
+  """A second tab that is closed before it is there, or a page the browser loads ahead: the ticket stays as good for the page that is open"""
+  from slurp.links import holder
+  monkeypatch.setattr(holder, "WEB_ISSUE", 0.3)
+  async def scenario(front):
+    page = front.base + f"/?token={(await front.command('web_link', link='L1'))['token']}"
+    async with browser() as s:
+      async with s.get(page) as r:
+        cid = client_id(await r.text())
+      _, ws, answer = await open_socket(s, front.base, cid)
+      check("(a page, its socket)", connected(answer), answer)
+      async with s.get(page) as r:
+        check("(another load, no socket)", r.status == 200, r.status)
+      await asyncio.sleep(0.6) # (longer than a ticket waits for one)
+      await ws.close()
+      async with s.get(page, headers={"NiceGUI-Check": "connect_error"}, allow_redirects=False) as r:
+        check("the page loses its connection for a moment: it is still there", r.status == 204, r.status)
+      status, ws, answer = await open_socket(s, front.base, cid)
+      check("…and goes on", connected(answer), (status, answer))
+      if ws is not None:
+        await ws.close()
+  with_front(scenario)
+
+
 def test_nicegui_asks_whether_its_page_is_still_there(check, monkeypatch):
   from slurp.links import holder
   monkeypatch.setattr(holder, "WEB_GRACE", 0.5)
