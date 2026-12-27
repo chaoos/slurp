@@ -96,7 +96,8 @@ How a phone gets there and stays signed in is in [slurp on your phone](phone.md)
   rest is in its **⋮**. A transfer's picture goes from top to bottom, and why **Run now** or the wizard's next step has to
   wait is said in a line.
 - **A dialog** comes from the bottom edge, as wide as the screen, with its buttons always in view; what does not fit
-  scrolls over them. No field takes the keyboard by itself: tap it. Hold a button or a field to read what it is for.
+  scrolls over them. No field takes the keyboard by itself: tap it; it stays in sight, over the buttons, while you type.
+  Hold a button or a field to read what it is for.
 - **A terminal** (a shell, a login, the check of an SSH connection) takes the keyboard when you tap it, and has the keys
   that a phone's keyboard lacks under it: see [Shells in the browser](#shells-in-the-browser).
 - **Copy** needs a page over HTTPS, as a phone let in by its number has. Over a plain address the text is shown to copy by

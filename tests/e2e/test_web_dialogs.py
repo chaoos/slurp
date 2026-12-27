@@ -143,24 +143,70 @@ def test_a_dialog_is_a_sheet(dialogs, check, size):
     dialogs.close()
 
 
-def test_a_sheet_over_the_keyboard(dialogs, check):
-  """While one types, the sheet ends where the phone's keyboard begins: its buttons and the field are in view. (No browser of a
-  test has a keyboard: Android's makes the page lower, as the viewport asks for; an iPhone's covers it, and Quasar says so)"""
-  for name in ("notes", "ssh", "sources", "new script"):
-    page = dialogs.page()
-    dialogs.open(name)
-    field = page.locator(".q-dialog textarea:visible, .q-dialog input:not([role=combobox]):visible").first
-    field.tap()
+# a phone: its screen (with a browser's bars there is less of it), what its keyboard leaves of that, the dialogs whose fields are typed in there
+TYPING = {"upright": ((390, 844), 508, ("notes", "ssh", "sources", "new script")), "bars": ((393, 659), 400, ("sources", "file", "site")),
+          "sideways": ((844, 390), 190, ("directory", "drive", "file", "interactive job", "new script", "notes", "options", "phones", "site", "sources", "destination", "ssh", "wizard"))}
+# the fields of the dialog on top that one types in (data-k: its number) -> what each is called
+FIELDS = """() => [...[...document.querySelectorAll(".q-dialog__inner > .q-card")].pop()
+    .querySelectorAll("textarea, input:not([type=checkbox], [type=radio], [type=file], [role=combobox]), .cm-content[contenteditable=true]")]
+  .filter((e) => e.offsetParent !== null && !e.readOnly).map((e, k) => { e.dataset.k = k; return (e.getAttribute("aria-label") || e.placeholder || e.className).slice(0, 40); })"""
+# where one types in a field (an editor: the line with the caret; a high field: its first line): it is seen there, nothing lies over it. held: a
+# part of its sheet that keeps a finger from moving the sheet, which is higher than what is seen of it
+SEEN = """(e) => {
+  const line = e.matches(".cm-content") && getSelection().focusNode?.parentElement.closest(".cm-line"), r = (line || e).getBoundingClientRect();
+  const at = document.elementFromPoint(r.left + Math.min(r.width, 80) / 2, r.top + Math.min(r.height, 40) / 2), card = e.closest(".q-card");
+  const keeps = (s) => s.overflowY !== "visible" && s.overflowY !== "clip" && s.overscrollBehaviorY !== "auto";
+  return {seen: e.contains(at), focus: e === document.activeElement, field: [r.top, r.bottom].map(Math.round), over: at && at.className.toString().slice(0, 60),
+    held: card.scrollHeight > card.clientHeight + 1 && [...card.querySelectorAll("*")].filter((e) => keeps(getComputedStyle(e))).map((e) => e.className)[0], sheet: SHEET()};
+}""".replace("SHEET", "(" + SHEET + ")")
+
+@pytest.mark.parametrize("held", TYPING)
+def test_a_sheet_over_the_keyboard(dialogs, check, held):
+  """While one types, the sheet ends where the phone's keyboard begins: its buttons are in reach, and each of its fields is in sight as one
+  types in it, not under them. (No browser of a test has a keyboard: Android's makes the page lower, as the viewport asks for; an iPhone's covers
+  it, and Quasar says so)"""
+  (width, height), low, names = TYPING[held]
+  page = dialogs.page(size=(width, height))
+  def keyboard(up):
     if dialogs.name == "webkit":
-      page.evaluate(KEYBOARD, 336)
+      page.evaluate(KEYBOARD, height - low if up else 0)
     else:
-      page.set_viewport_size({"width": 390, "height": 508})
-    page.wait_for_timeout(200)
-    page.wait_for_function(STILL)
-    s, at = page.evaluate(SHEET), field.bounding_box()
-    check(f"{name}: all of it is over the keyboard, a tap reaches each of its buttons", s["top"] >= 0 and abs(s["bottom"] - 508) < 1 and not s["lost"], s)
-    check(f"{name}: the field typed in is in view", at["y"] >= s["top"] and at["y"] + at["height"] <= 508 and field.evaluate("e => e === document.activeElement"), (at, s))
-    page.close()
+      page.set_viewport_size({"width": width, "height": low if up else height})
+    if up:
+      page.wait_for_function(STILL)
+  for name in names:
+    dialogs.open(name)
+    fields = page.evaluate(FIELDS)
+    check(f"{name}: (it has a field)", fields)
+    for k, field in enumerate(fields):
+      e = page.locator(f'.q-dialog [data-k="{k}"]')
+      e.tap()
+      keyboard(True)
+      s = e.evaluate(SEEN)
+      check(f"{name}, {field}: in sight while one types", s["seen"] and s["focus"], s)
+      sheet = s["sheet"]
+      check(f"{name}, {field}: …all of the sheet is over the keyboard, a tap reaches each of its buttons, a finger moves it from anywhere", sheet["top"] >= 0
+            and abs(sheet["bottom"] - low) < 1 and not sheet["lost"] and not s["held"], s)
+      keyboard(False)
+    page.evaluate("document.activeElement.blur()")
+    page.locator(".q-tooltip").first.wait_for(state="detached") # (a field's, which a finger does not see: it would take the Escape)
+    dialogs.close()
+
+
+@pytest.mark.parametrize("size", [(844, 390), (320, 480)], ids=["sideways", "low"])
+def test_a_new_folder_comes_up_in_sight(dialogs, check, size):
+  """New folder… of the picker of a destination, on a phone whose screen the sheet fills: its field, Create and Cancel (they came up behind the
+  sheet's buttons: the tap seemed to do nothing)"""
+  page = dialogs.page(size=size)
+  card = dialogs.open("destination")
+  card.get_by_role("button", name="New folder…").tap()
+  field = card.get_by_placeholder("the name of the new folder")
+  field.wait_for()
+  page.wait_for_timeout(300)
+  s = field.evaluate(SEEN)
+  reached = {name: card.get_by_role("button", name=name, exact=True).first.evaluate("e => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }")
+             for name in ("Create", "Cancel")}
+  check("its field is in sight, it has the focus; a tap reaches its buttons", s["seen"] and s["focus"] and all(reached.values()), (s, reached))
 
 
 def test_a_sheet_over_a_page_wider_than_the_screen(dialogs, check):

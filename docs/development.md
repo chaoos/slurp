@@ -137,7 +137,8 @@ To try a build locally: `python -m pip install build twine && python -m build &&
 The tests drive a phone's size and touch screen, not its keyboard, its bars, nor its app window. Before a release with
 changes to the web UI, by hand, on an iPhone (Safari) and on an Android phone (Chrome):
 
-1. A tap into a field does not zoom the page. A dialog's buttons stay above the keyboard.
+1. A tap into a field does not zoom the page. A dialog's buttons stay above the keyboard, and the field above the
+   buttons, also with the phone held sideways.
 2. A tap on a tab's name never closes the tab; its ✕ does.
 3. Names, commands and paths stay as typed: no capital at the start, `--` and quotes are not changed.
 4. A shell: the key bar does not close the keyboard; Ctrl, then a letter; `ls` and Tab with no space before it; backspace

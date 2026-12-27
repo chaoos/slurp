@@ -461,11 +461,11 @@ document.addEventListener("DOMContentLoaded", () => {
 def head():
   """What the page's head gets: the tokens and the shared classes (a phone's last: web/narrow.py), the countdowns', the
   editors', the tab rows' (the wheel, a tab moved: web/tabmove.py), the tooltips', the notifications', the tables' and
-  terminals' scripts (their keys for a finger: web/termkeys.py), the views' boxes' (web/viewbox.py), the copy buttons'
-  (web/clipboard.py)"""
-  from . import clipboard, narrow, tabmove, termkeys, viewbox
+  terminals' scripts (their keys for a finger: web/termkeys.py), the views' boxes' (web/viewbox.py), a phone's fields'
+  (web/fields.py), the copy buttons' (web/clipboard.py)"""
+  from . import clipboard, fields, narrow, tabmove, termkeys, viewbox
   return (f"<style>{CSS}{tabmove.CSS}{termkeys.CSS}{narrow.css()}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}{tabmove.MOVE_JS}{FINGER_JS}{TOAST_JS}{SORT_JS}{termkeys.KEYS_JS}"
-          f"{TERMINAL_JS}{VIRTUAL_JS}{viewbox.JS}{clipboard.JS}")
+          f"{TERMINAL_JS}{VIRTUAL_JS}{viewbox.JS}{fields.JS}{clipboard.JS}")
 
 def colors():
   """Quasar's brand colours as the page's: the accent as primary, the grounds of dark mode as the tokens'"""
