@@ -28,7 +28,10 @@ BACK = "slurp is reachable again"
 # - NiceGUI loads the page anew when one try takes 20 s (timeout): in a network that swallows everything that is an
 #   error page of the browser's in place of this one. So no try has a time limit of socket.io's, but one of this script's;
 # - NiceGUI asks the page's address once whether the page is still there (NiceGUI-Check), and not again until it was
-#   connected. Asked in the first moment of a drop the answer is yes (204); so this script goes on asking.
+#   connected. Asked in the first moment of a drop the answer is yes (204); so this script goes on asking;
+# - sessionStorage.__nicegui_tab_closed: whether the page of this browser tab was closed: then the next one is its
+#   reload, and has its shells (web/shells.py). NiceGUI says so in beforeunload, which iOS does not always send, and no
+#   phone when it throws away a page that is not shown.
 GONE_SCRIPT = """<script>
 (function () {
   var DOWN = %s, BACK = %s, SILENT = 20000, LOOK = 15000;
@@ -91,8 +94,12 @@ GONE_SCRIPT = """<script>
     back = true;
     connect(s);
   }
-  document.addEventListener("visibilitychange", come);
-  window.addEventListener("pageshow", function (e) { if (e.persisted) come(); });
+  function closed(yes) {
+    if (window.socket) try { sessionStorage.__nicegui_tab_closed = yes ? "true" : "false"; } catch (e) {} // (before: NiceGUI has not read it yet)
+  }
+  document.addEventListener("visibilitychange", function () { closed(hidden()); come(); });
+  window.addEventListener("pagehide", function () { closed(true); });
+  window.addEventListener("pageshow", function (e) { if (e.persisted) { closed(hidden()); come(); } });
   window.addEventListener("online", come);
 
   setInterval(function () {

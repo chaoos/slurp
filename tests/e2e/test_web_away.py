@@ -28,6 +28,12 @@ HIDE = """(() => {
   Object.defineProperty(document, "hidden", {configurable: true, get: () => state() === "hidden"});
   window.hide = yes => { window.hiddenNow = yes; document.dispatchEvent(new Event("visibilitychange")); };
 })()"""
+# (iOS leaves beforeunload out, by which NiceGUI notes that the page was closed)
+NO_BEFOREUNLOAD = """(() => {
+  const add = window.addEventListener;
+  window.addEventListener = function (kind, ...rest) { if (kind !== "beforeunload") add.call(this, kind, ...rest); };
+  Object.defineProperty(window, "onbeforeunload", {set: () => {}, get: () => null});
+})()"""
 
 
 class Road:
@@ -332,3 +338,20 @@ def test_a_page_left_open_while_slurp_starts_again(way, check):
     check("…its link ended: it stays as it is, no bare refusal in its place", await w.same() and await w.shows("Session ended."))
   way(started_again)
 
+
+def test_a_reload_that_was_not_announced(way, check):
+  """iOS leaves beforeunload out: the page loaded anew must still be known as the same browser tab's (its shells)"""
+  async def not_announced(w):
+    page = await w.open(NO_BEFOREUNLOAD)
+    tab = await w.js("sessionStorage.__nicegui_tab_id")
+    check("in view: the page is open", tab and await w.js("sessionStorage.__nicegui_tab_closed") == "false")
+    await w.browser.run(page.reload)
+    ok = await w.until("window.mark === undefined && window.socket && window.socket.connected")
+    check("a reload: the same browser tab", ok and await w.js("sessionStorage.__nicegui_tab_id") == tab, await w.js("sessionStorage.__nicegui_tab_id"))
+    await w.js("hide(true)")
+    check("out of view (a phone may throw the page away now): noted as closed", await w.js("sessionStorage.__nicegui_tab_closed") == "true")
+    await w.js("hide(false)")
+    check("…in view again: open", await w.js("sessionStorage.__nicegui_tab_closed") == "false")
+    clients = list(w.front.server.browser_tabs.values())
+    check("…slurp sees one browser tab", len(set(clients)) == 1, clients)
+  way(not_announced)
