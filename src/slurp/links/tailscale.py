@@ -109,7 +109,7 @@ def state():
     if said.startswith("failed to connect to local") and "appears to be running as" not in said: # (nothing runs that "up" could ask)
       raise Unavailable("Tailscale is not running on the machine slurp runs on: "
                         + ("start it there (sudo systemctl start tailscaled)" if "systemctl start tailscaled" in said
-                           else "start the Tailscale app there" if sys.platform == "darwin" else "start its daemon there (tailscaled)"))
+                           else "start it there (the Tailscale app, or its daemon tailscaled)" if sys.platform == "darwin" else "start its daemon there (tailscaled)"))
     raise Unavailable("Tailscale is not running on the machine slurp runs on" + (f" ({said})" if said else "") + ": start it there (sudo tailscale up)")
   me = data.get("Self") or {}
   dns = (me.get("DNSName") or "").rstrip(".")

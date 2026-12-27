@@ -120,9 +120,10 @@ def test_not_installed_and_not_running(check, monkeypatch, fake):
   fake.set(status=status(backend="Stopped"))
   check("not running: said", "not logged in" in LV.plain(LV.setup_warning("web", "tailscale")[0]))
   why = "failed to connect to local tailscaled; it doesn't appear to be running"
+  mac = "failed to connect to local Tailscale service; is Tailscale running?"
   for platform, said, how in (("linux", why + " (sudo systemctl start tailscaled ?)", "start it there (sudo systemctl start tailscaled)"),
                               ("linux", why, "start its daemon there (tailscaled)"),
-                              ("darwin", "failed to connect to local Tailscale service; is Tailscale running?", "start the Tailscale app there")):
+                              ("darwin", mac, "start it there (the Tailscale app, or its daemon tailscaled)")): # (Homebrew's comes without the app)
     monkeypatch.setattr(tailscale, "run", lambda *a, said=said, **k: (1, "", said + "\n"))
     monkeypatch.setattr(tailscale.sys, "platform", platform)
     with pytest.raises(tailscale.Unavailable) as e:
