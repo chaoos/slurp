@@ -285,6 +285,7 @@ html { scroll-padding-top: var(--slurp-header, 84px); } /* (a heading gone to is
 .slurp-two { flex-direction: column; gap: 8px; }
 .slurp-two > * { width: 100% !important; max-width: none !important; max-height: none !important; flex: 1 1 0; min-height: 0; overscroll-behavior: contain; }
 .slurp-two:not(.slurp-two-at-doc, .slurp-two-both) > .slurp-two-doc, .slurp-two-at-doc > .slurp-two-list, .slurp-two-list:empty { display: none !important; }
+.slurp-two-note:has(+ .slurp-two-at-doc) { display: none; }
 .slurp-two-both > .slurp-two-list { flex: 0 0 auto; max-height: 55% !important; }
 .slurp-two-doc { overflow: auto; }
 .slurp-two-doc > * { flex-shrink: 0; max-height: none !important; } /* (the parts of an HDF5 item scroll as one, but its table) */

@@ -81,7 +81,7 @@ class CatalogueView:
           self.search.on("keydown.esc", lambda: self.search.set_value(""))
           help_button("RuleCatalogueScreen")
         # (how many rules the search shows: said at the top of the document, which a phone does not show beside the list)
-        self.note = ui.label("").classes("text-grey-7 slurp-narrow")
+        self.note = ui.label("").classes(f"text-grey-7 slurp-narrow {panes.NOTE}")
         self.note.visible = False
         with self.panes.row():
           self.toc = ui.column().classes(f"gap-0 shrink-0 {panes.LIST}").style("width: 18rem; max-height: 75dvh; overflow: auto")

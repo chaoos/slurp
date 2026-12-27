@@ -7,6 +7,7 @@ two scroll each in itself, in what is left of the screen (web/viewbox.py), so ea
 from .viewbox import GROW
 
 ROW, LIST, DOC = "slurp-two", "slurp-two-list", "slurp-two-doc"
+NOTE = "slurp-two-note" # (a line right over the row, for a phone that shows the list: the document says it itself)
 SHOWS = {"list": "", "doc": "slurp-two-at-doc", "both": "slurp-two-both"} # what a phone shows -> the row's class
 CONTENTS = "Contents"
 HEADINGS = "h1, h2, h3, h4, h5, h6"
