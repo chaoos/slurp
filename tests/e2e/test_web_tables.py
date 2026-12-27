@@ -226,7 +226,7 @@ def test_the_controls_fold(tables, check):
         and page.get_by_role("button", name="Reload").filter(visible=True).count() == 1 and fold.is_visible())
   check("…the button says what it is and that it is closed, uncoloured: all as usual", (fold.get_attribute("aria-label"), fold.get_attribute("aria-expanded"), coloured())
         == ("which jobs are listed", "false", False), (fold.get_attribute("aria-label"), fold.get_attribute("aria-expanded"), coloured()))
-  high = lambda: page.evaluate("%s.getBoundingClientRect().top" % TABLE)
+  high = lambda: page.evaluate("%s.getBoundingClientRect().top + window.scrollY" % TABLE) # (in the page: Playwright scrolls it when it taps again)
   before = high()
   fold.tap()
   page.get_by_text("group arrays", exact=True).filter(visible=True).wait_for()
