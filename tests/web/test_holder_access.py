@@ -763,6 +763,30 @@ def test_no_open_file_left(check, monkeypatch, caplog):
   check("said once in the log", len(said) == 1 and "Too many open files" in said[0], said)
 
 
+def test_no_open_file_left_as_strangers_have_them(check, monkeypatch):
+  """More are taken elsewhere than were left for it (many terminals): a stranger's connection goes then too, before all places are taken"""
+  import errno
+  async def scenario(front):
+    loop, h = asyncio.get_running_loop(), front.holder
+    take = loop.sock_accept
+    async def six_at_a_time(sock):
+      if sum(t.get_extra_info("socket").fileno() >= 0 for t in h.web_open) >= 6:
+        raise OSError(errno.EMFILE, os.strerror(errno.EMFILE))
+      return await take(sock)
+    monkeypatch.setattr(loop, "sock_accept", six_at_a_time)
+    strangers = await silent(front.port, 1) # (the one it waited for before)
+    strangers += await silent(front.port, 5)
+    await until(lambda: len(h.web_open) == 6)
+    async with browser() as s:
+      async with asyncio.timeout(3), s.get(front.base + f"/terminal?token={h.web_token}") as r:
+        check("six strangers have all there are: who is signed in gets in", r.status == 200, r.status)
+    check("…in the place of the one that was silent for the longest", await until(lambda: not still_open(strangers[:1])) and still_open(strangers[-3:]) == 3,
+          still_open(strangers))
+    for _, writer in strangers:
+      writer.close()
+  with_front(scenario, web_ui=False)
+
+
 def test_places_for_connections(check, monkeypatch):
   """As many as this process may have open files for, two each: a Mac's Terminal lets it have 256"""
   import resource

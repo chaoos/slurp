@@ -158,8 +158,8 @@ UI's own code, the same for everyone, to anyone who reaches the holder):
   too: a name of your own for `localhost` (an `/etc/hosts` alias) does not open it.
 - **Connections that say nothing take nobody's place.** Anyone who reaches the port can open them, so the web view has
   400 at a time at most (about 100 where a program may have only 256 open files, as in a Mac's Terminal). When all are
-  taken, one goes that showed no token, ticket or key: the one that has been silent the longest. Pages, downloads and
-  terminals stay. A connection that asks for nothing is closed after 100 seconds.
+  taken, or slurp can open no more files, one goes that showed no token, ticket or key: the one that has been silent the
+  longest. Pages, downloads and terminals stay. A connection that asks for nothing is closed after 100 seconds.
 - Which link a request came through only the holder says (a browser cannot say it instead), and the web UI gets no
   cookies. HTTPS is what the holder sees: a Cloudflare link's address, or what cloudflared says (a phone's address is
   always HTTPS). Nothing of it is cached on the way (Cloudflare's edge), but NiceGUI's own code, privately.
