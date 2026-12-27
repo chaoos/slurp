@@ -1,5 +1,6 @@
 """QR codes (links/qr.py). SQUARES: of all eight masks of a text, as the library qrcode 8 draws them (compared with it when
-qr.py was written; ZXing read them back without an error to correct); those with error correction L as ZXing 3 draws them."""
+qr.py was written; ZXing read them back without an error to correct); those with error correction L as ZXing 3 draws them
+(the address's: as qrcode 8 does)."""
 import hashlib
 import re
 
@@ -8,10 +9,10 @@ import pytest
 from slurp.links import qr
 
 SQUARES = [("a", 21, "824bb77b584916d4"), ("https://pc.tail1234.ts.net/", 29, "d3897576dba1b915"),
-           ("https://shipyard.tail0000ff.ts.net/phone#AbCdEfGhIjKlMnOpQrStUv", 37, "3938d8104d8c0f6d"),
+           ("https://the-box.tail1234.ts.net:8500/phone#AbCdEfGhIjKlMnOpQrStUv", 37, "32854d25125bf019"),
            ("x" * 122, 45, "a12ea278ad1e1bf2"), ("é" * 106, 57, "41703e5196e90b94")] # (text, squares a side, SHA-256)
 SQUARES_L = [("a", 21, "06ea440b9280fae3"), ("https://pc.tail1234.ts.net/", 25, "dfdb2dcdfdb80bd0"),
-             ("https://shipyard.tail0000ff.ts.net/phone#AbCdEfGhIjKlMnOpQrStUv", 33, "0b7fde39679ac307"),
+             ("https://the-box.tail1234.ts.net:8500/phone#AbCdEfGhIjKlMnOpQrStUv", 33, "d86b43dcc273ec4d"),
              ("x" * 154, 45, "f70873c02324ab72"), ("x" * 271, 57, "e8405428fcb007f5")]
 
 @pytest.mark.parametrize("level, text, size, want", [*(("M", *s) for s in SQUARES), *(("L", *s) for s in SQUARES_L)])
