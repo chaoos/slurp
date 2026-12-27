@@ -6,6 +6,8 @@ import os
 import sys
 import types
 
+import pytest
+from rich.text import Text
 from textual.app import App
 from textual.widgets import Button, Input, Static
 
@@ -62,7 +64,6 @@ def test_a_phone_comes_in(check, monkeypatch):
     code = core.phone_codes[-1]["code"]
     link = f"https://box.tail1234.ts.net:8500/phone#{code}"
     drawn = [l for l in str(screen.query_one("#ph-qr", Static).render()).splitlines()]
-    from rich.text import Text
     check("the QR code of the link, in full", drawn == Text.from_ansi(qr.terminal(link)).plain.splitlines(), len(drawn))
     check("the three steps, each a line", text(screen, "#ph-how") == "\n".join(PV.HOW))
     check("asked in slurp's terminal", ("phone_code", None) in core.calls)
@@ -163,17 +164,27 @@ def test_no_address(check, monkeypatch):
   in_app(monkeypatch, core, scenario)
 
 
-def test_a_small_terminal(check, monkeypatch):
-  """80x24: the QR code and what follows scroll, Close stays"""
+@pytest.mark.parametrize("machine", ["box.tail1234", "laptop.tail1a2b3c", "christophers-macbook-pro.tailwhale-gecko"])
+def test_a_small_terminal(check, monkeypatch, machine):
+  """80x24: the QR code is in view as a whole, whatever the machine's name (a smaller one, with less white around it); what
+  follows scrolls, Close stays. A higher terminal: as large as ever"""
   core = Core()
+  core.phone_address = f"https://{machine}.ts.net:8500"
   async def scenario(app, pilot, until):
     screen = app.screen
     await until(lambda: getattr(core, "phone_codes", None))
     await pilot.pause(0.2)
+    link = f"{core.phone_address}/phone#{core.phone_codes[-1]['code']}"
+    drawn = lambda: str(screen.query_one("#ph-qr", Static).render()).splitlines()
+    in_lines = lambda n: Text.from_ansi(qr.terminal(link, n)).plain.splitlines()
     close, code, body = (screen.query_one(name).region for name in ("#ph-close", "#ph-qr", "#ph-body"))
     check("Close is on the screen", 0 < close.y < 24 and close.right <= 80, close)
-    check("the QR code is there, but for a line of the white under it", code.y == body.y and code.bottom - body.bottom <= 1 and code.right < body.right,
-          (body, code))
+    check("the whole QR code is there", code.y == body.y and code.bottom <= body.bottom and code.right < body.right, (body, code))
+    check("…as it is drawn for that many lines", drawn() == in_lines(body.height), drawn())
+    await pilot.resize_terminal(80, 40)
+    check("the terminal gets higher: with all the white around it", await until(lambda: drawn() == in_lines(99)) and in_lines(99) != in_lines(20), drawn())
+    await pilot.resize_terminal(80, 24)
+    check("…and lower", await until(lambda: drawn() == in_lines(20)), drawn())
     core.phone_scans(core.phone_codes[-1]["code"])
     ok = await until(lambda: body.contains_region(screen.query_one("#ph-ask").region))
     check("a phone shows its number: the field, which has the keyboard", ok and app.focused is screen.query_one("#ph-number"),

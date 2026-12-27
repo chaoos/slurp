@@ -1,9 +1,12 @@
-"""QR codes (ISO/IEC 18004), of the standard library alone: bytes, error correction M (a seventh of it may be unreadable),
-versions 1 to 10 (up to 213 bytes: a link). modules(text): its squares; svg(text), terminal(text): drawn"""
+"""QR codes (ISO/IEC 18004), of the standard library alone: bytes, error correction M (a seventh of it may be unreadable) or
+L (a fourteenth; a smaller code), versions 1 to 10 (up to 213 bytes: a link). modules(text): its squares; svg(text),
+terminal(text): drawn"""
 
-# error correction M, by version: (its codewords per block, [(blocks, data codewords of each)])
-BLOCKS = [None, (10, [(1, 16)]), (16, [(1, 28)]), (26, [(1, 44)]), (18, [(2, 32)]), (24, [(2, 43)]), (16, [(4, 27)]), (18, [(4, 31)]),
-          (22, [(2, 38), (2, 39)]), (22, [(3, 36), (2, 37)]), (26, [(4, 43), (1, 44)])]
+# by error correction and version: (its codewords per block, [(blocks, data codewords of each)])
+BLOCKS = {"M": [None, (10, [(1, 16)]), (16, [(1, 28)]), (26, [(1, 44)]), (18, [(2, 32)]), (24, [(2, 43)]), (16, [(4, 27)]), (18, [(4, 31)]),
+                (22, [(2, 38), (2, 39)]), (22, [(3, 36), (2, 37)]), (26, [(4, 43), (1, 44)])],
+          "L": [None, (7, [(1, 19)]), (10, [(1, 34)]), (15, [(1, 55)]), (20, [(1, 80)]), (26, [(1, 108)]), (18, [(2, 68)]), (20, [(2, 78)]),
+                (24, [(2, 97)]), (30, [(2, 116)]), (18, [(2, 68), (2, 69)])]}
 ALIGN = [None, [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]] # (the small squares' centres)
 MASKS = [lambda y, x: (y + x) % 2 == 0, lambda y, x: y % 2 == 0, lambda y, x: x % 3 == 0, lambda y, x: (y + x) % 3 == 0,
          lambda y, x: (y // 2 + x // 3) % 2 == 0, lambda y, x: y * x % 2 + y * x % 3 == 0,
@@ -31,24 +34,24 @@ def correction(data, n):
         rest[i + j] ^= times(g, f)
   return rest[len(data):]
 
-def room(version):
-  return sum(n * k for n, k in BLOCKS[version][1])
+def room(version, level):
+  return sum(n * k for n, k in BLOCKS[level][version][1])
 
-def codewords(data):
+def codewords(data, level):
   """(The smallest version it fits in, its data and correction codewords as they are laid out: the blocks' in turns)"""
-  for version in range(1, len(BLOCKS)):
+  for version in range(1, len(ALIGN)):
     count = 8 if version < 10 else 16 # (bits of the length)
-    if 4 + count + 8 * len(data) <= 8 * room(version):
+    if 4 + count + 8 * len(data) <= 8 * room(version, level):
       break
   else:
-    raise ValueError(f"Too long for a QR code: {len(data)} bytes (at most {room(len(BLOCKS) - 1) - 3})")
-  size = room(version)
+    raise ValueError(f"Too long for a QR code: {len(data)} bytes (at most {room(len(ALIGN) - 1, level) - 3})")
+  size = room(version, level)
   bits = f"{0b0100:04b}{len(data):0{count}b}" + "".join(f"{b:08b}" for b in data)
   bits += "0" * min(4, 8 * size - len(bits))
   bits += "0" * (-len(bits) % 8)
   words = [int(bits[i:i + 8], 2) for i in range(0, len(bits), 8)]
   words += [(0xEC, 0x11)[i % 2] for i in range(size - len(words))]
-  n_ec, groups = BLOCKS[version]
+  n_ec, groups = BLOCKS[level][version]
   blocks, at = [], 0
   for n, k in groups:
     for _ in range(n):
@@ -99,9 +102,9 @@ def frame(version):
       put(i // 3, size - 11 + i % 3, bits >> i & 1)
   return m, fixed
 
-def put_format(m, mask):
-  """The error correction (M: 00) and the mask, twice."""
-  size, bits = len(m), bch(0b00 << 3 | mask, 0x537, 10) ^ 0x5412
+def put_format(m, mask, level):
+  """The error correction (M: 00, L: 01) and the mask, twice."""
+  size, bits = len(m), bch("ML".index(level) << 3 | mask, 0x537, 10) ^ 0x5412
   for i in range(15):
     dark = bool(bits >> i & 1)
     y, x = (i, 8) if i < 6 else (i + 1, 8) if i < 8 else (8, 7) if i == 8 else (8, 14 - i)
@@ -121,9 +124,9 @@ def penalty(m):
   dark = sum(map(sum, m))
   return n + 10 * (abs(20 * dark - 10 * size * size) // (size * size))
 
-def modules(text, mask=None):
+def modules(text, mask=None, level="M"):
   """The code of a text, row by row: True: dark. mask: this one, else the one read best."""
-  version, words = codewords(text.encode())
+  version, words = codewords(text.encode(), level)
   base, fixed = frame(version)
   size, bits = len(base), iter("".join(f"{w:08b}" for w in words))
   up, x = True, size - 1
@@ -138,7 +141,7 @@ def modules(text, mask=None):
   best = None
   for k in range(8) if mask is None else (mask,):
     m = [[d ^ (not fixed[y][c] and MASKS[k](y, c)) for c, d in enumerate(row)] for y, row in enumerate(base)]
-    put_format(m, k)
+    put_format(m, k, level)
     if best is None or penalty(m) < penalty(best):
       best = m
   return best
@@ -159,10 +162,15 @@ def svg(text):
   return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" shape-rendering="crispEdges" role="img" aria-label="QR code">'
           f'<path fill="#fff" d="M0 0h{size}v{size}H0z"/><path fill="#000" d="{"".join(d)}"/></svg>')
 
-def terminal(text):
-  """In a terminal: two rows a line, black on white whatever its colours are."""
+def terminal(text, lines=99):
+  """In a terminal: two rows a line, black on white whatever its colours are. lines: how many there are for it: with too few
+  it has less white above and below (2 rows and 1: enough for readers, and a code cut off is read by none), and L if that is smaller"""
   m = modules(text)
+  if len(m) + 3 > 2 * lines:
+    m = min(m, modules(text, level="L"), key=len)
   side, size = [False] * QUIET, len(m) + 2 * QUIET
-  rows = [*[[False] * size] * QUIET, *([*side, *r, *side] for r in m), *[[False] * size] * (QUIET + size % 2)]
+  white = max(3, min(2 * QUIET + 1, 2 * lines - len(m))) # (rows above and below it, together: an odd number, as its own is)
+  above = min(QUIET, white // 2 + 1)
+  rows = [*[[False] * size] * above, *([*side, *r, *side] for r in m), *[[False] * size] * (white - above)]
   return "\n".join("\x1b[38;2;0;0;0;48;2;255;255;255m" + "".join(" ▄▀█"[2 * a + b] for a, b in zip(rows[i], rows[i + 1])) + "\x1b[0m"
                    for i in range(0, len(rows) - 1, 2))

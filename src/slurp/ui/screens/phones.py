@@ -38,6 +38,7 @@ class PhonesScreen(ModalScreen):
     self.address = "" # ... of this address
     self.rows = None  # the list as it is drawn
     self.said = ""    # what is said over the field
+    self.lines = 99   # what is in view at most
     self.busy = False
 
   def compose(self) -> ComposeResult:
@@ -68,7 +69,11 @@ class PhonesScreen(ModalScreen):
     self.call_later(self.refresh_phones)
 
   def on_resize(self):
-    self.query_one("#ph-body").styles.max_height = max(self.size.height * 96 // 100 - 3, 5) # (the button's row and the border stay)
+    lines = max(self.size.height * 96 // 100 - 3, 5) # (the button's row and the border stay)
+    if lines != self.lines:
+      self.lines = lines
+      self.query_one("#ph-body").styles.max_height = lines
+      self.draw_code()
 
   @property
   def core(self):
@@ -123,9 +128,14 @@ class PhonesScreen(ModalScreen):
   def link(self):
     return f"{self.address}/phone#{self.code['code']}"
 
+  def draw_code(self):
+    """As large as the terminal lets it be in view as a whole"""
+    from ...links import qr
+    if self.code:
+      self.query_one("#ph-qr", Static).update(Text.from_ansi(qr.terminal(self.link(), self.lines)))
+
   async def new_code(self, asked=False):
     """asked: by its button (else why there is none is not said each time: it is asked for again)"""
-    from ...links import qr
     answer = await self.core.phone_code()
     if not self.is_attached:
       return
@@ -134,7 +144,7 @@ class PhonesScreen(ModalScreen):
         self.notify(answer["error"], severity="error")
       return
     self.code = answer
-    self.query_one("#ph-qr", Static).update(Text.from_ansi(qr.terminal(self.link())))
+    self.draw_code()
     await self.refresh_phones()
 
   @on(Input.Changed, "#ph-number")
