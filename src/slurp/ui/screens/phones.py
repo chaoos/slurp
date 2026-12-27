@@ -38,7 +38,7 @@ class PhonesScreen(ModalScreen):
     self.address = "" # ... of this address
     self.rows = None  # the list as it is drawn
     self.said = ""    # what is said over the field
-    self.lines = 99   # what is in view at most
+    self.lines = 0    # what is in view at most
     self.busy = False
 
   def compose(self) -> ComposeResult:
@@ -63,17 +63,22 @@ class PhonesScreen(ModalScreen):
         yield Button("Close", id="ph-close", compact=True)
 
   def on_mount(self):
+    from .help import add_help_button
+    add_help_button(self) # (now: the app's comes after the first drawing, and what is above the code may wrap by it)
     for name in ("#ph-how", "#ph-qr", "#ph-without", "#ph-ask", "#ph-missing"):
       self.query_one(name).display = False
+    self.on_resize()
     self.set_interval(EVERY, self.refresh_phones)
     self.call_later(self.refresh_phones)
 
   def on_resize(self):
-    lines = max(self.size.height * 96 // 100 - 3, 5) # (the button's row and the border stay)
+    lines = max((self.size or self.app.size).height * 96 // 100 - 3, 5) # (the button's row and the border stay; no size yet: just opened)
     if lines != self.lines:
       self.lines = lines
       self.query_one("#ph-body").styles.max_height = lines
-      self.draw_code()
+      if self.code:
+        self.draw_code()
+        self.look()
 
   @property
   def core(self):
@@ -109,13 +114,11 @@ class PhonesScreen(ModalScreen):
     another = self.query_one("#ph-another")
     command.display, another.display = not here and bool(PV.command(data["why"])), not here and data["another"]
     self.query_one("#ph-missing").display = command.display or another.display
-    if new and here: # (in a low terminal: the code first, the field once someone shows a number)
+    news, self.said = text != self.said and here, text
+    if news and text:
+      self.look()
+    if new and here or news and (data["waiting"] or (data.get("code") or {}).get("scanned")): # (typed there, whatever button was pressed last)
       self.query_one("#ph-number").focus(scroll_visible=False)
-      self.call_after_refresh(self.query_one("#ph-qr").scroll_visible, top=True, animate=False)
-    if text != self.said:
-      self.said = text
-      if data["waiting"] or (data.get("code") or {}).get("scanned"):
-        self.call_after_refresh(self.query_one("#ph-ask").scroll_visible, animate=False)
     rows = PV.rows(data)
     if rows != self.rows:
       self.rows = rows
@@ -124,6 +127,12 @@ class PhonesScreen(ModalScreen):
       await people.mount(*([Horizontal(Static(Text.assemble((name, "bold"), f"  {what}")), Button(PV.REMOVE, name=str(pid), compact=True), classes="ph-row")
                             for pid, name, what in rows] or [Static(PV.NONE_YET, markup=False)]))
 
+  def look(self, code=False):
+    """What counts, in a low terminal: the code; once something is said, that and the field under it (code: the code all the same)"""
+    top = code or not self.said
+    body, *parts = (self.query_one(name) for name in (("#ph-body", "#ph-qr") if top else ("#ph-body", "#ph-state", "#ph-ask")))
+    self.call_after_refresh(lambda: body.scroll_to_region(parts[0].virtual_region.union(parts[-1].virtual_region), top=top, animate=False))
+
   # ---- what one does in it
   def link(self):
     return f"{self.address}/phone#{self.code['code']}"
@@ -131,8 +140,7 @@ class PhonesScreen(ModalScreen):
   def draw_code(self):
     """As large as the terminal lets it be in view as a whole"""
     from ...links import qr
-    if self.code:
-      self.query_one("#ph-qr", Static).update(Text.from_ansi(qr.terminal(self.link(), self.lines)))
+    self.query_one("#ph-qr", Static).update(Text.from_ansi(qr.terminal(self.link(), self.lines)))
 
   async def new_code(self, asked=False):
     """asked: by its button (else why there is none is not said each time: it is asked for again)"""
@@ -146,6 +154,8 @@ class PhonesScreen(ModalScreen):
     self.code = answer
     self.draw_code()
     await self.refresh_phones()
+    if self.is_attached:
+      self.look(code=asked)
 
   @on(Input.Changed, "#ph-number")
   async def typed(self, event):

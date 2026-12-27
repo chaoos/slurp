@@ -104,7 +104,9 @@ def test_no_code(check, monkeypatch):
     check("New code: why there is none", ok and app.said == ["the session holder did not answer: try again"], app.said)
     core.phone_code = code
     check("it answers: the code", await until(lambda: str(app.screen.query_one("#ph-qr", Static).render()).strip()))
-  in_app(monkeypatch, core, scenario)
+    ok = await until(lambda: app.screen.query_one("#ph-qr").region.y == app.screen.query_one("#ph-body").region.y)
+    check("…in view, in a low terminal", ok, app.screen.query_one("#ph-qr").region)
+  in_app(monkeypatch, core, scenario, size=(80, 24))
 
 
 def test_remove(check, monkeypatch):
@@ -190,6 +192,51 @@ def test_a_small_terminal(check, monkeypatch, machine):
     check("a phone shows its number: the field, which has the keyboard", ok and app.focused is screen.query_one("#ph-number"),
           screen.query_one("#ph-ask").region)
   in_app(monkeypatch, core, scenario, size=(80, 24))
+
+
+def test_what_counts_is_in_view(check, monkeypatch):
+  """80x24: the code; what is said once something is, with the field under it, which has the keyboard once a phone shows its
+  number; after New code the code again"""
+  core = Core()
+  monkeypatch.setattr(dialogs, "copy_text", lambda app, text, what: None)
+  async def scenario(app, pilot, until):
+    screen = app.screen
+    seen = lambda *names: all(screen.query_one("#ph-body").region.contains_region(screen.query_one(n).region) for n in names)
+    said = lambda what: what in text(screen, "#ph-state") and seen("#ph-state", "#ph-ask")
+    await until(lambda: getattr(core, "phone_codes", None) and seen("#ph-qr"))
+    for code in core.phone_store.codes.values():
+      code["until"] = 0
+    check("the code is too old: said, with New code", await until(lambda: said("too old")), text(screen, "#ph-state"))
+    screen.query_one("#ph-new", Button).focus().press()
+    check("New code: that one", await until(lambda: len(core.phone_codes) == 2 and seen("#ph-qr")), screen.query_one("#ph-qr").region)
+    await pilot.resize_terminal(80, 40)
+    await until(lambda: seen("#ph-qr", "#ph-ask"))
+    await pilot.resize_terminal(80, 24)
+    await pilot.pause(0.2)
+    check("the terminal got lower: the code", seen("#ph-qr"), screen.query_one("#ph-qr").region)
+    screen.query_one("#ph-copy", Button).focus().press()
+    number = core.phone_scans(core.phone_codes[-1]["code"])
+    check("a phone shows its number: said, with the field", await until(lambda: said("scanned it")), text(screen, "#ph-state"))
+    await pilot.press(*number)
+    check("…which has the keyboard, though a button was pressed last", await until(lambda: said("is signed in")), app.focused)
+  in_app(monkeypatch, core, scenario, size=(80, 24))
+
+
+def test_in_the_app(check, monkeypatch):
+  """60x24, in the app itself, which gives its dialogs a ?: a line above the code wraps by it, the code is in view all the same"""
+  from slurp.ui.app import Slurp
+  core = Core()
+  monkeypatch.setattr(screens.PhonesScreen, "core", core)
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(60, 24)) as pilot:
+      await pilot.pause(0.3)
+      await app.run_action("phones")
+      await pilot.pause(0.5)
+      code, body, corner = (app.screen.query_one(name).region for name in ("#ph-qr", "#ph-body", ".help-corner"))
+      check("the whole code", code.height == 20 and code.y == body.y and code.bottom == body.bottom, (code, body))
+      check("and the ? beside it", corner.y == body.y and corner.x >= body.right, corner)
+  asyncio.run(main())
 
 
 def test_from_the_menu(check, monkeypatch):
