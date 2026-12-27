@@ -16,11 +16,12 @@ a shell opens, which node, the transfer wizard, its path picker, an endpoint's f
 a link, Extend lifetime…, Revoke's and Disconnect's questions, the warning before a web link ends, Map a directory…,
 the SSH form, its site chooser and Browse…, the question of ✕, New and Rename of a category and Delete's question, a
 rule's form, Apply now… and Delete of a rule, Options, New job script, Interactive job, the question of a touch in Old
-files in scratch) closes only by its buttons or Esc, as the terminal's windows: a click beside it leaves it open, with
-what you typed. One that only shows something (a file's end, a help, ids to copy, an endpoint's window, a link's
-window, the list of links, the helper's setup, a tab's connection window, the rules of the categories, Health, Quota,
-Open on a phone, About slurp, a newer slurp's) closes also by a click beside it. A dialog with a login's terminal in it
-(the check of an SSH connection too) gives its keys to that login, Esc too: only its buttons close it.
+files in scratch, the field to paste into a terminal) closes only by its buttons or Esc, as the terminal's windows: a
+click beside it leaves it open, with what you typed. One that only shows something (a file's end, a help, ids to copy,
+an endpoint's window, a link's window, the list of links, the helper's setup, a tab's connection window, the rules of
+the categories, Health, Quota, Open on a phone, About slurp, a newer slurp's) closes also by a click beside it. A dialog
+with a login's terminal in it (the check of an SSH connection too) gives its keys to that login, Esc too: only its
+buttons close it.
 
 ## Shared, and each browser's own
 

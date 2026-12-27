@@ -405,9 +405,10 @@ def paste_dialog(term):
   terminal in the browser alone (it may be a password): the server hears only that it was done"""
   from nicegui import ui
   from . import theme
+  from .job_actions import asking
   # (allow-focus-outside: the terminal gets the focus back while the dialog is still there: within the tap, else an iPhone
   # opens no keyboard)
-  with ui.dialog().props("allow-focus-outside") as dialog, ui.card().classes("gap-2").style("width: min(560px, 96vw)").props('data-testid="paste"'):
+  with asking().props("allow-focus-outside") as dialog, ui.card().classes("gap-2").style("width: min(560px, 96vw)").props('data-testid="paste"'):
     ui.label("Paste into the terminal").classes("text-weight-bold")
     ui.label("your browser did not let slurp read the clipboard: paste it here").classes("text-grey-7")
     field = ui.element("textarea").props(f'rows=4 autocomplete=off aria-label="Paste into the terminal" {theme.LITERAL}') \
