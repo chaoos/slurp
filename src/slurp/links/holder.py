@@ -248,6 +248,7 @@ WEB_TICKETS_MAX = 1000
 WEB_MESSAGE_MAX = 2 << 20 # bytes of a websocket message from a browser at most (the web UI's page sends 1 MB at most)
 WEB_BODY_MAX = 1 << 30    # bytes of a request's body (an upload) at most
 WEB_CONNECTIONS = 400 # connections at the web view's port at a time (fewer where this process may open few files: web_places)
+WEB_STRANGERS = 40 # requests of strangers for the web UI's own code at a time (a page that loads asks for about 30, with its ticket)
 WEB_IDLE = 100.0 # seconds one may be silent before its (next) request: longer than the proxies keep theirs (tailscaled, cloudflared: 90)
 # the web UI's paths: its own code (the same for everyone: no ticket), what is a browser's (a ticket), uploads, the socket
 NG_CODE = re.compile(r"/_nicegui/([0-9][0-9A-Za-z.+-]*)/(?:static|libraries|components|resources|esm)/.+")
@@ -631,7 +632,7 @@ class Holder:
     self.web_client = None # (an aiohttp session to it)
     self.web_ui_tickets = {} # the web UI: a browser's ticket (its cookie) -> WebTicket
     self.web_sockets = set() # the web UI's sockets passed on: (the browser's websocket, the web UI's, its WebTicket)
-    self.web_requests = set() # requests being passed on to the web UI: (their web link, their task)
+    self.web_requests = set() # requests being passed on to the web UI: (their web link (None: a stranger's), their task)
     self.web_controls = set() # the app's connections for its web commands (web-control)
     self.web_owner = None    # ... the one that started the web view (or took it over): its end stops it
     self.web_lock = asyncio.Lock()
@@ -1528,8 +1529,9 @@ class Holder:
     self.web_ui = self.web_client = None
     if path:
       import aiohttp
-      # (a new connection for each request: nothing of one browser's goes over another's)
-      self.web_client = aiohttp.ClientSession(connector=aiohttp.UnixConnector(path=path, force_close=True),
+      # (a new connection for each request: nothing of one browser's goes over another's; as many as there are places at the web view's port:
+      # each page's socket keeps one, and those of aiohttp's 100 would be all)
+      self.web_client = aiohttp.ClientSession(connector=aiohttp.UnixConnector(path=path, force_close=True, limit=0),
                                               auto_decompress=False, cookie_jar=aiohttp.DummyCookieJar(),
                                               timeout=aiohttp.ClientTimeout(total=None, sock_connect=5))
       self.web_ui = path
@@ -1690,20 +1692,21 @@ class Holder:
       return False
 
   async def web_ui_files(self, request):
-    """The web UI's files: its own code to anyone who reaches the holder (the same for everyone), the rest only with
-    a live ticket (uploads also only from its page; a download GET only)"""
+    """The web UI's files: its own code to anyone who reaches the holder (the same for everyone; WEB_STRANGERS at a time: who does not read
+    what comes holds one for good), the rest only with a live ticket (uploads also only from its page; a download GET only)"""
     from aiohttp import web
     if self.web_client is None:
       return web.Response(status=404)
     path = request.path
     if "/../" in path or "/./" in path or "//" in path or "\\" in path or path.endswith(("/..", "/.")):
       return web.Response(status=404)
-    code = NG_CODE.fullmatch(path)
+    code, ticket = NG_CODE.fullmatch(path), self.web_ticket(request)
     if request.method in ("GET", "HEAD") and code:
       if code.group(1) != self.web_ui_version: # (another version: NiceGUI would make a page for its 404, for anyone)
         return web.Response(status=404)
-      return await self.web_ui_pass(request, None)
-    ticket = self.web_ticket(request)
+      if ticket is None and sum(link is None for link, _ in self.web_requests) >= WEB_STRANGERS:
+        return web.Response(status=429)
+      return await self.web_ui_pass(request, ticket.link if ticket else None)
     if ticket is None:
       return web.Response(status=403, text=WEB_DENIED)
     if (request.method in ("GET", "HEAD") and NG_DATA.fullmatch(path)
@@ -1798,7 +1801,7 @@ class Holder:
   async def web_ui_pass(self, request, link, page=None, length=False):
     """Pass a request on to the web UI (its body streamed, WEB_BODY_MAX at most), its answer back (streamed as it
     comes: a download of any size): without cookies of the web UI, cached nowhere but NiceGUI's own code (privately).
-    link: its web link (None: NiceGUI's own code), whose end ends the request too. length: the answer's length as the
+    link: its web link (None: NiceGUI's own code, for a stranger), whose end ends the request too. length: the answer's length as the
     web UI says it (a download: the browser knows how much is to come, and that one cut short is not complete). An
     answer cut short (the web UI failed, or went away) cuts the browser's connection: it does not end as if complete."""
     from aiohttp import web
@@ -1815,8 +1818,7 @@ class Holder:
         yield chunk
     response = None
     record = (link, asyncio.current_task())
-    if link is not None:
-      self.web_requests.add(record)
+    self.web_requests.add(record)
     try:
       async with self.web_client.request(request.method, self.web_ui_url(request),
                                          headers=self.web_ui_headers(request, link, self.https(request)),

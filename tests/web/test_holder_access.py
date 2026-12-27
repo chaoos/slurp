@@ -545,6 +545,42 @@ def test_all_places_taken_by_who_is_signed_in(check, monkeypatch):
   with_front(scenario)
 
 
+def test_who_does_not_read_holds_no_page_back(check):
+  """NiceGUI's own code goes to anyone. One who asks for a large file of it (Plotly's: 4.6 MB, more than the buffers on the way take) and does
+  not read it keeps a connection to the web UI for as long as they like"""
+  import socket
+  async def scenario(front):
+    from nicegui import dependencies
+    h, base, code = front.holder, front.base, f"/_nicegui/{front.server.version}"
+    large = next(f"{code}/esm/{key}/index.js" for key, module in dependencies.esm_modules.items() if module.name == "nicegui-plotly")
+    def asks():
+      s = socket.socket()
+      s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+      s.connect(("127.0.0.1", front.port))
+      s.sendall(f"GET {large} HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept-Encoding: identity\r\n\r\n".encode())
+      return s
+    readers = await asyncio.to_thread(lambda: [asks() for _ in range(110)])
+    await asyncio.sleep(1)
+    async with browser() as s, browser() as other:
+      async with await asyncio.wait_for(s.get(base + f"/?token={h.web_token}"), 5) as r:
+        cid = client_id(await r.text())
+        check("110 of them: a page loads all the same", r.status == 200 and cid, r.status)
+      async with s.get(base + large) as r:
+        check("…its files too, this very one", r.status == 200 and len(await r.read()) > 4e6, r.status)
+      _, ws, answer = await open_socket(s, base, cid)
+      check("…and its socket", connected(answer), answer)
+      await ws.close()
+      async with other.get(f"{base}{code}/static/nicegui.js") as r:
+        check("40 of them are passed on to the web UI: the next one hears that they are too many", r.status == 429 and len(h.web_requests) == 40,
+              (r.status, len(h.web_requests)))
+      for reader in readers:
+        reader.close()
+      check("they go: nothing of theirs is left", await until(lambda: not h.web_requests), len(h.web_requests))
+      async with other.get(f"{base}{code}/static/nicegui.js") as r:
+        check("…and who asks gets it again", r.status == 200, r.status)
+  with_front(scenario)
+
+
 def test_a_silent_connection_is_closed(check, monkeypatch):
   from slurp.links import holder
   monkeypatch.setattr(holder, "WEB_IDLE", 0.5)

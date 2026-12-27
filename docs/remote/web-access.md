@@ -147,7 +147,8 @@ UI's own code, the same for everyone, to anyone who reaches the holder):
   the web UI's own code, and nothing else.
 - **The page's socket** (socket.io, a websocket only) needs the ticket and the page's own address (its Origin): a
   page of another site, or on another port of localhost, cannot use it (nor the terminal page's). The web UI's own
-  code (NiceGUI's files, of its version) needs no ticket; files of a browser's (downloads, uploads) do. A socket that
+  code (NiceGUI's files, of its version) needs no ticket (those who have none get 40 files at a time, all together);
+  files of a browser's (downloads, uploads) do. A socket that
   was still connecting when its link ended is not let through. A file downloaded from a directory (**Download**) is
   fetched with the ticket too (GET only), by a key made for the page that asked: once, within six minutes, through that
   page's web link. It is streamed from the cluster and kept nowhere on the way.
