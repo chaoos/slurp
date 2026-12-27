@@ -64,7 +64,7 @@ def placement_lines(host):
           *[f"PROC=0|{k}|{100 + k}|train|{32 * k}-{32 * k + 31}|32|{' '.join(f'{c}:1' for c in range(32 * k, 32 * k + 32))}" for k in range(4)]]
 
 def fake_core(work):
-  """The fake core with its tabs and what they have -> (it, the transfer's id)"""
+  """The fake core with its tabs and what they have -> (it, the transfers' ids)"""
   import h5kit
   import slurp.checks.placement as placement
   import slurp.web.arrayview as arrayview
@@ -75,7 +75,7 @@ def fake_core(work):
   from slurp.cluster import details, jobs
   from slurp.cluster.details import Entry
   core = FakeCore(TABS)
-  local, daint, _ = with_categories(core)
+  local, daint, jureca = with_categories(core)
   for k in range(14):
     daint.categories.assign([str(8100 + k)], f"proj X/production/an ensemble with a long name {k:02}/beta 5.{k}", {str(8100 + k): f"e{k}"})
   now = datetime.now()
@@ -102,7 +102,8 @@ def fake_core(work):
     runs=[{"number": 1, "started": time.time() - 900, "ended": time.time() - 835, "result": "done", "bytes": 10 * 2 ** 30, "files": 9}],
     progress={"bytes": 3 * 2 ** 30, "total": 10 * 2 ** 30, "files": 4, "files_total": 9, "history": [[time.time() - 60 + 2 * k, k * k * 2 ** 20] for k in range(20)]},
     log=[[time.time() - 10, "run started (relay, in slurp)"]])
-  return core, transfer.id
+  waiting = core.transfer("waits", jureca, local, paths=["/p/data"]) # (its tab is not connected)
+  return core, {"": transfer.id, "waits": waiting.id}
 
 
 def wizard(view):
@@ -110,7 +111,7 @@ def wizard(view):
   from slurp.web.transferwizard import open_wizard
   background_tasks.create(open_wizard(view), name="wizard", context=view.client)
 
-def views(work, transfer):
+def views(work, transfers):
   """name -> what opens it: fn(view, the rest of the line)"""
   from slurp.web import catalogue, categories, guides
   local = lambda view: view.show_cluster(10)
@@ -119,7 +120,7 @@ def views(work, transfer):
           "guides": lambda view, name: guides.open_guides(local(view), *[name] * bool(name)),
           "catalogue": lambda view, rule: catalogue.open_catalogue(local(view), *[rule] * bool(rule)),
           "categories": lambda view, _: categories.open_categories(view.show_cluster(11)), "daint": lambda view, _: view.show_cluster(11),
-          "transfers": lambda view, name: view.show_transfers(name or "list"), "transfer": lambda view, _: view.show_transfers(transfer),
+          "transfers": lambda view, name: view.show_transfers(name or "list"), "transfer": lambda view, name: view.show_transfers(transfers[name]),
           "wizard": lambda view, _: wizard(view)}
 
 
@@ -157,9 +158,9 @@ async def open_view(known, line):
 
 async def main(port, folder):
   work = make_files(folder)
-  core, transfer = fake_core(work)
+  core, transfers = fake_core(work)
   server = await serve(core, port)
-  known = views(work, transfer)
+  known = views(work, transfers)
   async def pumped():
     core.pump()
   def pump():

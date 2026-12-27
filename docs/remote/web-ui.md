@@ -473,7 +473,9 @@ A transfer's subtab is the terminal's transfer window ([Transfers](../guide/tran
 in big, its name, the cards of its two endpoints, the picture of how its data flows (the route's lines and *your
 login* under it), *in sync?*, its buttons, its progress and the rate over time, what happens if slurp closes, the
 errors of its last run, its runs, its check and its log. It is drawn each second while it is the subtab shown, and
-counts down to the same shared automatic reload (**Reload** asks again about this transfer only).
+counts down to the same shared automatic reload (**Reload** asks again about this transfer only). On a phone its buttons
+are right under its name, the picture goes from top to bottom, and why **Run now**, **Continue** or **Check again** is
+off is said in a line under it (elsewhere: in its tooltip).
 
 - **The cards**: what each endpoint is and its state. A path is a link: it opens in the tab of its cluster, in this
   browser (a pattern, or a file that cannot be shown: its folder, searched for it; a path that is not there yet: the
@@ -502,9 +504,9 @@ login's, Esc too: **Close** ends it, **Again** starts it once more; logged in, t
 dialog of the page: its five steps as buttons over their panels (**1 Source**, **2 Destination**, **3 Options**,
 **4 Route**, **5 Summary**; a step can be gone to once those before it are complete, editing: every step), **Next →**
 and **← Back**, **Add** on the last step (it runs on **Run now**) or **Save**. A button that waits says in its
-tooltip what is missing. Added or saved, the transfer opens in its subtab. **Cancel**, Esc or the page gone stop a
-check that runs; a Save that is refused (the transfer runs by now, is being checked, or was deleted in another view)
-is said, and the wizard stays as it is.
+tooltip what is missing (on a phone: in a line over the buttons). Added or saved, the transfer opens in its subtab.
+**Cancel**, Esc or the page gone stop a check that runs; a Save that is refused (the transfer runs by now, is being
+checked, or was deleted in another view) is said, and the wizard stays as it is.
 
 - **Source and destination**: the endpoint from a list (the machine slurp runs on, the tabs, the defined endpoints, with why one
   is not connected), which follows slurp while the wizard is open (a tab that connects or closes, an endpoint that

@@ -8,7 +8,7 @@ import os
 
 import ui_scenarios as uis
 from ui_scenarios import check, same_tree, until, xfer_tree
-from browserkit import BrowserThread, HolderThread
+from browserkit import FLOW, BrowserThread, HolderThread
 from web_cancel_scenarios import visible
 from web_scenarios import row, shows, to_job_list
 from slurp.ui.screens.links import LinkSetupScreen
@@ -156,7 +156,7 @@ async def t_web_transfers_tab(app, pilot):
           marks == [0, ["true"], 1], marks)
     await browser.run(lambda: entry().get_by_role("link", name="web tab").click())
     check("its name: its subtab", await visible(browser, lambda: page.get_by_role("tab", name="web tab")))
-    picture = lambda: page.get_by_test_id("flow").filter(visible=True).locator("svg")
+    picture = lambda: page.get_by_test_id(FLOW).filter(visible=True).locator("svg")
     ok = await visible(browser, picture)
     drawn = await browser.run(lambda: picture().text_content()) if ok else ""
     check("how its data flows, as a picture drawn in the page (Mermaid): the boxes of its ends, what runs there, the arrow's words",
@@ -179,14 +179,17 @@ async def t_web_transfers_tab(app, pilot):
       "[data-testid^=\"flow-cases\"] a, [data-testid^=\"flow-cases\"] .katex, [data-testid^=\"flow-cases\"] math').length]"))
     check("…and nothing of a name runs or becomes an element of the page", injected == [True, 0], injected)
     size = page.viewport_size
-    async def narrow(): # (a narrow window: where the last picture, three boxes, is and how wide what it draws is)
-      await page.set_viewport_size({"width": 420, "height": size["height"]})
-      wide = await page.evaluate("""() => { const e = [...document.querySelectorAll('[data-testid="flow-cases"] [data-testid="flow"]')].pop();
-        const r = e.getBoundingClientRect(); return [r.right <= window.innerWidth, e.scrollWidth > e.clientWidth, getComputedStyle(e).overflowX]; }""")
+    async def narrow(width): # (a narrow window, a phone: where the last picture that shows, three boxes, is and how wide what it draws is)
+      await page.set_viewport_size({"width": width, "height": 844})
+      drawn = await page.evaluate("""() => { const e = [...document.querySelectorAll('[data-testid="flow-cases"] [data-testid^="flow"]')].filter(e => e.offsetParent).pop();
+        const r = e.getBoundingClientRect(); return [e.dataset.testid, r.right <= window.innerWidth, e.scrollWidth > e.clientWidth, getComputedStyle(e).overflowX,
+          e.querySelectorAll('g.node').length]; }""")
       await page.set_viewport_size(size)
-      return wide
-    wide = await browser.run(narrow)
-    check("…in a narrow window a picture stays in the page: it scrolls in its own box", wide == [True, True, "auto"], wide)
+      return drawn
+    drawn = await browser.run(lambda: narrow(720))
+    check("…in a narrow window a picture stays in the page: it scrolls in its own box", drawn == ["flow", True, True, "auto", 3], drawn)
+    drawn = await browser.run(lambda: narrow(420))
+    check("…a phone has one from top to bottom, which it shows as a whole", drawn == ["flow-narrow", True, False, "auto", 3], drawn)
     check("…everything the page loaded came through the holder (no other site: Mermaid is NiceGUI's own code)",
           hosts == {f"127.0.0.1:{h.web[1]}"}, hosts)
     await browser.run(lambda: page.screenshot(path=os.path.join(uis.OUT, f"web_transfers_tab-{BROWSER}.png")))

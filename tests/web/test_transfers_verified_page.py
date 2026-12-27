@@ -57,10 +57,12 @@ def test_run_edit_and_delete_wait_for_the_verify(check, core, monkeypatch):
     view.refresh()
     run = view.buttons["run"]
     check("its subtab: Run now waits, its tooltip says for what", run.visible and not run.enabled and run.tip.text == "its Verify goes on: after it", run.tip.text)
+    check("…on a phone in a line under its buttons", view.why.visible and view.why.text == "Run now: its Verify goes on: after it" and "slurp-narrow" in view.why.classes, view.why.text)
     m.verifying.discard(t.id)
     m.changed(t, save=False)
     ok = await until(core, lambda: view.refresh() or run.enabled)
     check("the Verify ended: to click", ok and run.tip.text == "a run now", run.tip.text)
+    check("…nothing said under them", not view.why.visible and view.why.text == "", view.why.text)
     click(run)
     ok = await until(core, lambda: started == [t.id])
     check("…and it runs", ok, started)

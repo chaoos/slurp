@@ -261,7 +261,7 @@ VIEWS = """
 :is(.slurp-bar, .slurp-group) > .q-field { flex: 1 1 0; width: auto; min-width: 0; }
 .slurp-group > .q-btn { flex: none; white-space: nowrap; }
 .slurp-group > .q-checkbox { flex: none; min-height: 36px; margin-right: 6px; }
-.slurp-bar > :is(.slurp-full, .slurp-under) { flex: 1 1 100%; }
+:is(.slurp-bar, .slurp-wrap) > :is(.slurp-full, .slurp-under) { flex: 1 1 100%; }
 .slurp-bar > .slurp-under { order: 1; }
 .slurp-bar > [data-testid^="help-"] { margin-left: auto; }
 .slurp-loose { display: contents; }
@@ -336,6 +336,15 @@ html { scroll-padding-top: var(--slurp-header, 84px); } /* (a heading gone to is
 .slurp-array-buttons > .slurp-array-cancel { order: 2; }
 .slurp-ids { line-height: 40px; }
 .slurp-ids u { padding: 10px 6px; }
+
+/* a transfer: what can be done with it under its name, over its ends and its picture; what is needed less (Copy as a
+   command, Delete) in a line of its own */
+.slurp-transfer > .slurp-transfer-head { order: -2; }
+.slurp-transfer > .slurp-transfer-bar { order: -1; gap: 6px; }
+.slurp-transfer-bar > .q-btn { min-height: 40px; }
+.slurp-transfer-bar > .q-space { display: none; }
+.slurp-transfer-bar > .slurp-late { order: 1; }
+.slurp-transfer-bar > :is(.slurp-countdown, [data-testid^="help-"]) { margin-left: auto; }
 """
 
 PARTS = [FRAME, TABLES, VIEWS, DIALOGS]

@@ -9,7 +9,7 @@ import types
 
 import ui_scenarios as uis
 from ui_scenarios import check, same_tree, until, xfer_tree
-from browserkit import BrowserThread, HolderThread
+from browserkit import FLOW, BrowserThread, HolderThread
 from web_cancel_scenarios import visible
 from web_scenarios import row, shows, to_job_list
 from slurp.ui.screens.links import LinkSetupScreen
@@ -74,7 +74,7 @@ async def t_web_transfer_view(app, pilot):
     check("…the cards of its endpoints, as they are now (the details came with the subtab shown)",
           await shows(browser, page, "lab (ssh (cluster tab))") and await shows(browser, page, "Local (slurp's machine)")
           and await visible(browser, lambda: page.get_by_text("Source", exact=True).filter(visible=True).first))
-    check("…its flow as a picture, the route under it", await visible(browser, lambda: page.get_by_test_id("flow").filter(visible=True).locator("svg"))
+    check("…its flow as a picture, the route under it", await visible(browser, lambda: page.get_by_test_id(FLOW).filter(visible=True).locator("svg"))
           and await visible(browser, lambda: part("transfer-route").get_by_text(M.ROUTES["relay"])))
     check("…in sync? and its buttons: Run now, no Pause, no Continue", await visible(browser, lambda: part("transfer-sync").get_by_text("in sync?"))
           and await visible(browser, lambda: button("Run now")) and await browser.run(lambda: button("Pause").count()) == 0

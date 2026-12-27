@@ -42,7 +42,7 @@ def rate_options(points):
   from .job_diagnostics import unit_of
   scale, unit = unit_of(max((v for _, v in points), default=0))
   return {"animation": False, "grid": {"left": 64, "right": 16, "top": 28, "bottom": 24}, "tooltip": {"trigger": "axis"},
-          "xAxis": {"type": "time"}, "yAxis": {"type": "value", "min": 0, "name": f"{unit}/s"},
+          "xAxis": {"type": "time", "axisLabel": {"hideOverlap": True}}, "yAxis": {"type": "value", "min": 0, "name": f"{unit}/s"},
           "series": [{"type": "line", "step": "end", "showSymbol": False, "color": RATE_COLOR, "areaStyle": {"opacity": 0.15},
                       "data": [[t * 1000, round(v / scale, 2)] for t, v in points]}]}
 
@@ -72,17 +72,21 @@ class TransferView:
         b.tip = ui.tooltip(tip or TV.tip(name))
       self.buttons[name] = b
       return b
+    def why(testid): # (a phone: why a button is off, which its tooltip says: a finger sees that only while it is held there)
+      label = ui.label("").classes("w-full text-grey-7 slurp-narrow slurp-late").style("white-space: pre-line").props(f'data-testid="transfer-{testid}"')
+      label.visible = False
+      return label
     with box:
       self.box = ui.column().classes("w-full gap-2")
       runs_box = ui.column().classes("w-full gap-2")
-    with self.box: # (the terminal's transfer window, in its order)
-      with ui.row().classes("items-center gap-2 no-wrap"):
+    with self.box.classes("slurp-transfer"): # (the terminal's transfer window, in its order; a phone: its buttons right under its name)
+      with ui.row().classes("items-center gap-2 no-wrap slurp-transfer-head"):
         self.status_spin = ui.spinner(size="1.2em").props('data-testid="transfer-status-spin"') # (what goes on: turning, not a frame a second)
         self.status = ui.element("div").classes("text-subtitle1 text-weight-bold").props('data-testid="transfer-status"')
-      self.head = ui.element("div").props('data-testid="transfer-head"')
+      self.head = ui.element("div").classes("slurp-transfer-head").props('data-testid="transfer-head"')
       with ui.row().classes("w-full gap-2 items-stretch"):
         for side in ("src", "dst"):
-          with ui.card().props("flat bordered").classes("col q-pa-sm gap-1").style("min-width: 18rem"):
+          with ui.card().props("flat bordered").classes("col q-pa-sm gap-1").style("min-width: min(18rem, 100%)"):
             text = ui.element("div")
             paths = ui.column().classes("gap-0")
             connect = ui.button("Connect", icon=theme.icon("connect"), on_click=lambda side=side: self.connect_end(side)).props("no-caps dense outline") \
@@ -93,7 +97,7 @@ class TransferView:
       with ui.row().classes("items-center gap-2 no-wrap").style(BOX):
         self.sync_spin = ui.spinner(size="1em").props('data-testid="transfer-sync-spin"')
         self.sync = ui.element("div").props('data-testid="transfer-sync"')
-      with ui.row().classes("items-center gap-2 w-full") as self.actions:
+      with ui.row().classes("items-center gap-2 w-full slurp-transfer-bar") as self.actions:
         button("pause", "Pause", "suspended", self.pause, "warning")
         button("resume", "Continue", "running", self.resume, "primary")
         button("run", "Run now", "reload", self.run_now)
@@ -103,12 +107,13 @@ class TransferView:
         button("job", "Its job", "jobs", self.open_job)
         button("reload", "Reload", "reload", self.reload)
         button("verify", "Verify", "check", self.verify)
-        button("copy", "Copy as a command", "copy", self.copy_command)
-        button("delete", "Delete", "cancel_job", self.delete, "negative")
+        button("copy", "Copy as a command", "copy", self.copy_command).classes("slurp-late")
+        button("delete", "Delete", "cancel_job", self.delete, "negative").classes("slurp-late")
         ui.space()
-        self.countdown = ui.button("", icon=theme.icon("reload"), on_click=panel.list.toggle_auto_refresh).props("flat dense no-caps").classes("slurp-countdown") \
+        self.countdown = ui.button("", icon=theme.icon("reload"), on_click=panel.list.toggle_auto_refresh).props("flat dense no-caps").classes("slurp-countdown slurp-late") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
         help_button("TransferScreen")
+        self.why = why("why")
       with ui.row().classes("items-center gap-3 w-full"):
         self.bar = ui.linear_progress(value=0, show_value=False, size="10px").style("width: 20rem")
         self.progress = ui.element("div").props('data-testid="transfer-progress"')
@@ -128,6 +133,7 @@ class TransferView:
       ui.label("The check").classes(SECTION)
       with ui.row():
         button("recheck", "Check again", "reload", self.recheck)
+        self.why_check = why("why-check")
       with ui.row().classes("items-start gap-2 no-wrap"):
         self.check_spin = ui.spinner(size="1em").classes("q-mt-xs")
         self.check = ui.element("div").style(TEXT).props('data-testid="transfer-check"')
@@ -219,6 +225,10 @@ class TransferView:
       if b.enabled != enabled:
         b.set_enabled(enabled)
       self.say(b.tip, rule["tip"])
+    for label, names in ((self.why, ("resume", "run")), (self.why_check, ("recheck",))):
+      words = "\n".join(f"{self.buttons[name].text}: {rules[name]['tip']}" for name in names if rules[name]["shown"] and not rules[name]["enabled"])
+      if label.text != words:
+        label.text, label.visible = words, bool(words)
     self.say(self.buttons["runs"], TV.runs_label(t))
     percent, words = TV.progress_view(t)
     if self.bar.visible != (percent is not None):

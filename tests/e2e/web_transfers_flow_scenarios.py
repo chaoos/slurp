@@ -11,7 +11,7 @@ import re
 
 import ui_scenarios as uis
 from ui_scenarios import check, same_tree, until, xfer_tree
-from browserkit import BrowserThread, HolderThread
+from browserkit import FLOW, BrowserThread, HolderThread
 from web_cancel_scenarios import visible
 from web_endpoints_scenarios import absent
 from web_scenarios import row, to_job_list
@@ -94,7 +94,7 @@ async def t_web_transfers_flow(app, pilot):
     check("…the wizard closed; its subtab opens with its view: not started, its endpoints, its flow drawn", await absent(browser, wizard)
           and await visible(browser, lambda: subtab(NAME)) and await visible(browser, lambda: part("transfer-status").get_by_text("NOT STARTED"))
           and await visible(browser, lambda: page.get_by_text("lab (ssh (cluster tab))").filter(visible=True).first)
-          and await visible(browser, lambda: page.get_by_test_id("flow").filter(visible=True).locator("svg")))
+          and await visible(browser, lambda: page.get_by_test_id(FLOW).filter(visible=True).locator("svg")))
     await browser.run(lambda: button("Run now").click())
     check("Run now in its view: the app runs it; the files are on this machine", await until(pilot, lambda: t.state == "done", 90)
           and same_tree(src, os.path.join(dst, "src")), (t.state, t.message, t.log[-4:]))

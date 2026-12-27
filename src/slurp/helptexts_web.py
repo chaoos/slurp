@@ -292,7 +292,8 @@ both sides, the routes; not while a run goes on), and its log.
 
 **Pause** stops the run; rsync keeps the half-copied file in `.slurp-partial` and the next run goes on from it.
 **Continue** is there only for a transfer paused mid-run: it goes on where it stopped. A transfer runs when you click
-**Run now**, which waits until every endpoint it needs is connected (its tooltip names what is missing).
+**Run now**, which waits until every endpoint it needs is connected (its tooltip names what is missing; on a phone a
+line under it).
 A transfer job is cancelled for it (it loses its place in the queue): slurp asks first, and **Continue** submits a
 new one. **Edit…**, **Its job** (the job view of its transfer job), **Copy as a command** (the rsync line of a run, or
 its `sbatch --wrap`, to put into scrontab or cron yourself: slurp has no schedules), **Delete**. A transfer is
@@ -314,12 +315,13 @@ errors rsync reported for single files, and the events of the run. **Its job**: 
 **← Back** goes back to the list of runs.
 """),
   "TransferWizard": ("Transfer data", """
-Sets up a transfer in five steps; **Next →** waits until a step is complete (its tooltip says what is missing). The
-steps at the top can be clicked: any step whose steps before it are complete. Editing a transfer (**Edit…**), every
-step is a click away and the buttons are **Cancel** and **Save**: Save keeps the changes (nothing starts now) once
-every step is complete; its tooltip says what is missing. An endpoint that is not connected does not hold it up: its
-paths stay as they are (they can be changed once it is connected), the options, the route and where it runs can be
-changed, and the check is not run again (what the last one found stays; Run now checks first).
+Sets up a transfer in five steps; **Next →** waits until a step is complete (its tooltip says what is missing; on a
+phone a line over it). The steps at the top can be clicked: any step whose steps before it are complete. Editing a
+transfer (**Edit…**), every step is a click away and the buttons are **Cancel** and **Save**: Save keeps the changes
+(nothing starts now) once every step is complete; its tooltip says what is missing. An endpoint that is not connected
+does not hold it up: its paths stay as they are (they can be changed once it is connected), the options, the route
+and where it runs can be changed, and the check is not run again (what the last one found stays; Run now checks
+first).
 
 1. **Source**: an endpoint (the machine slurp runs on, or a tab, with its state; **Connect** or **Log in in its tab**
    when it needs it) and one or more files or folders there (**Browse…**: the checkboxes mark several; or type a path),

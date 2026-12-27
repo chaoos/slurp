@@ -6,7 +6,8 @@ holder as the rest of NiceGUI's code: no CDN); the texts in it are HTML that Mer
 
 Mermaid draws the whole picture anew for any change of it (blank for a moment): it is for what does not change each
 second (the flow, whether it moves, a bandwidth measured once: a check's). A run's changing rate is not passed to it:
-it is shown beside it (the progress). A picture wider than its place scrolls in its own box."""
+it is shown beside it (the progress). A picture wider than its place scrolls in its own box. A phone, which has no
+room for boxes beside each other, shows another one: the same flow from top to bottom (the page has both)."""
 
 import re
 import unicodedata
@@ -34,12 +35,12 @@ def span(s, style=""):
   cls = STYLE_CLASS.get(style, "")
   return f"<span class='{cls}'>{text(s)}</span>" if cls else text(s)
 
-def mermaid_text(flow, moving=None, rate=None, measuring=False):
-  """The flow as a Mermaid flowchart, left to right: each box its mark and name, under them what runs there; each
+def mermaid_text(flow, moving=None, rate=None, measuring=False, direction="LR"):
+  """The flow as a Mermaid flowchart, left to right (direction TB: from top to bottom): each box its mark and name, under them what runs there; each
   arrow what it says, under it the bandwidth measured (rate; measuring: not yet); moving (not None: it runs): the
   arrows move"""
   speed = TV.rate_text(rate) if rate else "measuring …" if measuring else ""
-  lines = ["flowchart LR"]
+  lines = [f"flowchart {direction}"]
   for i, box in enumerate(flow["boxes"]):
     label = "".join(span(s, style) for s, style in TV.box_label(box))
     label += f"<br/><small class='{STYLE_CLASS['dim']}'>{text(box['caption'])}</small>" if box["caption"] else ""
@@ -60,7 +61,7 @@ class FlowPicture:
 
   def __init__(self, flow=None, **how):
     from nicegui import ui
-    self.picture = None # the ui.mermaid (made with the first flow: Mermaid draws an error for an empty one)
+    self.picture = self.narrow = None # the ui.mermaid, a phone's (made with the first flow: Mermaid draws an error for an empty one)
     self.content = ""   # its flowchart as sent last (sent only when it changed: Mermaid draws it anew)
     with ui.column().classes("gap-1 slurp-flow").style("max-width: 100%") as self.box: # (its dark colours: theme.py)
       self.login = ui.row().classes("gap-0 items-baseline")
@@ -79,12 +80,16 @@ class FlowPicture:
     content = mermaid_text(flow, moving, rate, measuring)
     if content != self.content:
       self.content = content
+      narrow = mermaid_text(flow, moving, rate, measuring, direction="TB")
       if self.picture is None:
         with self.box:
-          self.picture = ui.mermaid(content, config=CONFIG).props('data-testid="flow"').style(SCROLLS)
+          self.picture = ui.mermaid(content, config=CONFIG).props('data-testid="flow"').classes("slurp-wide").style(SCROLLS)
+          self.narrow = ui.mermaid(narrow, config=CONFIG).props('data-testid="flow-narrow"').classes("slurp-narrow").style(SCROLLS)
+        self.narrow.move(target_index=0)
         self.picture.move(target_index=0)
       else:
         self.picture.set_content(content)
+        self.narrow.set_content(narrow)
     show_parts(self.login, flow["login"])
     self.login.visible = bool(flow["login"])
     self.estimate.text = f"⏱ {estimate}" if estimate else ""

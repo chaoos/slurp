@@ -358,6 +358,56 @@ def test_contents_on_a_phone(views, check):
   check("…the same dataset again: shown", listed.count() == 0)
 
 
+@both_sizes
+def test_a_transfer(views, check, phone):
+  """A phone: what can be done with it under its name, why Run now is off in words, its flow from top to bottom"""
+  page = views.page(phone)
+  views.open("transfer")
+  flow = page.get_by_test_id("flow-narrow" if phone else "flow").filter(visible=True)
+  flow.locator("svg").wait_for()
+  other = page.get_by_test_id("flow" if phone else "flow-narrow")
+  box = lambda e: e.first.evaluate(BOX)
+  head, run, source = box(page.get_by_test_id("transfer-head").filter(visible=True)), box(page.get_by_role("button", name="Run now").filter(visible=True)), \
+    box(page.locator(".q-card:visible").filter(has_text="Source"))
+  check("its buttons: under its name on a phone, under its picture when wide", (head[3] <= run[1] < run[3] <= source[1]) if phone else (source[3] < box(flow)[3] < run[1]),
+        (head, run, source, box(flow)))
+  check("its picture is seen as a whole; the other one is not there", fits(page) and flow.evaluate("e => e.scrollWidth <= e.clientWidth") and other.count() == 1
+        and not other.is_visible(), (flow.evaluate("e => [e.scrollWidth, e.clientWidth]"), other.count()))
+  nodes = flow.locator("g.node").evaluate_all("(all) => all.map((e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2].map(Math.round); })")
+  check("…from top to bottom on a phone, from left to right when wide", abs(nodes[0][0] - nodes[1][0]) < 40 if phone else abs(nodes[0][1] - nodes[1][1]) < 5, nodes)
+  why = page.get_by_test_id("transfer-why").filter(visible=True)
+  check("nothing keeps it from running: nothing said", why.count() == 0)
+  views.open("transfer waits")
+  page.get_by_text("not connected", exact=False).filter(visible=True).first.wait_for()
+  if phone:
+    why.wait_for()
+    check("one that waits for a tab: why Run now is off, under the buttons", why.inner_text() == "Run now: first connect jureca" and fits(page), why.inner_text())
+  else:
+    check("one that waits for a tab: its tooltip says it", why.count() == 0)
+
+
+def test_the_transfer_wizard_on_a_phone(views, check):
+  page = views.page()
+  views.open("wizard")
+  dialog = page.get_by_role("dialog").filter(visible=True)
+  why = dialog.get_by_test_id("wizard-why")
+  why.wait_for()
+  go = dialog.get_by_role("button", name="Next")
+  check("why one cannot go on, over the buttons", why.inner_text() == "add what to copy" and go.is_disabled() and why.evaluate(BOX)[3] <= go.evaluate(BOX)[1], why.inner_text())
+  field = dialog.get_by_placeholder("a path or a pattern", exact=False)
+  inside = lambda e: 0 <= e.evaluate(BOX)[0] and e.evaluate(BOX)[2] <= 390
+  check("the field as wide as the window, its buttons under it, inside", field.evaluate("e => e.clientWidth") > 240
+        and all(inside(dialog.get_by_role("button", name=name)) and dialog.get_by_role("button", name=name).evaluate(BOX)[1] >= field.evaluate(BOX)[3]
+                for name in ("Browse…", "Remove the last")) and inside(dialog.locator(".q-select").first), field.evaluate(BOX))
+  field.fill(views.folder)
+  field.press("Enter")
+  why.wait_for(state="hidden")
+  check("a source: one can go on, nothing said", go.is_enabled())
+  go.click()
+  dialog.get_by_placeholder("the destination folder").wait_for()
+  check("the next step: its own reason", why.inner_text() == "the destination folder", why.inner_text())
+
+
 def test_a_script_on_a_phone(views, check):
   page = views.page()
   views.open(f"file {SCRIPT}")

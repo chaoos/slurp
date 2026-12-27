@@ -14,6 +14,7 @@ middle of the element, as a finger does it. context(phone=True): one such browse
 mouse's: tap() there)."""
 import asyncio
 import os
+import re
 import shlex
 import tempfile
 import threading
@@ -27,6 +28,8 @@ os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", os.path.join(os.environ.get("X
 
 PHONE = os.environ.get("SLURP_PHONE") == "1"
 
+
+FLOW = re.compile("^flow(-narrow)?$") # (the test id of a transfer's picture: a wide page's, a phone's)
 
 def phone_options(pw, name):
   """What a context of a phone gets: Playwright's own descriptions (their user agents follow its browsers' versions:

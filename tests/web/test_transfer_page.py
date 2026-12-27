@@ -81,6 +81,8 @@ def test_a_transfer_as_the_terminal_shows_it(check, core):
     check("Runs: never ran yet, nothing to show", runs.text == "never ran yet" and not runs.enabled, runs.text)
     check("The check: none; Check again waits for the run", text_of(view.check) == "no check" and not recheck.enabled
           and recheck.tip.text == "a run is under way: after it", text_of(view.check))
+    check("…on a phone in a line under it", view.why_check.visible and view.why_check.text == "Check again: a run is under way: after it"
+          and "slurp-narrow" in view.why_check.classes and not view.why.visible, (view.why_check.text, view.why.text))
     check("its log", view.log.text.endswith("  run started (relay, in slurp)"), view.log.text)
     titles = [e.text for e in sorted(view.box.descendants(), key=lambda e: e.id) if isinstance(e, ui.label) and "text-subtitle1" in e.classes
               and e.visible]
@@ -317,6 +319,7 @@ def test_the_cards_buttons_and_the_paths(check, core, monkeypatch):
           and src[2] == "Open its tab" and dst[0].startswith("Destination  ○ not connected") and dst[2] == "Connect", (src, dst))
     check("…Run now waits for both: disabled, its tooltip names them", not view.buttons["run"].enabled
           and view.buttons["run"].tip.text == "first connect jedi and connect jureca", view.buttons["run"].tip.text)
+    check("…on a phone in a line under its buttons", view.why.visible and view.why.text == "Run now: first connect jedi and connect jureca", view.why.text)
     click(view.cards["src"][1].default_slot.children[0])
     await user.should_see("the tab jedi is not open")
     check("a path of a tab that is not open: said, nothing opens", paths == [] and browser.in_transfers)

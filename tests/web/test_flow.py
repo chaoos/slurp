@@ -69,4 +69,8 @@ def test_the_picture_in_a_page(check, core):
     none.update(TV.flow("relay", "slurp", LAB, JEDI, "lab", "jedi"))
     check("a flow for the one that had none: its picture, first in its box", none.picture is not None and none.box.visible
           and none.box.default_slot.children[0] is none.picture)
+    check("a phone's, after it: the same flow from top to bottom, one of the two shown", none.box.default_slot.children[1] is none.narrow
+          and none.narrow.content == none.picture.content.replace("flowchart LR", "flowchart TB", 1) != none.picture.content
+          and "slurp-wide" in none.picture.classes and "slurp-narrow" in none.narrow.classes, none.narrow.content[:40])
+    check("…drawn anew with it", "1.0 MiB/s" in picture.narrow.content and picture.narrow.content.startswith("flowchart TB"), picture.narrow.content)
   simulate(core, scenario)
