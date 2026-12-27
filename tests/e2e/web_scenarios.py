@@ -82,7 +82,7 @@ async def header_action(browser, page, action):
 
 async def _button_or_entry(browser, page, name, menu, entry):
   async def act():
-    wide = page.get_by_role("button", name=name, exact=True).filter(visible=True)
+    wide = page.locator("button").and_(page.get_by_role("button", name=name, exact=True)).filter(visible=True) # (not the entry of a menu that still closes)
     dots = page.get_by_test_id(menu).filter(visible=True)
     await wide.or_(dots).first.wait_for() # (count() does not wait)
     if await wide.count():

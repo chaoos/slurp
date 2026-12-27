@@ -39,6 +39,14 @@ def phone_options(pw, name):
     options["viewport"] = {"width": 390, "height": 844}
   return options | {"device_scale_factor": 2}
 
+# a tap that opens a tooltip empties the selection (Quasar), and a browser that is driven is given the focus again with each
+# touch: it then shows the caret of the field in focus, i.e. scrolls to it. If that one is out of sight, the page moved between
+# the finger's down and up, and the tap was of nothing (no phone does that): the caret of a field in focus stays
+KEEP_CARET = """(() => {
+  const empty = Selection.prototype.empty;
+  Selection.prototype.empty = function() { if (!document.activeElement?.matches("input, textarea")) empty.call(this); };
+})()"""
+
 def clicks_are_taps():
   """Locator.click of the async API taps (once per process), but a right or a double click"""
   from playwright.async_api import Locator
@@ -181,6 +189,8 @@ class BrowserThread:
     async def make():
       ctx = await self.browser.new_context(**options)
       ctx.set_default_timeout(20000)
+      if PHONE or phone:
+        await ctx.add_init_script(KEEP_CARET)
       await ctx.tracing.start(screenshots=True, snapshots=True, sources=False)
       return ctx
     ctx = await self.run(make)
