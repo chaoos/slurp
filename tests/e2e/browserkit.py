@@ -28,6 +28,15 @@ os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", os.path.join(os.environ.get("X
 
 PHONE = os.environ.get("SLURP_PHONE") == "1"
 
+# a phone's keyboard, which no browser of a test has: a page's script that says of the page what the browser says when one
+# comes (it is seen less of it: the visual viewport). keyboard(px): one that high; 0: it goes
+KEYBOARD = """(() => {
+  const view = window.visualViewport, height = Object.getOwnPropertyDescriptor(VisualViewport.prototype, "height").get;
+  let up = 0;
+  window.keyboard = (px) => { up = px; view.dispatchEvent(new Event("resize")); };
+  Object.defineProperty(view, "height", {get: () => height.call(view) - up, configurable: true});
+})()"""
+
 
 FLOW = re.compile("^flow(-narrow)?$") # (the test id of a transfer's picture: a wide page's, a phone's)
 

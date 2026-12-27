@@ -1,15 +1,18 @@
 """A browser's own shells in the web UI, in a real browser (Playwright) against the lab: scenarios t_web_shell_* run in
 the logged-in app of a UI session (ui_scenarios.UISession), with a session holder of the test's
 (browserkit.HolderThread) and a web link whose token the browser opens the web UI with (the holder's port on this
-machine: the way to it is the web link tests' part, web_scenarios.py). BROWSER: the browser of the test (--browser).
+machine: the way to it is the web link tests' part, web_scenarios.py); t_web_shell_on_a_phone: the same in a phone's browser
+(its size, a finger), in every run. BROWSER: the browser of the test (--browser).
 Every check that the browser shows something waits for it (Playwright's expect): no fixed pauses."""
 import asyncio
 import os
 import re
+import shutil
+from contextlib import asynccontextmanager
 
 import ui_scenarios as uis
 from ui_scenarios import check, until
-from browserkit import BrowserThread, HolderThread
+from browserkit import KEYBOARD, BrowserThread, HolderThread
 from slurp.config import update_config
 from slurp.ui.screens.links import LinkScreen, LinkSetupScreen
 from web_scenarios import open_page, row, shows, tab_action, to_job_list
@@ -41,11 +44,10 @@ async def web_link(app, pilot, holder):
   return link if ok else None
 
 
-async def t_web_shell(app, pilot):
-  """M1: a browser's own shell through the holder: Shell on the cluster, In slurp: the lab's login shell in the page's
-  terminal (xterm.js); echo hi there shows hi; a reload of the same browser tab gets it back (its subtab, its output,
-  the same process); slurp's terminal has no such shell; the web link revoked: the page says the session ended and the
-  shell's process ends"""
+@asynccontextmanager
+async def web_ui(app, pilot, label, **options):
+  """The web UI in a new browser (options: BrowserThread.context's), opened with a web link's token -> (browser, its context,
+  the page, the link), None: no link (said); all of it ended after it"""
   import linkkit
   linkkit.configure(uis.HERE)
   failed_before = len(uis.CURRENT.failed)
@@ -59,11 +61,37 @@ async def t_web_shell(app, pilot):
     link = await web_link(app, pilot, holder)
     check("a web link (W, through the lab's relay), its own token", link is not None and link.web_token, link and link.relay_error)
     if link is None:
+      yield None
       return
     base = f"http://127.0.0.1:{holder.holder.web[1]}"
-    ctx = await browser.context()
+    ctx = await browser.context(**options)
     page, status = await open_page(browser, ctx, f"{base}/?token={link.web_token}")
     check("the browser opens the web UI with the link's token", status == 200 and "● SSH" in await row(browser, page, "lab", "● SSH"), status)
+    yield browser, ctx, page, link
+  finally:
+    await to_job_list(app, pilot)
+    await browser.finish(keep=len(uis.CURRENT.failed) > failed_before, label=label)
+    browser.stop()
+    for l in [l for l in app.link_manager.links if l.kind == "web"]: # (the tests after this one count the links)
+      app.link_manager.revoke(l)
+      app.link_manager.links.remove(l)
+    if app.webui.running or app.web_port is not None:
+      await asyncio.to_thread(app.webui.stop)
+      app.web_port = None
+    holder.detach_app()
+    holder.stop()
+    update_config(link_relay_web=None, link_relay_custom=None)
+
+
+async def t_web_shell(app, pilot):
+  """M1: a browser's own shell through the holder: Shell on the cluster, In slurp: the lab's login shell in the page's
+  terminal (xterm.js); echo hi there shows hi; a reload of the same browser tab gets it back (its subtab, its output,
+  the same process); slurp's terminal has no such shell; the web link revoked: the page says the session ended and the
+  shell's process ends"""
+  async with web_ui(app, pilot, "web_shell") as opened:
+    if opened is None:
+      return
+    browser, ctx, page, link = opened
     async def open_shell():
       from playwright.async_api import expect
       await expect(page.get_by_text(re.compile(r"^Shell on \S*lab$"))).to_be_visible(timeout=10000) # (asked where, as the TUI)
@@ -120,16 +148,85 @@ async def t_web_shell(app, pilot):
     ok = await until(pilot, lambda: proc.poll() is not None and not shells(app), 15)
     check("Revoke: the page says the session ended, and the shell that came through the link ends (its process too)", ended and ok,
           (ended, proc.poll(), shells(app)))
-  finally:
-    await to_job_list(app, pilot)
-    await browser.finish(keep=len(uis.CURRENT.failed) > failed_before, label="web_shell")
-    browser.stop()
-    for l in [l for l in app.link_manager.links if l.kind == "web"]: # (the tests after this one count the links)
-      app.link_manager.revoke(l)
-      app.link_manager.links.remove(l)
-    if app.webui.running or app.web_port is not None:
-      await asyncio.to_thread(app.webui.stop)
-      app.web_port = None
-    holder.detach_app()
-    holder.stop()
-    update_config(link_relay_web=None, link_relay_custom=None)
+
+
+async def t_web_shell_on_a_phone(app, pilot):
+  """A shell at a phone's size, by finger: a tap for the keyboard, Tab, ^C and Esc of the bar under the terminal, vi, a finger
+  that scrolls back, the terminal over the keyboard"""
+  from playwright.async_api import expect
+  async with web_ui(app, pilot, "web_shell_phone", phone=True) as opened:
+    if opened is None:
+      return
+    browser, ctx, page, link = opened
+    await browser.run(lambda: page.evaluate(KEYBOARD))
+    await tab_action(browser, page, "shell")
+    await browser.run(lambda: page.get_by_role("button", name="In slurp").tap())
+    term = page.get_by_test_id("shell").filter(visible=True)
+    bar = page.get_by_test_id("keys").filter(visible=True)
+    has = lambda text, timeout=20000: browser.run(lambda: expect(term).to_contain_text(text, timeout=timeout))
+    async def shown(text):
+      try:
+        await has(text)
+        return True
+      except AssertionError:
+        return False
+    async def typed(text):
+      await browser.run(lambda: page.keyboard.type(text))
+    async def key(name):
+      await browser.run(lambda: bar.locator(f'[data-key="{name}"]').tap())
+    focused = lambda: browser.run(lambda: page.evaluate("!!document.activeElement.closest('.xterm')"))
+    picture = lambda name: browser.run(lambda: page.screenshot(path=os.path.join(uis.OUT, f"web_shell_phone{name}-{BROWSER}.png")))
+    check("a shell on a phone: the lab's prompt", await shown("(cluster)"))
+    check("…the keyboard does not come by itself (the terminal has no focus)", not await focused())
+    check("…the page is not wider than the phone, the terminal and its keys are on the screen", await browser.run(lambda: page.evaluate(
+      "document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.slurp-keys')].some((k) => k.offsetHeight > 0 && k.getBoundingClientRect().bottom <= innerHeight)")))
+    line = await browser.run(lambda: page.get_by_text("the keys go to the shell").filter(visible=True).count())
+    check("…no words of a mouse and a browser's keys over it", line == 0, line)
+    await browser.run(lambda: term.tap())
+    check("a tap: it takes the keys", await focused())
+    await typed("touch zz-complete-me; echo made-$((6*7))\n")
+    check("typed", await shown("made-42"))
+    await typed("echo zz-comp")
+    await key("tab")
+    await typed("$((1+1))\n")
+    check("Tab: the shell completes the name", await shown("zz-complete-me 2"))
+    await typed("sleep 300\n")
+    await asyncio.sleep(0.5)
+    await key("^c")
+    await typed("echo stopped-$((5*5))\n")
+    check("^C: the command that runs is stopped", await shown("stopped-25"))
+    await key("up")
+    await typed(" again\n")
+    check("↑: the line before, to edit", await shown("stopped-25 again"))
+    if shutil.which("vi"): # (the lab's shell runs on this machine)
+      await typed("vi zz-complete-me\n")
+      await browser.run(lambda: page.wait_for_function("document.querySelector('[data-testid=shell] .xterm-rows').textContent.includes('~')", timeout=15000))
+      await typed("isome text")
+      check("vi: typed into it", await shown("some text"))
+      await key("esc")
+      await typed(":q!\n")
+      await has("stopped-25 again") # (vi drops what is typed while it ends)
+      await typed("echo left-$((3*3))\n")
+      check("…Esc of the bar, :q!: left", await shown("left-9"))
+    await picture("")
+    await browser.run(lambda: page.evaluate("keyboard(380)"))
+    await typed("seq 1 300\n")
+    await has("300")
+    box = await browser.run(lambda: bar.evaluate("(e) => { const r = e.parentElement.getBoundingClientRect(); return [r.top, r.bottom, !!document.elementFromPoint(100, 5).closest('.slurp-term')]; }"))
+    check("with the keyboard: the terminal and its keys over all that is left of the page, the header too", box == [0, 844 - 380, True] or BROWSER != "chromium", box)
+    await picture("-keyboard")
+    if BROWSER == "chromium": # (a finger is sent through its protocol)
+      touch = await browser.run(lambda: ctx.new_cdp_session(page))
+      async def swipe():
+        for i in range(12):
+          await touch.send("Input.dispatchTouchEvent", {"type": "touchMove" if i else "touchStart", "touchPoints": [{"x": 200, "y": 60 + 25 * i}]})
+          await page.wait_for_timeout(16)
+        await touch.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+      await browser.run(swipe)
+      lines = (await browser.run(lambda: term.inner_text())).split()
+      check("a finger scrolls back", "300" not in lines and "270" in lines, lines[-30:])
+    await browser.run(lambda: page.evaluate("keyboard(0)"))
+    await browser.run(lambda: page.wait_for_function("!document.activeElement.closest('.xterm')"))
+    await browser.run(lambda: term.tap())
+    await typed("rm -f zz-complete-me; exit\n")
+    check("exit: the shell's subtab goes", await until(pilot, lambda: not shells(app), 15), shells(app))

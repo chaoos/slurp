@@ -145,7 +145,7 @@ def test_the_tabs_shell(check, core, daint, written):
     check("…Cancel: no shell", not shells_of(server) and subtab_labels(user) == ["Jobs"], subtab_labels(user))
     first = await open_shell(user, server, 1)
     check("In slurp: a subtab of this browser's beside the job list, shown", subtab_labels(user) == ["Jobs", "shell on me@daint"]
-          and first.parent_slot.parent.visible, subtab_labels(user))
+          and all(e.visible for e in first.ancestors()), subtab_labels(user))
     check("…the tab's login shell, over the tab's connection (a new channel: command_argv, interactive)",
           daint.connection.asked[:1] == [([], True)], daint.connection.asked)
     ok = await until(lambda: "$ " in text_of(written, first))

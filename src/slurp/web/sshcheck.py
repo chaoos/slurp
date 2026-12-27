@@ -11,6 +11,7 @@ never built here from what a page typed."""
 
 import codecs
 
+from . import termkeys
 from .. import sshform as SF
 from ..shells import Pty
 from .joblist import STYLE_CLASS
@@ -40,7 +41,7 @@ class CheckTerminal:
         from .tabs import cloudflare_note
         cloudflare_note()
       self.status = ui.label("").props('data-testid="ssh-check-status"')
-      self.term = ui.xterm({"cols": SIZE[0], "rows": SIZE[1], "scrollback": 5000}, on_data=self.typed).mark("ssh-check-terminal")
+      self.term = termkeys.terminal({"cols": SIZE[0], "rows": SIZE[1], "scrollback": 5000}, self.typed).mark("ssh-check-terminal")
       with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
         ui.button("Again", on_click=self.again).props("flat no-caps").tooltip(SF.CHECK_AGAIN_TIP)
         ui.button("Close", on_click=self.close, color="primary").props("no-caps").tooltip(SF.web_words(SF.CHECK_CLOSE_TIP))
@@ -61,7 +62,7 @@ class CheckTerminal:
     pty = self.pty = Pty(self.argv, lambda data: self.wrote(pty, data), lambda code: self.ended(pty, code))
     ptys.add(pty)
     pty.start(*SIZE)
-    self.term.run_terminal_method("focus")
+    termkeys.focus(self.term)
     self.show_status()
 
   def wrote(self, pty, data):
@@ -79,6 +80,7 @@ class CheckTerminal:
     with self.client:
       self.term.write(HIDE_CURSOR)
       self.show_status()
+      termkeys.rest(self.term)
 
   def show_status(self):
     pty = self.pty

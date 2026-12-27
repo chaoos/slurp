@@ -655,7 +655,7 @@ you changed here.
 - **Appearance:** the theme of a terminal and the one of the terminal page in a browser (or the same): shown here,
   changed in slurp's terminal; this page keeps the browser's own look. **At the start a tab shows** its overview (the cluster at a
   glance; no subtab open) or its job list.
-- **Shells:** how many lines a shell keeps above its screen (scrolled back with the mouse wheel), and how many
+- **Shells:** how many lines a shell keeps above its screen (scrolled back with the mouse wheel or a finger), and how many
   minutes a shell of the web UI keeps running after its page went (a reload, a closed browser tab), so that the same
   browser tab gets it back (0: it ends with its page).
 - **Copying:** for a terminal and for the terminal page in a browser: when copying cannot be confirmed (no clipboard

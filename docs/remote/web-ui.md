@@ -634,3 +634,13 @@ not the terminal's: **Start again** after it ended, **ⓘ Help** (copying and pa
 itself, **Copy the screen**), ✕ closes it. A shell stays a while after its page goes (a reload of the same browser
 tab gets it back, as it was): *Browser shells* in [Options](#options) (5 minutes; 0: it ends with its page). It ends with its tab,
 its web link, or slurp.
+
+**On a touch screen** (a phone, a tablet) each terminal of the page, also the one of a login or of the check of an SSH
+connection, has a bar with the keys that the screen's keyboard does not have: `Esc`, `Tab`, `^C`, the arrows (held down they
+go on), `|` `/` `-` `~`, and `Ctrl`, which is for the next key: tap it, then `d` (or an arrow: a word further). **Paste**
+pastes the clipboard; where the browser does not let the page read it, a field to paste into opens. **Copy**, in a shell,
+copies its screen, as **Copy the screen** does. A terminal takes the keys when it is tapped, not
+by itself: the keyboard would cover the page. While the keyboard is there, the terminal and its bar have all the room it
+leaves. A finger scrolls the lines above the screen, and in a full-screen program (`less`, `vim`, `htop`) what the mouse
+wheel would. A tab's login keeps its 100 columns, as slurp's terminal shows the same one: its frame scrolls, with the
+line it is at in sight.

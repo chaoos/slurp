@@ -63,6 +63,8 @@ pre-commit run --all-files                       # the lint (ruff) and file chec
     - One test: `python -m pytest tests/e2e/test_ui_arrays.py -k collapse`.
     - The web UI against the lab in NiceGUI's simulated browser (`test_web_smoke.py`: the four smoke scenarios, through
       `slurp/headless.py`, no holder, no browser).
+    - Parts of the web UI's page in a real browser, each on a page of its own, without the lab: the tabs moved with the
+      mouse (`test_web_tabmove.py`), the terminals under a finger (`test_web_termkeys.py`, `termkeys_page.py`).
     - The web UI in a real browser (the other `test_web_*.py`; their scenarios in `web_scenarios.py`,
       `web_login_scenarios.py`, `web_cancel_scenarios.py` and `web_shells_scenarios.py`; the holder and the browser in
       `browserkit.py`; `test_web_real.py`: W in slurp's own processes, the holder a process of its own and the app in

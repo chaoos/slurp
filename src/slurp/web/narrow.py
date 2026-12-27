@@ -73,6 +73,23 @@ html, body { overscroll-behavior-y: none; } /* (pulling down at the top would re
 .q-notification.slurp-toast .q-notification__message { max-height: 30dvh; overflow: hidden; }
 """
 
+# the terminals (web/termkeys.py: their frame, the bar of keys, how they are over the keyboard)
+TERMINALS = """
+/* a shell: from edge to edge, as high as what is over it and its keys leave (--slurp-term-top: web/shells.py). svh: the
+   browser's bars slide away and back, which is no new size for a shell */
+.nicegui-content .slurp-term:has(> .slurp-shell) { width: calc(100% + 20px); margin: 0 -10px; }
+.slurp-shell { height: max(200px, calc(100svh - var(--slurp-term-top, 11rem) - var(--slurp-keys, 0px) - 12px)); }
+/* one that keeps its size (a tab's login): in a frame that scrolls, which has room on the screen with its keys; as wide as
+   its card, which in a dialog is none of its own */
+.slurp-term-fixed { max-width: 100%; max-height: calc(100svh - var(--slurp-keys, 0px) - 60px); overflow: auto; }
+.slurp-term-fixed > .xterm { width: max-content; }
+.slurp-login { padding: 6px 0 0; gap: 6px; }
+.slurp-login > :not(.slurp-term) { padding-left: 10px; padding-right: 10px; }
+.slurp-login > .row > .q-btn { flex-shrink: 0; }
+.q-dialog .q-card .slurp-login { padding: 0; border: 0; box-shadow: none; }
+.q-dialog .slurp-login > :not(.slurp-term) { padding-left: 0; padding-right: 0; }
+"""
+
 # (over Quasar's !important rules: in the layer "theme")
 FRAME_LAYERED = """
 .q-notifications__list { position: relative !important; top: auto !important; bottom: auto !important; align-items: stretch !important; margin: 0; }
@@ -359,7 +376,7 @@ html { scroll-padding-top: var(--slurp-header, 84px); } /* (a heading gone to is
 .slurp-transfer-bar > :is(.slurp-countdown, [data-testid^="help-"]) { margin-left: auto; }
 """
 
-PARTS = [FRAME, TABLES, VIEWS, DIALOGS]
+PARTS = [FRAME, TABLES, VIEWS, DIALOGS, TERMINALS]
 LAYERED = [FRAME_LAYERED, TABLES_LAYERED, DIALOGS_LAYERED]
 
 def css():

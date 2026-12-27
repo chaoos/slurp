@@ -6,7 +6,7 @@ import asyncio
 
 import ui_scenarios as uis
 from ui_scenarios import check, until
-from browserkit import BrowserThread, HolderThread
+from browserkit import PHONE, BrowserThread, HolderThread
 from web_scenarios import open_page, shows, to_job_list
 from slurp.state import ClusterSession
 from slurp.ui.screens.links import LinkSetupScreen
@@ -51,7 +51,11 @@ async def t_web_login_and_views(app, pilot):
     check("…the TUI keeps showing its own tab, not this login (a browser's Connect does not take its pane)",
           app.cluster is tui_tab and app.shell is not lab2.login_terminal, (app.cluster.name, app.shell))
     focused = await browser.run(lambda: page.evaluate("() => !!document.activeElement && !!document.activeElement.closest('.xterm')"))
-    check("…its terminal has the focus at once: the passphrase is typed without a click into it", focused)
+    if PHONE:
+      check("…on a phone its terminal does not take the focus by itself (the keyboard would cover the page): by a tap", not focused)
+      await browser.run(lambda: page.locator(".xterm").filter(visible=True).first.tap())
+    else:
+      check("…its terminal has the focus at once: the passphrase is typed without a click into it", focused)
     async def type_passphrase():
       await page.keyboard.type("pw123")
       await page.keyboard.press("Enter")

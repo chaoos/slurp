@@ -6,6 +6,7 @@ shells, with the connection of that cluster's tab), in a dialog that only its bu
 
 import codecs
 
+from . import termkeys
 from .. import transferview as TV
 from ..shells import Pty, shell_argv
 from .joblist import STYLE_CLASS
@@ -40,7 +41,7 @@ class LoginTerminal:
         from .endpoint_forms import cloudflare_note
         cloudflare_note()
       self.status = ui.label("").props('data-testid="login-status"')
-      self.term = ui.xterm({"cols": SIZE[0], "rows": SIZE[1], "scrollback": 1000}, on_data=self.typed).mark("transfer-login")
+      self.term = termkeys.terminal({"cols": SIZE[0], "rows": SIZE[1], "scrollback": 1000}, self.typed).mark("transfer-login")
       with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
         ui.button("Again", on_click=self.again).props("flat no-caps").tooltip(AGAIN_TIP)
         with ui.button("Close", on_click=self.close, color="primary").props("no-caps"):
@@ -63,7 +64,7 @@ class LoginTerminal:
     pty = self.pty = Pty(self.argv, lambda data: self.wrote(pty, data), lambda code: self.ended(pty, code))
     ptys.add(pty)
     pty.start(*SIZE)
-    self.term.run_terminal_method("focus")
+    termkeys.focus(self.term)
     self.show_status()
 
   def wrote(self, pty, data):
@@ -80,6 +81,7 @@ class LoginTerminal:
       return
     with self.client:
       self.show_status()
+      termkeys.rest(self.term)
     if code == 0 and self.closing is None: # (open: back to where it was asked, after a moment to see it)
       import asyncio
       self.closing = asyncio.get_running_loop().call_later(CLOSES_AFTER, self.finish, True)

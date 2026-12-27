@@ -6,21 +6,12 @@ the login's screen in the app answers those already (a second answer would reach
 
 import codecs
 import re
+
+from . import termkeys
 from .busy import busy_click
 
 # xterm.js's answers: device attributes (\e[?…c, \e[>…c), the cursor position (\e[r;cR), colours (OSC 10/11 rgb:…)
 ANSWERS = re.compile(r"\x1b\[[?>][\d;]*c|\x1b\[\d+;\d+R|\x1b\]\d+;rgb:[0-9a-fA-F/]+(?:\x07|\x1b\\)")
-
-# (focused once it is shown: its card may become visible in the same update; a few frames, until xterm.js is there)
-FOCUS = """(() => {
-  let tries = 0;
-  const go = () => {
-    const c = getElement(ID), t = c && c.terminal, el = document.getElementById("ng-ID");
-    if (t && el && el.offsetParent !== null) { t.focus(); return; }
-    if (++tries < 60) requestAnimationFrame(go);
-  };
-  go();
-})()"""
 
 
 class LoginView:
@@ -37,7 +28,7 @@ class LoginView:
     self.done, self.code = False, None
     self.over = False    # end() was called: it shows nothing more
     self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
-    with ui.card().classes("w-full q-pa-sm") as self.card:
+    with ui.card().classes("w-full q-pa-sm slurp-login") as self.card:
       with ui.row().classes("items-center w-full no-wrap"):
         self.title = ui.label("").classes("font-bold")
         self.state = ui.label("").classes("text-grey-7")
@@ -48,7 +39,8 @@ class LoginView:
       from .tabs import cloudflare_note # (a passphrase, a password, a one-time code is typed below: decision L1.10 of M5)
       self.note = cloudflare_note()
       self.note.visible = False
-      self.term = ui.xterm({"cols": 100, "rows": 30, "scrollback": 1000}, on_data=self.typed)
+      # (never resized, it is the terminal's too: on a phone it is in a frame that scrolls, what it asks in sight)
+      self.term = termkeys.terminal({"cols": 100, "rows": 30, "scrollback": 1000}, self.typed).classes("slurp-term-fixed")
     self.unsubscribe = hub.subscribe(client, uid, "login", self.login_event)
     # (its page gone: the app no longer sends it the login's output; until end(), which says so itself)
     self.forget = when_gone(client, lambda: background_tasks.create(self.core.login_unview(self.sink), name="login view gone"))
@@ -134,8 +126,8 @@ class LoginView:
 
   def focus(self):
     """The keys go to the login at once (its passphrase, its code), without a click into it: once the browser shows it
-    (its card was just made visible)"""
-    self.client.run_javascript(FOCUS.replace("ID", str(self.term.id)))
+    (its card was just made visible); on a touch screen by a tap"""
+    termkeys.focus(self.term)
     if self.on_change is not None:
       self.on_change()
 

@@ -18,7 +18,7 @@ import itertools
 import re
 import time
 
-from . import theme
+from . import termkeys, theme
 from ..config import web_shell_seconds
 from ..shells import TERMINAL_HELP_KIND, Pty, closes_when_ended, node_shell, numbered, scrollback_lines, shell_argv, shell_kind, shell_place, tab_shell
 from .joblist import STYLE_CLASS
@@ -36,7 +36,6 @@ SIZE_WAIT = 5.0           # seconds a new shell waits for its terminal's size in
 CLAIM_WAIT = 5.0          # seconds a page waits for the page before it of the same browser tab to go (a reload over a
                           # relay: the old page's socket may close only after the new one's opened)
 TAB_CHECK = 2.0           # seconds between the checks that the tabs of the shells are still there
-HEIGHT = "calc(100vh - 12rem)" # the terminal's height: what the page leaves it (it is fitted to its place)
 QUESTIONS = itertools.count(1)
 
 # the terminal's private modes a replay sets first (the output that set them may be cut off): the alternate screens
@@ -134,6 +133,7 @@ class Shell:
       self.owner.close(self)
     elif self.view is not None:
       self.view.show_state()
+      termkeys.rest(self.view.term)
 
   def resize(self, cols, rows):
     size = Pty.bounded(cols, rows)
@@ -424,14 +424,16 @@ class ShellView:
       self.box = ui.column().classes("w-full gap-1")
     with self.box:
       with ui.row().classes("items-center w-full no-wrap gap-2"):
-        self.status = ui.label("")
+        with ui.element("div"): # (one text; on a phone without the second part, which is about a mouse and a browser's keys)
+          self.status = ui.label("").style("display: inline")
+          self.how = ui.label("").style("display: inline")
         ui.space()
         self.again = ui.button("Start again", icon=theme.icon("restart"), on_click=self.start_again).props("no-caps dense")
         ui.button("Help", icon=theme.icon("about"), on_click=self.help).props('no-caps dense flat data-testid="help-TerminalScreen"') \
           .tooltip("copy, paste, keys, closing") # (the ? of a shell: its own help, as the terminal's ? of a shell)
       # (all its handlers now: one added after the page has the terminal makes the page draw it anew, empty)
-      self.term = ui.xterm({"scrollback": scrollback_lines()}, on_data=self.typed, on_resize=self.resized) \
-        .classes("w-full").style(f"height: {HEIGHT}").props('data-testid="shell"').mark("shell")
+      self.term = termkeys.terminal({"scrollback": scrollback_lines()}, self.typed, copy=(COPY_SCREEN, self.bar_copied), on_resize=self.resized) \
+        .classes("w-full slurp-shell").props('data-testid="shell"').mark("shell")
       self.term.on("binary", self.typed_binary)
     panel.views[self.name] = (self.tab, self.box, self)
     self.show_state()
@@ -446,10 +448,12 @@ class ShellView:
     if shell.done:
       text = f"{shell.title} · ended (exit code {shell.code}) · Start again: a new one · ✕ of the subtab: close"
     else:
-      text = (f"{shell.title} · the keys go to the shell, but the browser's own (Ctrl+W closes the browser tab) · ✕ of "
-              "the subtab closes it · ⓘ: copy, paste")
+      text = shell.title
+    self.how.text = "" if shell.done else (" · the keys go to the shell, but the browser's own (Ctrl+W closes the browser tab) · ✕ of the subtab "
+                                           "closes it · ⓘ: copy, paste")
     self.status.text = text
     self.status.classes(replace=STYLE_CLASS["yellow" if shell.done else "bold"])
+    self.how.classes(replace=STYLE_CLASS["bold"] + " slurp-wide")
     self.again.visible = shell.done
     if self.tab.label != self.label():
       self.tab.label = self.label()
@@ -629,8 +633,7 @@ class ShellView:
     if not dialog.is_deleted:
       dialog.delete()
     if by_hand is not None and not self.box.is_deleted: # (after the help's dialog is gone: not in it)
-      text_dialog("Copy the screen of the terminal", by_hand, "your browser did not let slurp copy it: select it here and copy it",
-                  self.box)
+      self.copy_by_hand(by_hand)
 
   def screen_copied(self, e, dialog):
     """Copy the screen: the browser copied it, or the screen is empty, or it could not (the text to copy by hand)"""
@@ -646,26 +649,45 @@ class ShellView:
     failed = result == "failed" and isinstance(args.get("text"), str)
     dialog.submit(args["text"] if failed else None) # (help shows it, once its dialog is gone)
 
+  def bar_copied(self, result):
+    """Copy of the terminal's own keys (web/termkeys.py), as Copy the screen of its help"""
+    if result.get("result") == "failed" and isinstance(result.get("text"), str):
+      self.copy_by_hand(result["text"])
+    elif result.get("result") in ("copied", "empty"):
+      toast(*(("copied the screen of the terminal",) if result["result"] == "copied" else ("the screen is empty", "warning")))
+
+  def copy_by_hand(self, text):
+    text_dialog("Copy the screen of the terminal", text, "your browser did not let slurp copy it: select it here and copy it", self.box)
+
 # (run in the page) the terminal fitted whenever its place changes size (its subtab or tab shown: after xterm.js
-# measured its font, which it does when it comes into view), focused when it comes into view; SIZE: its size now
+# measured its font, which it does when it comes into view), focused when it comes into view (not on a touch screen);
+# where it begins on the page is said to the stylesheet (on a phone its height follows from that: web/narrow.py), but
+# not while it is over the keyboard; SIZE: its size now
 WATCH = """(() => {
   const c = getElement(ID);
   if (!c || !c.terminal) return null;
   const shells = window.slurpShells = window.slurpShells || {};
   if (!shells[ID]) {
     let shown = false;
+    const frame = c.$el.parentElement;
+    const fit = c.terminal.slurpFit = () => {
+      if (getComputedStyle(frame).position !== "fixed")
+        frame.style.setProperty("--slurp-term-top", Math.round(c.$el.getBoundingClientRect().top + window.scrollY) + "px");
+      window.slurpKeys.dress(c);
+      try { c.fit(); } catch (e) {}
+    };
     const watch = new ResizeObserver(() => {
       const visible = c.$el.offsetWidth > 0 && c.$el.offsetHeight > 0;
-      if (visible) requestAnimationFrame(() => { try { c.fit(); } catch (e) {} });
-      if (visible && !shown) c.terminal.focus();
+      if (visible) requestAnimationFrame(fit);
+      if (visible && !shown) window.slurpKeys.focus(ID);
       shown = visible;
     });
     watch.observe(c.$el);
-    shells[ID] = {terminal: c.terminal, watch: watch};
+    shells[ID] = {terminal: c.terminal, watch: watch, fit: fit};
   }
   SIZE
 })()"""
-SIZE = "try { c.fit(); } catch (e) {} return [c.terminal.cols, c.terminal.rows]; /* slurp: the size of a shell */"
+SIZE = "shells[ID].fit(); return [c.terminal.cols, c.terminal.rows]; /* slurp: the size of a shell */"
 GONE = """(() => {
   const s = (window.slurpShells || {})[ID];
   if (s) { s.watch.disconnect(); s.terminal.dispose(); delete window.slurpShells[ID]; }
@@ -716,6 +738,11 @@ full-screen programs (less, vim, htop) the wheel sends arrow keys to them instea
 | All keys | go to the program in the terminal, including `Ctrl+C`, `Ctrl+D`, `Ctrl+Z`, `Ctrl+P`, `Esc`; not those your browser keeps for itself: `Ctrl+W` closes the browser tab, `Ctrl+T` opens one |
 | `Shift+PgUp` / `Shift+PgDn` | scroll the history (not sent to the program) |
 | `Ctrl+D` or `exit` | ends the shell and closes its subtab; one whose ssh lost the connection, or that failed at once, stays to read why, and **Start again** starts a new one |
+
+## On a phone or tablet
+
+Tap the terminal for the keyboard. The keys under it: Esc, Tab, Ctrl (for the next key), the arrows. A finger scrolls the
+history. Copy copies the screen, Paste pastes.
 """
 
 HELP_CLOSE = """
