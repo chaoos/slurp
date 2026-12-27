@@ -816,6 +816,7 @@ one SSH connection each, with its jump hosts and keys from your `~/.ssh/config`)
   browser…**) to your own computer; the links' words at the right of the header list them.
 - **Sessions**: slurp keeps running in the background (like tmux); `slurp` again attaches to it, from another
   terminal or a browser: this page is one of its views. It is quit in slurp's terminal, not in a browser.
-- **Help**: the **?** of each view explains that view; this page (**ⓘ** in the header) is about slurp in general.
-  **☰ Menu** at the left of the header has what slurp does for the tab, and **Options**, the settings.
+- **Help**: the **?** of each view explains that view; this page (**ⓘ** in the header, on a phone
+  **About slurp** in ☰ Menu) is about slurp in general. **☰ Menu** at the left of the header has what slurp does for the
+  tab, and **Options**, the settings.
 """
