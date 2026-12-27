@@ -20,11 +20,12 @@ version may need the helper of the same version).
     - Copy works on an iPhone (Safari lets a page write to the clipboard only during the tap), and a Globus folder of a
       transfer opens there.
 - **The web UI: a page that was away** (a locked phone, a computer that slept, a network that changed) goes on where it was
-  for 5 minutes, with its subtabs, unsaved edits and forms; it was 15 seconds. It connects at once when it is looked at,
-  asks the clusters nothing while it is away, and comes back by itself after slurp was quit and started again with the
-  same link. The end of its web link still ends it at once. The time a browser's shells are kept (Options: *Browser
-  shells*) counts from the lost connection now, and 0 means 15 seconds. See
-  [A page that was away](remote/web-ui.md#a-page-that-was-away).
+  for 5 minutes, with its subtabs, unsaved edits and forms; it was 15 seconds. After that it is loaded anew, but edits of a
+  script that are not saved are shown first, to copy (the browser asked whether to leave the page, again and again, and the
+  page was dimmed for good). It connects at once when it is looked at, asks the clusters nothing while it is away, and
+  comes back by itself after slurp was quit and started again with the same link. The end of its web link still ends it at
+  once. The time a browser's shells are kept (Options: *Browser shells*) counts from the lost connection now, and 0 means
+  15 seconds. See [A page that was away](remote/web-ui.md#a-page-that-was-away).
 - **The web UI**, for every browser:
     - A view opens at its top and comes back where it was left (a job was opened where the view before it was scrolled to).
     - A script edited over a slow connection stays as you typed it: letters were lost or went to the wrong place while its

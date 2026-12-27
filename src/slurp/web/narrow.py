@@ -72,7 +72,9 @@ html, body { overscroll-behavior-y: none; } /* (pulling down at the top would re
 .q-notification.slurp-toast { overflow-wrap: anywhere; pointer-events: none; }
 .q-notification.slurp-toast .q-notification__message { max-height: 30dvh; overflow: hidden; }
 #slurp-down { top: 9px; bottom: auto; } /* (slurp not reachable: over the header, which says it is) */
-#slurp-ended button { min-height: 44px; } /* ("Session ended.": Restart) */
+#slurp-ended button, #slurp-gone button { min-height: 44px; } /* ("Session ended.": Restart; slurp not reachable: Reload, Copy) */
+#slurp-gone { padding: 16px; }
+#slurp-gone textarea { font-size: 16px; }
 """
 
 # the terminals (web/termkeys.py: their frame, the bar of keys, how they are over the keyboard)

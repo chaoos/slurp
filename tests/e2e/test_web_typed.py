@@ -213,6 +213,49 @@ def test_a_field_typed_as_the_network_went(way, check, tmp_path):
   way(typed, {"SILENT = 20000": "SILENT = 3000"})
 
 
+
+@pytest.mark.parametrize("ticket", ["ended", "live"]) # (slurp was started again; another tab of this browser is open)
+def test_a_page_that_slurp_gave_up_shows_what_was_not_saved(way, check, script, ticket):
+  """It was away for more than five minutes: such a page is loaded anew, but not with the edits in it. The browser asked
+  whether to leave it, and again with each try, on a page that was dimmed for good; an iPhone's does not even ask"""
+  async def given_up(w):
+    from nicegui import Client
+    e = await Editing(w, script).open()
+    asked = []
+    async def stay(dialog):
+      asked.append(dialog.type)
+      await dialog.dismiss()
+    await w.browser.on(e.page, "dialog", lambda dialog: asyncio.ensure_future(stay(dialog)))
+    await e.at_end_of(APP)
+    await e.type(" --an-hour-of-work")
+    await w.until("window.slurpUnsaved && window.slurpUnsaved.size")
+    await w.js("hide(true)")
+    w.road.set("closed")
+    await w.until("!window.socket.connected")
+    await on_web(lambda: Client.instances[e.view.client.id].delete())
+    if ticket == "ended":
+      w.front.holder.web_ui_tickets.clear()
+    w.road.set("open")
+    await w.js("hide(false)")
+    text = e.page.locator("#slurp-gone textarea")
+    check("back: the page says that it has ended", await w.shows("This page has ended", 10), await w.js("document.body.innerText"))
+    check("…and shows the script as it was edited, by its path", "a.h5 --an-hour-of-work\n" in await w.browser.run(text.input_value) and await w.shows(str(script)))
+    await w.picture(f"edits-of-a-page-given-up-{ticket}")
+    await asyncio.sleep(3)
+    check("the browser asked nothing, nothing is loaded", not asked and await w.same(), asked)
+    button = lambda name: e.page.locator("#slurp-gone").get_by_role("button", name=name)
+    await w.browser.run(button("Reload").click)
+    await asyncio.sleep(1)
+    check("Reload before they were copied: the browser asks", asked == ["beforeunload"] and await w.same(), asked)
+    await w.browser.run(button("Copy").click)
+    check("Copy: all of it", await w.shows("Copied") and await w.js("""(() => { const t = document.querySelector('#slurp-gone textarea');
+      return document.activeElement === t && t.selectionStart === 0 && t.selectionEnd === t.value.length; })()"""))
+    await w.browser.run(button("Reload").click)
+    check("Reload after that: loaded anew, without a question", await w.until("window.mark === undefined && window.socket && window.socket.connected", 15)
+          and len(asked) == 1, asked)
+  way(given_up)
+
+
 # ---- what does something while slurp is not reachable: not done, also not later
 async def not_reachable(w):
   """The way is cut, and the page says so"""

@@ -237,6 +237,11 @@ body.slurp-down #popup { display: none; } /* (NiceGUI's own "Connection lost": t
   gap: 12px; text-align: center; }
 #slurp-gone button { font: inherit; padding: 8px 20px; cursor: pointer; color: inherit; background: var(--s-panel);
   border: 1px solid var(--s-muted); border-radius: 6px; }
+/* …for good, with edits that are not saved: each script's text, to copy */
+#slurp-gone:has(textarea) { justify-content: flex-start; overflow-y: auto; }
+#slurp-gone:has(textarea) p { margin: 0; flex: none; max-width: 100%; overflow-wrap: anywhere; }
+#slurp-gone textarea { flex: 1 0 9em; width: min(100%, 110ch); resize: none; padding: 8px; font: 14px/1.5 monospace;
+  color: inherit; background: var(--s-panel); border: 1px solid var(--s-line); border-radius: 6px; }
 @keyframes slurp-pulse { from { opacity: .4; } to { opacity: 1; } }
 """
 

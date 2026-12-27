@@ -52,9 +52,9 @@ link (made, extended, a new password, revoked) go to the terminal and to every b
 
 A page loses its connection to slurp when its computer sleeps, the network changes, or a phone is locked or shows
 another app. Back within 5 minutes it goes on where it was, with what was typed as the connection went. Later it is
-loaded anew, by itself, as by a reload: slurp's tabs are there, but not the subtabs opened in it, a script's edits that
-were not saved, and what was typed in forms; nor its shells, unless *Browser shells* in [Options](#options) keeps them
-for longer.
+loaded anew, by itself, as by a reload: slurp's tabs are there, but not the subtabs opened in it, nor what was typed in
+forms, nor its shells, unless *Browser shells* in [Options](#options) keeps them for longer. With edits of a script that
+are not saved it is not loaded anew: it shows them, each with **Copy**, and **Reload**.
 
 While slurp does not answer, the page is dimmed and says so (*slurp not reachable · reconnecting…*). It takes no taps
 and no clicks then, and what is typed into a shell is not done later either. Looked at again it connects at once. After

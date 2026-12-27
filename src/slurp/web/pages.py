@@ -15,6 +15,7 @@ from ..links.phones import phone_id
 # command without the first, which was lost as the connection went). Only what is in a field goes along, and a terminal's size
 DOWN = "slurp not reachable · reconnecting…"
 BACK = "slurp is reachable again"
+STAYS = "This page has ended, with edits that are not saved. Copy them, then reload." # (over their texts, each with Copy)
 
 # A page that loses slurp without being told (its link's address went away, e.g. a Cloudflare tunnel replaced, or its
 # connection is down for long) says so after a minute, instead of staying under NiceGUI's "Connection lost. Trying to
@@ -35,32 +36,39 @@ BACK = "slurp is reachable again"
 #   one of them lost, all after it goes to the wrong place, into the file too. So each field and editor that said something since the
 #   ping before slurp's last one says what is in it now, as its connection goes: socket.io keeps that for the next one, before what is
 #   typed after it. An editor says it as one change that puts the whole text in place of what slurp has (sections, inserted);
-# - NiceGUI asks the page's address once whether the page is still there (NiceGUI-Check), and not again until it was
-#   connected. Asked in the first moment of a drop the answer is yes (204); so this script goes on asking;
+# - when a try fails NiceGUI asks the page's address once whether the page is still there (NiceGUI-Check), and not again until
+#   it was connected. Asked in the first moment of a drop the answer is yes (204); so this script goes on asking. And it loads
+#   the page anew when it is not: with edits that are not saved the browser asked first, and again with each try, on a page
+#   that was dimmed for good (an iPhone's does not ask: they were gone). So its "connect_error" is taken over: what is not
+#   saved is shown instead, to copy (another subtab, where it may be, cannot be opened without slurp);
 # - sessionStorage.__nicegui_tab_closed: whether the page of this browser tab was closed: then the next one is its
 #   reload, and has its shells (web/shells.py). NiceGUI says so in beforeunload, which iOS does not always send, and no
 #   phone when it throws away a page that is not shown.
 GONE_SCRIPT = """<script>
 (function () {
-  var DOWN = %s, BACK = %s, SILENT = 20000, LOOK = 15000;
+  var DOWN = %s, BACK = %s, STAYS = %s, SILENT = 20000, LOOK = 15000;
   var known = null, seen = 0, tried = 0, looked = 0; // the socket; the last ping of slurp, try to connect, look at the address
   var since = null, back = false, ticked = Date.now(); // down in view since then; the page has just come back; the last tick
-  var leaving = false; // it is loaded anew (once: the browser may have asked about unsaved edits, and the answer was to stay)
-  function notice(text, again) {
+  var leaving = false, stays = false; // it is loaded anew (once: that may take long); slurp has it no more, its edits are shown
+  var asked = false; // the page's address, since the connection went
+  function part(box, kind, text, clicked) {
+    var e = document.createElement(kind); e.textContent = text; box.appendChild(e);
+    if (clicked) e.onclick = clicked;
+    return e;
+  }
+  function notice(text) {
     var box = document.getElementById("slurp-gone");
     if (!box) {
       box = document.createElement("div"); box.id = "slurp-gone";
-      var p = document.createElement("p"); p.id = "slurp-gone-text"; box.appendChild(p);
-      if (again) {
-        var b = document.createElement("button"); b.textContent = "Reload"; b.onclick = function () { location.reload(); };
-        box.appendChild(b);
-      }
+      part(box, "p", text).id = "slurp-gone-text";
+      part(box, "button", "Reload", function () { location.reload(); });
       document.body.appendChild(box);
     }
     document.getElementById("slurp-gone-text").textContent = text;
+    return box;
   }
   if (!navigator.cookieEnabled) {
-    notice("This page needs cookies for its address (a ticket of this browser): allow them, then reload.", true);
+    notice("This page needs cookies for its address (a ticket of this browser): allow them, then reload.");
     return;
   }
   var pill = document.createElement("div"); pill.id = "slurp-down"; pill.textContent = DOWN;
@@ -74,8 +82,13 @@ GONE_SCRIPT = """<script>
       s.io.timeout(false);
       s.io.on("ping", function () { seen = Date.now(); before = said; said = new Set(); });
       s.io.on("reconnect_attempt", function () { tried = Date.now(); });
-      s.on("connect", function () { seen = Date.now(); leaving = false; setTimeout(again, 1000); }); // (what slurp put into one meanwhile is there)
+      s.on("connect", function () { seen = Date.now(); asked = leaving = false; setTimeout(again, 1000); }); // (what slurp put into one meanwhile is there)
       s.on("disconnect", again);
+      s.off("connect_error"); // (NiceGUI's)
+      s.on("connect_error", function (e) {
+        if (e.message === "Implicit handshake failed") gone(); // (slurp is there and lets this browser in, without this page)
+        else if (!asked) look();
+      });
       var emit = s.emit;
       s.emit = function (kind, data) {
         if (kind === "event") {
@@ -105,19 +118,39 @@ GONE_SCRIPT = """<script>
     tried = Date.now();
     s.disconnect(); s.connect();
   }
-  function look() { // is the page still there? No (its ticket ended, slurp was started again): loaded anew, by its address
-    if (leaving) return;
-    looked = Date.now();
+  function look() { // is the page still there? (its ticket may have ended, slurp was started again)
+    if (leaving || stays) return;
+    looked = Date.now(); asked = true;
     fetch(location.href, {headers: {"NiceGUI-Check": "connect_error"}, redirect: "manual", cache: "no-store"}).then(function (r) {
+      if (r.status >= 500) asked = false;
       if (!window.slurpEnded && window.socket && window.socket.connected) return;
-      if (r.type === "opaqueredirect" || (!window.slurpEnded && (r.status === 401 || r.status === 403))) {
-        leaving = true; location.reload();
-      }
-    }).catch(function () {});
+      if (r.type === "opaqueredirect" || (!window.slurpEnded && (r.status === 401 || r.status === 403))) gone();
+    }).catch(function () { asked = false; });
+  }
+  function gone() { // it is not: loaded anew, by its address
+    if (leaving || stays) return;
+    if (!window.slurpEnded && window.slurpUnsaved && window.slurpUnsaved.size) stay();
+    else { leaving = true; location.reload(); }
+  }
+  function stay() {
+    stays = true; window.socket.disconnect();
+    document.body.classList.remove("slurp-down");
+    var box = notice(STAYS), reload = box.lastChild;
+    window.slurpUnsaved.forEach(function (script, key) {
+      var c = getElement(script.id);
+      if (!c || !c.editor) return;
+      part(box, "p", script.path);
+      var text = part(box, "textarea", c.editor.state.doc.toString()); text.readOnly = true;
+      var copy = part(box, "button", "Copy", function () {
+        text.select();
+        if (document.execCommand("copy")) { copy.textContent = "Copied"; window.slurpUnsaved.delete(key); } // (asked about no more)
+      });
+    });
+    box.appendChild(reload);
   }
   function come() { // in view again, awake, or there is a network
     var s = socket(), now = ticked = Date.now();
-    if (hidden()) return;
+    if (hidden() || stays) return;
     since = null;
     if (window.slurpEnded) { look(); return; } // (it was told; what opens again, e.g. a phone let in, opens again)
     if (!s || (s.connected && now - seen < SILENT)) return;
@@ -136,6 +169,7 @@ GONE_SCRIPT = """<script>
     if (Date.now() - ticked > 10000 && !hidden()) come(); // (the computer slept, this page in view)
     var s = socket(), now = ticked = Date.now(), box = document.getElementById("slurp-gone"), body = document.body;
     if (window.slurpEnded) { body.classList.remove("slurp-down"); return; } // (it was told: "Session ended.")
+    if (stays) return;
     if (!s || s.connected) {
       if (body.classList.contains("slurp-down") && !hidden() && !(back && since !== null && now - since < 5000) && window.Quasar) {
         Quasar.Notify.create({message: BACK, position: "bottom-right", icon: "check_circle", timeout: 4000,
@@ -149,11 +183,11 @@ GONE_SCRIPT = """<script>
     if (now - tried > SILENT) connect(s);
     if (now - since > 5000 && now - looked > LOOK) look();
     if (now - since > 60000) {
-      notice(window.slurpGone || "slurp is not reachable from here: its link ended or has a new address, or the connection is down.", true);
+      notice(window.slurpGone || "slurp is not reachable from here: its link ended or has a new address, or the connection is down.");
     }
   }, 1000);
 })();
-</script>""" % (json.dumps(DOWN), json.dumps(BACK))
+</script>""" % (json.dumps(DOWN), json.dumps(BACK), json.dumps(STAYS))
 
 # A phone that is signed in needs nothing but slurp itself to open it again (its key). So a page of it that was told "Session
 # ended.", as slurp was quit, says that it waits, asks for slurp as long as it is looked at, and loads itself anew then. It asks

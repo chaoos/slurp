@@ -8,6 +8,7 @@ tab); a change of the file is seen by itself and checked again.
 Unsaved edits: Done, Reload and closing the subtab ask first, as the TUI's Esc, Reload and closing do; leaving the page
 (a reload, closing the browser's tab) asks the browser's own question, as quitting the TUI asks."""
 
+import json
 import os
 import shlex
 
@@ -25,11 +26,12 @@ from .toast import toast
 from .busy import busy_click
 
 STATUS = "q-px-xs"
-# (the browser asks before a page with unsaved edits goes: a reload, closing its tab; its own words)
-UNSAVED_JS = """(() => { const u = window.slurpUnsaved = window.slurpUnsaved || new Set();
+# (the browser asks before a page with unsaved edits goes: a reload, closing its tab; its own words. Which they are: a page
+# that slurp has given up shows them, web/pages.py)
+UNSAVED_JS = """(() => { const u = window.slurpUnsaved = window.slurpUnsaved || new Map();
   if (!window.slurpUnsavedAsks) { window.slurpUnsavedAsks = true;
     window.addEventListener('beforeunload', (e) => { if (u.size) { e.preventDefault(); e.returnValue = ''; } }); }
-  if (%s) u.add(%s); else u.delete(%s); })()"""
+  if (%s) u.set(%s, %s); else u.delete(%s); })()"""
 
 
 async def confirm(title, message, label, color="negative"):
@@ -394,7 +396,7 @@ class ScriptView:
     if unsaved != self.unsaved_said:
       self.unsaved_said = unsaved
       key = repr(str(id(self)))
-      ui.run_javascript(UNSAVED_JS % ("true" if unsaved else "false", key, key))
+      ui.run_javascript(UNSAVED_JS % ("true" if unsaved else "false", key, json.dumps({"id": self.editor.id, "path": self.path}), key))
 
   async def save(self):
     """Save: the edited text into the file (asking first if something else changed it meanwhile), then the full check"""
