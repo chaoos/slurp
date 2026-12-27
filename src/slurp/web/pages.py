@@ -36,7 +36,8 @@ STAYS = "This page has ended, with edits that are not saved. Copy them, then rel
 #   died unnoticed (18 s at most) never arrives. An editor even says only what changes, by its place in the text (codemirror.js): with
 #   one of them lost, all after it goes to the wrong place, into the file too. So each field and editor that said something since the
 #   ping before slurp's last one says what is in it now, as its connection goes: socket.io keeps that for the next one, before what is
-#   typed after it. An editor says it as one change that puts the whole text in place of what slurp has (sections, inserted);
+#   typed after it. An editor says it as one change that puts the whole text in place of what slurp has (sections, inserted), a
+#   terminal its size (a phone turned in a tunnel);
 # - when a try fails NiceGUI asks the page's address once whether the page is still there (NiceGUI-Check), and not again until
 #   it was connected. Asked in the first moment of a drop the answer is yes (204); so this script goes on asking. And it loads
 #   the page anew when it is not: with edits that are not saved the browser asked first, and again with each try, on a page
@@ -109,10 +110,11 @@ GONE_SCRIPT = """<script>
   }
   var said = new Set(), before = new Set(); // the elements that said something to slurp since its last ping, and between the two before
   function again() { new Set([...before, ...said]).forEach(say); }
-  function say(id) { // what is in a field, in an editor
+  function say(id) { // what is in a field, in an editor; how big a terminal is
     var c = getElement(id), doc = c && c.editor && c.editor.state.doc;
     if (doc) c.$emit("update:value", {sections: [0, doc.length], inserted: [doc.toJSON()]});
     else if (c && c.inputValue !== undefined) c.$emit("update:value", c.inputValue);
+    else if (c && c.terminal) c.$emit("resize", {cols: c.terminal.cols, rows: c.terminal.rows});
   }
   window.slurpSay = say;
   var early = setInterval(function () { if (socket()) clearInterval(early); }, 100); // (what is said from the start on)
