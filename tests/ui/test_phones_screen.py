@@ -241,6 +241,14 @@ def test_in_the_app(check, monkeypatch):
       await pilot.press("question_mark")
       await pilot.pause(0.3)
       check("the ? key, though the field for the number has the keyboard", field.id == "ph-number" and isinstance(app.screen, ViewHelpScreen), app.screen)
+      await pilot.press("escape")
+      await pilot.pause(0.2)
+      await pilot.click(".help-corner")
+      await pilot.pause(0.3)
+      asked = isinstance(app.screen, ViewHelpScreen)
+      await pilot.press("escape")
+      await pilot.pause(0.2)
+      check("a click on the ?: the help, and then the field has the keyboard as before", asked and app.focused is field, (asked, app.focused))
   asyncio.run(main())
 
 

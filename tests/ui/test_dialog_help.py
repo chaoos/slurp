@@ -1,10 +1,10 @@
-"""The ? of a dialog (ui/screens/help.py: add_help_button): its key, also where a field for a number has the keyboard"""
+"""The ? of a dialog (ui/screens/help.py: add_help_button): its key, also where a field for a number has the keyboard, and a click on it"""
 import asyncio
 
 from textual.widgets import TextArea
 
 
-def test_the_key(check):
+def test_the_key_and_the_click(check):
   from slurp.ui.app import Slurp
   from slurp.ui.screens.dialogs import RunArrayScreen
   from slurp.ui.screens.help import ViewHelpScreen
@@ -25,6 +25,8 @@ def test_the_key(check):
       check("(the window opens with the keyboard in a field for a number)", field.id == "array-start" and field.type == "integer", field)
       await pilot.press("question_mark")
       await explained("the ? key there opens the help")
+      await pilot.click(".help-corner")
+      await explained("a click on the ?: too, and the field keeps the keyboard")
       command = dialog.query_one("#array-command", TextArea).focus()
       before = command.text
       await pilot.press("question_mark")

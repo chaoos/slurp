@@ -55,7 +55,8 @@ version may need the helper of the same version).
       stranger's goes first. Strangers leave nothing in the log any more, and it has an end: at 5 MB it becomes
       `holder.log.1`, in place of the one before. Nor can they fill the memory (80 connections with large requests took
       1.5 GB in 3 seconds).
-- The `?` key opens the help of a dialog too, as its **?** does (it did nothing there).
+- The `?` key opens the help of a dialog too, as its **?** does (it did nothing there). A click on the **?** leaves the
+  keyboard to the field one types in.
 - **Long job lists** (thousands of jobs, big arrays) load much faster and ask far less of Slurm:
     - The batch scripts are no longer loaded with the list (one `scontrol` for each queued job). Those of your own jobs
       are fetched when their row is in sight, once per array, and kept. Until then a queued job shows its `sbatch` line
