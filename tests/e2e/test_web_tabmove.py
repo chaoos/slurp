@@ -91,3 +91,23 @@ def test_tabs_move_with_the_mouse(served, page, check):
   page.wait_for_timeout(400)
   check("Esc while dragged: it stays where it was, no mark left", order(page) == was and page.locator(".slurp-dragging, .slurp-drop-before, .slurp-drop-after").count() == 0,
         order(page))
+
+
+def test_a_drag_without_a_click(served, page, check):
+  """A drag whose end brings no click (the pointer let go elsewhere, the tab redrawn under it) costs the next click nothing"""
+  page.goto(served)
+  page.wait_for_function("document.querySelector('#order').textContent.length > 0")
+  start = order(page)
+  page.evaluate("""() => {
+    const [a, b] = ["alpha", "gamma"].map((name) => [...document.querySelectorAll(".q-tab")].find((t) => t.textContent.includes(name)));
+    const at = (e) => { const r = e.getBoundingClientRect(); return {clientX: r.left + r.width * .8, clientY: r.top + 10}; };
+    const send = (kind, target, more) => target.dispatchEvent(new PointerEvent(kind, {bubbles: true, cancelable: true, pointerType: "mouse", button: 0, ...more}));
+    send("pointerdown", a, {buttons: 1, ...at(a)});
+    send("pointermove", b, {buttons: 1, ...at(b)});
+    send("pointerup", b, {buttons: 0, ...at(b)});
+  }""")
+  check("the drag moved the tab", order(page, start) == "Transfers,beta,gamma,alpha,delta", order(page))
+  page.wait_for_timeout(100)
+  page.locator(".q-tab", has_text="delta").click()
+  page.wait_for_timeout(300)
+  check("the next click counts", page.text_content("#said") == "chose delta", page.text_content("#said"))

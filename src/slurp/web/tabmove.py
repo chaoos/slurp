@@ -51,7 +51,9 @@ MOVE_JS = """<script>
     clear();
     drag = null;
     if (!d || !d.moving) return;
-    window.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); }, {capture: true, once: true});
+    const swallow = (e) => { e.preventDefault(); e.stopPropagation(); };
+    window.addEventListener("click", swallow, {capture: true, once: true});
+    setTimeout(() => window.removeEventListener("click", swallow, {capture: true}), 50); // (none came: the next click is another's)
     if (!drop) return;
     const at = target(d, d.x);
     const order = tabsOf(d.row);
