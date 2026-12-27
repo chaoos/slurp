@@ -228,7 +228,8 @@ body.body--dark .slurp-flow :is(marker path, .arrowheadPath, .arrowMarkerPath) {
   animation: slurp-pulse 1.1s ease-in-out infinite alternate; }
 body.slurp-down #slurp-down { display: inline-flex; }
 body.slurp-down #app { opacity: .55; transition: opacity .2s; }
-body.slurp-down :is(.q-dialog__inner > *, .q-menu) { filter: grayscale(.7) brightness(.85); } /* (what is behind one must not show through it) */
+body.slurp-down:not(.slurp-keyboard) :is(.q-dialog__inner > *, .q-menu) { filter: grayscale(.7) brightness(.85); } /* (what is behind one must not
+  show through it; a terminal over the keyboard would move: a filter makes a dialog the place that position: fixed goes by) */
 body.slurp-down :is(#app, [id^="q-portal--"], [id^="q-portal--"] *) { pointer-events: none !important; } /* (a dialog, a menu are beside the page) */
 body.slurp-down #popup { display: none; } /* (NiceGUI's own "Connection lost": the pill says it) */
 /* …for a minute: said over the whole page */

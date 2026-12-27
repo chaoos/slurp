@@ -461,6 +461,20 @@ def test_a_dialogs_terminal(phone, check):
   check("…the dialog as before", p.size(term)[1] == lines or abs(p.size(term)[1] - lines) <= 2, (p.size(term), lines))
 
 
+def test_a_tablets_dialog_while_slurp_does_not_answer(phone, check):
+  p = phone(width=1024, height=768)
+  p.page.get_by_role("button", name="Check…").tap()
+  p.page.wait_for_function("document.querySelector('[data-testid=ssh-check] .xterm-rows')?.textContent.includes('passphrase')", timeout=10000)
+  p.settled()
+  p.page.get_by_test_id("ssh-check").locator(".slurp-term > :first-child").tap()
+  p.keyboard(400)
+  place = lambda: p.page.evaluate("() => { const r = document.activeElement.closest('.slurp-term').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); }")
+  over = place()
+  p.page.evaluate("document.body.classList.add('slurp-down')")
+  p.settled()
+  check("the terminal of a dialog, over the keyboard: it stays there when slurp does not answer", over == [0, 0, 1024, 368] and place() == over, (over, place()))
+
+
 def test_paste_and_copy(phone, check):
   p = phone()
   if p.page.context.browser.browser_type.name == "firefox": # (it asks with a menu of its own, which no test can answer)
