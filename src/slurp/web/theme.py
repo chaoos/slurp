@@ -198,6 +198,9 @@ body.body--dark .slurp-flow :is(marker path, .arrowheadPath, .arrowMarkerPath) {
 /* a copy button that just copied: its check mark green */
 .q-btn.slurp-copied .q-icon { color: var(--s-ok); }
 
+/* a tooltip that a finger has let go of (FINGER_JS) */
+.slurp-lifted .q-tooltip, .q-tooltip.slurp-old { display: none; }
+
 /* text that keeps its spaces (on a phone it wraps: narrow.py) */
 .slurp-pre { white-space: pre; }
 
@@ -291,6 +294,20 @@ document.addEventListener("wheel", (e) => {
   row.scrollLeft += e.deltaMode === 1 ? d * 32 : e.deltaMode === 2 ? d * row.clientWidth : d;
   if (row.scrollLeft !== before) e.preventDefault();
 }, {passive: false});
+</script>"""
+
+# a tooltip shows while a finger presses, not after it: a field that was tapped keeps the focus, and Quasar its tooltip
+# with it, over what is under it as long as one types. (The mouse, and a keyboard's Tab: as before)
+FINGER_JS = """<script>
+(() => {
+  const finger = (e) => {
+    const touch = e.pointerType === "touch";
+    if (touch ? e.type === "pointermove" : e.type === "keydown" && e.key !== "Tab") return;
+    if (touch && e.type === "pointerdown") for (const tip of document.querySelectorAll(".q-tooltip")) tip.classList.add("slurp-old");
+    document.body.classList.toggle("slurp-lifted", touch && e.type !== "pointerdown");
+  };
+  for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "keydown"]) addEventListener(type, finger, {capture: true, passive: true});
+})();
 </script>"""
 
 # a table sorted by a click on a header (sortable): first the order it came in (slurp's, the "natural" one), then
@@ -400,9 +417,9 @@ VIRTUAL_JS = """<script>
 
 def head():
   """What the page's head gets: the tokens and the shared classes (a phone's last: web/narrow.py), the countdowns', the
-  editors', the tab rows' (the wheel, a tab moved: web/tabmove.py), the tables' and terminals' scripts"""
+  editors', the tab rows' (the wheel, a tab moved: web/tabmove.py), the tooltips', the tables' and terminals' scripts"""
   from . import narrow, tabmove
-  return f"<style>{CSS}{tabmove.CSS}{narrow.css()}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}{tabmove.MOVE_JS}{SORT_JS}{TERMINAL_JS}{VIRTUAL_JS}"
+  return f"<style>{CSS}{tabmove.CSS}{narrow.css()}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}{tabmove.MOVE_JS}{FINGER_JS}{SORT_JS}{TERMINAL_JS}{VIRTUAL_JS}"
 
 def colors():
   """Quasar's brand colours as the page's: the accent as primary, the grounds of dark mode as the tokens'"""

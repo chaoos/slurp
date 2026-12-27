@@ -204,3 +204,29 @@ def test_picking_among_many_files(dialogs, check):
   check("…the buttons in reach", not s["lost"] and s["bottom"] == s["height"], s)
   card.get_by_role("button", name="Choose the marked").tap()
   page.locator(".q-dialog__inner").wait_for(state="detached")
+
+
+def test_a_tooltip_goes_with_the_finger(dialogs, check):
+  """A finger that presses sees what a button or a field is for; once it let go, the tooltip is gone (that of a field stayed
+  as long as one typed, over what is under it). The mouse's stays as it was"""
+  page = dialogs.page()
+  dialogs.open("sources")
+  up, path = page.get_by_role("button", name="Up"), page.locator(".slurp-path input")
+  shown = lambda: [tip.inner_text() for tip in page.locator(".q-tooltip").all() if tip.is_visible()]
+  path.tap()
+  page.wait_for_timeout(400)
+  check("a field tapped: it has the focus, no tooltip under it", path.evaluate("e => e === document.activeElement") and shown() == [], shown())
+  box = up.bounding_box()
+  touch = lambda kind, *at: page.evaluate("""([kind, x, y]) => { const e = document.elementFromPoint(x, y);
+    for (const type of kind === "down" ? ["pointerenter", "pointerdown"] : ["pointerup", "pointerleave"])
+      e.closest("button").dispatchEvent(new PointerEvent(type, {pointerType: "touch", isPrimary: true, bubbles: !/enter|leave/.test(type)})); }""",
+                                             [kind, box["x"] + box["width"] / 2, box["y"] + box["height"] / 2])
+  touch("down")
+  page.wait_for_timeout(400)
+  check("a button pressed: its tooltip, not the field's", shown() == ["the folder above"], shown())
+  touch("up")
+  page.wait_for_timeout(400)
+  check("…let go: none", shown() == [], shown())
+  up.hover()
+  page.wait_for_timeout(400)
+  check("the mouse on it: its tooltip", shown() == ["the folder above"], shown())
