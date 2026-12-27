@@ -1104,7 +1104,7 @@ class ShareManager:
     delay = 2
     while not self.web_done(link):
       argv = tailscale.name_argv(port, link.web_port)
-      watched = link.phones and not sys.platform.startswith("linux") # (it must not outlive slurp: see stop_phones)
+      watched = not sys.platform.startswith("linux") # (it must not outlive slurp: anyone on this machine can take the port behind it then)
       if watched:
         argv = ["sh", "-c", tailscale.WATCHED, "sh", *argv]
       log.debug(f"tailscale serve of link {link.id}: {shlex.join(argv)}")
