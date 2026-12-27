@@ -58,9 +58,9 @@ forms, nor its shells, unless *Browser shells* in [Options](#options) keeps them
 are not saved it is not loaded anew: it shows them, each with **Copy**, and **Reload**.
 
 While slurp does not answer, the page is dimmed and says so (*slurp not reachable · reconnecting…*). It takes no taps
-and no clicks then, and what is typed into a shell is not done later either. Looked at again it connects at once. After
-a minute in view it says what may be wrong, with **Reload**, and shows edits of a script that are not saved: they stay in
-the page until it is loaded anew. When slurp
+and no clicks then, and what is typed into a shell is not done later either. Looked at again it connects at once, and
+what you tap in that moment is done as soon as it is connected. After a minute in view it says what may be wrong, with
+**Reload**, and shows edits of a script that are not saved: they stay in the page until it is loaded anew. When slurp
 answers again but has not kept the page, the page is loaded anew by itself: it was away for longer, or it is on
 [a phone that is signed in](phone.md) and slurp was started again. One whose web link ended says *Session ended.*, also
 when that was while it was away; if it has edits of a script that are not saved, it shows those, as above. Quitting slurp

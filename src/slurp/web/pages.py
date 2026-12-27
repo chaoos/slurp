@@ -13,7 +13,9 @@ from .server import END_PAGE, SESSION_ENDED
 # The pill at the bottom (on a phone: at the top) while the page's connection to slurp is down (a second or more: the page is dimmed and takes no
 # clicks meanwhile), and the toast when it is back (drafts, for Roman's OK). Nothing that does something is kept for later
 # either: socket.io would send it when slurp is back, minutes later (a Submit that was given up since; in a shell the second
-# command without the first, which was lost as the connection went). Only what is in a field goes along, and a terminal's size
+# command without the first, which was lost as the connection went). Only what is in a field goes along, and a terminal's size. A
+# tap in the first moment, while nothing on the page says so (a phone just unlocked, whose page connects again), is done if slurp
+# is there before the page is dimmed; what is typed into a shell never is
 DOWN = "slurp not reachable · reconnecting…"
 BACK = "slurp is reachable again"
 STAYS = "This page has ended, with edits that are not saved. Copy them, then reload." # (over their texts, each with Copy)
@@ -102,17 +104,24 @@ GONE_SCRIPT = """<script>
       var emit = s.emit;
       s.emit = function (kind, data) {
         if (kind === "event") {
+          var c = getElement(data.id);
           said.add(data.id);
-          if (!s.connected && !lasts(data)) return s;
+          if (!s.connected && !LASTS.test(kindOf(data)) && (document.body.classList.contains("slurp-down") || c && c.terminal)) return s;
         }
         return emit.apply(s, arguments);
       };
     }
     return s;
   }
-  function lasts(data) { // an event that says how something is, not one that does something
+  // the events that say how something is (the others do something), also of slurp's logs, lists and HDF5 trees
+  var LASTS = /^(update:|(resize|ready|view|virtualScroll|expanded|load)$)/;
+  function kindOf(data) {
     var e = mounted_app.elements[data.id], listener = e && e.events.find(function (l) { return l.listener_id === data.listener_id; });
-    return !!listener && /^(update:|(resize|ready|view|virtualScroll|expanded|load)$)/.test(listener.type); // (slurp's logs, lists, HDF5 trees)
+    return listener ? listener.type : "";
+  }
+  function drop() { // what was tapped before the page said that slurp is not there, or before one left: not done later either
+    var s = window.socket;
+    if (s) s.sendBuffer = s.sendBuffer.filter(function (p) { return p.data[0] !== "event" || LASTS.test(kindOf(p.data[1])); });
   }
   var said = new Set(), before = new Set(); // the elements that said something to slurp since its last ping, and between the two before
   function again() { new Set([...before, ...said]).forEach(say); }
@@ -193,6 +202,7 @@ GONE_SCRIPT = """<script>
   }
   function come() { // in view again, awake, or there is a network
     var s = socket(), now = ticked = Date.now();
+    if (hidden()) drop();
     if (hidden() || stays) return;
     since = null;
     if (window.slurpEnded) { look(); return; } // (it was told; what opens again, e.g. a phone let in, opens again)
@@ -227,6 +237,7 @@ GONE_SCRIPT = """<script>
     }
     if (hidden()) { since = null; return; }
     if (since === null) { since = now; return; }
+    if (!body.classList.contains("slurp-down")) drop();
     body.classList.add("slurp-down"); // (down for a second or more: not a blink of the socket)
     if (now - tried > SILENT) connect(s);
     if (now - since > 5000 && now - looked > LOOK) look();

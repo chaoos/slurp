@@ -367,6 +367,53 @@ async def tapped(w, button):
     await w.browser.run(lambda: w.page.keyboard.press("Enter"))
 
 
+def test_a_tap_as_the_page_connects(way, check):
+  """A phone just unlocked, whose page connects again: nothing on it says so, and what one taps is done. In the first moment of a
+  drop nothing says so either; but then the page is dimmed, or locked, and it is not done when slurp is back"""
+  async def early(w):
+    local_tab(w)
+    page = await w.open()
+    dialog = "document.querySelector('.q-dialog__inner > *')"
+    button = page.locator('[data-testid^="help-"]').filter(visible=True).first
+    tap = lambda: w.browser.run(button.tap if PHONE else button.click)
+    dimmed = "document.body.classList.contains('slurp-down')"
+    async def dropped():
+      w.road.set("closed")
+      await w.until("!window.socket.connected")
+    await dropped()
+    await w.js("hide(true)")
+    await asyncio.sleep(1)
+    w.road.delay = 0.3
+    w.road.set("open")
+    await w.js("hide(false)")
+    await tap()
+    check("tapped before it is connected, on a page that looks as ever", not await w.js("window.socket.connected") and not await w.js(dimmed))
+    check("…it is done once it is", await w.until(f"window.socket.connected && {dialog}", 5) and await w.same())
+    await w.browser.run(lambda: page.locator(".q-dialog").get_by_role("button", name="Close").first.click())
+    await w.until(f"!{dialog}")
+    w.road.delay = 0
+    await asyncio.sleep(1.5)
+
+    await dropped()
+    await tap()
+    check("tapped as the connection went, before the page is dimmed", not await w.js(dimmed) and await w.until(dimmed, 4))
+    w.road.set("open")
+    check("back: the same page", await w.until("window.socket.connected", 12) and await w.same())
+    await asyncio.sleep(1.5)
+    check("…it is not done", not await w.js(f"!!{dialog}"))
+
+    await dropped()
+    await tap()
+    await w.js("hide(true)")
+    await asyncio.sleep(1)
+    w.road.set("open")
+    await w.js("hide(false)")
+    check("tapped, then locked at once; back: the same page", await w.until("window.socket.connected", 12) and await w.same())
+    await asyncio.sleep(1.5)
+    check("…it is not done", not await w.js(f"!!{dialog}"))
+  way(early)
+
+
 def test_submit_while_slurp_is_not_reachable(way, check, script, tmp_path, monkeypatch):
   """Tapped, then given up: no job may be submitted when slurp is back, minutes later"""
   calls, sbatch = tmp_path / "calls", tmp_path / "bin" / "sbatch"
