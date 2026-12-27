@@ -210,6 +210,8 @@ async def a_page_left_open(check, browser_name, out_dir):
 
     check("slurp is quit", await term.quit(), term.text())
     check("the page was told", await shows(page, "Session ended."), await page.locator("body").inner_text())
+    box = await page.get_by_role("button", name="Restart").bounding_box()
+    check("... its button is high enough for a finger", box and box["height"] >= 44, box)
     check("... and says that it waits", await shows(page, "This page comes back by itself when slurp runs again."), await page.locator("body").inner_text())
     await page.screenshot(path=os.path.join(out_dir, f"phones_waits-{browser_name}.png"))
     check("slurp ended: nothing listens any more", await ended(lambda: not place.listening() and place.behind() is None),
