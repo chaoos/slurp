@@ -23,6 +23,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 
 from ..config import load_config
 
@@ -104,8 +105,12 @@ def state():
   if backend != "Running":
     if backend in ("NeedsLogin", "NoState", "Stopped") or "logged out" in (err or "").lower():
       raise Unavailable("Tailscale is not logged in on the machine slurp runs on: log it in there (sudo tailscale up)")
-    raise Unavailable("Tailscale is not running on the machine slurp runs on"
-                      + (f" ({first_line(err, backend)})" if err.strip() or backend else "") + ": start it there (sudo tailscale up)")
+    said = first_line(err, backend)
+    if said.startswith("failed to connect to local") and "appears to be running as" not in said: # (nothing runs that "up" could ask)
+      raise Unavailable("Tailscale is not running on the machine slurp runs on: "
+                        + ("start it there (sudo systemctl start tailscaled)" if "systemctl start tailscaled" in said
+                           else "start the Tailscale app there" if sys.platform == "darwin" else "start its daemon there (tailscaled)"))
+    raise Unavailable("Tailscale is not running on the machine slurp runs on" + (f" ({said})" if said else "") + ": start it there (sudo tailscale up)")
   me = data.get("Self") or {}
   dns = (me.get("DNSName") or "").rstrip(".")
   ips = [ip for ip in me.get("TailscaleIPs") or [] if ":" not in ip]

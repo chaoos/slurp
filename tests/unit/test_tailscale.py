@@ -15,7 +15,7 @@ import types
 
 import pytest
 
-from slurp import linkview as LV
+from slurp import linkview as LV, phoneview
 from slurp.config import update_config
 from slurp.links import share, tailscale
 
@@ -119,6 +119,17 @@ def test_not_installed_and_not_running(check, monkeypatch, fake):
   check("not logged in: said", relay == "" and "not logged in" in LV.plain(parts) and "sudo tailscale up" in LV.plain(parts), parts)
   fake.set(status=status(backend="Stopped"))
   check("not running: said", "not logged in" in LV.plain(LV.setup_warning("web", "tailscale")[0]))
+  why = "failed to connect to local tailscaled; it doesn't appear to be running"
+  for platform, said, how in (("linux", why + " (sudo systemctl start tailscaled ?)", "start it there (sudo systemctl start tailscaled)"),
+                              ("linux", why, "start its daemon there (tailscaled)"),
+                              ("darwin", "failed to connect to local Tailscale service; is Tailscale running?", "start the Tailscale app there")):
+    monkeypatch.setattr(tailscale, "run", lambda *a, said=said, **k: (1, "", said + "\n"))
+    monkeypatch.setattr(tailscale.sys, "platform", platform)
+    with pytest.raises(tailscale.Unavailable) as e:
+      tailscale.state()
+    check(f"its daemon does not run, {platform}: what starts it, not \"tailscale up\", which asks it", str(e.value) == f"Tailscale is not running on the machine slurp runs on: {how}",
+          e.value)
+    check("…the command to copy", phoneview.command(str(e.value)) == ("sudo systemctl start tailscaled" if "systemctl" in how else ""), phoneview.command(str(e.value)))
 
 
 def test_the_ways(check, fake):

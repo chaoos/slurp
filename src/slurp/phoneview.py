@@ -55,7 +55,7 @@ def rows(data, by=None):
 
 def command(why):
   """The command that a reason why there is no address names, to copy it ("": none). Not where Tailscale is yet to be installed"""
-  m = re.search(r"\((sudo tailscale [^)]+)\)", why)
+  m = re.search(r"\((sudo (?:tailscale|systemctl) [^)]+)\)", why)
   return m[1] if m and "is not installed" not in why else ""
 
 def state_text(data):
