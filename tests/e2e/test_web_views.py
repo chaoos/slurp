@@ -829,3 +829,21 @@ def test_a_tap_on_what_slurp_says(views, check):
   check("the same is said again, twice: it is there again, once", said.count() == 1, said.all_inner_texts())
   page.touchscreen.tap(*at)
   said.wait_for(state="detached")
+
+
+def test_a_tap_on_what_slurp_says_while_one_types(views, check):
+  """The field keeps the keyboard, and what is typed next"""
+  page = views.page()
+  views.open("jobs")
+  field = page.locator("input.q-field__native:visible").first
+  field.tap()
+  page.keyboard.type("ab")
+  page.evaluate(SAY)
+  said = page.locator(".q-notification")
+  left, top, right, bottom = said.evaluate(BOX)
+  at = ((left + right) / 2, (top + bottom) / 2)
+  page.evaluate(MEETS, at)
+  page.touchscreen.tap(*at)
+  said.wait_for(state="detached")
+  page.keyboard.type("c")
+  check("a tap takes it away, and one types on", field.input_value() == "abc", (field.input_value(), page.evaluate("document.activeElement.className")))

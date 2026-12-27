@@ -452,7 +452,8 @@ TOAST_JS = """<script>
 document.addEventListener("DOMContentLoaded", () => {
   const say = Quasar.Notify.create, narrow = window.matchMedia("NARROW");
   Quasar.Notify.create = (o) => {
-    const end = say({...o, attrs: {...o.attrs, onClick: () => { if (narrow.matches) end(); }}});
+    const end = say({...o, attrs: {...o.attrs, onClick: () => { if (narrow.matches) end(); },
+      onMousedown: (e) => { if (narrow.matches) e.preventDefault(); }}}); // (the field or shell one types in keeps the keyboard)
     return end;
   };
 });
