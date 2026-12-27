@@ -708,6 +708,47 @@ def test_nothing_secret_in_the_logs(check):
   with_front(scenario)
 
 
+def test_nothing_a_stranger_sends_is_in_the_log(check, caplog):
+  """Anyone who reaches the port can send these all day: each is answered as what it is (no error of the holder's), and leaves nothing in its
+  log (a page of traceback, a path of 7 KB, one that begins a new line and looks like slurp's own)"""
+  caplog.set_level("INFO")
+  async def scenario(front):
+    code, host = f"/_nicegui/{front.server.version}/static", f"Host: 127.0.0.1:{front.port}\r\n"
+    fake = "x%0D%1B%5BK2026-12-27%2003:00:00,000%20INFO%20phone%207%20removed"
+    async def send(data, cut=False):
+      """-> the status of the answer (cut: it does not wait for one)"""
+      reader, writer = await asyncio.open_connection("127.0.0.1", front.port)
+      writer.write(data if isinstance(data, bytes) else data.encode())
+      await writer.drain()
+      if cut:
+        writer.transport.abort()
+        return None
+      line = await asyncio.wait_for(reader.readline(), 5)
+      writer.close()
+      return int(line.split()[1])
+    seen, get = len(caplog.records), lambda path, more="": f"GET {path} HTTP/1.1\r\n{host}{more}Connection: close\r\n\r\n"
+    for what, data in {"no HTTP": "GARBAGE\r\n\r\n", "TLS": bytes.fromhex("16030100c6010000c20303") + b"x" * 40,
+                       "a header of 9000 bytes": get("/", f"X-Long: {'a' * 9000}\r\n"), "400 headers": get("/", "".join(f"X-{i}: 1\r\n" for i in range(400))),
+                       "a path of 9000 bytes": get("/" + "a" * 9000), "two Hosts": get("/", "Host: evil.example\r\n"),
+                       "a header that is none": get("/", "no colon\r\n"), "a control character in one": get("/", "X: \x01\r\n"),
+                       "a chunk that is none": f"POST / HTTP/1.1\r\n{host}Transfer-Encoding: chunked\r\n\r\nzz\r\n",
+                       "a length that is none": f"POST / HTTP/1.1\r\n{host}Content-Length: x\r\n\r\n",
+                       "a path that is no address": get("//[/"), "bytes that are no text": get(code + "/%ff%fe"), "a NUL": get("/static/%00"),
+                       "a file's name of 5000 bytes": get("/static/" + "a" * 5000), "…of one directory": get("/static/" + "a/" * 2500),
+                       "a new line in the name of one": get(f"{code}/{fake}"), "a query of odd things": get("/?token=%ff%00%0a&token=x&token="),
+                       "cookies that are none": get("/terminal", "Cookie: =; ;;slurp_view; slurp_view=\xe9;\x7f=\r\n")}.items():
+      status = await send(data)
+      check(f"{what}: answered", 400 <= status < 500, status)
+    for i in range(60): # (gone before the answer came)
+      await send(get(f"{code}/{fake}" if i % 2 else f"{code}/{'y' * 7000}"), cut=True)
+      await asyncio.sleep(i % 10 / 2000)
+    await until(lambda: not front.holder.web_requests)
+    await asyncio.sleep(0.1)
+    said = [f"{r.name}: {r.getMessage()[:200]!r} {r.exc_text and r.exc_text[-120:]!r}" for r in caplog.records[seen:]]
+    check("nothing of it in the log", not said, (len(said), said[:6]))
+  with_front(scenario)
+
+
 def test_the_web_uis_socket_must_stay_private(check):
   async def scenario(front):
     import os

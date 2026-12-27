@@ -32,6 +32,7 @@ The holder does not import the app (it is long-lived and small); it needs pyte, 
 textual-serve) for the web view."""
 
 import asyncio
+import errno
 import ipaddress
 import json
 import logging
@@ -57,6 +58,15 @@ from . import phoneapp, phones
 from .phones import PHONE, phone_id
 
 log = logging.getLogger("slurp.holder")
+
+def of_slurp(record):
+  """(for the log) Not an error of who asks the web view: a request that is no HTTP, or broke off. Anyone who reaches its port can send
+  those all day, and aiohttp writes a page of traceback for each"""
+  error = record.exc_info[1] if record.exc_info else None
+  return not isinstance(error, ConnectionError) and type(error).__module__ != "aiohttp.http_exceptions"
+
+web_log = logging.getLogger("slurp.holder.web") # (aiohttp's, of the web view)
+web_log.addFilter(of_slurp)
 
 RESET_TERMINAL = ("\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1015l\x1b[?1004l\x1b[?2004l\x1b[<u\x1b[0m"
                   "\x1b[?25h\x1b[?1049l")
@@ -1224,6 +1234,10 @@ class Holder:
       heard(connection, link, True)
       try:
         return await handler(request)
+      except OSError as e:
+        if e.errno != errno.ENAMETOOLONG: # (longer than any file's name)
+          raise
+        return web.Response(status=404)
       finally:
         heard(connection, link, False)
 
@@ -1237,7 +1251,7 @@ class Holder:
     app.router.add_route("*", "/_nicegui_ws/{tail:.*}", self.web_ui_socket)
     app.router.add_route("*", "/_nicegui/{tail:.*}", self.web_ui_files)
     # (a body is passed on as it came: unpacked here, one that is not what it says it is was an error with a traceback in the log)
-    runner = web.AppRunner(app, access_log=None, shutdown_timeout=2, keepalive_timeout=WEB_IDLE, auto_decompress=False)
+    runner = web.AppRunner(app, access_log=None, logger=web_log, shutdown_timeout=2, keepalive_timeout=WEB_IDLE, auto_decompress=False)
     await runner.setup()
     sock = socket.create_server(("127.0.0.1", 0), backlog=128)
     sock.setblocking(False)
@@ -1857,7 +1871,8 @@ class Holder:
         await response.write_eof()
         return response
     except Exception as e: # (the web UI went away, the browser did, a body too large)
-      log.info(f"web UI: {request.method} {request.path}: {e!r}")
+      if link is not None: # (a stranger writes nothing into the log)
+        log.info(f"web UI: {request.method} {request.path[:200]!r}: {e!r}")
       if response is not None and response.prepared:
         if request.transport is not None: # (cut: no end of a chunked body, no keep-alive with bytes missing)
           request.transport.close()
