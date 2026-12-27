@@ -60,6 +60,19 @@ def test_numbers(check, store, monkeypatch):
   check("too late", store.fetch(c["secret"]) == ("gone", None) and store.waiting() == [])
 
 
+def test_a_third_wrong_number_while_another_phone_waits(check, store):
+  a = store.ask_in(None, IPHONE)
+  free = lambda: next(n for n in (f"{i:04}" for i in range(5)) if n not in {w["number"] for w in store.waits.values()})  # noqa: E731
+  for _ in range(2):
+    with pytest.raises(phones.Refused):
+      store.let_in(free())
+  b = store.ask_in(None, IPHONE)
+  with pytest.raises(phones.Refused, match="look again .2 tries left."):
+    store.let_in(free())
+  check("the first one is over; one that began later is not, and is not told to begin again", store.fetch(a["secret"]) == ("wrong", None)
+        and store.let_in(b["number"])["id"] == 1)
+
+
 def test_no_two_of_one_number(check, store, monkeypatch):
   drawn = iter([7, 7, 7, 8])
   monkeypatch.setattr(phones.secrets, "randbelow", lambda n: next(drawn))
