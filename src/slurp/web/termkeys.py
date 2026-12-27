@@ -9,8 +9,9 @@ of one that takes what its place has. The bar is there where the pointer is a fi
 mouse sees nothing of this. How it is laid out on a phone: web/narrow.py's TERMINALS.
 
 It is done in the browser (window.slurpKeys): a key of the bar is a key press for xterm.js, which makes the bytes of it
-(vim's arrows are others than the prompt's), and what is typed goes the same way as from a real keyboard. What is pasted
-may be a password: it goes from the browser's clipboard (or the dialog's field) into the terminal, and is never the
+(vim's arrows are others than the prompt's), and what is typed goes the same way as from a real keyboard. Only Android's
+keyboards press hardly a key, they change the field that xterm.js reads: what changed there is what is sent, at once. What is
+pasted may be a password: it goes from the browser's clipboard (or the dialog's field) into the terminal, and is never the
 value of an element of the page, nor logged."""
 
 from .narrow import NARROW
@@ -102,7 +103,7 @@ window.slurpKeys = (() => {
     if (host) arm(host.id.slice(3), false); // ("ng-12")
   }, true);
 
-  // ---- a word a phone's keyboard still composes (Android: every word, until a space): xterm.js has not sent it yet
+  // ---- a word a phone's keyboard still composes (Android: every word, until a space; that is sent already: below)
   let composing = null; // the field it is composed in
   document.addEventListener("compositionstart", (e) => { composing = e.target; }, true);
   document.addEventListener("compositionend", () => { composing = null; }, true);
@@ -124,12 +125,110 @@ window.slurpKeys = (() => {
   }
   document.addEventListener("input", (e) => {
     const host = e.target.closest?.(HOSTS), id = host && Number(host.id.slice(3));
-    if (!host || !armed.has(id) || !e.data || e.inputType !== "insertCompositionText") return;
+    if (!host || !armed.has(id) || !e.data || e.inputType !== "insertCompositionText") return; // (not Android's: it stops below)
     if ([...e.data].length > 1) { arm(id, false); return; } // (a word that was slid: it is composed as ever)
     const t = terminal(id); // (Ctrl, then a letter that is only composed: no word, it is taken now that it is in the field)
     anew(t);
     t.input(e.data);
   });
+
+  // ---- Android's keyboards: hardly a key (each is 229), they change the terminal's field. They compose a word there, take one
+  // back for a backspace, correct it, put another in its place. xterm.js sends a word once it is over (a q in less would
+  // wait for a space), shows it over the screen until then, and loses what is changed in one that is taken back (its issues
+  // 3600, 4173). So it hears nothing of this. What a change did to the field's text is what is sent, at once: a DEL for each
+  // character that went, then what came
+  const ANDROID = /Android|Linux|CrOS/.test(navigator.userAgent) && !navigator.vendor.startsWith("Apple"); // (Linux: Android that asks for a computer's page)
+  const android = (field) => ANDROID && FINGER.matches && !!field.matches?.(".xterm-helper-textarea") && !!field.closest(HOSTS);
+  // (always before what is typed: where nothing is, some keyboards do nothing for a backspace)
+  const SPARE = "\\n".repeat(8);
+  // the field's text as the last change left it (with another, xterm.js has been there: it empties the field after an Enter,
+  // a ^C, a paste, and puts there what is selected on the screen, for a mouse's menu); the key that is down is one for the
+  // field; xterm.js took a key press for the change; AltGr or a dead key was pressed, xterm.js lets the next key pass;
+  // something was typed at a caret that was moved: the shell has it elsewhere than the field
+  let ours = "", soft = false, pressed = false, dead = false, apart = false;
+  const lines = (text) => text.search(/[^\\n]|$/); // (those at its start)
+  const few = (field) => { // (or the caret is among them)
+    const at = field.selectionEnd, there = lines(field.value);
+    return at < there || at === there && at < SPARE.length / 2;
+  };
+  function fill(field) {
+    ours = field.value = SPARE;
+    apart = false;
+    field.setSelectionRange(SPARE.length, SPARE.length);
+  }
+  const here = (field) => field === document.activeElement && android(field);
+  const spare = (field) => { if (here(field) && few(field)) fill(field); };
+  // the program's cursor went elsewhere by a key, a tap that it got (vim), a finger that scrolled in it: what is in the field
+  // is no longer what stands before it, a word there is over
+  function past(t) {
+    if (!here(t.textarea)) return;
+    if (composing === t.textarea) anew(t);
+    else fill(t.textarea);
+  }
+  // (a shell takes a letter away with all that has no place of its own: its marks, a joiner, a syllable's vowel, a flag's letters)
+  const cells = (text) => text.match(/\\n|[^][\\p{Mn}\\p{Me}\\u1160-\\u11FF\\u200B-\\u200F\\u2060\\uFEFF\\u{E0020}-\\u{E007F}]*/gu) ?? [];
+  function changed(t, id, e) {
+    const now = t.textarea.value;
+    const word = e.data && now.endsWith(e.data) && ours.startsWith(now.slice(0, -e.data.length)); // (the last one, still composed)
+    let went = cells(ours), came = cells(now), same = 0, behind = 0;
+    const least = Math.min(went.length, came.length), most = word ? 0 : Math.min(least, cells(now.slice(t.textarea.selectionEnd)).length);
+    while (behind < most && went.at(-1 - behind) === came.at(-1 - behind)) behind++; // (first: what came may begin as this does)
+    while (same < least - behind && went[same] === came[same]) same++;
+    went = went.slice(same);
+    came = came.slice(same);
+    // (what is behind the caret, which a finger on the space bar moved: the shell's is where it was, what is typed or erased
+    // here is there; but where a word was corrected, what is behind it is typed anew)
+    const there = went.length === behind || came.length === behind;
+    if (there || apart || [...went, ...came].includes("\\n")) {
+      apart ||= behind > 0;
+      went.length -= behind;
+      came.length -= behind;
+    }
+    if (went.length && came[0]?.startsWith(went[0])) came[0] = came[0].slice(went.shift().length); // (a mark for a letter that is there: it alone)
+    const spares = Math.min(Math.max(lines(ours) - same, 0), went.length), text = came.join("");
+    const gone = went.length - spares || Math.min(spares, 1); // (of the spare lines one: what is before them only the shell knows)
+    if (!gone && !text) return;
+    const key = armed.has(id) && gone + came.length === 1, pasted = came.length > 1 && text.includes("\\n"); // (from the keyboard's clipboard)
+    if (pasted) arm(id, false);
+    const [from, to] = pasted && t.modes.bracketedPasteMode ? ["\\x1b[200~", "\\x1b[201~"] : ["", ""];
+    t.input("\\x7f".repeat(gone) + from + text.replaceAll("\\n", "\\r") + to);
+    if (key) anew(t); // (a key with Ctrl is no letter of a word)
+  }
+  const hear = (kinds, what) => {
+    for (const kind of kinds) document.addEventListener(kind, (e) => {
+      const id = android(e.target) && Number(e.target.closest(HOSTS).id.slice(3)), t = id && terminal(id);
+      if (t) what(e, e.target, t, id);
+    }, true); // (before xterm.js, which hears nothing of an event that stops here)
+  };
+  hear(["focusin"], (e, field) => { if (!field.value) fill(field); });
+  hear(["compositionstart", "compositionupdate", "compositionend"], (e) => e.stopPropagation());
+  hear(["keydown"], (e, field) => {
+    // a key may be the keyboard's way to change the field too: a backspace (Samsung's), a digit, in Firefox a word of one
+    // letter that is over (it is selected, the key puts it there again). A key of a real keyboard has a code
+    const back = e.keyCode === 8, over = field.selectionStart < field.selectionEnd;
+    soft = e.keyCode === 229 || e.isTrusted && !e.ctrlKey && !e.altKey && !e.metaKey && (back || e.key.length === 1 && (!e.code || over));
+    pressed = false;
+    if (/^(Dead|AltGraph)$/.test(e.key)) dead = true;
+    if (!soft) return;
+    if (dead && back) dead = false; // (it passes this one, not the Enter after it)
+    else e.stopPropagation();
+    if (field.value !== ours || few(field)) fill(field); // (now: the timers wait while the page is busy)
+  });
+  hear(["keypress"], (e) => {
+    if (soft) e.stopPropagation();
+    else pressed = true; // (a real key, of a keyboard at a tablet)
+  });
+  hear(["beforeinput"], (e, field) => { // (a menu's Cut: what xterm.js has put there, all of it selected, is none of the shell's line)
+    if (field.value !== ours) ours = field.value.slice(0, field.selectionStart);
+  });
+  hear(["input"], (e, field, t, id) => {
+    e.stopPropagation();
+    if (!pressed && e.inputType !== "insertFromPaste") changed(t, id, e); // (xterm.js sent what is pasted)
+    pressed = false;
+    ours = field.value;
+    setTimeout(() => spare(field));
+  });
+  document.addEventListener("contextmenu", () => setTimeout(() => spare(document.activeElement)), true); // (a finger that rests: xterm.js empties it)
 
   // ---- the bar
   // (the characters' codes are not their own: xterm.js drops those under 48)
@@ -157,7 +256,7 @@ window.slurpKeys = (() => {
       const t = terminal(id);
       if (t) {
         settle(t);
-        t.textarea.value = ""; // (all of it is sent; the letter's anew() would empty it, which xterm.js takes for a backspace)
+        if (!android(t.textarea)) t.textarea.value = ""; // (all of it is sent; the letter's anew() would empty it, which xterm.js takes for a backspace)
       }
       arm(id, !armed.has(id));
     }
@@ -193,6 +292,7 @@ window.slurpKeys = (() => {
     arm(id, false);
     settle(t);
     t.paste(text);
+    spare(t.textarea);
     return true;
   }
 
@@ -227,6 +327,7 @@ window.slurpKeys = (() => {
       if (!wheel()) { t.scrollLines(n); return; }
       for (let i = 0; i < Math.abs(n); i++)
         screen.dispatchEvent(new WheelEvent("wheel", {deltaMode: 1, deltaY: Math.sign(n), clientX: x, clientY: y, bubbles: true, cancelable: true}));
+      past(t);
     }, {passive: false});
   }
 
@@ -236,6 +337,11 @@ window.slurpKeys = (() => {
     const t = c.terminal, host = c.$el;
     if (!t.slurpFont) {
       t.slurpFont = t.options.fontSize;
+      if (ANDROID) {
+        t.textarea.setAttribute("autocomplete", "off"); // (Chrome asks the keyboard for no suggestions then; a passphrase is typed here too)
+        t.onKey(() => past(t)); // (xterm.js sends it)
+        host.addEventListener("mousedown", () => { if (t.modes.mouseTrackingMode !== "none") past(t); });
+      }
       finger(t, host);
       if (host.classList.contains("slurp-term-fixed")) {
         const line = () => t.buffer.active.baseY + t.buffer.active.cursorY;

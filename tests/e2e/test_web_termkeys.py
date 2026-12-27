@@ -4,6 +4,7 @@ that composes words, the focus that stays, a finger that scrolls (the lines abov
 takes the mouse), the terminal over the keyboard (a stub of what a phone's browser says of it), the size of one in a
 dialog, Paste and Copy; with a mouse there is nothing of it. On a page of its own (termkeys_page.py); a shell at a phone's
 size against the lab: test_web_shells.py."""
+import contextlib
 import json
 import os
 import subprocess
@@ -20,8 +21,9 @@ from browserkit import KEYBOARD  # noqa: E402
 from linkkit import free_port  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
 
-# what a phone's keyboard does to a field reaches the page at once (Phone.step): no timer of the page runs in between, as it
+# what a phone's keyboard does to a field reaches the page at once (Phone.at_once): no timer of the page runs in between, as it
 # would between the messages of a test (xterm.js looks at the field again in one); they have run before the next step
 AT_ONCE = """(() => {
   const later = window.setTimeout;
@@ -34,6 +36,13 @@ AT_ONCE = """(() => {
     return new Promise((done) => later(done));
   };
 })()"""
+
+# how much the terminals sent (Phone.sent waits for that much)
+COUNTS = """() => {
+  const typed = slurpKeys.typed;
+  window.sentOnes = 0;
+  slurpKeys.typed = (id, d) => { const sent = typed(id, d); if (sent) sentOnes++; return sent; };
+}"""
 
 # the browser's own paste into a terminal (a phone's bubble over the text)
 PASTES = """(e, text) => {
@@ -77,10 +86,12 @@ class Phone:
     self.page.on("websocket", lambda socket: socket.on("framesent", lambda data: self.said.append(str(data))))
     self.page.goto(url)
     self.page.wait_for_selector("#ready", timeout=15000)
+    self.page.evaluate(COUNTS)
     self.settled()
     self.protocol = self.context.new_cdp_session(self.page) if name == "chromium" else None
     self.shell, self.login = self.page.get_by_test_id("shell"), self.page.get_by_test_id("login")
     self.bar = self.page.get_by_test_id("keys").first
+    self.holding = False
 
   def of(self, terminal, script):
     """script with t: xterm.js's terminal"""
@@ -96,9 +107,9 @@ class Phone:
     (bar or self.bar).locator(f'[data-key="{name}"]').tap()
 
   def sent(self, start=0):
-    """What the terminal sent, once nothing more comes"""
-    was = None
-    while (now := self.page.text_content("#sent")) != was:
+    """What the terminal sent, once nothing more comes (and all of it is here: a busy computer takes its time)"""
+    was, end = None, time.monotonic() + 15
+    while (now := self.page.text_content("#sent")) != was or (len(json.loads(now)) < self.page.evaluate("sentOnes") and time.monotonic() < end):
       was = now
       self.page.wait_for_timeout(150)
     return json.loads(now)[start:]
@@ -116,21 +127,73 @@ class Phone:
   def touch(self, kind, *at):
     self.protocol.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": x, "y": y} for x, y in at]})
 
-  def step(self, method, **change):
-    """A step of Android's keyboard: a key without a name goes down (229), what it changes in the field, the key goes up"""
-    key = {"windowsVirtualKeyCode": 229, "key": "Unidentified"}
-    self.page.evaluate("atOnce(true)")
-    for what, args in (("Input.dispatchKeyEvent", {"type": "rawKeyDown", **key}), (method, change), ("Input.dispatchKeyEvent", {"type": "keyUp", **key})):
-      self.protocol.send(what, args)
-    self.page.evaluate("atOnce(false)")
+  def place(self, text):
+    """Where a text of the shell's is on the screen"""
+    return self.page.evaluate("""(text) => { const rows = document.createTreeWalker(document.querySelector('[data-testid=shell] .xterm-rows'), NodeFilter.SHOW_TEXT);
+      while (rows.nextNode()) { const at = rows.currentNode.data.indexOf(text), range = document.createRange();
+        if (at < 0) continue;
+        range.setStart(rows.currentNode, at); range.setEnd(rows.currentNode, at + text.length);
+        const r = range.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; } }""", text)
 
-  def compose(self, text):
-    """…it shows a word it composes (each word, until a space): the page has not got it yet"""
-    self.step("Input.imeSetComposition", text=text, selectionStart=len(text), selectionEnd=len(text))
+  @contextlib.contextmanager
+  def at_once(self):
+    """No timer of the page runs meanwhile, as when it is busy"""
+    held, self.holding = self.holding, True
+    if not held:
+      self.page.evaluate("atOnce(true)")
+    yield
+    if not held:
+      self.page.evaluate("atOnce(false)")
+      self.holding = False
+
+  def step(self, change):
+    """A step of Android's keyboard: a key without a name goes down (229), change(): what it does to the field, the key goes up"""
+    key = {"windowsVirtualKeyCode": 229, "key": "Unidentified"}
+    with self.at_once():
+      self.protocol.send("Input.dispatchKeyEvent", {"type": "rawKeyDown", **key})
+      change()
+      self.protocol.send("Input.dispatchKeyEvent", {"type": "keyUp", **key})
+
+  def compose(self, text, back=0, end=None, caret=None):
+    """…it shows a word it composes (each word, until a space). back: so many characters before the caret (before end) belong
+    to it, it took them back; caret: where in the word it is (at its end)"""
+    end = end or self.page.evaluate("document.activeElement.value.length")
+    place = {"replacementStart": end - back, "replacementEnd": end} if back else {}
+    caret = len(text) if caret is None else caret
+    self.step(lambda: self.protocol.send("Input.imeSetComposition", {"text": text, "selectionStart": caret, "selectionEnd": caret, **place}))
 
   def commit(self, text):
     """…the word is over: that is in its place"""
-    self.step("Input.insertText", text=text)
+    self.step(lambda: self.protocol.send("Input.insertText", {"text": text}))
+
+  def erase(self):
+    """…a backspace: a character goes"""
+    self.step(lambda: self.page.evaluate("document.execCommand('delete')"))
+
+  def bare(self, key):
+    """…a character that it presses as a key: one of no key of a real keyboard (it has no code)"""
+    for kind in ("keyDown", "keyUp"):
+      self.protocol.send("Input.dispatchKeyEvent", {"type": kind, "key": key, "text": key if kind == "keyDown" else "", "windowsVirtualKeyCode": ord(key.upper())})
+
+  def menu(self, command):
+    """What the browser's menu does (Cut, DeleteBackward)"""
+    key = {"key": "F24", "code": "F24", "windowsVirtualKeyCode": 135}
+    self.protocol.send("Input.dispatchKeyEvent", {"type": "rawKeyDown", **key, "commands": [command]})
+    self.protocol.send("Input.dispatchKeyEvent", {"type": "keyUp", **key})
+
+  def field(self):
+    return self.page.evaluate("document.activeElement.value")
+
+  def caret(self, at, to=None):
+    """…a finger on its space bar moves the caret: in the field, the shell's stays. to: it selects, from at to there"""
+    self.page.evaluate("([at, to]) => document.activeElement.setSelectionRange(at, to)", [at, at if to is None else to])
+
+  def sends(self, check, what, want, *steps):
+    """…what the terminal sends in these steps is that"""
+    n = len(self.sent())
+    for step in steps:
+      step()
+    check(what, self.sent(n) == want, self.sent(n))
 
   def focused(self):
     return self.page.evaluate("(document.activeElement.closest('[data-testid]') || {dataset: {}}).dataset.testid")
@@ -152,6 +215,14 @@ class Phone:
         [...document.querySelectorAll('.slurp-term > :first-child')].map((e) => { const t = getElement(Number(e.id.slice(3)))?.terminal, r = e.getBoundingClientRect();
           return [t?.cols, t?.rows, r.top, r.width, r.height]; }))))))""")
       was, same = now, same + 1 if now == was else 0
+
+
+def android(p, check):
+  """-> sends(what, want, *steps), and steps of such a keyboard: compose(text), commit(text), press(key), erase"""
+  if p.protocol is None:
+    pytest.skip("such a keyboard is sent through Chromium's protocol")
+  return ((lambda *a: p.sends(check, *a)), (lambda *a, **k: lambda: p.compose(*a, **k)), (lambda text: lambda: p.commit(text)),
+          (lambda key: lambda: p.page.keyboard.press(key)), p.erase)
 
 
 @pytest.fixture
@@ -256,39 +327,328 @@ def test_ctrl(phone, check):
     return
   # ---- a keyboard that composes (Android)
   n = len(p.sent())
-  p.commit("12")
-  p.compose("make")
-  p.commit("make ")
-  check("typed before anything is shown there (a slow login): a word after digits comes as it is", p.sent(n) == ["12", "make "], p.sent(n))
-  n = len(p.sent())
-  p.page.evaluate("window.ends = 0; document.addEventListener('compositionend', () => { ends++; })")
   p.compose("mak")
-  check("a word that is composed is not sent yet", p.sent(n) == [], p.sent(n))
+  p.page.evaluate("window.ends = 0; document.addEventListener('compositionend', () => { ends++; }, true)")
   p.key("tab")
-  check("…a key of the bar: first the word, then the key", p.sent(n) == ["mak", "\t"] and p.focused() == "shell", p.sent(n))
-  check("…the word is over for the keyboard too (it would go on with it, and send it once more)", p.page.evaluate("ends") == 1, p.page.evaluate("ends"))
-  n = len(p.sent())
-  p.key("ctrl")
-  p.compose("c")
-  check("Ctrl, then a letter that is only composed: that key with Ctrl, at once", p.sent(n) == ["\x03"] and armed() == "false", p.sent(n))
-  p.compose("ls")
-  p.commit("ls ")
-  check("…the next word is a new one", p.sent(n) == ["\x03", "ls "], p.sent(n))
-  n = len(p.sent())
-  p.key("ctrl")
-  p.compose("w")
-  check("Ctrl and a letter after a word: that key alone, no backspace", p.sent(n) == ["\x17"], p.sent(n))
+  check("a key of the bar within a word", p.sent(n) == ["mak", "\t"] and p.focused() == "shell", p.sent(n))
+  check("…the word is over for the keyboard too (what it would put in its place is not what the shell has)", p.page.evaluate("ends") == 1, p.page.evaluate("ends"))
+  for before in ("", "ls ", "ab"): # (nothing; a word that is over; one that is not)
+    n = len(p.sent())
+    if before.strip():
+      p.compose(before.strip())
+    if before.endswith(" "):
+      p.commit(before)
+    p.key("ctrl")
+    p.compose("w")
+    check(f"Ctrl, then a letter, after {before!r}: that key with Ctrl, at once, no backspace", "".join(p.sent(n)) == before + "\x17" and armed() == "false", p.sent(n))
+    n = len(p.sent())
+    p.compose("ls")
+    p.commit("ls ")
+    check("…the next word is a new one", "".join(p.sent(n)) == "ls ", p.sent(n))
   n = len(p.sent())
   p.key("ctrl")
   p.compose("make")
   off = armed()
   p.commit("make ")
-  check("Ctrl and a word that is slid there: it goes as it is once it is over, Ctrl is off", p.sent(n) == ["make "] and off == "false", (p.sent(n), off))
+  check("Ctrl and a word that is slid there: it goes as it is, Ctrl is off", p.sent(n) == ["make", " "] and off == "false", (p.sent(n), off))
+  p.commit("ls")
   n = len(p.sent())
-  p.compose("ab")
   p.key("ctrl")
-  p.compose("k")
-  check("Ctrl within a word: the word, then that key with Ctrl", p.sent(n) == ["ab", "\x0b"], p.sent(n))
+  check("Ctrl leaves the word in the field", p.field().endswith("make ls"), repr(p.field()))
+  p.compose("l", back=2)
+  check("…a backspace into it is a backspace, not its first letter with Ctrl", p.sent(n) == ["\x7f"] and armed() == "false", (p.sent(n), armed()))
+
+
+def test_androids_keyboard(phone, check):
+  """It presses no keys, it changes the terminal's field, in Chrome as here: what is sent is what changed there, at once"""
+  p = phone()
+  sends, compose, commit, press, erase = android(p, check)
+  p.shell.tap()
+  check("it is asked for no suggestions", p.page.evaluate("document.activeElement.autocomplete") == "off")
+  check("…it finds something before the caret (some do nothing for a backspace where nothing is)", p.field() == "\n" * 8, repr(p.field()))
+  sends("before the terminal shows anything (a slow login): digits, then a word", ["12", "make", " "], commit("12"), compose("make"), commit("make "))
+  p.write(p.shell, "$ ")
+  sends("each letter of a word at once: a q in less waits for nothing", ["q", "u"], compose("q"), compose("qu"))
+  check("…and is not shown over the screen (it may be a passphrase)", p.page.locator(".composition-view.active").count() == 0)
+  sends("a space, a backspace over it", [" ", "\x7f"], commit("qu "), erase)
+  sends("the word that is taken back is there once (then Chrome says that it is composed again: it is in the field, nothing changed)", [],
+        lambda: p.page.evaluate("""() => { for (const [kind, data] of [["compositionstart", ""], ["compositionupdate", "qu"]])
+          document.activeElement.dispatchEvent(new CompositionEvent(kind, {data, bubbles: true})); }"""))
+  check("…also on the screen", p.page.locator(".composition-view.active").count() == 0)
+  sends("…it gets shorter, and another one", ["\x7f", "i", "t"], compose("q", back=2), compose("qi"), compose("qit"))
+  sends("…it is over", [" "], commit("qit "))
+  sends("a word that is corrected", ["teh", "\x7f\x7fhe", " "], compose("teh"), compose("the"), commit("the "))
+  sends("one that is over, and is corrected", ["\x7f\x7fis "], compose("this ", back=4), commit("this "))
+  sends("Enter within a word", ["ls", "\r"], compose("ls"), press("Enter"))
+  check("…and the field is not left empty", p.field() == "\n" * 8, repr(p.field()))
+  sends("a backspace where the field has nothing of the line (after an Enter, an arrow)", ["\x1b[A"] + ["\x7f"] * 20,
+        lambda: p.key("up"), *[erase] * 20)
+  sends("…a word after it", ["x", "\x7f", "\x7f"], compose("x"), erase, erase)
+  for name, key, want in (("Tab of the bar", lambda: p.key("tab"), "\t"), ("an arrow of the keyboard", press("ArrowLeft"), "\x1b[D")):
+    sends(f"{name} after a word that is over", ["ls ", want], commit("ls "), key)
+    check("…the field has nothing of what was before it (the keyboard would correct what the shell has changed)", p.field() == "\n" * 8, repr(p.field()))
+  sends("a backspace that is a key (Samsung's), within a word: the word gets shorter in the field too", ["make", "\x7f", "\x7f", "p", " "],
+        compose("make"), press("Backspace"), press("Backspace"), compose("map", back=2), commit("map "))
+  for name, text, gone in (("a letter with a mark", "é", 1), ("a smiley", "😀", 1), ("a heart: two characters, one place", "\u2764\ufe0f", 1),
+                           ("a digit in a box: three", "1\ufe0f\u20e3", 1), ("a family: three smileys, joined", "👨\u200d👩\u200d👧", 3),
+                           ("England's flag: seven", "🏴" + "".join(chr(0xe0000 + ord(c)) for c in "gbeng\x7f"), 1)):
+    sends(f"a backspace over {name}: what a shell has of it goes", [text, "\x7f" * gone], commit(text), erase)
+  for name, text in (("a Korean syllable in parts", "\u1112\u1161\u11ab"), ("a letter with signs that are not seen", "a\u2060\ufeff")):
+    sends(f"{name}, the last one goes, then one more: what is left anew, as a shell needs it", [text, "\x7f" + text[:2], "\x7f" + text[0]], commit(text), erase, erase)
+  sends("a letter and its marks, one after the other: each alone (a DEL takes a letter with its marks in one program, a mark in another)",
+        ["\u0e17", "\u0e35", "\u0e48", " "], compose("\u0e17"), compose("\u0e17\u0e35"), compose("\u0e17\u0e35\u0e48"), commit("\u0e17\u0e35\u0e48 "))
+  sends("…one that goes again: the letter anew, as a shell needs it", ["e", "\u0301", "\x7fe"], compose("e"), compose("e\u0301"), compose("e"))
+  press("Enter")()
+  for name, mark in (("an accent", "\u0301"), ("a vowel of Thai", "\u0e35")):
+    sends(f"{name} for the letter before, after an arrow: that alone, no Enter", ["ก", "\x1b[D", mark], compose("ก"), lambda: p.key("left"), compose(mark))
+    sends("…taken back: a backspace, no Enter", ["\x7f"], compose(""))
+    sends("…after a key of the bar, a real key: the same", ["\r", "a", "/", mark, "b", mark], press("Enter"), commit("a"), lambda: p.key("/"), commit(mark), press("b"), commit(mark))
+    press("Enter")()
+  sends("a digit that is a key: once", ["foo", "1", "b"], compose("foo"), commit("foo"), lambda: p.bare("1"), compose("b"))
+  check("…it is in the field too, one word for the keyboard", p.field() == "\n" * 8 + "foo1b", repr(p.field()))
+  press("Enter")()
+  # (Firefox ends such a word by its key: the word is selected, the key puts the letter there)
+  for word, end, want in (("q", "q", []), ("i", "I", ["\x7fI"])):
+    sends(f"a word of one letter, {word}, that is over as {end}, a key", [word, *want, " "], compose(word), commit(word),
+          lambda: p.caret(len(p.field()) - 1, len(p.field())), press(end), lambda: p.bare(" "))
+  p.context.close()
+  p = phone(permissions=["clipboard-read", "clipboard-write"])
+  sends, compose, _, press, erase = android(p, check)
+  p.page.evaluate("navigator.clipboard.writeText('df -h')")
+  p.shell.tap()
+  sends("the browser's own paste comes once", ["df -h"], press("Control+Shift+V"))
+  sends("…and a backspace after it", ["\x7f"], erase)
+  p.key("paste")
+  p.page.wait_for_timeout(200)
+  check("Paste of the bar: the field is not left empty", p.field() == "\n" * 8, repr(p.field()))
+  sends("…a backspace after it", ["\x7f"], erase)
+  p.page.evaluate("window.ends = 0; document.addEventListener('compositionend', () => { ends++; }, true)")
+  sends("…within a word: it comes after it", ["ls", "df -h"], compose("ls"), lambda: p.key("paste"))
+  check("…and the word is over for the keyboard too", p.page.evaluate("ends") == 1, p.page.evaluate("ends"))
+
+
+def test_androids_keyboard_lines_and_the_caret(phone, check):
+  p = phone()
+  sends, compose, commit, press, erase = android(p, check)
+  p.shell.tap()
+  p.write(p.shell, "$ ")
+  sends("two lines in a word's place: the word's end, both lines", ["one", "\rtwo"], compose("one"), commit("one\ntwo"))
+  p.write(p.shell, "\x1b[?2004h") # (the shell is told what is pasted: it runs none of it)
+  sends("lines of the keyboard's clipboard are pasted", ["\x1b[200~echo a\recho b\recho c\x1b[201~"], commit("echo a\necho b\necho c"))
+  sends("…a backspace after them", ["\x7f"], erase)
+  sends("…the last line at once, with its line break", ["\x7f" * 6], lambda: p.caret(len(p.field()) - 6, len(p.field())), erase)
+  sends("…a word at once, an Enter that comes as text: they are typed", ["make", "\r"], commit("make"), commit("\n"))
+  sends("…lines with Ctrl held: they are no key", ["\x1b[200~a\rb\x1b[201~"], lambda: p.key("ctrl"), commit("a\nb"))
+  check("…which is off then", p.bar.locator('[data-key="ctrl"]').get_attribute("aria-pressed") == "false")
+  p.page.keyboard.press("Enter")
+  sends("…a letter at the end of the first one, which the keyboard composes: that letter alone", ["\x1b[200~foo\rbar\x1b[201~", "x"], commit("foo\nbar"),
+        lambda: p.caret(11), compose("foox", back=3, end=11))
+  p.page.keyboard.press("Enter")
+  p.write(p.shell, "\x1b[?2004l")
+  # ---- the shell's cursor stays where it is, what is typed comes there
+  for at in (2, 6, 10): # (among the lines that are always there, twice; within the word)
+    p.compose("one")
+    p.commit("one ")
+    p.caret(at)
+    sends(f"typed with the caret at {at}", ["x", "\x7f"], commit("x"), erase)
+    p.page.keyboard.press("Enter")
+  p.commit("foo bar")
+  sends("a backspace with the caret behind an earlier word: one", ["\x7f"], lambda: p.caret(11), erase)
+  p.page.keyboard.press("Enter")
+  before = lambda n: lambda: p.page.evaluate("(n) => { const f = document.activeElement; f.setSelectionRange(f.selectionEnd - n, f.selectionEnd); }", n)
+  sends("…among those lines, then more is erased at once than was typed: what was typed", ["ab", "\x7f\x7f"], lambda: p.caret(6), commit("ab"), before(4), erase)
+  sends("…a letter there by no key", ["x"], lambda: p.caret(3), lambda: p.page.evaluate("document.execCommand('insertText', false, 'x')"))
+  p.page.keyboard.press("Enter")
+  sends("the end of a word in the place of all of it", ["sa", "\x7f\x7fa"], commit("sa"), before(2), commit("a"))
+  p.page.keyboard.press("Enter")
+  sends("the caret at the start of all: a backspace all the same", ["ls ", "\x7f", "\x7f", "x"], commit("ls "), lambda: p.caret(0), erase, erase, commit("x"))
+  p.page.keyboard.press("Enter")
+  p.commit("foo")
+  sends("all that is in the field is selected, then a backspace: what was typed goes, no more", ["\x7f\x7f\x7f"], lambda: p.caret(0, 11), erase)
+  check("…and the field is not left empty", p.field() == "\n" * 8, repr(p.field()))
+  sends("…some of what was there before: one character (only the shell knows what it has there)", ["\x7f"], lambda: p.caret(4, 8), erase)
+  sends("…all of it, then a word in its place", ["\x7fx", "y"], lambda: p.caret(0, len(p.field())), compose("x"), compose("xy"))
+  p.page.keyboard.press("Enter")
+  p.compose("hello")
+  p.commit("hello world")
+  p.caret(11) # (after "hel": the keyboard composes all of "hello")
+  sends("a letter within an earlier word: that letter alone", ["x"], compose("helxlo", back=5, end=13, caret=4))
+  sends("…and one more", ["y"], compose("helxylo", caret=5))
+  sends("…a backspace there: one", ["\x7f"], compose("helxlo", caret=4))
+  p.caret(20)
+  sends("at the end again, by a menu: one too", ["\x7f"], lambda: p.menu("DeleteBackward"))
+  p.page.keyboard.press("Enter")
+  # ---- the caret within the word that is composed (a Japanese keyboard's arrows; Firefox tells of it as of a change)
+  sends("a word that is composed with the caret at its start: it comes", ["かたな"], compose("かたな", caret=0))
+  sends("…the caret goes on in it: nothing changed", [], compose("かたな", caret=2), compose("かたな", caret=1))
+  sends("…another word in its place", ["\x7f\x7f\x7f刀"], commit("刀"))
+  sends("…a letter in it", ["かな", "\x7fたな", "\x7f\x7f\x7fな"], compose("かな", caret=1), compose("かたな", caret=2), compose("な"))
+  sends("…a word in its place that ends as it does", ["\x7fかな"], commit("かな"))
+  p.page.evaluate("window.ends = 0; document.addEventListener('compositionend', () => { ends++; }, true)")
+  sends("an arrow that is a key, within a word: it alone", ["helo", "\x1b[D", "l"], compose("helo"), press("ArrowLeft"), compose("l"))
+  check("…the word is over for the keyboard too", p.page.evaluate("ends") == 1 and p.focused() == "shell", (p.page.evaluate("ends"), p.focused()))
+  p.page.keyboard.press("Enter")
+  p.commit("ls data")
+  p.caret(11)
+  sends("a word typed before the last one, letter by letter, and corrected: what was typed, the shell has it at the end", ["t", "e", "h", "\x7f\x7fhe "],
+        compose("t"), compose("te", back=1, end=12), compose("teh", back=2, end=13), commit("the "))
+  p.page.keyboard.press("Enter")
+  p.commit("ls data")
+  p.caret(11)
+  sends("…to one that ends as it did: all of it", ["hten", "\x7f" * 4 + "then"], compose("hten"), compose("then", back=4, end=15))
+  p.page.keyboard.press("Enter")
+  p.commit("make")
+  p.caret(8)
+  sends("…one that begins with the letter that the text ends with: it alone", ["e", "c", "h"], compose("e"), compose("ec", back=1, end=9), compose("ech", back=2, end=10))
+  p.page.keyboard.press("Enter")
+  p.commit("teh cat")
+  sends("an earlier word is corrected: what is behind it is typed anew", ["\x7f" * 6 + "he cat"], compose("the", back=3, end=11))
+  p.page.keyboard.press("Enter")
+  p.commit("teh\ncat")
+  sends("…but no line that is over", ["\x7f\x7fhe"], compose("the", back=3, end=11))
+  p.page.keyboard.press("Enter")
+  p.commit("foo bar")
+  sends("a word before the others, the same as the last one: it alone", ["bar"], lambda: p.caret(8), commit("bar"))
+  p.page.keyboard.press("Enter")
+  p.commit("ls data")
+  sends("…one that begins with the letter behind it, all at once (slid, a suggestion): its letters in their order", ["do "], lambda: p.caret(11), commit("do "))
+  p.page.keyboard.press("Enter")
+  p.commit("foo bar")
+  p.caret(12)
+  sends("a letter composed before the last word, and taken back", ["x", "\x7f"], compose("x", end=12), compose(""))
+
+
+def test_androids_keyboard_and_what_is_selected(phone, check):
+  """xterm.js puts what is selected on its screen into its field, for a mouse's menu: that is no text of the keyboard's, a
+  backspace took a character for each of it"""
+  p = phone()
+  sends, compose, commit, press, erase = android(p, check)
+  p.write(p.shell, "$ say hello world\r\n$ ")
+  p.shell.tap()
+  at, chosen = p.place("hello"), lambda: p.of(p.shell, "t.getSelection()")
+  def twice():
+    p.page.touchscreen.tap(*at)
+    p.page.touchscreen.tap(*at)
+    p.page.wait_for_timeout(100)
+  for name, want, step in (("a backspace", ["\x7f"], erase), ("a backspace that is a key", ["\x7f"], press("Backspace")), ("a letter", ["x"], compose("x")),
+                           ("a word", ["ls "], commit("ls ")), ("Cut of a menu", [], lambda: p.menu("Cut"))):
+    twice()
+    was = chosen()
+    sends(f"a word is selected by two taps, then {name}", want, step)
+    check("…(it was selected)", was == "hello", was)
+  p.page.mouse.dblclick(*at)
+  sends("by a mouse", ["\x7f"], erase)
+  p.page.mouse.dblclick(*at)
+  p.page.mouse.click(*at, button="right")
+  p.page.wait_for_timeout(100)
+  check("a mouse's menu finds the text", p.field() == "hello", repr(p.field()))
+  sends("…and a backspace after it", ["\x7f"], erase)
+  p.page.mouse.dblclick(*at)
+  p.page.mouse.click(*at, button="right")
+  sends("…its Cut", [], lambda: p.menu("Cut"))
+  p.of(p.shell, "t.clearSelection()")
+  p.page.evaluate("([x, y]) => document.elementFromPoint(x, y).dispatchEvent(new MouseEvent('contextmenu', {clientX: x, clientY: y, bubbles: true, cancelable: true}))", at)
+  p.page.wait_for_timeout(100)
+  check("a finger that rests where nothing is selected (a menu's event, no other): the field is not left empty", p.field() == "\n" * 8, repr(p.field()))
+
+
+def test_androids_keyboard_in_a_program(phone, check):
+  """A tap that the program gets, and a finger that scrolls in it, move its cursor as a key does: a word that is composed is over,
+  and what is in the field is not what stands before that cursor (a correction, a held backspace took that many letters there)"""
+  p = phone()
+  sends, compose, commit, press, erase = android(p, check)
+  p.shell.tap()
+  p.page.evaluate("window.ends = 0; document.addEventListener('compositionend', () => { ends++; }, true)")
+  tap, state = lambda: p.shell.tap(position={"x": 60, "y": 60}), lambda: (p.page.evaluate("ends"), p.field().strip("\n"), p.focused())
+  p.compose("helo")
+  tap()
+  check("a tap at a prompt: the word goes on", state() == (0, "helo", "shell"), state())
+  p.commit("hello ")
+  p.write(p.shell, "\x1b[?1049h\x1b[?1000h\x1b[?1006h") # (vim with the mouse)
+  for what, step, sent in (("a tap in vim", tap, "\x1b[<0;"), ("a finger that scrolls there", lambda: p.finger(0, 100, (200, 300)), "\x1b[<64;"),
+                           ("…in a program that does not take the mouse", lambda: p.finger(0, 100, (200, 300)), "\x1b[A")):
+    if sent == "\x1b[A":
+      p.write(p.shell, "\x1b[?1000l\x1b[?1006l")
+    n, (ends, *_) = len(p.sent()), state()
+    p.compose("helo")
+    step()
+    got = p.sent(n)
+    check(f"{what}, within a word: the word is over", got[0] == "helo" and got[1].startswith(sent) and state() == (ends + 1, "", "shell"), (got[:3], state()))
+    p.commit("hello world")
+    step()
+    check("…after one that is over", state() == (ends + 1, "", "shell"), state())
+
+
+def test_androids_keyboard_and_a_busy_page(phone, check):
+  """What is typed meanwhile is handled before any timer; and what else ends with a word that nobody ends"""
+  p = phone()
+  sends, compose, commit, press, erase = android(p, check)
+  p.shell.tap()
+  p.write(p.shell, "$ ")
+  def at_once(*steps):
+    with p.at_once():
+      for step in steps:
+        step()
+  sends("Enter within a word, an arrow, 20 backspaces: all come", ["ls", "\r", "\x1b[A"] + ["\x7f"] * 20, compose("ls"),
+        lambda: at_once(press("Enter"), press("ArrowUp"), *[erase] * 20))
+  p.page.evaluate("""() => { const other = Object.assign(document.createElement("input"), {id: "other", style: "position: fixed; top: 0; left: 0; z-index: 9999"});
+    document.body.append(other); other.focus(); }""")
+  p.compose("jo")
+  p.page.evaluate("document.getElementById('other').remove()") # (a dialog that closes: Chrome says no compositionend)
+  p.shell.tap()
+  sends("a field elsewhere went while a word was composed in it: backspaces in the shell come", ["\r", "\x1b[A"] + ["\x7f"] * 20,
+        lambda: at_once(press("Enter"), press("ArrowUp"), *[erase] * 20))
+
+
+def test_a_tablets_keyboard(phone, check):
+  """Real keys on Android: xterm.js takes them, and they mix with those of the keyboard on the screen"""
+  p = phone(width=1024, height=768)
+  sends, compose, commit, press, erase = android(p, check)
+  p.shell.tap()
+  p.write(p.shell, "$ ")
+  sends("each comes once", ["d", "f", " ", "-", "H", "\x7f"], lambda: p.page.keyboard.type("df -H"), press("Backspace"))
+  sends("…after a word of the other keyboard too", ["make ", "A", " ", "\x7f", "\x7f", "\x7f"], commit("make "), lambda: p.page.keyboard.type("A "), *[press("Backspace")] * 3)
+  sends("…a change by no key at all after one (undo, a menu)", ["B", "\x7f"], press("B"), lambda: p.page.evaluate("document.execCommand('delete')"))
+  sends("…a key press that puts nothing into the field (the Windows key and a letter, on Android), then a letter of the other keyboard", ["C", "x"], press("C"),
+        lambda: p.page.evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keypress', {key: 'v', keyCode: 118, charCode: 118, metaKey: true, bubbles: true}))"),
+        commit("x"))
+  sends("Ctrl, Alt or the Windows key and a backspace are other keys", ["make", "\b", "\x1b\x7f", "\x7f"], compose("make"),
+        press("Control+Backspace"), press("Alt+Backspace"), press("Meta+Backspace"))
+  sends("AltGr and a letter, Enter: both come", ["q", "\r"], press("AltGraph"), press("q"), press("Enter"))
+  sends("AltGr, a letter of the other keyboard: it comes once", ["a"], press("AltGraph"), commit("a"))
+  for name, first in (("", []), (", after a word of the other keyboard", [commit("make")])):
+    sends(f"AltGr, a backspace, Enter{name}: both come (xterm.js lets the key after AltGr pass)", [*["make"] * len(first), "\x7f", "\r"],
+          *first, press("AltGraph"), press("Backspace"), press("Enter"))
+  sends("…once: after it a backspace is again one of the word's in the field", ["make", "\x7f", "\x7f", "p"], compose("make"), press("Backspace"), press("Backspace"),
+        compose("map", back=2))
+
+
+def test_an_iphones_keyboard(phone, check):
+  """It presses keys; a word it composes (Chinese, Japanese) is sent once it is over, as xterm.js does it (Chromium as an iPhone:
+  its protocol composes)"""
+  p = phone(user_agent=IPHONE)
+  sends, compose, commit, press, erase = android(p, check)
+  p.context.grant_permissions(["clipboard-read", "clipboard-write"])
+  armed = lambda: p.bar.locator('[data-key="ctrl"]').get_attribute("aria-pressed")
+  p.shell.tap()
+  check("its field is as xterm.js made it", p.page.evaluate("[document.activeElement.autocomplete, document.activeElement.value]") == ["", ""])
+  sends("typed before anything is shown there (a slow login): a word after digits comes as it is", ["12", "make "], commit("12"), compose("make"), commit("make "))
+  p.write(p.shell, "$ ")
+  p.page.evaluate("window.ends = 0; document.addEventListener('compositionend', () => { ends++; })")
+  sends("a word that is composed is not sent yet", [], compose("mak"))
+  sends("…a key of the bar: first the word, then the key", ["mak", "\t"], lambda: p.key("tab"))
+  check("…the word is over for the keyboard too (it would go on with it, and send it once more)", p.page.evaluate("ends") == 1 and p.focused() == "shell",
+        (p.page.evaluate("ends"), p.focused()))
+  p.page.evaluate("navigator.clipboard.writeText('df -h')")
+  sends("…Paste of the bar: first the word, then what is pasted", ["mak", "df -h"], compose("mak"), lambda: p.key("paste"))
+  ctrl = lambda: p.key("ctrl")
+  sends("Ctrl, then a letter that is only composed: that key with Ctrl, at once", ["\x03"], ctrl, compose("c"))
+  check("…Ctrl is off", armed() == "false")
+  sends("…the next word is a new one", ["ls "], compose("ls"), commit("ls "))
+  sends("Ctrl and a letter after a word: that key alone, no backspace", ["\x17"], ctrl, compose("w"))
+  sends("Ctrl and a word that is slid there: it goes as it is once it is over", ["make "], ctrl, compose("make"), commit("make "))
+  check("…Ctrl is off then", armed() == "false")
+  sends("Ctrl within a word: the word, then that key with Ctrl", ["ab", "\x0b"], compose("ab"), ctrl, compose("k"))
 
 
 def test_a_finger_scrolls(phone, check):
@@ -631,6 +991,24 @@ def test_with_a_mouse(served, page, check):
   page.get_by_role("button", name="Login's focus").click()
   page.wait_for_function("document.activeElement.closest('[data-testid=login]')", timeout=3000)
   check("a terminal takes the keys by itself", True)
+  if page.context.browser.browser_type.name == "chromium": # (its protocol composes)
+    protocol, sent = page.context.new_cdp_session(page), lambda: json.loads(page.text_content("#sent"))
+    page.get_by_test_id("shell").click()
+    for text in ("n", "ni"):
+      protocol.send("Input.imeSetComposition", {"text": text, "selectionStart": len(text), "selectionEnd": len(text)})
+      page.wait_for_timeout(200)
+    was = sent()
+    protocol.send("Input.insertText", {"text": "\u4f60"})
+    page.wait_for_timeout(300)
+    check("an input method: nothing of what it composes, then what comes of it", was == [] and sent() == ["\u4f60"], (was, sent()))
+    page.evaluate("window.left = 0; document.addEventListener('focusout', () => { left++; }, true)")
+    protocol.send("Input.imeSetComposition", {"text": "ni", "selectionStart": 2, "selectionEnd": 2})
+    page.wait_for_timeout(200) # (xterm.js notes by a timer how long it is)
+    page.keyboard.press("Tab")
+    page.wait_for_timeout(300)
+    check("…a key within it: what is composed, then the key; the terminal has the focus all the time",
+          sent() == ["\u4f60", "ni", "\t"] and page.evaluate("left") == 0, (sent(), page.evaluate("left")))
+    protocol.send("Input.imeSetComposition", {"text": "", "selectionStart": 0, "selectionEnd": 0}) # (or the next click ends it, and this page scrolls to it)
   page.get_by_role("button", name="Check…").click()
   page.wait_for_function("document.querySelector('[data-testid=ssh-check] .xterm-rows')?.textContent.includes('passphrase')", timeout=10000)
   text = page.locator("[data-testid=ssh-check] .xterm-rows").inner_text()

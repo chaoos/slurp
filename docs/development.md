@@ -143,10 +143,14 @@ changes to the web UI, by hand, on an iPhone (Safari) and on an Android phone (C
    line at the bottom of its screen), nor in the window that an icon on the home screen opens.
 2. A tap on a tab's name never closes the tab; its ✕ does.
 3. Names, commands and paths stay as typed: no capital at the start, `--` and quotes are not changed.
-4. A shell: the key bar does not close the keyboard; Ctrl, then a letter; `ls` and Tab with no space before it; backspace
-   after Enter, after ^C and after a key of the bar; vim (Esc, arrows, `:q`); `less` and the scrollback by finger. On
-   Android a word and a space, then Ctrl and `w`: one word goes, no letter more. On the iPhone Tab of the bar, then a word
-   slid or dictated: it comes. **Copy** a path that is longer than the screen is wide: it is one line.
+4. A shell: the key bar does not close the keyboard; Ctrl, then a letter; `ls` and Tab with no space before it;
+   backspace after Enter, after ^C and after a key of the bar, also held; vim (Esc, arrows, `:q`); `less` and the
+   scrollback by finger. On Android `q` alone leaves `less`; a word and a space, then backspace into the word and other
+   letters: the shell has what one sees; so it does after a word that is slid, dictated or corrected by the keyboard,
+   and after a smiley and a backspace; two taps on a word of the screen, then backspace: one character goes; a word and
+   a space, then Ctrl and `w`: one word goes, no letter more; in Firefox `ls a b`: each letter is there once. On the
+   iPhone: Tab of the bar, then a word slid or dictated: it comes. **Copy** a path that is longer than the screen is
+   wide: it is one line.
 5. The prompt stays above the keyboard, also after the phone was turned, and what slurp says is in view then (**Paste**
    with a picture on the clipboard). Going to a shell's subtab does not open the keyboard; a tap into it does.
 6. Paste into a shell, over HTTPS and over Tailscale's plain address. A passphrase in a tab's login. Copy a link's

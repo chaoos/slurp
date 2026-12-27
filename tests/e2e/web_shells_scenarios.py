@@ -152,7 +152,7 @@ async def t_web_shell(app, pilot):
 
 async def t_web_shell_on_a_phone(app, pilot):
   """A shell at a phone's size, by finger: a tap for the keyboard, Tab, ^C and Esc of the bar under the terminal, vi, a finger
-  that scrolls back, the terminal over the keyboard"""
+  that scrolls back, the terminal over the keyboard, Android's keyboard, which changes the terminal's field and presses no key"""
   from playwright.async_api import expect
   async with web_ui(app, pilot, "web_shell_phone", phone=True) as opened:
     if opened is None:
@@ -228,5 +228,29 @@ async def t_web_shell_on_a_phone(app, pilot):
     await browser.run(lambda: page.evaluate("keyboard(0)"))
     await browser.run(lambda: page.wait_for_function("!document.activeElement.closest('.xterm')"))
     await browser.run(lambda: term.tap())
+    if BROWSER == "chromium": # (its protocol composes words: each letter, a backspace, a word that is taken back)
+      async def android(kind, text="", back=0):
+        async def change():
+          await touch.send("Input.dispatchKeyEvent", {"type": "rawKeyDown", "windowsVirtualKeyCode": 229, "key": "Unidentified"})
+          end = await page.evaluate("document.activeElement.value.length")
+          if kind == "erase":
+            await page.evaluate("document.execCommand('delete')")
+          else:
+            await touch.send("Input." + kind, {"text": text} if kind == "insertText" else {"text": text, "selectionStart": len(text), "selectionEnd": len(text),
+                             **({"replacementStart": end - back, "replacementEnd": end} if back else {})})
+          await touch.send("Input.dispatchKeyEvent", {"type": "keyUp", "windowsVirtualKeyCode": 229, "key": "Unidentified"})
+        await browser.run(change)
+      for text, back in (("e", 0), ("ecko", 0), ("ecko ", None), ("", None), ("eck", 4), ("ec", 0), ("echo", 0), ("echo ", None), ("mended", 0), ("mended-$((4*4))", None)):
+        await android("erase" if not text else "insertText" if back is None else "imeSetComposition", text, back or 0)
+      await typed("\n")
+      check("Android's keyboard: a backspace over a space and into the word before it, which is corrected", await shown("mended-16"))
+      if shutil.which("less"):
+        await typed("seq 1 500 | less\n")
+        await browser.run(lambda: page.wait_for_function("document.querySelector('[data-testid=shell] .xterm-rows').textContent.trim().endsWith(':')", timeout=15000))
+        await android("imeSetComposition", "q")
+        await has("mended-16") # (less gives the screen back)
+        await android("insertText", " echo less-$((5+4))")
+        await typed("\n")
+        check("…q leaves less, without a space after it", await shown("less-9"))
     await typed("rm -f zz-complete-me; exit\n")
     check("exit: the shell's subtab goes", await until(pilot, lambda: not shells(app), 15), shells(app))

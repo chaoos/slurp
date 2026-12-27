@@ -17,7 +17,10 @@ version may need the helper of the same version).
       a directory's list fills the screen and is all that scrolls. A finger moves no tab: it swipes their row. A path that
       is too long shows its end, which says which one it is.
     - A terminal has the keys that a phone's keyboard lacks (Esc, Tab, Ctrl, ^C, the arrows), Paste and Copy; a finger
-      scrolls it; while the keyboard is there it has all the room that is left.
+      scrolls it; while the keyboard is there it has all the room that is left. What is typed with an Android keyboard is
+      there letter by letter (a word came with the space after it, so `q` alone did not leave `less`; in Firefox some
+      keyboards' words of one letter came twice), and a backspace into a word, or a word that the keyboard corrects, is in
+      the terminal what it is on the phone.
     - Copy works on an iPhone (Safari lets a page write to the clipboard only during the tap), and a Globus folder of a
       transfer opens there.
 - **The web UI: a page that was away** (a locked phone, a computer that slept, a network that changed) goes on where it was

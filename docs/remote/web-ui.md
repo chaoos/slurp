@@ -715,4 +715,6 @@ copies what is seen of it, also scrolled back, as **Copy the screen** does; a li
 line. A terminal takes the keys when it is tapped, not by itself: the keyboard would cover the page. While the keyboard is
 there, the terminal and its bar have all the room it leaves. A finger scrolls the lines above the screen, and in a
 full-screen program (`less`, `vim`, `htop`) what the mouse wheel would. A tab's login keeps its 100 columns, as slurp's
-terminal shows the same one: its frame scrolls, with the line it is at in sight.
+terminal shows the same one: its frame scrolls, with the line it is at in sight. An Android keyboard is asked for no
+suggestions there (a passphrase is typed in a terminal too; Firefox does not pass that on to it), and each letter goes to
+the terminal at once, also of a word that the keyboard still puts together.
