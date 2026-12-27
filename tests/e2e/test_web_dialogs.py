@@ -16,7 +16,7 @@ from linkkit import free_port  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHEETS = ("about", "close tab", "connection", "copy", "destination", "directory", "drive", "file", "help", "helper", "interactive job", "links", "new script", "notes",
-          "options", "phones", "quota", "site", "sources", "ssh", "update", "wizard")
+          "one link", "options", "phones", "quota", "site", "sources", "ssh", "update", "wizard")
 SIZES = {"upright": (390, 844), "bars": (390, 664), "small": (320, 568), "sideways": (844, 390)} # (bars: what an iPhone's Safari leaves of it)
 
 # the dialog on top: where its card is, which of its buttons a tap does not reach, what is wider than it, what has the focus

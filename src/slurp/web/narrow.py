@@ -142,8 +142,8 @@ DIALOGS = """
 @media (max-height: 649px) { .q-card > .slurp-dialog-body { min-height: 8rem !important; overscroll-behavior-y: auto; } } /* (on a low screen the
    whole sheet scrolls before this is a strip, also from a finger on it, at its end; a higher one has the room, and no empty one under a list of one
    entry; not always over a table: its header and a row or two are seen on every screen) */
-.q-card > .q-table__container.slurp-dialog-body:not(.slurp-dialog-fill) { min-height: 5.5rem !important; }
-.q-card > .q-table__container.slurp-dialog-body:not(.slurp-dialog-fill):has(tbody > tr:nth-child(2)) { min-height: 8rem !important; }
+.q-card > .q-table__container.slurp-dialog-body:not(.slurp-dialog-fill) { flex-shrink: 0 !important; min-height: 0 !important; overscroll-behavior-y: auto; }
+.q-card > .q-table__container.slurp-dialog-body:not(.slurp-dialog-fill):has(tbody > tr:nth-child(2)) { flex-shrink: 1 !important; min-height: 8rem !important; }
 .q-dialog__inner--keyboard > .q-card > .slurp-dialog-body { overscroll-behavior-y: auto; } /* (an iPhone's keyboard does not make the screen lower) */
 .q-card > .slurp-dialog-fill { flex: 1 1 0 !important; min-height: 9rem !important; }
 .q-card > .slurp-contents.slurp-dialog-body { display: flex; flex-direction: column; gap: inherit; width: 100%; } /* (job_actions.middle()) */
