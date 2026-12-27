@@ -639,7 +639,7 @@ its web link, or slurp.
 connection, has a bar with the keys that the screen's keyboard does not have: `Esc`, `Tab`, `^C`, the arrows (held down they
 go on), `|` `/` `-` `~`, and `Ctrl`, which is for the next key: tap it, then `d` (or an arrow: a word further). **Paste**
 pastes the clipboard; where the browser does not let the page read it, a field to paste into opens. **Copy**, in a shell,
-copies its screen, as **Copy the screen** does. A terminal takes the keys when it is tapped, not
+copies what is seen of it, also scrolled back, as **Copy the screen** does. A terminal takes the keys when it is tapped, not
 by itself: the keyboard would cover the page. While the keyboard is there, the terminal and its bar have all the room it
 leaves. A finger scrolls the lines above the screen, and in a full-screen program (`less`, `vim`, `htop`) what the mouse
 wheel would. A tab's login keeps its 100 columns, as slurp's terminal shows the same one: its frame scrolls, with the

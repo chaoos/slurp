@@ -692,14 +692,14 @@ GONE = """(() => {
   const s = (window.slurpShells || {})[ID];
   if (s) { s.watch.disconnect(); s.terminal.dispose(); delete window.slurpShells[ID]; }
 })()"""
-# (a click on Copy the screen, in the page: the browser's clipboard takes text only from a click) the visible screen,
-# its lines without the blanks at their ends, without the empty lines at its end
+# (a click on Copy the screen, in the page: the browser's clipboard takes text only from a click) what is seen of the
+# terminal (also scrolled back), its lines without the blanks at their ends, without the empty lines at its end
 COPY_SCREEN = """(e) => {
   const s = (window.slurpShells || {})[ID];
   if (!s) { emit({result: "empty"}); return; }
   const b = s.terminal.buffer.active, lines = [];
   for (let i = 0; i < s.terminal.rows; i++) {
-    const line = b.getLine(b.baseY + i);
+    const line = b.getLine(b.viewportY + i);
     lines.push(line ? line.translateToString(true) : "");
   }
   const text = lines.join("\\n").replace(/\\n+$/, "");

@@ -417,6 +417,11 @@ def test_paste_and_copy(phone, check):
   text = p.page.evaluate("navigator.clipboard.readText()")
   rows = p.size(p.shell)[1]
   check("Copy: the screen", text.splitlines() == [f"line {i}" for i in range(100 - rows, 100)] and result() == {"result": "copied"}, text[:60])
+  p.of(p.shell, "t.scrollLines(-20)")
+  p.key("copy")
+  p.page.wait_for_function("(was) => navigator.clipboard.readText().then((now) => now !== was)", arg=text)
+  text = p.page.evaluate("navigator.clipboard.readText()")
+  check("…scrolled back: what is seen, not the end", text.splitlines() == [f"line {i}" for i in range(80 - rows, 80)], text[:60])
 
 
 def test_with_a_mouse(served, page, check):
