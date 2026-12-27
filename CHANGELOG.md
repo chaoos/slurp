@@ -43,6 +43,8 @@ version may need the helper of the same version).
     - The click after a tab was dragged counts, and the chosen tab stays in view. The connection has one dot, in its
       colour.
     - A shell no longer stands still after the network changed, and has the size of its terminal then.
+    - A tab's login stays in sight while slurp logs in again with the command before the login (now and then it was gone
+      for a second).
     - No empty strip is left under every view once a transfer's picture was drawn.
     - A second browser tab that is closed before it has loaded no longer costs the open page its place in slurp.
     - Nothing tapped in a dialog, or typed into a shell, while slurp does not answer is done when it answers again (a

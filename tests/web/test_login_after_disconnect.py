@@ -64,4 +64,6 @@ def test_the_next_login_and_one_attach_each(check, monkeypatch):
   for _ in range(5):
     TabPanel.refresh(p)
   check("…not asked again on each redraw while the row names the one before", len(created) == 1, created)
+  check("its session ended, its terminal not yet (the app looked in that moment, and looks again a second later): it stays",
+        shown(p, row("broken", True, session=1), monkeypatch))
   check("the row names the next login: shown at once, not hidden until it prints", shown(p, row("connecting", True, session=2), monkeypatch))

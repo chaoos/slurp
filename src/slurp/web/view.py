@@ -266,7 +266,9 @@ class TabPanel(SubtabPanel):
                                      # command before the login after one without it failed, …: it shows that, at once)
     if row.get("ready") or not row.get("wanted") and not self.asked: # (its login did its part, or Disconnect ended it: it
       self.login_shown_for = None                                     # does not come back, ended, as the TUI's show_login)
-    shown = bool(login) and not row.get("ready") and self.login_shown_for == session and (connecting or login["done"])
+    # (broken, not done: its session ended, its terminal is about to. The app saw it in that moment and looks again a second later)
+    shown = (bool(login) and not row.get("ready") and self.login_shown_for == session
+             and (connecting or login["done"] or row.get("state") == "broken"))
     if shown and self.login.session != session and self.attached_for != session:
       # (once per login of the row: the app may have a newer one already, which attach draws, and the row names it with
       # its next update; asking again on each redraw (its on_change) drew the login anew hundreds of times a second)
