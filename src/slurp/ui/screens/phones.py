@@ -20,7 +20,7 @@ class PhonesScreen(ModalScreen):
   #ph-dialog { width: 88; max-width: 96%; height: auto; max-height: 96%; border: thick $accent; background: $surface; padding: 0 2; }
   #ph-body { height: auto; }
   #ph-title, #ph-signed-in { text-style: bold; }
-  #ph-qr { width: auto; height: auto; margin: 0 2; }
+  #ph-qr { width: auto; max-width: 100%; height: auto; margin: 0 2; }
   .ph-row, #ph-ask, #ph-missing, #ph-buttons, #ph-list { height: auto; }
   .ph-row Static { width: 1fr; }
   #ph-ask Button { margin-left: 1; }
@@ -138,9 +138,13 @@ class PhonesScreen(ModalScreen):
     return f"{self.address}/phone#{self.code['code']}"
 
   def draw_code(self):
-    """As large as the terminal lets it be in view as a whole"""
+    """As large as the terminal lets it be in view as a whole (of a part of it a phone reads nothing)"""
     from ...links import qr
-    self.query_one("#ph-qr", Static).update(Text.from_ansi(qr.terminal(self.link(), self.lines)))
+    code = Text.from_ansi(qr.terminal(self.link(), self.lines))
+    high = len(code.plain.splitlines())
+    if high > self.lines:
+      code = PV.TOO_LOW.format(lines=-(-(high + 3) * 100 // 96)) # (as on_resize counts them)
+    self.query_one("#ph-qr", Static).update(code)
 
   async def new_code(self, asked=False):
     """asked: by its button (else why there is none is not said each time: it is asked for again)"""

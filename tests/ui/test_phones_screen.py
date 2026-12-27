@@ -194,6 +194,28 @@ def test_a_small_terminal(check, monkeypatch, machine):
   in_app(monkeypatch, core, scenario, size=(80, 24))
 
 
+def test_a_terminal_that_is_too_low(check, monkeypatch):
+  """No phone reads a part of a code: how high the terminal must be stands in its place, with the way without it below"""
+  core = Core()
+  async def scenario(app, pilot, until):
+    screen = app.screen
+    await until(lambda: getattr(core, "phone_codes", None))
+    await pilot.pause(0.3)
+    says, body = screen.query_one("#ph-qr", Static), screen.query_one("#ph-body")
+    words = " ".join(str(says.render()).split())
+    lines = next((int(w) for w in words.split() if w.isdigit()), 0)
+    check("60x18: it says what the code needs, in view, with the address and the field", words == PV.TOO_LOW.format(lines=lines) and 20 < lines <= 24
+          and all(body.region.contains_region(screen.query_one(n).region) for n in ("#ph-qr", "#ph-without", "#ph-ask")),
+          (words, [screen.query_one(n).region for n in ("#ph-body", "#ph-qr", "#ph-without", "#ph-ask")]))
+    code = lambda: "▀" in str(says.render()) and body.region.contains_region(says.region)
+    await pilot.resize_terminal(60, lines - 1)
+    await pilot.pause(0.3)
+    check("one line less than that: no code", not code() and "too low" in str(says.render()), says.region)
+    await pilot.resize_terminal(60, lines)
+    check("as high as it says: the whole code", await until(code), says.region)
+  in_app(monkeypatch, core, scenario, size=(60, 18))
+
+
 def test_what_counts_is_in_view(check, monkeypatch):
   """80x24: the code; what is said once something is, with the field under it, which has the keyboard once a phone shows its
   number; after New code the code again"""

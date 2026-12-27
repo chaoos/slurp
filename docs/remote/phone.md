@@ -23,7 +23,7 @@ If something is missing on the machine, the window says what, and has the comman
 
 ## Let a phone in
 
-1. **Open on a phone…**, in the terminal or in a browser that has the web UI open.
+1. **Open on a phone…**, in the terminal (24 lines high, for the QR code) or in a browser that has the web UI open.
 2. Scan the QR code with the phone's camera and open the link; then tap **Open slurp** there. The phone shows a number
    of four digits.
 3. Type the number in the window. The phone opens slurp.

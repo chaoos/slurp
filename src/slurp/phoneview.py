@@ -16,6 +16,7 @@ LABEL = "Open on a phone…"
 HOW = ("1. The phone needs Tailscale, switched on, in your tailnet.",
        "2. Scan this with its camera and open the link.",
        "3. Type here the number the phone shows.")
+TOO_LOW = "This terminal is too low for the QR code: it needs {lines} lines."
 WITHOUT = "Without the camera: open {address} on the phone; it shows a number too."
 NUMBER = "Number on the phone"
 STARTING = "Getting an address in your tailnet…"
