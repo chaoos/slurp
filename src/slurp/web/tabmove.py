@@ -51,7 +51,7 @@ MOVE_JS = """<script>
     for (const {target} of changed) {
       const tab = target.matches(".q-tab") ? target : target.querySelector(":scope > .q-tab--active");
       if (!tab) continue;
-      if (!tab.matches(".q-tab--active")) { sizes.unobserve(tab); continue; }
+      if (!tab.isConnected || !tab.matches(".q-tab--active")) { sizes.unobserve(tab); continue; } // (closed, or another is chosen)
       const row = tab.parentElement, t = tab.getBoundingClientRect(), r = row.getBoundingClientRect();
       if (!t.width || !r.width || tab.matches(".slurp-dragging")) continue;
       if (t.left < r.left) row.scrollLeft -= Math.ceil(r.left - t.left);
