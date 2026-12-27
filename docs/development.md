@@ -70,12 +70,12 @@ pre-commit run --all-files                       # the lint (ruff) and file chec
       `browserkit.py`; `test_web_real.py`: W in slurp's own processes, the holder a process of its own and the app in
       its terminal; `test_web_phone.py`: a phone goes through every view, also in an ordinary run: what fits its screen,
       upright and sideways, what a finger reaches; `test_web_phones.py`: *Open on a phone*, from slurp's terminal to a
-      phone's browser, with a stand-in for `tailscale serve`, `phonekit.py`): Playwright, Chromium by default; others with
-      `--browser firefox --browser webkit` (installed with `python -m playwright install firefox webkit`).
-      `SLURP_HEADED=1` shows the browser (slowly).
-      `SLURP_PHONE=1` runs these scenarios in a phone's browser: 390x844, a touch screen, each click a tap. A failed test
-      keeps the browser's trace in the output (`python -m playwright show-trace <file>.zip`: each step, the page, the
-      network, the console).
+      phone's browser, with a stand-in for `tailscale serve`, `phonekit.py`): Playwright, Chromium by default; others
+      with `--browser firefox --browser webkit` (installed with `python -m playwright install firefox webkit`).
+      `SLURP_HEADED=1` shows the browser (slowly). `SLURP_PHONE=1` runs these scenarios in a phone's browser: a touch
+      screen of 390x844 (in WebKit 393x659), each click a tap. It skips what only a mouse does and the files with phones
+      or pages of their own (`NOT_ON_A_PHONE` in `conftest.py`). A failed test keeps the browser's trace in the output
+      (`python -m playwright show-trace <file>.zip`: each step, the page, the network, the console).
     - The web UI's dialogs in a real browser, without the lab (`test_web_dialogs.py`: at a phone's sizes and wide, over
       the fake core of `tests/web/`, served by `dialogs_page.py`): that they fit, that their buttons are in reach.
     - The web UI's tables in a real browser, without the lab (`test_web_tables.py`: at a phone's size and wide, over the
@@ -150,21 +150,25 @@ changes to the web UI, by hand, on an iPhone (Safari) and on an Android phone (C
    keyboard; a tap into it does.
 6. Paste into a shell, over HTTPS and over Tailscale's plain address. A passphrase in a tab's login. Copy a link's
    password and a job's ids. A Globus folder of a transfer opens its page.
-7. Lock the phone for a minute: the same page, with its subtabs and its shell. For ten: slurp loads anew by itself, still
-   signed in.
+7. Lock the phone for a minute, then for three: the same page each time, with its subtabs and its shell. For ten: slurp
+   loads anew by itself, still signed in.
 8. Scroll the job list fast, in both directions; open one of a job's files and go back. Read a long file upwards; select
    some of its text, scroll, copy it. Download a file.
+9. With VoiceOver (iPhone) or TalkBack (Android): a row of the job list is read with its name and its state, a button
+   with what it does.
 
 With **Open on a phone…** (it changes this machine's `tailscale serve`; it needs `sudo tailscale set --operator=$USER`
 once, and HTTPS certificates switched on in the tailnet's admin console):
 
-9. The camera reads the QR code from the screen and from the terminal, with a light and with a dark theme, also in a
-   terminal of 80x24, where the code has less white around it. The number lets the phone in.
-10. Quit slurp and start it, then restart the computer: the phone opens slurp without a number each time.
-11. Add to Home Screen: the icon asks for a number once, then opens slurp in a window of its own. A download there: does
-    one get back to slurp?
-12. Tailscale off on the phone: *slurp is not reachable*. On again: slurp comes by itself.
-13. **Remove** the phone: *Session ended.* on it at once. A web link and other `tailscale serve` services still work.
+10. The camera reads the QR code from the screen and from the terminal, with a light and with a dark theme, also in a
+    terminal of 80x24, where the code has less white around it. The number lets the phone in.
+11. Quit slurp and start it; then restart the computer, and start slurp there: the phone opens slurp without a number
+    each time. So does a tap on slurp's address in a message or a mail.
+12. Lock the phone for three minutes: the same page, with its shell, as over a web link.
+13. Add to Home Screen: the icon opens slurp in a window of its own; the iPhone's asks for a number once before that,
+    Android's does not. A download there, and a link that opens a new tab: does one get back to slurp?
+14. Tailscale off on the phone: *slurp is not reachable*. On again: slurp comes by itself.
+15. **Remove** the phone: *Session ended.* on it at once. A web link and other `tailscale serve` services still work.
 
 ## This site
 
