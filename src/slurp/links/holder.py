@@ -289,6 +289,11 @@ def host_name(host):
     name = host.rsplit(":", 1)[0] if host.count(":") == 1 else host
   return name.rstrip(".")
 
+def host_port(host, https=False):
+  """The port in a Host header (none in it: the scheme's own)"""
+  tail = host.strip().rsplit("]", 1)[-1]
+  return tail.rsplit(":", 1)[1] if ":" in tail else "443" if https else "80"
+
 def private_socket(path):
   """A Unix socket of this user in a directory only this user can enter (the web UI's: what the holder passes on to)"""
   try:
@@ -583,7 +588,7 @@ class Holder:
     self.web = None       # (runner, port)
     self.web_token = ""   # web_start's: it opens the pages only until the first web link has a token of its own
     self.web_base = True
-    self.web_links = {}   # web link id -> {"token": its own, "host": its address (Cloudflare)}
+    self.web_links = {}   # web link id -> {"token": its own, "host", "port", "https": its address (Cloudflare, Tailscale)}
     self.web_tickets = {} # the terminal page: a page load's ticket (its cookie) -> (when it was given (0: its websocket
                           # is open), its web link: "" for web_start's token)
     self.web_ui = None    # the web UI's socket (the app's), while one is registered
@@ -1215,6 +1220,7 @@ class Holder:
         if request.get("host"):
           entry["host"] = host_name(str(request["host"]))
           entry["https"] = request.get("https", True) is not False
+          entry["port"] = int(request.get("port") or 0) # (0: not said, any)
         if "expires" in request:
           entry["expires"] = float(request["expires"]) if request["expires"] else None
         if self.web_base: # (from now on only the links' own tokens open the pages: what came with web_start's ends)
@@ -1301,10 +1307,12 @@ class Holder:
 
   def link_host(self, host, https=None):
     """The address a browser asked for is a web link's own (Cloudflare's, Tailscale's: one of this slurp's, the app
-    named it); https: True/False, only one of HTTPS / plain HTTP"""
-    name = host_name(host)
-    return bool(name) and any(entry["host"] == name and (https is None or entry.get("https", True) == https)
-                              for entry in self.web_links.values())
+    named it); https: True/False, only one of HTTPS / plain HTTP, at the link's port: the machine's name in the tailnet
+    may have both (a link by the name, another by the tailnet address)"""
+    name, port = host_name(host), host_port(host, https)
+    def asked(entry):
+      return entry["host"] == name and (https is None or entry.get("https", True) == https and str(entry.get("port") or port) == port)
+    return bool(name) and any(map(asked, self.web_links.values()))
 
   def cloudflare_host(self, host):
     """The address a browser asked for is an HTTPS address of a web link (Cloudflare's, Tailscale's)"""
@@ -1337,8 +1345,7 @@ class Holder:
     not take each other's: cookies do not tell ports apart), __Host-slurp_web under HTTPS (Cloudflare)"""
     if self.https(request):
       return "__Host-slurp_web"
-    host = request.headers.get("Host", "")
-    port = host.rsplit(":", 1)[1] if ":" in host.rsplit("]", 1)[-1] else "80"
+    port = host_port(request.headers.get("Host", ""))
     return f"slurp_web_{port}" if port.isdigit() else "slurp_web"
 
   def web_ticket(self, request, link=None):

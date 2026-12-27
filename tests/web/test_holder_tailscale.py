@@ -1,7 +1,7 @@
 """The session holder and a web link through Tailscale (docs/remote/web-access.md): the address the app names (the
 machine's name in the tailnet, a Tailscale Service's) is taken like a Cloudflare link's; one of plain HTTP (the
 tailnet address: "https": false) gets the plain ticket, not the HTTPS one; an HTTPS one (tailscale serve) the
-__Host- ticket. A holder in this process before the real web UI, a browser as plain requests."""
+__Host- ticket; one machine's name may have both, at two ports. A holder in this process before the real web UI, a browser as plain requests."""
 import pytest
 
 from nicekit import browser, with_front
@@ -29,4 +29,24 @@ def test_a_tailscale_links_address(check):
         cookie = r.headers.get("Set-Cookie", "")
         check("a Tailscale Service (tailscale serve, HTTPS): taken; the __Host- ticket", r.status == 200
               and cookie.startswith("__Host-slurp_web=") and "Secure" in cookie, (r.status, cookie))
+  with_front(scenario)
+
+
+def test_two_links_of_one_name(check):
+  """A web link by the machine's name (HTTPS, tailscale serve) and one by its tailnet address (plain HTTP) have the same
+  name: each has its own port, and the plain one is not taken for HTTPS (its ticket would be a Secure cookie, which a
+  browser drops over HTTP: the page loads, and never opens)"""
+  async def scenario(front):
+    h, base = front.holder, front.base
+    async with browser() as s:
+      https = (await front.command("web_link", link="NAME", host="box.tail1234.ts.net", port=8443))["token"]
+      plain = (await front.command("web_link", link="ADDR", host="box.tail1234.ts.net", port=41234, https=False))["token"]
+      async with s.get(base + f"/?token={plain}", headers={"Host": "box.tail1234.ts.net:41234"}) as r:
+        cookie = r.headers.get("Set-Cookie", "")
+        check("the plain one: a ticket the browser keeps", r.status == 200 and cookie.startswith("slurp_web_41234=") and "Secure" not in cookie, cookie)
+      async with s.get(base + f"/?token={https}", headers={"Host": "box.tail1234.ts.net:8443"}) as r:
+        cookie = r.headers.get("Set-Cookie", "")
+        check("the one of HTTPS: HTTPS's ticket", r.status == 200 and cookie.startswith("__Host-slurp_web=") and "Secure" in cookie, cookie)
+      check("a page of the plain one, its Origin of http: of this address", h.same_origin(type("R", (), {
+        "headers": {"Host": "box.tail1234.ts.net:41234", "Origin": "http://box.tail1234.ts.net:41234"}})()))
   with_front(scenario)
