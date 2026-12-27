@@ -129,3 +129,15 @@ def page(browser_name):
       yield browser.new_page()
     finally:
       browser.close()
+
+
+@pytest.fixture
+def way(browser_name, out_dir, tmp_path, monkeypatch, check):
+  """run(scenario, times={…}): scenario(way), a browser with slurp's web UI over a way that can be cut (roadkit.Way);
+  times: what the page's script waits for, in place of its own (ms)"""
+  from roadkit import run_way
+  for name in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME"):
+    monkeypatch.setenv(name, str(tmp_path / name.lower()))
+  out = os.path.join(out_dir, "web_away")
+  os.makedirs(out, exist_ok=True)
+  return lambda scenario, times=None: run_way(browser_name, out, monkeypatch, check, scenario, times)
