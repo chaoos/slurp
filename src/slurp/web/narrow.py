@@ -81,7 +81,7 @@ FRAME = """
 /* what slurp says: at the top, one under another, clear of the dialogs' buttons; a tap takes it away (theme.py: TOAST_JS),
    but over an open dialog it goes through: to the dialog's "?"; and so does one in the moment it comes: the finger was on
    its way to what is under it */
-.q-notifications { position: fixed; top: 0; left: 0; right: 0; display: flex; flex-direction: column; z-index: 9500; pointer-events: none; }
+.q-notifications { position: fixed; top: var(--slurp-top, 0px); left: 0; right: 0; display: flex; flex-direction: column; z-index: 9500; pointer-events: none; }
 .q-notification.slurp-toast { overflow-wrap: anywhere; pointer-events: auto; animation: slurp-said .5s step-end; }
 @keyframes slurp-said { from { pointer-events: none; } }
 .q-document--prevent-scroll .q-notification.slurp-toast { pointer-events: none; }
