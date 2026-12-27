@@ -473,6 +473,8 @@ def test_a_tablets_dialog_while_slurp_does_not_answer(phone, check):
   p.page.evaluate("document.body.classList.add('slurp-down')")
   p.settled()
   check("the terminal of a dialog, over the keyboard: it stays there when slurp does not answer", over == [0, 0, 1024, 368] and place() == over, (over, place()))
+  pill = p.page.evaluate("() => { const e = document.getElementById('slurp-down') || document.body.appendChild(Object.assign(document.createElement('div'), {id: 'slurp-down', textContent: 'slurp not reachable'})); const r = e.getBoundingClientRect(); return [r.top, r.bottom].map(Math.round); }")
+  check("…what says so is over the keyboard too, not under it", 0 <= pill[0] < pill[1] <= 368, pill)
 
 
 def test_paste_and_copy(phone, check):

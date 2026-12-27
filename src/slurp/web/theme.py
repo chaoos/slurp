@@ -227,6 +227,7 @@ body.body--dark .slurp-flow :is(marker path, .arrowheadPath, .arrowMarkerPath) {
 #slurp-down::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor;
   animation: slurp-pulse 1.1s ease-in-out infinite alternate; }
 body.slurp-down #slurp-down { display: inline-flex; }
+body.slurp-keyboard #slurp-down { top: calc(var(--slurp-top, 0px) + 9px); bottom: auto; } /* (an iPad's keyboard lies over the page's bottom) */
 body.slurp-down #app { opacity: .55; transition: opacity .2s; }
 body.slurp-down:not(.slurp-keyboard) :is(.q-dialog__inner > *, .q-menu) { filter: grayscale(.7) brightness(.85); } /* (what is behind one must not
   show through it; a terminal over the keyboard would move: a filter makes a dialog the place that position: fixed goes by) */
