@@ -270,7 +270,7 @@ def test_a_selection_dragged_out_of_a_text(views, check):
 
 def test_a_selection_out_of_sight_lasts(views, check):
   """What is selected stays selected while it is out of sight and the text around it changes, as the pager reads on in a
-  file: lines before it, the first lines gone, lines after it; their numbers known, or not yet"""
+  file: lines before it, the first lines gone, lines after it; their numbers known, or not yet, and then come"""
   page = views.page(phone=False)
   views.open(f"file {LOG}")
   page.get_by_text("step     1  loss", exact=False).filter(visible=True).wait_for()
@@ -290,7 +290,8 @@ def test_a_selection_out_of_sight_lasts(views, check):
         ("…read below it", f"t.scrollTo(1400); t.draw(); t.prepend(lines(300, 'still earlier'), {now(-700)}, 3)"),
         ("the first lines go, read below it", f"t.dropTop(500, {now(-200)}, 4)"),
         ("…read above it", f"t.scrollTo(200); t.draw(); t.dropTop(150, {now(-50)}, 5)"),
-        ("lines come after it", "t.append(lines(200, 'later'), 6, false)")):
+        ("lines come after it", "t.append(lines(200, 'later'), 6, false)"),
+        ("the numbers come (counted on the cluster)", "t.number(951)") if first is None else ("the numbers get a digit more", "t.append(lines(9000, 'last'), 7, false)")):
       text(script)
       got = page.evaluate(SELECTED)
       check(f"{known}: {what}", got == was, got[:80])

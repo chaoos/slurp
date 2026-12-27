@@ -174,20 +174,20 @@ export default {
           text = escape(text);
         }
         const n = this.first === null ? "" : `<span class="n" style="display: inline-block; position: sticky; left: 0; width: ${this.gutter + 1}ch; padding-right: 1ch; text-align: right; color: var(--s-muted, #9e9e9e); background: var(--slurp-pager-bg, #fff); -webkit-user-select: none; user-select: none">${this.first + r}</span>`;
-        made.push([r, `<div style="height: ${lh}px; line-height: ${lh}px; white-space: pre; tab-size: 8${m && !m.len ? "; background: var(--s-warn-bg, #fff3c4)" : ""}">${n}<span class="t">${text}</span></div>`]);
+        made.push([r, n, `<div style="height: ${lh}px; line-height: ${lh}px; white-space: pre; tab-size: 8${m && !m.len ? "; background: var(--s-warn-bg, #fff3c4)" : ""}"><span class="t">${text}</span></div>`]);
       }
       this.$refs.rows.style.transform = `translateY(${box.scrollTop - (at - from) * lh}px)`;
       this.put(made);
       this.report(Math.floor(at), Math.min(this.lines.length - 1, Math.floor(at + box.clientHeight / lh)));
     },
     put(made) {
-      // (made: [[row, its html], …]. A line that is the same as before stays the same element: what is selected in it stays
-      // selected as one scrolls and as lines come, before it too)
+      // (made: [[row, its number's html, its html], …]. A line that is the same as before stays the same element: what is
+      // selected in it stays selected as one scrolls and as lines come, before it too, and as its number comes or gets wider)
       const rows = this.$refs.rows;
       const have = new Map([...rows.children].map((e) => [e.slurpKey, e]));
       let at = rows.firstChild;
       const drop = (until) => { while (at !== until) { const next = at.nextSibling; at.remove(); at = next; } };
-      for (const [r, html] of made) {
+      for (const [r, number, html] of made) {
         let e = have.get(this.base + r);
         if (e && e.slurpHtml === html) {
           drop(e);
@@ -199,6 +199,11 @@ export default {
           e.slurpKey = this.base + r;
           e.slurpHtml = html;
           rows.insertBefore(e, at);
+        }
+        if ((e.slurpNumber ?? "") !== number) {
+          e.querySelector(".n")?.remove();
+          e.insertAdjacentHTML("afterbegin", number);
+          e.slurpNumber = number;
         }
         e.dataset.r = r;
       }
