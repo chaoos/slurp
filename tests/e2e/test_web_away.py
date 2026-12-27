@@ -150,7 +150,10 @@ def test_it_goes_on_asking_whether_its_page_is_there(way, check, monkeypatch):
   way(asks_again, {"LOOK = 15000": "LOOK = 3000"})
 
 
-def test_a_page_left_open_while_slurp_starts_again(way, check):
+def test_a_page_whose_way_in_outlives_slurp(way, check):
+  """Slurp quit and started again: a signed-in phone's page comes back by itself, as its key is good for the next slurp too
+  (test_web_phones.py has it whole). Here the way in is a link that the holder still knows, which no link of a real slurp is
+  then: it ends with slurp, and its page stays at "Session ended.", as at the end of this test"""
   async def started_again(w):
     await w.open()
     server, holder = w.front.server, w.front.holder
