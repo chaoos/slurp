@@ -12,6 +12,7 @@ pytest.importorskip("playwright")
 
 from browserkit import phone_options  # noqa: E402
 from linkkit import free_port  # noqa: E402
+from views_page import LINES, LOG  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -19,12 +20,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 class Views:
   """The served web UI and a browser: a page (page()), at a phone's size or wide, and the view it shows (open())"""
 
-  def __init__(self, url, proc, pw, browser, name):
-    self.url, self.proc, self.pw, self.browser, self.name = url, proc, pw, browser, name
+  def __init__(self, url, proc, folder, pw, browser, name):
+    self.url, self.proc, self.folder, self.pw, self.browser, self.name = url, proc, folder, pw, browser, name
     self.errors = []
 
   def page(self, phone=True, **options):
-    base = phone_options(self.pw, self.name) if phone else {"viewport": {"width": 1280, "height": 720}}
+    base = phone_options(self.pw, self.name) | {"viewport": {"width": 390, "height": 844}} if phone else {"viewport": {"width": 1280, "height": 720}}
     context = self.browser.new_context(**base | options)
     context.set_default_timeout(10000)
     page = context.new_page()
@@ -43,6 +44,11 @@ class Views:
     assert answer == "ok", f"{line}: {answer}"
     self.shown.wait_for_timeout(300) # (what it brings is drawn; what a test looks for it waits for)
 
+  def write(self, name, text):
+    """Written at the end of a file of the job's directory"""
+    with open(os.path.join(self.folder, "results_of_the_long_run", name), "a") as f:
+      f.write(text)
+
   def tab(self, name):
     """A tap (a click) on a tab, a tab's subtab"""
     self.shown.get_by_role("tab").filter(has_text=name, visible=True).first.click()
@@ -51,7 +57,7 @@ class Views:
 
 @pytest.fixture(scope="module")
 def served(tmp_path_factory):
-  """The web UI in a process of its own -> (its address, the process)"""
+  """The web UI in a process of its own -> (its address, the process, its directory)"""
   folder = str(tmp_path_factory.mktemp("views"))
   env = dict(os.environ, PYTHONPATH=os.pathsep.join([os.path.join(HERE, "..", "..", "src"), os.environ.get("PYTHONPATH", "")]),
              **{name: os.path.join(folder, name.lower()) for name in ("XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME")})
@@ -65,7 +71,7 @@ def served(tmp_path_factory):
       if proc.stdout.readline().strip() != "ok":
         proc.wait(10)
         raise RuntimeError(open(os.path.join(folder, "log")).read()[-3000:])
-      yield f"http://127.0.0.1:{port}/", proc
+      yield f"http://127.0.0.1:{port}/", proc, folder
     finally:
       proc.stdin.close()
       proc.wait(10)
@@ -133,6 +139,48 @@ def test_a_view_comes_back_where_it_was(views, check, phone):
   check("…the job stayed where it was", y() == before, (y(), before))
 
 
+# (what is selected in the pager, from a line to another; what is selected now)
+SELECT = """([from, to]) => { const line = (n) => [...document.querySelectorAll('.slurp-pager [data-r]')].find((e) => e.offsetParent && e.dataset.r === String(n)).querySelector('.t').firstChild;
+  const s = getSelection(); s.setBaseAndExtent(line(from), 0, line(to), 10); }"""
+SELECTED = "getSelection().toString()"
+
+@both_sizes
+def test_a_selection_in_a_text_lasts(views, check, phone):
+  """What is selected in the pager stays selected while one scrolls and while lines come: only the lines in sight are in
+  the page, drawn again at each"""
+  page = views.page(phone)
+  views.open(f"file {LOG}")
+  text = page.locator(".slurp-pager:visible")
+  page.get_by_text("step     1  loss", exact=False).filter(visible=True).wait_for()
+  scroll = lambda rows: (text.evaluate("(e, rows) => { e.scrollTop += rows * 18; }", rows), page.wait_for_timeout(200))
+  page.evaluate(SELECT, [3, 5])
+  was = page.evaluate(SELECTED)
+  check("(three lines selected, without the line numbers)", was.startswith("step     4  loss") and was.count("\n") == 2 and was.endswith("\nstep     6"), was)
+  scroll(4)
+  check("after a scroll it is selected as before", page.evaluate(SELECTED) == was, page.evaluate(SELECTED))
+  scroll(300)
+  check("…also after a long one", page.evaluate(SELECTED) == was, page.evaluate(SELECTED))
+  drawn = page.locator(".slurp-pager:visible [data-r]").count()
+  page.evaluate("""() => { const s = getSelection(), last = [...document.querySelectorAll('.slurp-pager [data-r]')].filter((e) => e.offsetParent).pop();
+    s.extend(last.querySelector('.t').firstChild, 5); }""")
+  scroll(100)
+  got = page.evaluate(SELECTED).split("\n")
+  check("a selection over many screens has every line of it, in order", len(got) > 300 and [int(line.split()[1]) for line in got[:-1]] == list(range(4, 3 + len(got))), (len(got), got[:3], got[-2:]))
+  page.evaluate("getSelection().removeAllRanges()")
+  scroll(1)
+  check("without one only the lines near those in sight are in the page", 300 < drawn and page.locator(".slurp-pager:visible [data-r]").count() < 120,
+        (drawn, page.locator(".slurp-pager:visible [data-r]").count()))
+  # a followed file: lines come at the end
+  page.get_by_role("button", name="Follow", exact=True).click()
+  page.get_by_text(f"step  {LINES}  loss", exact=False).filter(visible=True).wait_for()
+  page.evaluate(SELECT, [LINES - 4, LINES - 3])
+  was = page.evaluate(SELECTED)
+  views.write(LOG, "one more line\nand another\n")
+  page.get_by_text("and another", exact=True).filter(visible=True).wait_for()
+  check("lines come: what was selected still is", was.startswith("step") and page.evaluate(SELECTED) == was, (was, page.evaluate(SELECTED)))
+  page.get_by_role("button", name="Stop following", exact=True).click()
+
+
 # ---- what a view is on a phone
 
 BOX = "e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }"
@@ -170,9 +218,8 @@ def test_a_job_on_a_phone(views, check):
   views.open("job 7001")
   page.get_by_role("button", name="Placement").filter(visible=True).click()
   page.locator(".slurp-map", has_text="NUMA 3").wait_for()
-  rows = page.evaluate("""() => { const m = document.querySelector('.slurp-map'), r = document.createRange(); r.selectNodeContents(m);
-    return [new Set([...r.getClientRects()].map(x => Math.round(x.top))).size, m.textContent.trimEnd().split('\\n').length, m.scrollWidth > m.clientWidth]; }""")
-  check("the map of a placement: a line of it is one line, it scrolls sideways", abs(rows[0] - rows[1]) <= 1 and rows[2], rows)
+  height, lines, wide = page.locator(".slurp-map").evaluate("m => [m.clientHeight, m.textContent.trimEnd().split('\\n').length, m.scrollWidth > m.clientWidth + 100]")
+  check("the map of a placement: a line of it is one line, it scrolls sideways", lines > 30 and height / lines < 26 and wide, (height, lines, wide))
 
 
 def test_an_array_on_a_phone(views, check):

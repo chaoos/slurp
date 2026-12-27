@@ -406,7 +406,8 @@ to the next or the previous match of the search field, in the text shown and the
 on the cluster). **Follow** shows what is written to the file, each second while the pager is shown (**Stop
 following**); **Reload** reads it again, **Download** brings it to this computer. A text that can be run again has
 **Run again** and **Watch** (again every 5 s while it is shown). A click on a word that names a file or a directory
-(relative to the job's directory or the file's) opens it.
+(relative to the job's directory or the file's) opens it. What is selected in the text, to copy it, stays selected while
+one scrolls and while lines come.
 
 **A Markdown file** (`.md`, `.markdown`, `.mdown`, `.mdx`) is shown rendered (its first MiB), with its contents beside
 it (a click on a heading goes there) and **Reload**. A web address in it opens in a new browser tab, a link to a

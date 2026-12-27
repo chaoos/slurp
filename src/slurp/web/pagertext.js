@@ -5,6 +5,7 @@
 // has), a click on a word as "word" (its row and column).
 
 const MAX_HEIGHT = 8000000; // px of the scrolled space at most (browsers cap an element's height): more lines are squeezed
+const SELECTED = 2000; // rows at most that stay drawn because something is selected in them
 
 function escape(text) {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -13,7 +14,7 @@ function escape(text) {
 export default {
   template: `
     <div ref="box" class="slurp-pager" tabindex="0" @scroll="scrolled" @click="clicked"
-         style="overflow: auto; overflow-anchor: none; position: relative; font-family: monospace; font-size: 13px; outline: none">
+         style="overflow: auto; overflow-anchor: none; overscroll-behavior: contain; position: relative; font-family: monospace; font-size: 13px; outline: none">
       <div ref="space" style="position: relative; overflow: clip"><div ref="rows" style="position: absolute; left: 0; top: 0; min-width: 100%"></div></div>
     </div>`,
   props: {
@@ -147,9 +148,10 @@ export default {
       const lh = this.lineHeight;
       if (box.clientHeight > 0) this.top = this.rowAt(box.scrollTop);
       const at = this.top;
-      const from = Math.max(0, Math.floor(at) - 20);
-      const to = Math.min(this.lines.length, Math.ceil(at + box.clientHeight / lh) + 20);
-      let html = "";
+      const selected = this.selected(); // (its lines stay drawn, those between too: to select, and copy, more than a screen)
+      const from = Math.max(0, Math.min(Math.floor(at) - 20, selected[0]));
+      const to = Math.min(this.lines.length, Math.max(Math.ceil(at + box.clientHeight / lh) + 20, selected[1] + 1));
+      const made = [];
       for (let r = from; r < to; r++) {
         let text = this.lines[r];
         const m = this.mark && this.mark.row === r ? this.mark : null;
@@ -159,13 +161,45 @@ export default {
         } else {
           text = escape(text);
         }
-        const n = this.first === null ? "" : `<span class="n" style="display: inline-block; position: sticky; left: 0; width: ${this.gutter + 1}ch; padding-right: 1ch; text-align: right; color: var(--s-muted, #9e9e9e); background: var(--slurp-pager-bg, #fff); user-select: none">${this.first + r}</span>`;
-        html += `<div data-r="${r}" style="height: ${lh}px; line-height: ${lh}px; white-space: pre; tab-size: 8${m && !m.len ? "; background: var(--s-warn-bg, #fff3c4)" : ""}">${n}<span class="t">${text}</span></div>`;
+        const n = this.first === null ? "" : `<span class="n" style="display: inline-block; position: sticky; left: 0; width: ${this.gutter + 1}ch; padding-right: 1ch; text-align: right; color: var(--s-muted, #9e9e9e); background: var(--slurp-pager-bg, #fff); -webkit-user-select: none; user-select: none">${this.first + r}</span>`;
+        made.push([r, `<div style="height: ${lh}px; line-height: ${lh}px; white-space: pre; tab-size: 8${m && !m.len ? "; background: var(--s-warn-bg, #fff3c4)" : ""}">${n}<span class="t">${text}</span></div>`]);
       }
-      const rows = this.$refs.rows;
-      rows.style.transform = `translateY(${box.scrollTop - (at - from) * lh}px)`;
-      rows.innerHTML = html;
+      this.$refs.rows.style.transform = `translateY(${box.scrollTop - (at - from) * lh}px)`;
+      this.put(made);
       this.report(Math.floor(at), Math.min(this.lines.length - 1, Math.floor(at + box.clientHeight / lh)));
+    },
+    put(made) {
+      // (made: [[row, its html], …]. A line that is the same as before stays the same element: what is selected in it stays
+      // selected as one scrolls and as lines come; known by its number, which stays when lines come before it)
+      const rows = this.$refs.rows;
+      const key = (r) => (this.first === null ? -1 - r : this.first + r);
+      const have = new Map([...rows.children].map((e) => [e.slurpKey, e]));
+      let at = rows.firstChild;
+      const drop = (until) => { while (at !== until) { const next = at.nextSibling; at.remove(); at = next; } };
+      for (const [r, html] of made) {
+        let e = have.get(key(r));
+        if (e && e.slurpHtml === html) {
+          drop(e);
+          at = e.nextSibling;
+        } else {
+          const box = document.createElement("div");
+          box.innerHTML = html;
+          e = box.firstChild;
+          e.slurpKey = key(r);
+          e.slurpHtml = html;
+          rows.insertBefore(e, at);
+        }
+        e.dataset.r = r;
+      }
+      drop(null);
+    },
+    selected() {
+      // -> the first and the last row with something selected (none: none; more than SELECTED rows: not kept)
+      const s = window.getSelection();
+      const row = (node) => (node && this.$refs.rows.contains(node) ? Number((node.nodeType === 1 ? node : node.parentElement).closest("[data-r]")?.dataset.r ?? NaN) : NaN);
+      const ends = s && !s.isCollapsed ? [row(s.anchorNode), row(s.focusNode)].sort((a, b) => a - b) : [NaN, NaN];
+      return ends.some(Number.isNaN) || ends[1] - ends[0] > SELECTED || Math.min(Math.abs(ends[0] - this.top), Math.abs(ends[1] - this.top)) > SELECTED
+        ? [Infinity, -1] : ends;
     },
     report(top, bottom) {
       const box = this.$refs.box;
