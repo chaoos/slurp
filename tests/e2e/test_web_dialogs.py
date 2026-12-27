@@ -16,7 +16,7 @@ from linkkit import free_port  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHEETS = ("about", "close tab", "connection", "copy", "destination", "directory", "drive", "file", "help", "helper", "interactive job", "new script", "notes",
-          "options", "quota", "site", "sources", "ssh", "update", "wizard")
+          "options", "phones", "quota", "site", "sources", "ssh", "update", "wizard")
 SIZES = {"upright": (390, 844), "small": (320, 568), "sideways": (844, 390)}
 
 # the dialog on top: where its card is, which of its buttons a tap does not reach, what is wider than it, what has the focus

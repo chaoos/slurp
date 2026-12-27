@@ -29,7 +29,8 @@ def make_files(folder):
 
 
 def fake_core():
-  """The fake core with its tabs: Local, daint (connected, with categories, a quota), jureca (not connected)"""
+  """The fake core with its tabs: Local, daint (connected, with categories, a quota), jureca (not connected); two phones
+  are signed in"""
   import test_connwindow
   import test_quota_page
   from categorykit import with_categories
@@ -38,12 +39,14 @@ def fake_core():
   _, daint, _ = with_categories(core)
   daint.connection = test_connwindow.connection()
   core.quota_answer = test_quota_page.answer()
+  core.phone_in()
+  core.phone_in("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36")
   return core
 
 
 def dialogs(work):
   """name -> what opens it: fn(view, its tab Local, its tab daint), a coroutine that ends when the dialog closes"""
-  from slurp.web import (about, clipboard, connwindow, dirview, drive, filepick, help, interactive, job_actions, linkwindow, newscript, options, pathpick,
+  from slurp.web import (about, clipboard, connwindow, dirview, drive, filepick, help, interactive, job_actions, linkwindow, newscript, options, pathpick, phones,
                          quota, sshform, tabsbar, transferwizard, update)
   async def paths(view, many):
     view.show_transfers("list")
@@ -58,7 +61,8 @@ def dialogs(work):
     "file": lambda view, local, daint: filepick.pick_file(local, "The progress file of job 7001", work), "help": lambda view, local, daint: help.open_help("JobList"),
     "helper": lambda view, local, daint: linkwindow.helper_setup(view), "interactive job": lambda view, local, daint: interactive.open_interactive_job(local),
     "new script": lambda view, local, daint: newscript.open_new_script(local), "notes": lambda view, local, daint: job_actions.notes_dialog("7001", "# Notes"),
-    "options": lambda view, local, daint: options.open_options(view), "quota": lambda view, local, daint: quota.open_quota(daint),
+    "options": lambda view, local, daint: options.open_options(view), "phones": lambda view, local, daint: phones.open_phones(view),
+    "quota": lambda view, local, daint: quota.open_quota(daint),
     "site": lambda view, local, daint: site(view), "sources": lambda view, local, daint: paths(view, True),
     "destination": lambda view, local, daint: paths(view, False), "ssh": lambda view, local, daint: sshform.new_tab(view),
     "update": lambda view, local, daint: update.open_update(view, "99.0"), "wizard": lambda view, local, daint: transferwizard.open_wizard(view)}
