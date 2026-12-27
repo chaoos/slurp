@@ -73,11 +73,11 @@ async def t_web_tabsbar(app, pilot):
           (len(app.clusters), app.cluster.name))
     if extra is None:
       return
-    check("…the browser that added it shows it", await shown_tab(browser, page, NAME) and "local" in await row(browser, page, NAME, "local"))
-    check("…the second browser has the tab in its header and keeps showing its own", await visible(browser, lambda: tab(page2, NAME)) and await shown_tab(browser, page2, "lab"))
-    told = f"tab {NAME} added from a browser (through web link {link.id}): the machine slurp runs on"
+    told = f"tab {NAME} added from a browser (through web link {link.id}): the machine slurp runs on" # (first: it is there for some seconds)
     check("…every view hears who added it: both browsers and the terminal", await shows(browser, page, told) and await shows(browser, page2, told)
           and any(told in str(m) for _, m in uis.notes(app)), uis.notes(app)[-3:])
+    check("…the browser that added it shows it", await shown_tab(browser, page, NAME) and "local" in await row(browser, page, NAME, "local"))
+    check("…the second browser has the tab in its header and keeps showing its own", await visible(browser, lambda: tab(page2, NAME)) and await shown_tab(browser, page2, "lab"))
 
     # ---- ✕: the question
     app.select_cluster(app.clusters.index(extra)) # (the terminal shows the new tab now; before it: the lab's)
