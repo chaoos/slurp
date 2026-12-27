@@ -85,12 +85,13 @@ FRAME = """
 .q-notification.slurp-toast { overflow-wrap: anywhere; pointer-events: auto; animation: slurp-said .5s step-end; }
 @keyframes slurp-said { from { pointer-events: none; } }
 .q-document--prevent-scroll .q-notification.slurp-toast { pointer-events: none; }
-/* (one that goes stays where it is until it is gone: the second tap of two is on it too. Those under it move up, and take a tap where they were) */
+/* (one that goes stays where it is until it is gone: the second tap of two is on it too. Those under it move up, and take a tap
+   where they were. In each of the lists: what was said on a phone held sideways, a wide page then, is in another) */
 .q-notifications__list { display: block !important; }
 .q-notification.slurp-toast { display: flex; width: fit-content; margin-left: auto; }
-.q-notification--bottom-right-leave-active { right: 10px; bottom: auto; transition-duration: .5s; }
-.q-notification--bottom-right-leave-to { transform: none; }
-.q-notification--bottom-right-move::after { content: ""; position: absolute; inset: 100% 0 auto; height: 120px; }
+.q-notification[class*="-leave-active"] { right: 10px; bottom: auto; transition-duration: .5s; }
+.q-notification[class*="-leave-to"] { transform: none; }
+.q-notification[class*="-move"]::after { content: ""; position: absolute; inset: 100% 0 auto; height: 120px; }
 .q-notification.slurp-toast .q-notification__message { max-height: 30dvh; overflow: hidden; }
 #slurp-down { top: 9px; bottom: auto; } /* (slurp not reachable: over the header, which says it is) */
 #slurp-ended button, #slurp-gone button { min-height: 44px; } /* ("Session ended.": Restart; slurp not reachable: Reload, Copy) */

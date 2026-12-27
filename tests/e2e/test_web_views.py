@@ -925,6 +925,27 @@ def test_a_second_tap_on_what_slurp_says(views, check):
   check("the one over it goes: it moves up, and a tap where it was is on it until it is there", 700 < ms < 2500 and last[3] < at[1], (ms, last, at))
 
 
+def test_a_second_tap_on_what_slurp_said_to_a_wide_page(views, check):
+  """A large phone is a wide page when it is held sideways: what was said there is in the list of its corner still when the phone is
+  turned"""
+  page = views.page()
+  views.open(f"file {LOG}")
+  said = page.locator(".q-notification")
+  for position in ("bottom-left", "bottom", "bottom-right"):
+    page.set_viewport_size({"width": 1008, "height": 448})
+    page.evaluate(SAY.replace("bottom-right", position))
+    page.wait_for_function("document.querySelector('.q-notification') && !document.querySelector('.q-notification[class*=\"-enter-\"]')")
+    page.set_viewport_size({"width": 390, "height": 844})
+    left, top, right, bottom = said.evaluate(BOX)
+    at = ((left + right) / 2, bottom - 6)
+    page.evaluate(MEETS, at)
+    page.evaluate(f"(at) => {{ window.held = ({HOLDS})(at); }}", at)
+    page.touchscreen.tap(*at)
+    ms = page.evaluate("window.held")
+    check(f"{position}: a tap on it, and the next one there is on it too", top < 100 and 300 < ms < 1500, (ms, [left, top, right, bottom]))
+    said.wait_for(state="detached")
+
+
 def test_a_tap_on_what_slurp_says_while_one_types(views, check):
   """The field keeps the keyboard, and what is typed next"""
   page = views.page()
