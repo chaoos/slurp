@@ -1976,14 +1976,44 @@ class Holder:
         pass
     return self.code or 0
 
+LOG_MAX = 5 << 20 # bytes of holder.log, and of the one before it (holder.log.1)
+
+def holder_log(path):
+  """The handler of the holder's log, which has an end: longer than LOG_MAX it becomes holder.log.1, in place of the one before, and a new one
+  begins, only for the user too. Every session holder of the user writes into it (also those on other machines with this home): each goes on in
+  the new one"""
+  from logging.handlers import WatchedFileHandler # (here: not for a slurp that only attaches)
+  class Log(WatchedFileHandler):
+    def _open(self):
+      try:
+        private_file(self.baseFilename)
+      except OSError: # (the open below says so)
+        pass
+      return super()._open()
+
+    def emit(self, record):
+      try:
+        size = os.path.getsize(self.baseFilename)
+        if size > 2 * LOG_MAX: # (an older slurp's, which had no end)
+          os.unlink(self.baseFilename)
+        elif size > LOG_MAX:
+          os.replace(self.baseFilename, f"{self.baseFilename}.1")
+      except OSError:
+        pass
+      try:
+        super().emit(record)
+      except OSError: # (its folder is gone)
+        self.handleError(record)
+  return Log(path)
+
 def run_holder(path, args):
   """The holder process (started by start_holder, detached from the terminal)"""
   logfile = os.path.join(make_state_dir(), "holder.log")
   try:
     why = private_file(logfile) # (only for the user: an earlier one was made with the umask)
-  except OSError: # (basicConfig says so)
+  except OSError: # (holder_log says so)
     why = None
-  logging.basicConfig(filename=logfile, level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+  logging.basicConfig(handlers=[holder_log(logfile)], level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
   if why:
     log.warning(f"{logfile} is not only for you ({why})")
   size = os.environ.get("SLURP_HOLDER_SIZE", "100x30")

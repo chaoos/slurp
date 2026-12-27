@@ -79,6 +79,7 @@ def test_the_holders_log(check, monkeypatch):
     async def run(self):
       return 0
   monkeypatch.setattr(holder, "Holder", Holder)
+  monkeypatch.setattr(holder, "LOG_MAX", 14) # (the earlier run's is longer: it is put aside, see below)
   root = logging.getLogger()
   kept = root.handlers[:], root.level
   root.handlers[:] = [] # (basicConfig sets up only a logger without handlers)
@@ -91,6 +92,40 @@ def test_the_holders_log(check, monkeypatch):
   check("the state directory set to 0700", mode(state_dir()) == 0o700, oct(mode(state_dir())))
   check("holder.log set to 0600", mode(path) == 0o600, oct(mode(path)))
   check("…logged to", "holder started" in open(path).read(), open(path).read())
+  check("…it has an end: a long one is put aside", open(path + ".1").read() == "an earlier run\n" and "earlier" not in open(path).read(), open(path).read())
+  check("…only for the user too", mode(path + ".1") == 0o600, oct(mode(path + ".1")))
+
+def test_the_holders_log_has_an_end(check, monkeypatch, capsys):
+  """It grew for good: whoever reached the web view's port could fill the disk by it (8 MB a second)"""
+  import shutil
+  monkeypatch.setattr(holder, "LOG_MAX", 2000)
+  path = os.path.join(state_dir(), "holder.log")
+  os.makedirs(state_dir(), mode=0o700)
+  with open(path, "w") as f:
+    f.write("x" * 9000) # (an older slurp's)
+  one, two = holder.holder_log(path), holder.holder_log(path) # (two session holders of the user)
+  def say(handler, text):
+    handler.handle(logging.LogRecord("slurp.holder", logging.INFO, __file__, 1, text, None, None))
+  try:
+    say(one, "first")
+    check("one that is far too long already goes", open(path).read() == "first\n" and not os.path.exists(path + ".1"), os.path.getsize(path))
+    for i in range(100):
+      say((one, two)[i % 2], f"{'one two'.split()[i % 2]} {i:03} {'x' * 90}")
+    text, before = open(path).read(), open(path + ".1").read()
+    check("it is as long as it may be, so is the one before it", 0 < len(text) <= 2100 and 2000 < len(before) <= 2100, (len(text), len(before)))
+    check("no other is left", sorted(os.listdir(state_dir())) == ["holder.log", "holder.log.1"], os.listdir(state_dir()))
+    lines = [line[:7] for line in (before + text).splitlines()]
+    check("both holders go on in the new one: nothing is lost or in the wrong place", lines == [f"{'one two'.split()[i % 2]} {i:03}" for i in range(100 - len(lines), 100)], lines)
+    check("both only for the user", mode(path) == mode(path + ".1") == 0o600, (oct(mode(path)), oct(mode(path + ".1"))))
+    shutil.rmtree(state_dir())
+    say(one, "nowhere to go") # (it raises nothing: the holder goes on)
+    os.makedirs(state_dir(), mode=0o700)
+    say(one, "here again")
+    check("its folder was gone for a moment", open(path).read() == "here again\n", open(path).read())
+  finally:
+    one.close()
+    two.close()
+  capsys.readouterr() # (what logging says of the line that went nowhere)
 
 def test_the_holders_errors(check, monkeypatch, tmp_path):
   started = []
