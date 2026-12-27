@@ -765,6 +765,7 @@ def test_the_transfer_wizard_on_a_phone(views, check):
   dialog = page.get_by_role("dialog").filter(visible=True)
   why = dialog.get_by_test_id("wizard-why")
   why.wait_for()
+  page.locator(".q-dialog__inner:visible:not([class*='q-transition'])").wait_for() # (it grows while it opens)
   go = dialog.get_by_role("button", name="Next")
   check("why one cannot go on, over the buttons", why.inner_text() == "add what to copy" and go.is_disabled() and why.evaluate(BOX)[3] <= go.evaluate(BOX)[1],
         (why.inner_text(), go.is_disabled(), why.evaluate(BOX), go.evaluate(BOX)))
