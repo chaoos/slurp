@@ -2,7 +2,8 @@
 tab: it swipes the row, also on a tablet). Both rows: the header's cluster tabs and each panel's subtabs. The order is
 the page's own (the app's tabs stay in their order for slurp's terminal and the other browsers; a reload of the page
 shows them in the app's order again). A row's pinned tabs (Transfers, a tab's Overview, the Transfers tab's All
-transfers and Endpoints) stay first: they do not move and nothing goes before them.
+transfers and Endpoints) stay first: they do not move and nothing goes before them. The chosen tab of a row stays in
+view (its ✕ too) while it grows or its row gets narrower.
 
 movable(tabs) marks a ui.tabs, pinned(tab) a ui.tab of it; BrowserView.build calls listen() once per page. The
 browser drags (MOVE_JS: the tab follows the pointer, a mark where it goes, Esc gives up) and says where it was dropped
@@ -19,10 +20,14 @@ CSS = """
 .slurp-movable .q-tab.slurp-drop-before { box-shadow: inset 3px 0 0 var(--q-primary); }
 .slurp-movable .q-tab.slurp-drop-after { box-shadow: inset -3px 0 0 var(--q-primary); }
 body.slurp-tab-drag, body.slurp-tab-drag * { cursor: grabbing !important; user-select: none !important; }
+.slurp-movable .q-tab--active { animation: slurp-chosen 1ms; } /* (nothing to see: MOVE_JS hears that a tab is the chosen one, or is shown) */
+@keyframes slurp-chosen { from { outline-offset: 0; } }
 """
 
 # a finger's tap: a browser gives one that lands up to 10px beside a small button to that button (Chromium), so a tap in the
 # middle of a tab would close it: it is the ✕'s only when the finger came down on it, else the tab's.
+# the chosen tab in view: Quasar scrolls its row to it as it is when it is chosen: before it has its ✕ (on a phone only the
+# chosen one has it), its icon and its whole name (a view that is still asked for), and never when the row gets narrower.
 # the drag: it starts once the pointer went 6px along the row (a click stays a click: it chooses the tab); the click
 # that ends a drag chooses nothing; near an end of a row that scrolls, the row scrolls
 MOVE_JS = """<script>
@@ -40,6 +45,24 @@ MOVE_JS = """<script>
     e.stopImmediatePropagation();
     close.closest(".q-tab").click();
   }, true);
+})();
+(() => {
+  const sizes = new ResizeObserver((changed) => { // (of the chosen tabs and their rows; a tab observed again counts as changed)
+    for (const {target} of changed) {
+      const tab = target.matches(".q-tab") ? target : target.querySelector(":scope > .q-tab--active");
+      if (!tab) continue;
+      if (!tab.matches(".q-tab--active")) { sizes.unobserve(tab); continue; }
+      const row = tab.parentElement, t = tab.getBoundingClientRect(), r = row.getBoundingClientRect();
+      if (!t.width || !r.width || tab.matches(".slurp-dragging")) continue;
+      if (t.left < r.left) row.scrollLeft -= Math.ceil(r.left - t.left);
+      else if (t.right > r.right) row.scrollLeft += Math.ceil(Math.min(t.right - r.right, t.left - r.left)); // (wider than the row: its beginning)
+    }
+  });
+  document.addEventListener("animationstart", (e) => {
+    if (e.animationName !== "slurp-chosen") return;
+    sizes.observe(e.target);
+    sizes.observe(e.target.parentElement);
+  });
 })();
 (() => {
   const MOVABLE = ".slurp-movable .q-tab:not(.slurp-pinned)";
