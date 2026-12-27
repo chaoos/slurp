@@ -19,6 +19,7 @@ log = logging.getLogger("slurp.web")
 RECONNECT = 15.0 # seconds a short drop of the connection lasts: what ends without its page goes on after it
 NEWS = 60.0 # seconds of quiet news a page that is away still gets: the answer to what was done on it just before (made a
             # link, closed a tab: said to every page, the one that did it too) may be among them
+ENDED = "ended while this page was away · Again, or Close" # (a terminal that when_away ended, in its dialog's status line)
 
 
 class Presence:

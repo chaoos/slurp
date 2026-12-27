@@ -7,7 +7,8 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from nicekit import back, disconnect
+from nicekit import back, disconnect, emit
+from test_transfer_login import dialogs, part, typed, written  # noqa: F401 (written: a fixture)
 
 pytest.importorskip("nicegui")
 
@@ -174,4 +175,53 @@ def test_the_news_of_a_page_that_is_away(check, core, monkeypatch):
     await back(user.client, was)
     news(4)
     check("it is back: all of it", await until(lambda: len(said) == 23), said[16:])
+  simulate(core, scenario)
+
+
+@pytest.mark.parametrize("kind", ["check", "login"])
+def test_a_terminal_that_asks_for_a_password_does_not_wait_for_a_page_that_is_away(check, core, monkeypatch, written, kind):  # noqa: F811
+  """The check of an SSH connection and your login of a transfer: as long as a short drop, not as long as NiceGUI keeps
+  the page. The dialog stays, says what happened, and can be gone on with or closed"""
+  from nicegui import ui
+  from slurp.web import sshcheck, transfer_login
+  from test_transfer_login import simulate
+  from transferkit import view_of
+  monkeypatch.setattr(away, "RECONNECT", 0.4)
+  asks = ["sh", "-c", 'printf "Password: "; read answer; echo "got $answer"; sleep 30']
+  async def scenario(user, server):
+    await user.open("/")
+    await user.should_see("Local")
+    view = view_of(user)
+    answers = []
+    async def ask():
+      with view.client:
+        terminal = (sshcheck.CheckTerminal(view, {"title": "Check of the connection to daint", "argv": asks}) if kind == "check" else
+                    transfer_login.LoginTerminal(view, "Log in from daint to jureca", "A terminal on daint", asks))
+      answers.append(await terminal.answer())
+    task = asyncio.create_task(ask())
+    ok = await until(lambda: len(dialogs(user)) == 1 and "Password: " in typed(written))
+    dialog = dialogs(user)[0]
+    said = lambda: next(x.text for x in dialog.descendants() if str(x.props.get("data-testid")).endswith("-status")) # noqa: E731
+    first = next(iter(server.shells.ptys))
+    was = disconnect(user.client)
+    await asyncio.sleep(0.2)
+    await back(user.client, was)
+    await asyncio.sleep(0.4)
+    check("a short drop: it goes on", ok and first.running and "answer what it asks" in said(), said())
+    was = disconnect(user.client)
+    ok = await until(lambda: first.done)
+    check("away for longer: it is ended", ok and first.proc.poll() is not None and not server.shells.ptys)
+    await back(user.client, was, "back-2")
+    check("…the dialog is there when the page is back, and says so", dialogs(user) == [dialog] and answers == []
+          and said() == "ended while this page was away · Again, or Close", said())
+    emit(part(dialog, ui.button, "Again"), "click", {})
+    ok = await until(lambda: typed(written).count("Password: ") == 2 and len(server.shells.ptys) == 1)
+    second = next(iter(server.shells.ptys))
+    check("Again: once more, in the same terminal", ok and second.running and "answer what it asks" in said(), said())
+    disconnect(user.client)
+    await until(lambda: second.done)
+    emit(part(dialog, ui.button, "Close"), "click", {})
+    ok = await until(lambda: task.done() and not dialogs(user))
+    check("Close closes it: not logged in", ok and answers == [None if kind == "check" else False], answers)
+    check("…nothing of it waits any more", not user.client.slurp_presence.ends)
   simulate(core, scenario)

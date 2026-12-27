@@ -55,6 +55,10 @@ another app. Nobody looks at it meanwhile, so it asks the clusters nothing: its 
 **Watch** go on when it is back, with what is due at once. News that nobody on it asked for (a run that ended, a login
 through a link) is left out once it was away for a minute; warnings and errors are shown when it is back.
 
+A terminal that asks for a password in a dialog (the check of an SSH connection, your own login of a transfer) does not
+wait for a page that is away: it ends after 15 seconds. The dialog says so when the page is back; **Again** starts it
+once more.
+
 ## The ☰ menu
 
 **☰ Menu**, first in the header as the terminal's, has what the web UI has of the terminal's menu, in its order:

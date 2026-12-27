@@ -9,6 +9,7 @@ import codecs
 from . import termkeys
 from .. import transferview as TV
 from ..shells import Pty, shell_argv
+from . import away
 from .joblist import STYLE_CLASS
 from .help import help_corner
 
@@ -30,6 +31,7 @@ class LoginTerminal:
     self.pty, self.asked = None, 0 # (asked: how often it was to start; the last one counts)
     self.size = None # (the last one the page said; None: none yet)
     self.over = False    # the dialog closed (what a command that ends after it says is dropped)
+    self.cut = None      # the terminal that ended because the page was away (left)
     self.closing = None  # (a handle of the loop) it closes itself then: logged in
     self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
     # (persistent: neither a click beside it nor Esc closes it: Esc is the terminal's; the two props say it one by one)
@@ -50,6 +52,7 @@ class LoginTerminal:
           self.close_tip = ui.tooltip(CLOSE_TIP[1])
     from .hub import when_gone
     self.forget = when_gone(self.client, self.gone) # (its page gone: the login ends with it)
+    self.stay = away.when_away(self.client, self.left)
     self.dialog.open()
     self.start()
 
@@ -109,6 +112,8 @@ class LoginTerminal:
     pty = self.pty
     done = pty is not None and pty.done
     words, style = TV.login_status(done, pty.code if done else None, RUNNING)
+    if done and pty.code != 0 and pty is self.cut:
+      words, style = away.ENDED, "yellow"
     self.status.text = words
     self.status.classes(replace=STYLE_CLASS.get(style, ""))
     self.close_tip.text = CLOSE_TIP[0 if done else 1]
@@ -147,10 +152,18 @@ class LoginTerminal:
         self.dialog.submit(ok)
         self.dialog.close() # (also where nobody waits for its answer)
 
+  def left(self):
+    """The page is away for longer than a short drop: a login that runs is ended (it asks for a password); the dialog
+    stays: it says so when the page is back"""
+    if self.pty is not None and not self.pty.done:
+      self.cut = self.pty
+      self.pty.terminate()
+
   def gone(self):
     """The dialog closes, or its page went: a command that still runs is ended"""
     self.over = True
     self.forget() # (the page no longer keeps it)
+    self.stay()
     if self.closing is not None:
       self.closing.cancel()
       self.closing = None

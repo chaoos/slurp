@@ -14,6 +14,7 @@ import codecs
 from . import termkeys
 from .. import sshform as SF
 from ..shells import Pty
+from . import away
 from .joblist import STYLE_CLASS
 from .help import help_corner
 
@@ -32,6 +33,7 @@ class CheckTerminal:
     self.pty, self.asked = None, 0 # (asked: how often it was to start; the last one counts)
     self.size = None # (the last one the page said; None: none yet)
     self.over = False # the dialog closed (what a check that ends after it says is dropped)
+    self.cut = None   # the terminal that ended because the page was away (left)
     self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
     # (persistent: neither a click beside it nor Esc closes it: Esc is the terminal's; the two props say it one by one)
     with ui.dialog().props("persistent no-backdrop-dismiss no-esc-dismiss") as self.dialog, \
@@ -48,6 +50,7 @@ class CheckTerminal:
         ui.button("Again", on_click=self.again).props("flat no-caps").tooltip(SF.CHECK_AGAIN_TIP)
         ui.button("Close", on_click=self.close, color="primary").props("no-caps").tooltip(SF.web_words(SF.CHECK_CLOSE_TIP))
     self.forget = when_gone(self.client, self.gone) # (its page gone: the check ends with it)
+    self.stay = away.when_away(self.client, self.left)
     self.dialog.open()
     self.start()
 
@@ -104,6 +107,8 @@ class CheckTerminal:
   def show_status(self):
     pty = self.pty
     words, style = SF.check_status(pty is not None and pty.done, web=True)
+    if pty is not None and pty.done and pty is self.cut: # (it did not get to its verdict)
+      words, style = away.ENDED, "yellow"
     self.status.text = words
     self.status.classes(replace=STYLE_CLASS.get(style, ""))
 
@@ -134,10 +139,18 @@ class CheckTerminal:
         self.dialog.submit(None)
         self.dialog.close() # (also where nobody waits for its answer)
 
+  def left(self):
+    """The page is away for longer than a short drop: a check that runs is ended (it may ask for a password); the dialog
+    stays: it says so when the page is back"""
+    if self.pty is not None and not self.pty.done:
+      self.cut = self.pty
+      self.pty.terminate()
+
   def gone(self):
     """The dialog closes, or its page went: a check that still runs is ended"""
     self.over = True
     self.forget() # (the page no longer keeps it)
+    self.stay()
     if self.pty is not None and not self.pty.done:
       self.pty.terminate()
 
