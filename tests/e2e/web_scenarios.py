@@ -92,6 +92,12 @@ async def _button_or_entry(browser, page, name, menu, entry):
     await page.get_by_test_id(entry).filter(visible=True).click()
   await browser.run(act)
 
+async def to_contents(browser, page):
+  """At a phone's size what one chose (a guide, a rule, an item of an HDF5 file) takes the place of the list it is in: back
+  to that (Contents). A wide page has both beside each other"""
+  if PHONE:
+    await browser.run(lambda: page.get_by_role("button", name="Contents", exact=True).filter(visible=True).click())
+
 async def press_tab_close(browser, page, name):
   """✕ of a tab of the header: at a phone's size only the chosen tab has it, so it is chosen first"""
   tab = page.locator('header [role="tab"]').filter(has_text=name)
