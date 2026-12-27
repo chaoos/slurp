@@ -139,7 +139,7 @@ def add_help_button(screen):
   if container is None:
     return
   try:
-    container.mount(Button("?", classes="help-corner", compact=True, tooltip="about this window: what it shows, what it can do, its keys (?)"),
-                    before=0)
+    container.mount(Button("?", classes="help-corner", compact=True, tooltip="about this window: what it shows, what it can do, its keys (?)",
+                           action="app.view_help"), before=0) # (an action: the dialog's handler of its buttons does not get to stop the press)
   except Exception:
     pass

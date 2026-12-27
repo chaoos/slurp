@@ -193,8 +193,9 @@ def test_a_small_terminal(check, monkeypatch, machine):
 
 
 def test_from_the_menu(check, monkeypatch):
-  """The app's own: the menu's entry opens it; without the session holder it says why nothing can come in"""
+  """The app's own: the menu's entry opens it; without the session holder it says why nothing can come in; its ? opens its help"""
   from slurp.ui.app import Slurp
+  from slurp.ui.screens.help import ViewHelpScreen
   from slurp.ui.webcore_phones import NO_HOLDER
   async def main():
     app = Slurp()
@@ -211,6 +212,19 @@ def test_from_the_menu(check, monkeypatch):
         if isinstance(app.screen, PhonesScreen) and "session holder" in text(app.screen, "#ph-state"):
           break
       check("its window; no session holder here", isinstance(app.screen, PhonesScreen) and text(app.screen, "#ph-state") == NO_HOLDER, app.screen)
+      window = app.screen
+      await pilot.pause(0.3) # (laid out with what it says)
+      for how in ("mouse", "Enter"):
+        if how == "mouse":
+          await pilot.click(".help-corner")
+        else:
+          window.query_one(".help-corner").focus()
+          await pilot.press("enter")
+        await pilot.pause(0.3)
+        check(f"the ? in its corner explains it ({how})", isinstance(app.screen, ViewHelpScreen) and "# Open on a phone" in app.screen.markdown, app.screen)
+        if app.screen is not window:
+          await pilot.press("escape")
+          await pilot.pause(0.1)
       await app.run_action("phones")
       await pilot.pause(0.1)
       check("one at a time", len([s for s in app.screen_stack if isinstance(s, PhonesScreen)]) == 1)

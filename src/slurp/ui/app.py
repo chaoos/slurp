@@ -2526,11 +2526,6 @@ class Slurp(TransfersTab, App):
       self.call_after_refresh(add_help_button, screen)
     return result
 
-  @on(Button.Pressed, ".help-corner")
-  def help_corner_pressed(self, event):
-    event.stop()
-    self.action_view_help()
-
   def check_jobs_later(self, cluster, jobs):
     """The light checks of the listed jobs, after the load (their first facts about the cluster cost a round trip that
     must not hold up the list): the Checks column fills in when they are done. Those of the load before, if they still
