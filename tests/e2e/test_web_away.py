@@ -177,7 +177,7 @@ def way(browser_name, out_dir, tmp_path, monkeypatch, check):
       try:
         await scenario(Way(front, road, browser, token))
       finally:
-        await browser.finish(keep=bool(check.failed), label=scenario.__name__)
+        await browser.finish(keep=bool(check.failed), label=scenario.__name__, check=check)
         browser.stop()
         await road.stop()
     with_front(against)

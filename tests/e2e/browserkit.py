@@ -127,11 +127,12 @@ class HolderThread:
 
 class BrowserThread:
   """A browser through Playwright on a thread of its own. Every context records a trace; finish() keeps them when a
-  check failed (playwright show-trace), next to the session's screenshots. resolve: host names this browser finds at
-  127.0.0.1 (a Cloudflare address in the lab; not in WebKit)."""
+  check failed (playwright show-trace), next to the session's screenshots, and checks that no script of a page failed.
+  resolve: host names this browser finds at 127.0.0.1 (a Cloudflare address in the lab; not in WebKit)."""
   def __init__(self, name, out, resolve=()):
     self.name, self.out = name, out
     self.contexts = []
+    self.errors = [] # what the scripts of its pages threw
     self.options = {}
     if resolve and name == "chromium":
       self.options["args"] = ["--host-resolver-rules=" + ",".join(f"MAP {h} 127.0.0.1" for h in resolve)]
@@ -187,11 +188,17 @@ class BrowserThread:
       target.on(event, handler)
     await self.run(subscribe)
 
+  @staticmethod
+  def failed_script(error, errors):
+    """What a page's script threw into errors, but the browser's notice that a ResizeObserver's notifications waited for
+    the next frame ('ResizeObserver loop completed with undelivered notifications'): the spec's, not an error of the page
+    (WebKit reports it as one)"""
+    if not error.startswith("ResizeObserver loop"):
+      errors.append(error)
+
   async def collect_errors(self, page, errors):
-    """The page's errors into errors, but the browser's notice that a ResizeObserver's notifications waited for the next
-    frame ('ResizeObserver loop completed with undelivered notifications'): the spec's, not an error of the page (WebKit
-    reports it as one)"""
-    await self.on(page, "pageerror", lambda e: None if str(e).startswith("ResizeObserver loop") else errors.append(str(e)))
+    """The page's errors into errors (all pages' are in self.errors)"""
+    await self.on(page, "pageerror", lambda e: self.failed_script(str(e), errors))
 
   async def context(self, phone=False, **options):
     """A new browser (its own cookies): a context of this browser, its trace recorded; phone: a phone's (as each with
@@ -201,6 +208,7 @@ class BrowserThread:
     async def make():
       ctx = await self.browser.new_context(**options)
       ctx.set_default_timeout(20000)
+      ctx.on("weberror", lambda e: self.failed_script(e.error.stack or str(e.error), self.errors))
       if PHONE or phone:
         await ctx.add_init_script(KEEP_CARET)
       await ctx.tracing.start(screenshots=True, snapshots=True, sources=False)
@@ -209,8 +217,12 @@ class BrowserThread:
     self.contexts.append(ctx)
     return ctx
 
-  async def finish(self, keep, label):
-    """Close the contexts, keeping their traces (keep: a check failed) as <out>/<label>-<n>.zip"""
+  async def finish(self, keep, label, check=None):
+    """No script of its pages failed (check: the test's, else the UI session's). The contexts closed, their traces kept
+    (keep: a check failed) as <out>/<label>-<n>.zip"""
+    if check is None:
+      from ui_scenarios import check
+    keep = not check("no script of the page failed", not self.errors, self.errors) or keep
     for i, ctx in enumerate(self.contexts):
       path = os.path.join(self.out, f"{label}-{self.name}-{i}.zip") if keep else None
       async def end(ctx=ctx, path=path):
