@@ -52,7 +52,7 @@ from .screens.array import ArrayScreen
 from .screens.storage import QuotaScreen, ScratchScreen
 from ..cluster import remote
 from ..config import load_config, update_config
-from ..links.share import audit, ShareManager, SFTP_SERVERS, available as share_available
+from ..links.share import audit, ShareManager, SFTP_SERVERS, available as share_available, which_phone
 from .screens.links import ShellChoiceScreen, LinkSetupScreen, LinkScreen, DriveScreen
 from .screens.script import ScriptScreen # (registers the view of batch scripts)
 from .transfers_tab import CLUSTER_ACTIONS, TransfersTab
@@ -996,8 +996,8 @@ class Slurp(TransfersTab, App):
     "": not known): in the log with who did it, and to every view but the one that did it (the terminal shows what it
     did itself; a browser: the notice is its answer) (decision R1 of M5)"""
     text, severity, seconds = said
-    log.info(text)
-    audit(text)
+    log.info(text + which_phone(by))
+    audit(text + which_phone(by))
     if by is not None:
       self.notify(text, title=name, severity=severity, timeout=seconds)
     self.webui.core.tabs_changed() # (the pages have the tabs as they are now, then what was done to them)
@@ -2011,7 +2011,7 @@ class Slurp(TransfersTab, App):
     if self.new_version == version:
       self.new_version = None
     if by is not None:
-      log.info(f"slurp {version} skipped {where_text(by)}")
+      log.info(f"slurp {version} skipped {where_text(by)}{which_phone(by)}")
       self.notify(update.skipped_text(version, where_text(by)), title=update.CHECK_TITLE, timeout=8)
     self.update_changed(by, version, page)
 

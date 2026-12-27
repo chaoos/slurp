@@ -613,6 +613,10 @@ def by_whom(by):
     return f" (from a phone: {phone_names.get(by, by)})"
   return "" if by is None else f" (from the web UI, a browser that came through web link {by})" if by else " (from the web UI)"
 
+def which_phone(by):
+  """Behind "from a phone" in the log: its name (for anyone else: nothing)"""
+  return f" ({phone_names.get(by, by)})" if phone_id(by) is not None else ""
+
 async def aside(fn, *args):
   """fn(*args) in a thread that slurp's end does not wait for (it does for those of asyncio.to_thread: a tailscale that
   hangs would hold Quit for its 20 s)"""

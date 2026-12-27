@@ -1,6 +1,7 @@
 """Open on a phone in words (phoneview.py), and who did something when it was from a phone"""
 import asyncio
 import time
+import types
 
 from slurp import linkview, optionsview, phoneview as PV, sshform
 from slurp.links import share, tailscale
@@ -89,6 +90,29 @@ def test_who_did_it(check):
     check("the log: which", share.by_whom("phone-3") == " (from a phone: iPhone, Safari)" and share.by_whom("phone-4") == " (from a phone: phone-4)")
   finally:
     share.phone_names = {}
+
+
+def test_the_log_names_the_phone(check, caplog, monkeypatch):
+  """The notices say "from a phone", slurp's log which one"""
+  from slurp.ui.app import Slurp
+  from slurp.ui.scratchsearch import ScratchSearch
+  caplog.set_level("INFO")
+  monkeypatch.setattr(share, "phone_names", {"phone-3": "iPhone, Safari"})
+  said = []
+  app = types.SimpleNamespace(notify=lambda text, **k: said.append(text), new_version=None, update_changed=lambda *a: None,
+                              webui=types.SimpleNamespace(core=types.SimpleNamespace(tabs_changed=lambda: None), publish=lambda *a: None))
+  search = types.SimpleNamespace(worker=types.SimpleNamespace(abort=types.SimpleNamespace(set=lambda: None)), directory="/scratch/me",
+                                 cluster=types.SimpleNamespace(name="daint"), changed=lambda: None)
+  for by, who in (("phone-3", "from a phone (iPhone, Safari)"), ("ab12", "from a browser (through web link ab12)")):
+    caplog.clear()
+    Slurp.tab_said(app, "daint", sshform.closed_notice("daint", by), by)
+    Slurp.skip_version(app, "9.9", by)
+    ScratchSearch.abort(search, by)
+    search.worker = types.SimpleNamespace(abort=types.SimpleNamespace(set=lambda: None))
+    logged = [r.message for r in caplog.records if r.name == "slurp"]
+    check(f"a tab closed, an update skipped, a search aborted {who}", logged == [f"tab daint closed {who}", f"slurp 9.9 skipped {who}",
+          f"daint: the search of old files in /scratch/me aborted {who}"], logged)
+  check("the notices: not which", said[0] == "tab daint closed from a phone" and not any("iPhone" in t for t in said), said)
 
 
 def test_how_a_link_was_made(check):
