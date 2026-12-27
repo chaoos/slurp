@@ -452,14 +452,16 @@ VIRTUAL_JS = """<script>
 </script>""".replace("NARROW", NARROW)
 
 # (on a phone what slurp says lies over the rows of tabs, for seconds: a tap on it takes it away. One that goes through it
-# meets what is under it, unseen: a tab, the ✕ of a shell, which ends with all that runs in it)
+# meets what is under it, unseen: a tab, the ✕ of a shell, which ends with all that runs in it. On a tablet it is there only
+# while the keyboard is: a tap on it does nothing, but it leaves the keyboard: else it would go down with it, and the next tap
+# go through)
 TOAST_JS = """<script>
 document.addEventListener("DOMContentLoaded", () => {
   const say = Quasar.Notify.create, narrow = window.matchMedia("NARROW");
   Quasar.Notify.create = (o) => {
     const end = say({...o, position: narrow.matches ? "bottom-right" : o.position, // (there all are in one list, a new one under the others: it moves none away from a finger)
       attrs: {...o.attrs, onClick: () => { if (narrow.matches) end(); },
-        onMousedown: (e) => { if (narrow.matches) e.preventDefault(); }}}); // (the field or shell one types in keeps the keyboard)
+        onMousedown: (e) => { if (narrow.matches || document.body.classList.contains("slurp-keyboard")) e.preventDefault(); }}}); // (the field or shell one types in keeps the keyboard)
     return end;
   };
 });
