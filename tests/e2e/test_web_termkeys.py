@@ -550,6 +550,13 @@ def test_copy_a_long_line(phone, check):
   screen = "".join(f"\x1b[{i + 1};1H" + chr(97 + i % 26) * cols for i in range(rows))
   was = copied("\x1b[?1049h" + screen)
   check("a program that draws the whole screen: each of its rows is a line", was.split("\n") == [chr(97 + i % 26) * cols for i in range(rows)], was)
+  long = "\x1b[2J\x1b[H" + "a" * cols + "bcd" + "\x1b[3;1Hshort"
+  was = copied(long)
+  check("…a line that it lets go on in the next row is one", was == "a" * cols + "bcd\nshort", was)
+  was = copied(long + "\x1b[1;1Hone\x1b[K\x1b[2;1Htwo\x1b[K") # (as vim draws after a jump)
+  check("…two lines drawn over it are two", was == "one\ntwo\nshort", was)
+  was = copied(long + "\x1b[1;1H" + "x" * (cols - 1) + "\u6f22\u5b57\x1b[K")
+  check("…one drawn over it that goes on, with a wide letter that had no room, is one", was == "x" * (cols - 1) + "\u6f22\u5b57\nshort", was)
   long = "".join(f"{i:4}" for i in range(cols)) # (four rows)
   was = copied("\x1b[?1049l" + new + long + "\r\n" + "\r\n".join(f"line {i}" for i in range(rows)), "t.scrollLines(-3)").split("\n")
   check("a line that begins above what is seen: what is seen of it", was[:2] == [long[cols:], "line 0"], was[:3])

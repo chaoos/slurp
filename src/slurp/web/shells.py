@@ -728,17 +728,20 @@ GONE = """(() => {
 # (a click on Copy the screen, in the page: the browser's clipboard takes text only from a click) what is seen of the
 # terminal (also scrolled back), its lines without the blanks at their ends, without the empty lines at its end. A line that
 # is wider than the terminal goes on in the next row (isWrapped): it is one line here, with the blanks where a row ends. Of
-# one that begins above the screen, or goes on below it: what is seen
+# one that begins above the screen, or goes on below it: what is seen. A row keeps that mark when a full-screen program
+# (vim after a jump) draws another line there: in such a one a row whose end is free does not go on
 COPY_SCREEN = """(e) => {
   const s = (window.slurpShells || {})[ID];
   if (!s) { emit({result: "empty"}); return; }
   const b = s.terminal.buffer.active, lines = [];
-  for (let i = 0; i < s.terminal.rows; i++) {
-    const line = b.getLine(b.viewportY + i), next = b.getLine(b.viewportY + i + 1), on = next?.isWrapped;
+  for (let i = 0, on = false; i < s.terminal.rows; i++) {
+    const line = b.getLine(b.viewportY + i), next = b.getLine(b.viewportY + i + 1), goes = on; // (goes: on from the row before)
     if (!line) break;
-    const free = on && !line.getCell(line.length - 1).getChars() && next.getCell(0).getWidth() === 2; // (its last cell: a wide letter had no room)
-    const row = line.translateToString(!on, 0, line.length - (free ? 1 : 0));
-    if (i && line.isWrapped) lines[lines.length - 1] += row;
+    const free = next?.isWrapped && !line.getCell(line.length - 1).getChars();
+    const wide = free && next.getCell(0).getWidth() === 2; // (its last cell: a wide letter had no room)
+    on = next?.isWrapped && (!free || wide || b.type === "normal");
+    const row = line.translateToString(!on, 0, line.length - (wide ? 1 : 0));
+    if (goes) lines[lines.length - 1] += row;
     else lines.push(row);
   }
   const text = lines.join("\\n").replace(/\\n+$/, "");
