@@ -26,16 +26,17 @@ SESSION_ENDED = "Session ended."
 
 # A page that ends (its web link ended, the web view stopped, slurp quit) says so and stops reconnecting: else it stays on
 # the screen under NiceGUI's "Connection lost. Trying to reconnect..." for good. Its socket closes a moment later, once
-# the answer to this script is on its way.
-END_PAGE = """(() => {
+# the answer to this script is on its way. A page that was away then ends itself so, when it is back (pages.py)
+END_PAGE = """(said) => {
   window.slurpEnded = true;
+  if (window.slurpUnsaved) window.slurpUnsaved.clear(); // (gone with the page: the browser need not ask about them)
   const s = window.socket;
   if (s) { s.io.reconnection(false); setTimeout(() => { try { s.off(); s.disconnect(); } catch (e) {} }, 300); }
   const box = document.createElement("div");
   box.id = "slurp-ended";
   box.style.cssText = "font: 18px system-ui, sans-serif; margin: 20vh auto; text-align: center;";
   const text = document.createElement("p");
-  text.textContent = %s;
+  text.textContent = said;
   const again = document.createElement("button");
   again.textContent = "Restart";
   again.style.cssText = "font: inherit; padding: 4px 16px; cursor: pointer; border: 1px solid #888; border-radius: 4px; background: #f4f4f4;";
@@ -43,7 +44,7 @@ END_PAGE = """(() => {
   box.append(text, again);
   document.body.replaceChildren(box);
   return true;
-})()"""
+}"""
 
 # NiceGUI's loggers and those of what it runs on: into slurp's log file (with --log), never onto the terminal (the
 # app's output is the TUI's screen)
@@ -367,7 +368,7 @@ class WebServer:
     clients = [c for c in list(Client.instances.values())
                if not c.is_deleted and c.id in self.pages and (link is None or self.pages[c.id] == link)]
     told = [c for c in clients if c.has_socket_connection] if message is not None else []
-    script = END_PAGE % json.dumps(message)
+    script = f"({END_PAGE})({json.dumps(message)})"
     async def tell(client): # (NiceGUI's answer must be awaited right where it is made)
       return await client.run_javascript(script, timeout=3) # (a slow machine's WebKit took more than 1.5 s)
     if told: # (the answer: the browser has the message; its socket closes after it)

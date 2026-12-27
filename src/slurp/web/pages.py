@@ -8,6 +8,7 @@ import json
 
 from ..links import phoneapp
 from ..links.phones import phone_id
+from .server import END_PAGE, SESSION_ENDED
 
 # The pill at the bottom while the page's connection to slurp is down (a second or more: the page is dimmed and takes no
 # clicks meanwhile), and the toast when it is back (drafts, for Roman's OK). Nothing that does something is kept for later
@@ -124,12 +125,14 @@ GONE_SCRIPT = """<script>
     fetch(location.href, {headers: {"NiceGUI-Check": "connect_error"}, redirect: "manual", cache: "no-store"}).then(function (r) {
       if (r.status >= 500) asked = false;
       if (!window.slurpEnded && window.socket && window.socket.connected) return;
-      if (r.type === "opaqueredirect" || (!window.slurpEnded && (r.status === 401 || r.status === 403))) gone();
+      var refused = r.status === 401 || r.status === 403;
+      if (r.type === "opaqueredirect" || (!window.slurpEnded && refused)) gone(refused);
     }).catch(function () { asked = false; });
   }
-  function gone() { // it is not: loaded anew, by its address
+  function gone(refused) { // it is not: loaded anew, by its address
     if (leaving || stays) return;
     if (!window.slurpEnded && window.slurpUnsaved && window.slurpUnsaved.size) stay();
+    else if (refused && /[?&]token=/.test(location.search)) (END_PAGE)(ENDED); // (its link ended: all that its address has is a bare refusal)
     else { leaving = true; location.reload(); }
   }
   function stay() {
@@ -187,7 +190,7 @@ GONE_SCRIPT = """<script>
     }
   }, 1000);
 })();
-</script>""" % (json.dumps(DOWN), json.dumps(BACK), json.dumps(STAYS))
+</script>""".replace("(END_PAGE)(ENDED)", f"({END_PAGE})({json.dumps(SESSION_ENDED)})") % (json.dumps(DOWN), json.dumps(BACK), json.dumps(STAYS))
 
 # A phone that is signed in needs nothing but slurp itself to open it again (its key). So a page of it that was told "Session
 # ended.", as slurp was quit, says that it waits, asks for slurp as long as it is looked at, and loads itself anew then. It asks

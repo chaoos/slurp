@@ -176,6 +176,26 @@ def test_a_page_left_open_while_slurp_starts_again(way, check):
   way(started_again)
 
 
+def test_its_link_ended_while_it_was_away(way, check):
+  """A link of an hour, a phone in a pocket: it said "slurp: this needs the link's URL, with its token" on a white page, with
+  that URL in its address"""
+  async def ended_meanwhile(w):
+    await w.open()
+    await w.js("hide(true)")
+    w.road.set("closed")
+    await w.until("!window.socket.connected")
+    await asyncio.to_thread(w.front.server.end_link, "L1")
+    await w.front.command("web_unlink", link="L1")
+    w.road.set("open")
+    await w.js("hide(false)")
+    check("back: it says that its session ended, as a page that is looked at", await w.shows("Session ended.") and await w.same()
+          and await w.js("document.body.innerText.trim().split(/\\s*\\n\\s*/)") == ["Session ended.", "Restart"], await w.js("document.body.innerText"))
+    tries = w.road.sockets
+    await asyncio.sleep(3)
+    check("…and tries to connect no more", w.road.sockets == tries, w.road.sockets - tries)
+  way(ended_meanwhile)
+
+
 def test_a_reload_that_was_not_announced(way, check):
   """iOS leaves beforeunload out: the page loaded anew must still be known as the same browser tab's (its shells)"""
   async def not_announced(w):
