@@ -175,8 +175,9 @@ def test_a_page_left_open(check, browser_name, lab, out_dir):
   asyncio.run(a_page_left_open(check, browser_name, out_dir))
 
 async def a_page_left_open(check, browser_name, out_dir):
-  """slurp is quit and started again, the phone's page stays open: it comes back by itself, at the same address, whether it
-  was told or had no connection. Another slurp of the machine lets the phones in once the first one ended"""
+  """A phone away for a while (locked): the same page goes on. slurp is quit and started again, the phone's page stays open: it
+  comes back by itself, at the same address, whether it was told or had no connection. Another slurp of the machine lets the
+  phones in once the first one ended"""
   async with stage(browser_name, out_dir) as (place, serve, phone):
     term = place.slurp()
     assert await term.sees("Jobs", 60), term.text() + place.log()
@@ -193,6 +194,15 @@ async def a_page_left_open(check, browser_name, out_dir):
       except Exception:
         return False
     await page.evaluate("window.before = true")
+    serve.set("off")
+    await asyncio.sleep(17) # (longer than NiceGUI's own 15 s; the 5 minutes: tests/web/test_away.py)
+    serve.set("on")
+    try:
+      await page.wait_for_function("window.socket?.connected && !document.body.classList.contains('slurp-down')", timeout=30000)
+    except Exception:
+      pass
+    await asyncio.sleep(6) # (a page that waits for slurp asks for it each 5 s: this one does not)
+    check("away for a while, and back: the same page goes on", await page.evaluate("window.before === true && window.socket.connected"), place.log())
     check("what it would say after a minute without slurp is for a phone", "Is Tailscale switched on on this phone?" in await page.evaluate("window.slurpGone"))
     asked = []
     page.on("request", lambda r: asked.append(r.url) if r.url == base + "/" else None)

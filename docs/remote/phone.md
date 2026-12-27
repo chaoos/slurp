@@ -49,6 +49,10 @@ While a phone is signed in, slurp opens its way in by itself when it starts, and
 by itself. A phone that does not open slurp for 400 days is signed out (its browser forgets it then), and so is one
 whose browser data you delete, or a private window you close: let it in again, and **Remove** the old entry.
 
+Lock the phone, or go to another app, and come back within 5 minutes: the page goes on where it was. Later slurp loads
+it anew, still signed in: the tabs are there, but not the subtabs you opened, what you typed and did not save, nor, unless
+you set it so in Options (*Browser shells*), its shells ([A page that was away](web-ui.md#a-page-that-was-away)).
+
 Only one slurp on a machine lets phones in: the first one. When it ends, another one that runs there takes over.
 
 ## What a phone can do

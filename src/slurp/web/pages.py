@@ -151,9 +151,7 @@ PHONE_SCRIPT = """<script>
     p.style.cssText = "margin: 8px 20px 16px; font-size: 16px; opacity: .75";
     document.querySelector("#slurp-ended > p")?.after(p);
   }
-  setInterval(look, 5000);
-  document.addEventListener("visibilitychange", look);
-  addEventListener("online", look);
+  setInterval(look, 5000); // (the moment it is looked at again: GONE_SCRIPT)
 })();
 </script>""" % (json.dumps(GONE_PHONE), json.dumps(WAITS))
 

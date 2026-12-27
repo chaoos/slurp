@@ -300,6 +300,47 @@ def test_a_removed_phone(check, tmp_path, monkeypatch):
   with_front(scenario)
 
 
+def test_a_phone_that_is_away(check, monkeypatch):
+  """A locked phone: its page is there for 5 minutes, its ticket too. Removed meanwhile, both end at once: nothing waits for it"""
+  from slurp.links import holder
+  from slurp.web import away
+  clock = [0.0]
+  class Time: # (the holder's clock, put forward)
+    def __getattr__(self, name):
+      return getattr(time, name)
+    def monotonic(self):
+      return time.monotonic() + clock[0]
+  async def scenario(front):
+    from nicegui import Client
+    h, base = front.holder, front.base
+    await let_phones_in(front)
+    async with browser() as s:
+      _, one = await sign_in(front, s)
+      cid, mine = await page_of(s, front, one)
+      dial = lambda: open_socket(s, base, cid, origin=f"https://{HOST}", headers=mine)
+      _, ws, answer = await dial()
+      check("(its page, connected)", connected(answer))
+      await ws.close()
+      monkeypatch.setattr(holder, "time", Time())
+      clock[0] = away.KEEP - 20
+      status, ws, answer = await dial()
+      check("back within 5 minutes: the same page goes on", connected(answer), (status, answer))
+      await ws.close()
+      clock[0] += away.KEEP + 5
+      check("later: its ticket is over", (await dial())[0] == 403)
+      r = await s.get(base + "/", headers={**mine, "NiceGUI-Check": "connect_error"}, allow_redirects=False)
+      check("... it is to load slurp anew, still signed in", (r.status, r.headers.get("Location")) == (303, "/"), r.status)
+      cid, mine = await page_of(s, front, one)
+      _, ws, _ = await dial()
+      await ws.close()
+      await front.command("web_phone_remove", phone=1)
+      check("removed while it is away: its ticket opens nothing", (await dial())[0] == 403)
+      await asyncio.to_thread(front.server.end_link, "phone-1") # (webcore_phones.phone_remove)
+      await front.command("web_phone_cut", phone=1)
+      check("... its page is gone, and nothing of it is kept", cid not in Client.instances and not h.web_ui_tickets, (list(Client.instances), h.web_ui_tickets))
+  with_front(scenario)
+
+
 def test_removed_without_the_app(check, monkeypatch):
   """The app does not have the removed phone's pages cut (it hangs): the holder does, soon"""
   from slurp.links import holder
