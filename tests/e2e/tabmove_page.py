@@ -21,4 +21,4 @@ def page():
   order = ui.label("").props("id=order")
   ui.timer(0.1, lambda: order.set_text(",".join(t.props.get("name") for t in tabs.default_slot.children)))
 
-ui.run(port=int(sys.argv[1]), show=False, reload=False)
+ui.run(host="127.0.0.1", port=int(sys.argv[1]), show=False, reload=False) # (without host NiceGUI listens on every network interface)
