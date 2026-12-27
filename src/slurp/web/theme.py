@@ -227,6 +227,12 @@ body.body--dark .slurp-flow :is(marker path, .arrowheadPath, .arrowMarkerPath) {
 body.slurp-down #slurp-down { display: inline-flex; }
 body.slurp-down #app { opacity: .55; pointer-events: none; transition: opacity .2s; }
 body.slurp-down #popup { display: none; } /* (NiceGUI's own "Connection lost": the pill says it) */
+/* …for a minute: said over the whole page */
+#slurp-gone { position: fixed; inset: 0; z-index: 10000; background: var(--s-bg); color: var(--s-fg); padding: 24px;
+  font: 18px system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; text-align: center; }
+#slurp-gone button { font: inherit; padding: 8px 20px; cursor: pointer; color: inherit; background: var(--s-panel);
+  border: 1px solid var(--s-muted); border-radius: 6px; }
 @keyframes slurp-pulse { from { opacity: .4; } to { opacity: 1; } }
 """
 

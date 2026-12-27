@@ -16,19 +16,27 @@ BACK = "slurp is reachable again"
 # A page that loses slurp without being told (its link's address went away, e.g. a Cloudflare tunnel replaced, or its
 # connection is down for long) says so after a minute, instead of staying under NiceGUI's "Connection lost. Trying to
 # reconnect..." for good; it goes away when the page reconnects. A browser that keeps no cookies is told at once.
+#
+# Only time in view counts: a phone stops a page that is not shown, so the first thing the page would see on its return is
+# that minutes passed. Back in view (or when the computer woke, or there is a network again) it connects at once, if its
+# connection is down, or silent for longer than slurp's pings are apart (12 s: it died unnoticed), not at socket.io's next
+# try; web/away.py says how long slurp keeps the page.
+#
+# What it uses of NiceGUI and socket.io (tests/e2e/test_web_away.py tries each in a browser):
+# - window.socket, its manager's "ping", opts.query.next_message_id (which messages the page has:
+#   NiceGUI says it only at socket.io's own tries, else it loads the page anew), window.nextMessageId.
 GONE_SCRIPT = """<script>
 (function () {
-  var since = null, DOWN = %s, BACK = %s;
+  var DOWN = %s, BACK = %s, SILENT = 20000;
+  var known = null, seen = 0; // the socket; the last ping of slurp
+  var since = null, back = false, ticked = Date.now(); // down in view since then; the page has just come back; the last tick
   function notice(text, again) {
     var box = document.getElementById("slurp-gone");
     if (!box) {
       box = document.createElement("div"); box.id = "slurp-gone";
-      box.style.cssText = "position:fixed;inset:0;z-index:10000;background:rgba(255,255,255,.96);color:#222;" +
-        "font:18px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px";
       var p = document.createElement("p"); p.id = "slurp-gone-text"; box.appendChild(p);
       if (again) {
         var b = document.createElement("button"); b.textContent = "Reload"; b.onclick = function () { location.reload(); };
-        b.style.cssText = "font:inherit;padding:4px 16px;cursor:pointer;border:1px solid #888;border-radius:4px;background:#f4f4f4";
         box.appendChild(b);
       }
       document.body.appendChild(box);
@@ -41,19 +49,48 @@ GONE_SCRIPT = """<script>
   }
   var pill = document.createElement("div"); pill.id = "slurp-down"; pill.textContent = DOWN;
   document.body.appendChild(pill);
+
+  function hidden() { return document.visibilityState === "hidden"; }
+  function socket() { // (NiceGUI makes it after this script)
+    var s = window.socket;
+    if (s && s !== known) {
+      known = s; seen = Date.now();
+      s.io.on("ping", function () { seen = Date.now(); });
+      s.on("connect", function () { seen = Date.now(); });
+    }
+    return s;
+  }
+  function connect(s) { // a new try, now (one that hangs is given up)
+    s.io.opts.query.next_message_id = window.nextMessageId;
+    s.disconnect(); s.connect();
+  }
+  function come() { // in view again, awake, or there is a network
+    var s = socket(), now = ticked = Date.now();
+    if (hidden()) return;
+    since = null;
+    if (window.slurpEnded || !s || (s.connected && now - seen < SILENT)) return;
+    back = true;
+    connect(s);
+  }
+  document.addEventListener("visibilitychange", come);
+  window.addEventListener("pageshow", function (e) { if (e.persisted) come(); });
+  window.addEventListener("online", come);
+
   setInterval(function () {
-    var s = window.socket, box = document.getElementById("slurp-gone"), body = document.body;
+    if (Date.now() - ticked > 10000 && !hidden()) come(); // (the computer slept, this page in view)
+    var s = socket(), now = ticked = Date.now(), box = document.getElementById("slurp-gone"), body = document.body;
     if (window.slurpEnded) { body.classList.remove("slurp-down"); return; } // (it was told: "Session ended.")
     if (!s || s.connected) {
-      if (body.classList.contains("slurp-down") && window.Quasar) {
+      if (body.classList.contains("slurp-down") && !hidden() && !(back && since !== null && now - since < 5000) && window.Quasar) {
         Quasar.Notify.create({message: BACK, position: "bottom-right", icon: "check_circle", timeout: 4000,
                               classes: "slurp-toast slurp-toast-positive"});
-      }
-      since = null; body.classList.remove("slurp-down"); if (box) box.remove(); return;
+      } // (not each time a phone is unlocked)
+      since = null; back = false; body.classList.remove("slurp-down"); if (box) box.remove(); return;
     }
-    if (since === null) { since = Date.now(); return; }
+    if (hidden()) { since = null; return; }
+    if (since === null) { since = now; return; }
     body.classList.add("slurp-down"); // (down for a second or more: not a blink of the socket)
-    if (Date.now() - since > 60000) {
+    if (now - since > 60000) {
       notice(window.slurpGone || "slurp is not reachable from here: its link ended or has a new address, or the connection is down.", true);
     }
   }, 1000);
