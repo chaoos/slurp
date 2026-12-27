@@ -887,6 +887,44 @@ def test_a_tap_on_one_of_two_things_slurp_says(views, check):
   check("a page moved up by an iPhone's keyboard: what slurp says is where one sees it", second.evaluate(BOX)[1] >= 150, second.evaluate(BOX))
 
 
+# -> for how many milliseconds after one of the things slurp says began to go a tap at x, y still meets what it says
+HOLDS = """([x, y]) => new Promise((done) => {
+  let begin = null;
+  const look = () => {
+    const now = performance.now();
+    if (begin === null && document.querySelector('.q-notification[class*="-leave-"]')) begin = now;
+    if (begin === null || document.elementFromPoint(x, y).closest(".q-notification")) requestAnimationFrame(look); else done(Math.round(now - begin));
+  };
+  look();
+})"""
+
+def test_a_second_tap_on_what_slurp_says(views, check):
+  """Two taps instead of one, or one just as the thing over it goes by itself: what is under it is not touched"""
+  page = views.page()
+  views.open(f"file {LOG}")
+  close = page.locator('.slurp-subnav [role="tab"]').filter(has_text=os.path.basename(LOG)[:10]).get_by_role("button", name="close")
+  left, top, right, bottom = close.evaluate(BOX)
+  at = ((left + right) / 2, bottom - 4)
+  page.evaluate(SAY.replace("repeat(12)", "repeat(10)"))
+  said = page.locator(".q-notification")
+  said.wait_for()
+  page.wait_for_function("!document.querySelector('.q-notification[class*=\"-enter-\"]')") # (it is in its place)
+  was = said.evaluate(BOX)
+  check("the ✕ is under its lower edge", 0 < was[3] - at[1] < 12, (was, at))
+  page.evaluate(f"(at) => {{ window.held = ({HOLDS})(at); }}", at)
+  page.touchscreen.tap(*at)
+  ms = page.evaluate("window.held")
+  check("a tap on it: the next one there is on it too, as long as one taps twice", 300 < ms < 1500, ms)
+  said.wait_for(state="detached")
+  page.evaluate("void Quasar.Notify.create({message: 'copied', position: 'bottom-left', timeout: 1500, classes: 'slurp-toast slurp-toast-info'})")
+  page.evaluate(SAY.replace("repeat(12)", "repeat(1)"))
+  at = ((left + right) / 2, (top + bottom) / 2)
+  page.evaluate(MEETS, at)
+  ms = page.evaluate(HOLDS, at)
+  last = said.last.evaluate(BOX)
+  check("the one over it goes: it moves up, and a tap where it was is on it until it is there", 700 < ms < 2500 and last[3] < at[1], (ms, last, at))
+
+
 def test_a_tap_on_what_slurp_says_while_one_types(views, check):
   """The field keeps the keyboard, and what is typed next"""
   page = views.page()
