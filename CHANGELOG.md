@@ -34,7 +34,8 @@ version may need the helper of the same version).
     - A script edited over a slow connection stays as you typed it: letters were lost or went to the wrong place while its
       lines were marked, and **Save** wrote it so. What you type into it, or into a field, as the connection goes is there
       when it is back (the last seconds were lost). Undo stops at the text of the file (once more, and the editor was empty).
-    - What is selected in a file's text stays selected while you scroll and while lines come, and is copied whole.
+    - What is selected in a file's text (up to 2000 lines) stays selected while you scroll and while lines come, and is
+      copied whole.
     - **Copy the screen** copies what is seen of a shell, also scrolled back (it copied the end of the output), and a line
       that is wider than the terminal as one line.
     - The transfer wizard's buttons stay in its window when the browser's is low. Quota's table scrolls in its own frame,
