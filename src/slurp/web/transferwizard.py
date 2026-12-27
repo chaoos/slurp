@@ -262,7 +262,7 @@ class Wizard:
       ui.label("Edit the transfer" if editing else "Transfer data").classes("text-weight-bold")
       with ui.row().classes("items-center gap-1"):
         self.goto = [Tipped(f"{i + 1} {name}", lambda i=i: self.go_to(i), "no-caps dense unelevated") for i, name in enumerate(TW.STEPS)]
-      with ui.column().classes("w-full col-grow gap-2 slurp-dialog-body slurp-dialog-fill").style("overflow-y: auto; min-height: 0"):
+      with ui.column().classes("w-full gap-2 slurp-dialog-body slurp-dialog-fill").style("flex: 1 1 0; overflow-y: auto; min-height: 0"):
         self.panels = []
         for make in (self.build_source, self.build_dest, self.build_options, self.build_route, self.build_summary):
           with ui.column().classes("w-full gap-2") as box:

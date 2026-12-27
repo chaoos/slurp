@@ -147,6 +147,21 @@ def test_a_dialog_when_wide(dialogs, check):
     dialogs.close()
 
 
+@pytest.mark.parametrize("height", (420, 560))
+def test_the_wizards_buttons_in_a_low_window(dialogs, check, height):
+  """(its middle did not shrink: what one added there pushed Next and Save below the card, one had to scroll for them)"""
+  page = dialogs.page(phone=False, size=(1000, height))
+  card = dialogs.open("wizard")
+  source = card.get_by_placeholder("a path or a pattern")
+  for k in range(8):
+    source.fill(f"~/results_of_the_long_run/file{k:03}.dat")
+    source.press("Enter")
+    card.get_by_text(f"file{k:03}.dat").wait_for()
+  s = page.evaluate(SHEET)
+  check("the transfer wizard with many sources: every button is in the card, in reach", s["buttons"] == 2 and not s["lost"], s)
+  check("…its middle scrolls", card.locator("> .slurp-dialog-body").evaluate("e => e.scrollHeight > e.clientHeight"))
+
+
 def test_picking_among_many_files(dialogs, check):
   """The pickers on a phone: the list has the room, scrolls to its last file; a tap beside a mark is the mark's"""
   page = dialogs.page()
