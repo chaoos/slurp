@@ -6,6 +6,36 @@ version may need the helper of the same version).
 
 ## Unreleased
 
+- **slurp on your phone.** **Open on a phone…** (☰ menu, in the terminal and in the web UI) shows a QR code: scan it
+  with the phone's camera, type the number the phone shows, and the phone is signed in to this slurp until you
+  **Remove** it there. It goes through Tailscale, at an address that stays, also after slurp was quit and started again;
+  added to the home screen it opens in a window of its own. While a phone is signed in slurp opens its way in by itself
+  when it starts; without one nothing listens, as before. See [slurp on your phone](remote/phone.md).
+- **The web UI on a phone**: every view and every dialog fits its screen. The page was up to 583 pixels wide on a screen
+  of 390, with buttons beyond its edge. See [On a phone](remote/web-ui.md#on-a-phone).
+    - Lists have two lines for each row instead of a row of columns. The buttons of a dialog are always in view. A log or
+      a directory's list fills the screen and is all that scrolls. A finger moves no tab: it swipes their row.
+    - A terminal has the keys that a phone's keyboard lacks (Esc, Tab, Ctrl, ^C, the arrows), Paste and Copy; a finger
+      scrolls it; while the keyboard is there it has all the room that is left.
+    - Copy works on an iPhone (Safari lets a page write to the clipboard only during the tap), and a Globus folder of a
+      transfer opens there.
+- **The web UI: a page that was away** (a locked phone, a computer that slept, a network that changed) goes on where it was
+  for 5 minutes, with its subtabs, unsaved edits and forms; it was 15 seconds. It connects at once when it is looked at,
+  asks the clusters nothing while it is away, and comes back by itself after slurp was quit and started again with the
+  same link. The end of its web link still ends it at once. The time a browser's shells are kept (Options: *Browser
+  shells*) counts from the lost connection now, and 0 means 15 seconds. See
+  [A page that was away](remote/web-ui.md#a-page-that-was-away).
+- **The web UI**, for every browser:
+    - A view opens at its top and comes back where it was left (a job was opened where the view before it was scrolled to).
+    - What is selected in a file's text stays selected while you scroll and while lines come, and is copied whole.
+    - **Copy the screen** copies what is seen of a shell, also scrolled back (it copied the end of the output).
+    - The transfer wizard's buttons stay in its window when the browser's is low. Quota's table scrolls in its own frame,
+      not the whole window.
+    - The click after a tab was dragged counts, and the chosen tab stays in view. The connection has one dot, in its
+      colour.
+    - A shell no longer stands still after the network changed.
+- Two web links at the machine's name in the tailnet (two HTTPS ports, or one over HTTPS and one plain) no longer get in
+  each other's way in one browser.
 - **Long job lists** (thousands of jobs, big arrays) load much faster and ask far less of Slurm:
     - The batch scripts are no longer loaded with the list (one `scontrol` for each queued job). Those of your own jobs
       are fetched when their row is in sight, once per array, and kept. Until then a queued job shows its `sbatch` line

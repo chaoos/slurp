@@ -68,6 +68,34 @@ A terminal that asks for a password in a dialog (the check of an SSH connection,
 wait for a page that is away: it ends after 15 seconds. The dialog says so when the page is back; **Again** starts it
 once more.
 
+## On a phone
+
+On a narrow screen (a phone, upright or sideways, or a narrow window of any browser) the same page is laid out for it.
+How a phone gets there and stays signed in is in [slurp on your phone](phone.md).
+
+- **The header** has two rows: **☰**, the connection and the links, under them the tabs and **+**. A finger swipes the
+  tabs and the subtabs; a tab has its **✕** once it is chosen. **Shell on the cluster**, **Open a directory…** and
+  **Map a directory…** are in **⋮** beside the subtabs, **This slurp in your browser…**, **About slurp** and a newer
+  slurp in **☰**. What slurp says is shown at the top of the screen.
+- **A list has two lines for each row**: a job's name and state, under them its number, category, progress, time used and
+  time limit, findings and error output. A job's steps, an array's tasks, the transfers and their runs, the endpoints, a
+  category's jobs and old files in scratch look the same. A number that says little by itself has its column's name
+  before it. The columns' names are one row over the list: swipe it, tap a name to sort by it; a column that is left out
+  (a job's nodes, start, end and command) shows while the list is sorted by it. *finished since*, whose jobs, **group
+  arrays** and **Only problems** are behind the button beside the filter field, which is coloured while other jobs than
+  usual are listed. A directory's listing stays a table: its name, size and time are in sight, the rest is a swipe away.
+- **A view** has the whole width, with its buttons over what is known of it. A text (a log, a file) and a directory's
+  list fill the screen, and only they scroll. The guides, the rule catalogue, a Markdown file and an HDF5 file show one
+  thing at a time: their contents, or what you tapped there; **← Contents** goes back. A script's long lines wrap;
+  **Check**, **Edit**, **Test** and **Submit…** stay in its bar, the rest is in its **⋮**. A transfer's picture goes from top
+  to bottom, and why **Run now** or the wizard's next step has to wait is said in a line.
+- **A dialog** comes from the bottom edge, as wide as the screen, with its buttons always in view; what does not fit
+  scrolls over them. No field takes the keyboard by itself: tap it. Hold a button or a field to read what it is for.
+- **A terminal** (a shell, a login, the check of an SSH connection) takes the keyboard when you tap it, and has the keys
+  that a phone's keyboard lacks under it: see [Shells in the browser](#shells-in-the-browser).
+- **Copy** needs a page over HTTPS, as a phone let in by its number has. Over a plain address the text is shown to copy by
+  hand, and a password is not copied.
+
 ## The ☰ menu
 
 **☰ Menu**, first in the header as the terminal's, has what the web UI has of the terminal's menu, in its order:

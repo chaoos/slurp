@@ -45,7 +45,7 @@ tools/                maintenance scripts: the logo files, the screenshots of th
 ```bash
 python -m pytest tests/unit tests/ui tests/web   # minutes: nothing needed beyond pip
 python -m playwright install chromium            # once: the browser of the web UI's e2e tests (firefox, webkit too)
-python -m pytest tests/e2e                       # slurp against a fake Slurm over SSH (~15 min)
+python -m pytest tests/e2e                       # slurp against a fake Slurm over SSH (~30 min)
 python -m pytest                                 # all of them
 pre-commit run --all-files                       # the lint (ruff) and file checks
 ```
@@ -120,8 +120,8 @@ the module are `slurp`). A release:
 
 The tag runs the release workflow: it checks that the tag is the version, builds the package (`python -m build`),
 checks it (`twine check --strict`), installs it with `[all]` in an empty venv and runs it, runs all the tests (the
-web UI's browser tests in Chromium, Firefox and WebKit: about 20 minutes), and only when they pass publishes it to PyPI
-and makes a GitHub release with the same files and the version's part of the changelog. PyPI takes it through trusted
+web UI's browser tests in Chromium, Firefox and WebKit: about an hour and a half), and only when they pass publishes it
+to PyPI and makes a GitHub release with the same files and the version's part of the changelog. PyPI takes it through trusted
 publishing, without a token. Set up once:
 
 - on pypi.org: *Your projects* → *Publishing* → *Add a pending publisher*: project `slurp-ui`, owner `chaoos`,
@@ -130,6 +130,36 @@ publishing, without a token. Set up once:
   that a release waits for a click)
 
 To try a build locally: `python -m pip install build twine && python -m build && twine check --strict dist/*`.
+
+### The web UI on a real phone
+
+The tests drive a phone's size and touch screen, not its keyboard, its bars, nor its app window. Before a release with
+changes to the web UI, by hand, on an iPhone (Safari) and on an Android phone (Chrome):
+
+1. A tap into a field does not zoom the page. A dialog's buttons stay above the keyboard.
+2. A tap on a tab's name never closes the tab; its ✕ does.
+3. Names, commands and paths stay as typed: no capital at the start, `--` and quotes are not changed.
+4. A shell: the key bar does not close the keyboard; Ctrl, then a letter; `ls` and Tab with no space before it; backspace
+   after Enter, after ^C and after a key of the bar; vim (Esc, arrows, `:q`); `less` and the scrollback by finger.
+5. The prompt stays above the keyboard, also after the phone was turned. Going to a shell's subtab does not open the
+   keyboard; a tap into it does.
+6. Paste into a shell, over HTTPS and over Tailscale's plain address. A passphrase in a tab's login. Copy a link's
+   password and a job's ids. A Globus folder of a transfer opens its page.
+7. Lock the phone for a minute: the same page, with its subtabs and its shell. For ten: slurp loads anew by itself, still
+   signed in.
+8. Scroll the job list fast, in both directions; open one of a job's files and go back. Read a long file upwards; select
+   some of its text, scroll, copy it. Download a file.
+
+With **Open on a phone…** (it changes this machine's `tailscale serve`; it needs `sudo tailscale set --operator=$USER`
+once, and HTTPS certificates switched on in the tailnet's admin console):
+
+9. The camera reads the QR code from the screen and from the terminal, with a light and with a dark theme. The number
+   lets the phone in.
+10. Quit slurp and start it, then restart the computer: the phone opens slurp without a number each time.
+11. Add to Home Screen: the icon asks for a number once, then opens slurp in a window of its own. A download there: does
+    one get back to slurp?
+12. Tailscale off on the phone: *slurp is not reachable*. On again: slurp comes by itself.
+13. **Remove** the phone: *Session ended.* on it at once. A web link and other `tailscale serve` services still work.
 
 ## This site
 

@@ -1,8 +1,8 @@
 # slurp on your phone
 
 **Open on a phone…** (in the ☰ menu, in the terminal and in the web UI) lets your phone in to this slurp: the
-[web UI](web-ui.md), at a phone's size, with the tabs, jobs, files and shells of the slurp that runs on your computer or
-login node. The way there is [Tailscale](https://tailscale.com), your own private network: nothing of slurp is reachable
+[web UI](web-ui.md), [laid out for its screen](web-ui.md#on-a-phone), with the tabs, jobs, files and shells of the slurp
+that runs on your computer or login node. The way there is [Tailscale](https://tailscale.com), your own private network: nothing of slurp is reachable
 from the internet. A phone let in once stays signed in: it opens slurp by its address, without a link or a password.
 
 ## What it needs
