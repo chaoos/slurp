@@ -10,7 +10,7 @@ from datetime import datetime
 
 import pytest
 
-from nicekit import emit
+from nicekit import back, disconnect, emit
 
 pytest.importorskip("nicegui")
 
@@ -123,12 +123,6 @@ def click(user, label):
   """A click on the button with that label"""
   from nicegui import ui
   user.find(kind=ui.button, content=label).click()
-
-
-def disconnect(client):
-  """The page's socket closes (a reload, a closed browser tab)"""
-  for sid in list(client._socket_to_document_id):
-    client.handle_disconnect(sid)
 
 
 def test_the_tabs_shell(check, core, daint, written):
@@ -340,6 +334,22 @@ def test_a_reload_gets_them_back(check, core, daint, written, monkeypatch):
     page.delete()
     ok = await until(lambda: shell.done, 6)
     check("no page of its browser tab for its time (here 1 s): it ends", ok and shell.pty.proc.poll() is not None)
+  simulate(core, scenario)
+
+
+def test_a_dead_connection_is_noticed_after_the_new_one(check, core, daint, written):
+  """A connection that died without a word (a network that changed, a phone that slept) is found dead by its missing
+  pings, up to 18 s later: the page may have a new one by then"""
+  async def scenario(user, server):
+    page = await user.open("/")
+    term = await open_shell(user, server, 1)
+    old, tab_id = list(page._socket_to_document_id), page.tab_id
+    await back(page, tab_id)
+    for sid in old:
+      page.handle_disconnect(sid)
+    emit(term, "data", "echo still-$((40+2))\r")
+    ok = await until(lambda: "still-42" in text_of(written, term))
+    check("the old connection ends after the new one is there: the page still gets what its shell writes", ok, text_of(written, term)[-200:])
   simulate(core, scenario)
 
 

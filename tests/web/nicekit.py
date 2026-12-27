@@ -201,3 +201,17 @@ def emit(element, kind, args):
   for listener in list(element._event_listeners.values()):
     if listener.type == kind: # (as NiceGUI calls a handler: in the sender's slot, with the arguments if it takes them)
       handle_event(listener.handler, GenericEventArguments(sender=element, client=element.client, args=args))
+
+
+def disconnect(client):
+  """The page's socket closes (a reload, a closed browser tab, a drop it comes back from) -> its id of the browser tab"""
+  tab_id = client.tab_id
+  for sid in list(client._socket_to_document_id):
+    client.handle_disconnect(sid)
+  return tab_id
+
+
+async def back(client, tab_id, sid="back"):
+  """The page's socket is up again (a new one, as after a drop)"""
+  await client.handle_handshake(sid, tab_id, None, "doc", None)
+  await asyncio.sleep(0.05) # (its handlers are tasks)

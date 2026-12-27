@@ -311,6 +311,8 @@ class ShellPage:
   def disconnected(self):
     """Its socket dropped (a reload, a closed browser tab; or a short drop it comes back from): nothing is sent to it
     meanwhile"""
+    if self.client.has_socket_connection: # (it is back already, with a new one: the old one was found dead only now)
+      return
     if self.tab is not None and self.tab.page is self:
       self.tab.shown = self.shown_shell()
       for view in self.views.values():
