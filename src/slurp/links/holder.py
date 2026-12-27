@@ -1052,12 +1052,13 @@ class Holder:
   async def web_start(self):
     if self.web is not None:
       return self.web[1]
-    from aiohttp import web, web_fileresponse, WSMsgType
+    from aiohttp import web, web_fileresponse, web_protocol, WSMsgType
     import jinja2
     import textual_serve
     # (its files are read and written here. sendfile waits for the socket behind the connection's back: one that ends meanwhile (web_room) leaves
     # it waiting for good, and the next connection that gets its number as an open file never works)
     web_fileresponse.NOSENDFILE = True
+    web_protocol.MAX_MSG_QUEUE_SIZE = 2 # requests of a connection that wait for the one before them (1 MB each at most: no browser or proxy sends them so)
     serve_dir = os.path.dirname(textual_serve.__file__)
     templates = jinja2.Environment(loader=jinja2.FileSystemLoader(os.path.join(serve_dir, "templates")), autoescape=True)
     self.web_token = secrets.token_urlsafe(18)
@@ -1241,6 +1242,9 @@ class Holder:
         if e.errno != errno.ENAMETOOLONG: # (longer than any file's name)
           raise
         return web.Response(status=404)
+      except web.HTTPException as e: # (aiohttp's own: nothing at this path, not by this method)
+        e.__traceback__ = None # (by it the request, with up to 1 MB of headers, would stay in memory until Python looks for what only keeps itself)
+        return web.Response(status=e.status, text=e.text, headers={k: v for k, v in e.headers.items() if k == "Allow"})
       finally:
         heard(connection, link, False)
 

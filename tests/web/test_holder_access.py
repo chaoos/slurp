@@ -674,6 +674,53 @@ def test_a_connection_that_goes_while_a_file_is_sent_over_it(check, monkeypatch,
   check("nothing of it in the log", not caplog.records, [r.getMessage()[:200] for r in caplog.records[:3]])
 
 
+def test_what_a_stranger_sends_does_not_fill_the_memory(check):
+  """A request may have 1 MB of headers. One that is refused is not kept, and over a connection whose answer is not read no more than two wait"""
+  import gc
+  import socket
+  import tracemalloc
+  head = "Host: 127.0.0.1\r\n" + "".join(f"X-{i}: {'a' * 8100}\r\n" for i in range(120))
+  async def scenario(front):
+    loop = asyncio.get_running_loop()
+    async def kept(first, path, number, reads):
+      """A request for the first, then so many for the path -> what the holder keeps of them (MB), while the connection is open"""
+      s = socket.socket()
+      s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2048)
+      s.setblocking(False)
+      await loop.sock_connect(s, ("127.0.0.1", front.port))
+      async def read():
+        while await loop.sock_recv(s, 65536):
+          pass
+      reading = asyncio.create_task(read()) if reads else None
+      gc.collect()
+      before = tracemalloc.get_traced_memory()[0]
+      try:
+        async with asyncio.timeout(2): # (it takes no more: the holder does not read on)
+          await loop.sock_sendall(s, f"GET {first} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".encode() * 12)
+          for _ in range(number):
+            await loop.sock_sendall(s, f"GET {path} HTTP/1.1\r\n{head}\r\n".encode())
+          await asyncio.sleep(0.3)
+      except TimeoutError:
+        pass
+      after = tracemalloc.get_traced_memory()[0]
+      if reading is not None:
+        reading.cancel()
+        await asyncio.wait([reading])
+      s.close()
+      return round((after - before) / 1e6, 1)
+    tracemalloc.start()
+    gc.disable()
+    try:
+      for what, *how in (("no such path", "/favicon.ico", "/nothing", 40, True), ("not by this method", "/favicon.ico", "/phone/in", 40, True),
+                         ("after a file that is not read", "/static/js/textual.js", "/nothing", 40, False)):
+        mb = await kept(*how)
+        check(f"40 requests with 1 MB of headers each, {what}: a few MB at most are kept", mb < 12, mb)
+    finally:
+      gc.enable()
+      tracemalloc.stop()
+  with_front(scenario, web_ui=False)
+
+
 def test_a_silent_connection_is_closed(check, monkeypatch):
   from slurp.links import holder
   monkeypatch.setattr(holder, "WEB_IDLE", 0.5)
