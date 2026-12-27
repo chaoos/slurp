@@ -225,6 +225,10 @@ TABLES = """
 .slurp-bar > :is(.slurp-full, .slurp-under) { flex: 1 1 100%; }
 .slurp-bar > .slurp-under { order: 1; }
 
+/* what is known of something, here of one run of a transfer: each value beside its label (another grid has one column: FRAME) */
+.nicegui-grid.slurp-facts { grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) !important; column-gap: 10px; row-gap: 3px; }
+.slurp-facts > .text-weight-bold { margin-top: 0; }
+
 /* a directory's listing: a long name wraps (at any letter, else its icon has a line of its own), what a file has at its end
    stays at the right while a finger swipes the rest; the widths: name, size and time fit beside it on a screen of 390px */
 .slurp-listing .q-table__middle { max-height: calc(100dvh - 100px) !important; }

@@ -43,9 +43,9 @@ class RunsView:
         with ui.row():
           self.job = ui.button("Its job", icon=theme.icon("jobs"), on_click=busy_click(self.open_job)).props("no-caps dense outline").classes("q-px-sm") \
             .tooltip(TV.tip("run-job"))
-        self.facts = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline")
+        self.facts = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline slurp-facts")
         self.stats_title = ui.label("rsync's statistics").classes(SECTION)
-        self.stats = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline")
+        self.stats = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline slurp-facts")
         self.no_stats = ui.label(TV.NO_STATS).classes("text-grey-6")
         self.errors_title = ui.label("Errors").classes(SECTION)
         self.errors = ui.label("").classes("text-amber-9").style(TEXT)

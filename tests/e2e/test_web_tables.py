@@ -413,6 +413,11 @@ def test_transfers_and_endpoints(tables, check):
   back, title = page.get_by_role("button", name="← Back").filter(visible=True).bounding_box(), page.get_by_test_id("runs-title").bounding_box()
   check("…← Back and ? in one line, under them what it is", help_at_the_right() and title["y"] >= back["y"] + back["height"] - 1
         and abs(page.locator("[data-testid^='help-']:visible").first.bounding_box()["y"] - back["y"]) < 6, (back, title))
+  tables.row("2").tap()
+  page.get_by_text("size of the files copied", exact=True).filter(visible=True).wait_for()
+  beside = page.evaluate("""() => [...document.querySelectorAll('.nicegui-grid')].filter((g) => g.offsetParent && g.children.length > 4).map((g) => { const all = [...g.children].map((e) => e.getBoundingClientRect());
+    return all.every((b, i) => i % 2 || all[i + 1].left > b.left + 90 && all[i + 1].top < b.bottom - 4); })""")
+  check("one run: each value beside its label, of what is known of it and of rsync's statistics", beside == [True, True] and tables.wider() <= 0, beside)
   tables.transfers("Endpoints")
   tables.settled()
   check("the endpoints' bar: its ? at the right edge", help_at_the_right())

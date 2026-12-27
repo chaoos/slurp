@@ -110,7 +110,8 @@ core.scratch_snap = {10: {"uid": 10, "directory": "/scratch/me", "by": "atime", 
                           "status": (SV.LOOKING, ""), "own_status": (SV.LOOKING, ""), "aborted": None, "result": the_files()}}
 for i in range(60):
   runs = [{"number": n + 1, "started": time.time() - 90000 * (5 - n), "ended": time.time() - 90000 * (5 - n) + 1744, "bytes": 1.2e9, "files": 340, "rate": 730e3,
-           "result": "failed" if n == 1 else "done", "route": "relay", "runs_on": "slurp", "host": "login03", "message": "the connection broke" if n == 1 else ""} for n in range(3)]
+           "result": "failed" if n == 1 else "done", "route": "relay", "runs_on": "slurp", "host": "login03", "message": "the connection broke" if n == 1 else "",
+           "stats": {"files": 352, "transferred": 340, "created": 340, "total_size": 1.2e9, "to_transfer": 1.2e9, "literal": 1.2e9, "sent": 1.2e9, "received": 7000}} for n in range(3)]
   core.transfer(f"results of the ensemble {i}", local, None, state=("running", "paused", "done", "failed")[i % 4], runs=runs, runs_total=3,
                 progress={"percent": 30.0 + i % 60, "rate": 12 * 2 ** 20, "eta": 125}, paths=[f"/scratch/me/projects/ensemble/run{i:04d}/output"], path="/home/me/results/of/the/ensemble")
 for i in range(40):
