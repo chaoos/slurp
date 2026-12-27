@@ -16,7 +16,8 @@ a shell opens, which node, the transfer wizard, its path picker, an endpoint's f
 a link, Extend lifetime…, Revoke's and Disconnect's questions, the warning before a web link ends, Map a directory…,
 the SSH form, its site chooser and Browse…, the question of ✕, New and Rename of a category and Delete's question, a
 rule's form, Apply now… and Delete of a rule, Options, New job script, Interactive job, the question of a touch in Old
-files in scratch, the field to paste into a terminal) closes only by its buttons or Esc, as the terminal's windows: a
+files in scratch, those of Remove and Another port in Open on a phone, the field to paste into a terminal) closes only
+by its buttons or Esc, as the terminal's windows: a
 click beside it leaves it open, with what you typed. One that only shows something (a file's end, a help, ids to copy,
 an endpoint's window, a link's window, the list of links, the helper's setup, a tab's connection window, the rules of
 the categories, Health, Quota, Open on a phone, About slurp, a newer slurp's) closes also by a click beside it. A dialog
@@ -46,8 +47,9 @@ chosen in their list.
 Notifications go to the view that caused them; those nobody caused (an automatic reconnect, `connected to …`, the
 logins and losses of a tab's shell and drive links, the rules of the categories, a drive's own events, the warnings
 slurp's threads log) go to the terminal and to every browser that shows their tab. What a transfer says on its own (a
-run ended: `done`, `failed: …`, `paused`), what a web link says (a login, its relay lost) and what someone did to a
-link (made, extended, a new password, revoked) go to the terminal and to every browser, whatever it shows.
+run ended: `done`, `failed: …`, `paused`), what a web link says (a login, its relay lost), what someone did to a link
+(made, extended, a new password, revoked) and that a [phone](phone.md) was let in or removed go to the terminal and to
+every browser, whatever it shows.
 
 ## A page that was away
 
@@ -55,11 +57,14 @@ A page loses its connection to slurp when its computer sleeps, the network chang
 another app. Back within 5 minutes it goes on where it was, with what was typed as the connection went. Later it is
 loaded anew, by itself, as by a reload: slurp's tabs are there, but not the subtabs opened in it, nor what was typed in
 forms, nor its shells, unless *Browser shells* in [Options](#options) keeps them for longer. With edits of a script that
-are not saved it is not loaded anew: it shows them, each with **Copy**, and **Reload**.
+are not saved it is not loaded anew: it shows them, each with **Copy**, and **Reload**. (A phone may throw a page away
+that is not looked at, to save memory. Such a page is loaded anew however soon you are back: with its shells, but
+without those edits. Save them before you leave it.)
 
 While slurp does not answer, the page is dimmed and says so (*slurp not reachable · reconnecting…*). It takes no taps
-and no clicks then, and what is typed into a shell is not done later either. Looked at again it connects at once, and
-what you tap in that moment is done as soon as it is connected. After a minute in view it says what may be wrong, with
+and no clicks then, and what is typed into a shell is not done later either. Looked at again it connects at once: what
+you tap in the first second or two is done if slurp answers by then, but nothing that you tap once the page is dimmed.
+After a minute in view it says what may be wrong, with
 **Reload**, and shows edits of a script that are not saved: they stay in the page until it is loaded anew. When slurp
 answers again but has not kept the page, the page is loaded anew by itself: it was away for longer, or it is on
 [a phone that is signed in](phone.md) and slurp was started again. One whose web link ended says *Session ended.*, also
@@ -79,26 +84,29 @@ once more.
 On a narrow screen (a phone, upright or sideways, or a narrow window of any browser) the same page is laid out for it.
 How a phone gets there and stays signed in is in [slurp on your phone](phone.md).
 
-- **The header** has two rows: **☰**, the connection (whose it is, and under that how it is) and the links, under them
-  the tabs and **+**. A finger swipes the tabs and the subtabs; a tab has its **✕** once it is chosen. **Shell on the
-  cluster**, **Open a directory…** and **Map a directory…** are in **⋮** beside the subtabs, **This slurp in your
-  browser…**, **About slurp** and a newer slurp in **☰**. What slurp says is shown at the top of the screen; a tap on it
-  takes it away (over an open dialog the tap goes to the dialog).
+- **The header** has two rows: **☰**, the connection (whose it is, and under that how it is), the time a web link has
+  left, and the links; under them the tabs and **+**, and while a login fails the link to the site's status page. A
+  finger swipes the tabs and the subtabs; a tab has its **✕** once it is chosen. **Shell on the cluster**, **Open a
+  directory…** and **Map a directory…** are in **⋮** beside the subtabs, **This slurp in your browser…**, **About
+  slurp** and a newer slurp in **☰**. What slurp says is shown at the top of the screen; a tap on it takes it away (over
+  an open dialog the tap goes to the dialog).
 - **A path that is too long** shows its end, which says which one it is: in the tab of a directory or a category, in the
   list of transfers, and in a field while you do not type in it.
-- **A list has two lines for each row**: a job's name and state, under them its number, category, progress, time used and
-  time limit, findings and error output. A job's steps, an array's tasks, the transfers and their runs, the endpoints, a
-  category's jobs and old files in scratch look the same. A number that says little by itself has its column's name
-  before it. The columns' names are one row over the list: swipe it, tap a name to sort by it; a column that is left out
-  (a job's nodes, start, end and command) shows while the list is sorted by it. *finished since*, whose jobs, **group
-  arrays** and **Only problems** are behind the button beside the filter field, which is coloured while other jobs than
-  usual are listed. A directory's listing stays a table: its name, size and time are in sight, the rest is a swipe away.
+- **A list has two lines for each row**: a job's name and state, under them its number, category, user (while others'
+  jobs are listed), progress, when it is done at its current pace, time used and time limit, findings and error output.
+  A job's steps, an array's tasks, the transfers and their runs, the endpoints, a category's jobs and old files in
+  scratch look the same. A number that says little by itself has its column's name before it. The columns' names are one
+  row over the list: swipe it, tap a name to sort by it; a column that is left out (a job's nodes, start, end and
+  command; a task's exit code and its times) shows while the list is sorted by it. A tap on a step shows what its row
+  leaves out. *finished since*, whose jobs, **group arrays** and **Only problems** are behind the button beside the
+  filter field. It is coloured while one of the first three is not as usual; **Only problems** stays beside it while it
+  is on. A directory's listing stays a table: its name, size and time are in sight, the rest is a swipe away.
 - **A view** has the whole width, with its buttons over what is known of it. A text (a log, a file) and a directory's
-  list fill the screen, and only they scroll; on a phone held sideways the page goes on where they end. The guides, the
-  rule catalogue, a Markdown file and an HDF5 file show one thing at a time: their contents, or what you tapped there;
-  **← Contents** goes back. A script's long lines wrap; **Check**, **Edit**, **Test** and **Submit…** stay in its bar, the
-  rest is in its **⋮**. A transfer's picture goes from top to bottom, and why **Run now** or the wizard's next step has to
-  wait is said in a line.
+  list fill the screen, and only they scroll; on a phone held sideways the page goes on where they end. The guides and
+  the rule catalogue show their contents, or what you tapped there; a Markdown file its text, or its contents; an HDF5
+  file its tree with the chosen group under it, or the item that you tapped. **← Contents** goes back. A script's long
+  lines wrap; **Check**, **Edit**, **Test** and **Submit…** stay in its bar, the rest is in its **⋮**. A transfer's
+  picture goes from top to bottom, and why **Run now** or the wizard's next step has to wait is said in a line.
 - **A dialog** comes from the bottom edge, as wide as the screen, with its buttons always in view; what does not fit
   scrolls over them. No field takes the keyboard by itself: tap it; it stays in sight, over the buttons, while you type.
   Hold a button or a field to read what it is for.
@@ -119,7 +127,7 @@ tab (**New transfer**, **Endpoints**), and **This slurp in your browser…** is 
 closes it. On a phone the header has no room for the last one: it is in the menu there, and so is **⬆ slurp <version>**.
 
 The header has slurp's version beside its name (as the terminal's title), **⬆ slurp <version>** while a newer slurp is
-known ([Updates](#updates)), and **? slurp** for [About slurp](#about-slurp).
+known ([Updates](#updates)), and after **+** a round **ⓘ** for [About slurp](#about-slurp).
 
 ## Tabs and connecting
 
@@ -215,8 +223,8 @@ rows (the header's: all or none; a mark the filter hides stays), **Categorize…
 script…** (the terminal's `n` there: see [New job script](#new-job-script)). A click on a row opens the job (or the
 array) in a subtab of this browser's, next to **Jobs**; ✕ closes it. Jobs itself has a ✕ too ([The overview and
 Jobs](#the-overview-and-jobs)). On a phone each job has two lines instead of a row of columns, and *finished since*,
-whose jobs, **group arrays** and **Only problems** are behind a button beside the filter field, coloured while they list
-other jobs than usual; **New job script** is in the ☰ menu only.
+whose jobs, **group arrays** and **Only problems** are behind a button beside the filter field ([On a
+phone](#on-a-phone)); **New job script** is in the ☰ menu only.
 
 ## A job
 
@@ -401,7 +409,8 @@ its panes), then what is true everywhere, with **Guides** and **Rule catalogue**
 
 ## About slurp
 
-**? slurp** in the header (and **About slurp** in the ☰ menu) shows what the terminal's About shows: what slurp is,
+**ⓘ** in the header (and **About slurp** in the ☰ menu, on a phone only there) shows what the terminal's **? slurp**
+shows: what slurp is,
 its version (where it is installed from and in, Python, the libraries, cloudflared, the site packs), the machine slurp
 runs on (host, system, CPUs, memory, load, up for how long, the user) and this slurp (its process, how it runs, the view:
 *the web UI, in a browser*, the tab the page shows with its site pack, its config and logs). **⧉ Copy details** copies
@@ -412,12 +421,12 @@ the terminal.
 ## Updates
 
 slurp asks PyPI for a newer version as the terminal does (at the start, at most once a day); **Check for updates** in
-the ☰ menu asks now (*… is the newest*, or PyPI did not answer). While a newer slurp is known the header has **⬆ slurp
-<version>** in every page: it opens the terminal's dialog (what changed, how slurp is installed, the command that
-updates it with **Copy the command**, to run on the machine slurp runs on). Then start slurp again: quit it in slurp's
-terminal (that ends it in the background too, with its shells, links and drives, and the browsers' pages) and run
-`slurp` there. **Skip this version** keeps no reminder of it until a newer one: for every view, said in the terminal
-with who did it.
+the ☰ menu asks now (*… is the newest*, or PyPI did not answer). While a newer slurp is known the header (on a phone:
+the ☰ menu) has **⬆ slurp <version>** in every page: it opens the terminal's dialog (what changed, how slurp is
+installed, the command that updates it with **Copy the command**, to run on the machine slurp runs on). Then start slurp
+again: quit it in slurp's terminal (that ends it in the background too, with its shells, links and drives, and the
+browsers' pages) and run `slurp` there. **Skip this version** keeps no reminder of it until a newer one: for every view,
+said in the terminal with who did it.
 
 ## Files and directories
 
@@ -481,7 +490,8 @@ and its environment replayed on the login node), each entry as in a job's Checks
 every `#SBATCH` line what Slurm makes of it. **Edit** makes the script editable right there, checked as you type (the
 text, then its paths on the cluster); **Save** writes it (asking first if something else changed the file meanwhile)
 and checks it fully, **Done** stops editing, **Reload** reads the file again (while editing: into the editor). Done,
-Reload and ✕ ask before unsaved changes are lost, and the browser asks before the page goes with them. **Edit outside**
+Reload and ✕ ask before unsaved changes are lost, and the browser asks before the page goes with them (an iPhone's
+browsers do not: **Save** first). **Edit outside**
 opens your `$VISUAL` or `$EDITOR` in a shell of this browser's. **Test** asks Slurm whether it accepts the script and
 when it would start (`sbatch --test-only`); **Submit…** shows the `sbatch` command to edit, with an **Array** range
 written into it, submits it in the script's directory and loads the tab's job list again; **Fixed copy…** writes a
@@ -620,14 +630,15 @@ The terminal's links ([Shells and drives on your own machine](links.md), the web
 [One slurp, several views](web-access.md)) are made, shown and ended in a browser too, with the terminal's windows,
 texts and questions. They are slurp's, the same in every view. What someone does to a link (made, extended, a new
 password, revoked) is said in the terminal and in every browser, whatever it shows, with who did it (*in slurp's
-terminal*, *from a browser (through web link …)*, *from a phone*), and written to the log of links. A browser may do what the
+terminal*, *from a browser (through web link …)*, *from a phone*), and written to the log of links (there with the
+phone's name). A browser may do what the
 terminal may: also make a web link, which gives all of slurp as the link it came through did.
 
-**In the header**, on every tab: **This slurp in your browser…** (the setup of a web link; not there where slurp
-cannot make one), **⏱ 59:12**, the time left of the web link that ends first (marked in its last five minutes; a click
-opens that link's window), and what the terminal's footer says of the shown tab's links and its drive
-(`⇄ 2 links, 1 session open  ⛁ ~/mnt/daint`, red while the drive does not answer; `⇄ Links` while there is nothing;
-on the Transfers tab: of the web links). A click on these words opens the list.
+**In the header**, on every tab: **This slurp in your browser…** (the setup of a web link; on a phone it is in the ☰
+menu; not there where slurp cannot make one), **⏱ 59:12**, the time left of the web link that ends first (marked in its
+last five minutes; a click opens that link's window), and what the terminal's footer says of the shown tab's links and
+its drive (`⇄ 2 links, 1 session open  ⛁ ~/mnt/daint`, red while the drive does not answer; `⇄ Links` while there is
+nothing; on the Transfers tab: of the web links). A click on these words opens the list.
 
 **Making a link.** **Shell on the cluster** and **Shell…** of a running job ask where: **In slurp**, or **From your
 own terminal…** (it cannot be clicked, and says why, where the machine slurp runs on cannot make links). **⏏ Map a
@@ -682,7 +693,8 @@ tab's places, or a path of the cluster typed in), **Mount at** (a path on the ma
 close the tab), **Mount here** or **Unmount**; while it is mounted the fields cannot be changed, and on the local tab it is not
 possible (its files are there already). How a mount went is told to the browser that asked, and to the terminal.
 
-What a page is told of links and drives is shown at its bottom left, clear of the buttons of their dialogs.
+What a page is told of links and drives is shown at its bottom left, clear of the buttons of their dialogs (on a phone
+at the top of the screen, as all that slurp says).
 
 ## Shells in the browser
 
