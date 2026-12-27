@@ -225,7 +225,20 @@ TABLES = """
 .slurp-bar > :is(.slurp-full, .slurp-under) { flex: 1 1 100%; }
 .slurp-bar > .slurp-under { order: 1; }
 
+/* a directory's listing: a long name wraps (at any letter, else its icon has a line of its own), what a file has at its end
+   stays at the right while a finger swipes the rest; the widths: name, size and time fit beside it on a screen of 390px */
+.slurp-listing .q-table__middle { max-height: calc(100dvh - 100px) !important; }
+.slurp-listing :is(th, td) { padding-left: 6px; padding-right: 6px; }
+.slurp-listing :is(th, td):first-child { padding-left: 10px; }
+.slurp-listing td.slurp-listing-name { white-space: normal; word-break: break-all; min-width: 36vw; max-width: 60vw; }
+.slurp-listing td.slurp-listing-end:has(.q-btn) { position: sticky; right: 0; padding: 0 2px; background: var(--s-panel);
+  border-left: 1px solid var(--s-line); }
+
+/* what stays a table, a tree or a choice: a row that a tap opens or marks, of a finger's height (a table of values only
+   stays as it is: more of it is on the screen) */
+.q-table--dense:not(.slurp-rows) :is(tbody > tr.cursor-pointer > td, thead th:is(.sortable, .cursor-pointer)) { height: 40px; }
 .q-tree__node-header { min-height: 40px; }
+.q-dialog .q-radio { min-height: 36px; }
 """
 
 # (over Quasar's !important rules, and slurp's own of that layer)

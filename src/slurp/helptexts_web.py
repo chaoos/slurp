@@ -183,7 +183,8 @@ A directory of the cluster.
   **Shell here** opens a shell in a subtab that starts in this directory (your login shell, on the cluster).
 - A click opens an entry: folders here (**← Back** goes back), files in a subtab of their own (the directory stays),
   in the matching view (text, Markdown, HDF5, core dumps, batch scripts in the script view with their checks). A file
-  open already: its subtab. **Download** in a file's row saves it on this computer.
+  open already: its subtab. **Download** in a file's row (on a phone an icon at its right edge) saves it on this
+  computer.
 - The columns: size, time, the permissions as `ls -l` shows them (a `+` when there are extended ACL entries), owner
   and group, **You**: what you cannot do (**no read** in red: you cannot read the file or list and enter the
   directory; **no write** in yellow), as the cluster answers for you (groups and ACLs count), and the extended ACL

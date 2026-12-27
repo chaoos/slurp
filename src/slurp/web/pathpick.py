@@ -58,6 +58,7 @@ class PathPicker:
                             on_select=self.selected if multi else None) \
         .classes("w-full col-grow slurp-dialog-body slurp-dialog-fill").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(85dvh - 300px)"')
       theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
+      theme.row_height(self.table, 40)
       self.status = ui.label("").classes("text-grey-7").props('data-testid="path-pick-status"')
       if multi:
         with ui.row().classes("items-center w-full no-wrap gap-2"):

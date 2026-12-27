@@ -2,6 +2,7 @@
 row_classes), what a table with virtual scroll takes for the height of a row (row_height), that every such table has one,
 the job list's folded controls, and what each view gives its table. How they look, and what a finger does with them:
 tests/e2e/test_web_tables.py."""
+import os
 import re
 
 import pytest
@@ -55,6 +56,19 @@ def test_the_height_of_a_row(check, core):
     check("what a row not drawn yet is taken for: a phone's, and Quasar's own when wide", table.props[":virtual-scroll-item-size"] == asks + "62 : 28", table.props)
     check("…a phone draws two screens ahead (a finger's fling), a wide page one", all(table.props[f":virtual-scroll-slice-ratio-{side}"] == asks + "2 : 1" for side in ("before", "after")))
   simulate(core, scenario)
+
+
+def test_every_long_table_says_how_high_its_rows_are(check):
+  """(one that does not: the place jumps while a finger scrolls, as its rows are twice as high as Quasar takes them for)"""
+  folder = os.path.dirname(narrow.__file__)
+  for name in sorted(n for n in os.listdir(folder) if n.endswith(".py")):
+    text = open(os.path.join(folder, name), encoding="utf-8").read()
+    long = len(re.findall(r"[ '\"]virtual-scroll hide-bottom", text))
+    if long:
+      check(f"{name}: each table with virtual scroll", text.count("theme.row_height(") == long, (long, text.count("theme.row_height(")))
+    rows, lined = text.count("slurp-rows"), text.count("theme.row_classes(")
+    if name not in ("narrow.py", "theme.py") and (rows or lined):
+      check(f"{name}: rows of two lines, and their columns' classes", rows == 1 and lined == 1, (rows, lined))
 
 
 def test_the_job_list(check, core):

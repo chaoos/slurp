@@ -458,3 +458,44 @@ def test_the_jobs_of_a_category(tables, check):
   labels = jobs.locator("tbody.q-virtual-scroll__content tr").first.evaluate("e => [...e.children].filter((td) => td.classList.contains('slurp-row-label') && td.textContent).map((td) => getComputedStyle(td, '::before').content.replace(/[\"']/g, '').trim())")
   check("a job's numbers have their columns' names", {"Nodes", "Elapsed", "Node h", "Submit"} <= set(labels), labels)
   check("a category in the tree has a finger's height", page.locator(".q-tree__node-header:visible").first.bounding_box()["height"] >= 40)
+
+
+def test_a_directory(tables, check, tmp_path):
+  name = "a_long_name_of_a_file_as_a_program_makes_it_of_all_its_parameters_and_the_time.dat"
+  for i in range(30):
+    (tmp_path / f"{i:02d}_{name}").write_text("x")
+  (tmp_path / "a directory").mkdir()
+  page = tables.page()
+  def listing():
+    if tables.phone:
+      page.get_by_test_id("tab-actions").filter(visible=True).tap()
+      page.get_by_test_id("tab-action-directory").filter(visible=True).tap()
+    else:
+      page.get_by_role("button", name="Open a directory…").filter(visible=True).click()
+    page.locator(".q-dialog input").last.fill(str(tmp_path))
+    tables.tap(page.locator(".q-dialog").get_by_role("button", name="Open", exact=True))
+    page.locator(".slurp-listing tbody tr", has_text=name).first.wait_for()
+    return page.locator(".slurp-listing")
+  table = listing()
+  row = table.locator("tbody tr", has_text="07_" + name)
+  download = lambda: row.get_by_role("button", name="Download")
+  cell = row.locator(".slurp-listing-name").bounding_box()
+  check("a long name wraps, so that something of the rest is in sight", cell["width"] <= 0.62 * 390 and cell["height"] > 40, cell)
+  box = download().bounding_box()
+  check("Download is at the right edge at once, an icon with its name for a screen reader, of a finger's size", box["x"] + box["width"] <= 390 and box["width"] >= 36 and box["height"] >= 36
+        and download().inner_text().strip() == "download", (box, download().inner_text()))
+  end = row.locator("td").nth(2).evaluate("e => { const r = document.createRange(); r.selectNodeContents(e); return [r.getBoundingClientRect().right, e.textContent.trim()]; }")
+  check("…and hides nothing of the time beside it, seconds and all", len(end[1]) == 19 and end[0] <= box["x"], (end, box))
+  below = row.locator(".slurp-listing-name").evaluate("""e => { const icon = e.querySelector('.q-icon'), texts = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), r = document.createRange();
+    while (texts.nextNode()) if (!icon.contains(texts.currentNode) && texts.currentNode.data.trim()) {
+      r.setStart(texts.currentNode, texts.currentNode.data.search(/\\S/)); r.setEnd(texts.currentNode, r.startOffset + 1); return r.getBoundingClientRect().top - icon.getBoundingClientRect().bottom; } }""")
+  check("…the name begins beside its icon, not under it", below < 0, below)
+  table.locator(".q-table__middle").evaluate("e => { e.scrollLeft = 200; }")
+  check("…and stays there while the rest is swiped", abs(download().bounding_box()["x"] - box["x"]) < 2, (box, download().bounding_box()))
+  with page.expect_download() as got:
+    download().tap()
+  check("a tap on it downloads the file, and opens nothing", got.value.suggested_filename == f"07_{name}" and table.is_visible(), got.value.suggested_filename)
+  check("the directory's row: of a finger's height", table.locator("tbody tr", has_text="a directory").bounding_box()["height"] >= 40)
+  page = tables.page(phone=False)
+  row = listing().locator("tbody tr", has_text="07_" + name)
+  check("wide: a name in one line, Download in words", row.bounding_box()["height"] < 36 and download().inner_text().strip() == "Download", (row.bounding_box(), download().inner_text()))

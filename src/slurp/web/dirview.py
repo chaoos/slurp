@@ -23,8 +23,10 @@ FOLLOW_EVERY = 2.0 # seconds between listings while following (the TUI's)
 SEARCH_PAUSE = 0.5 # seconds of no typing before a search in the subdirectories starts (the TUI's)
 STYLES = {**STYLE_CLASS, "cyan": "text-cyan-8", "bold blue dim": "text-blue-4 text-weight-bold",
           "bold blue": "text-blue-8 text-weight-bold"}
-DOWNLOAD_CELL = ('<q-td :props="props"><q-btn v-if="props.row.file" flat dense no-caps size="sm" label="Download" '
-                 '@click.stop="$parent.$parent.$emit(\'download\', props.row.key)"/></q-td>')
+DOWNLOAD_CELL = ('<q-td :props="props"><template v-if="props.row.file">'
+                 '<q-btn class="slurp-wide" flat dense no-caps size="sm" label="Download" @click.stop="$parent.$parent.$emit(\'download\', props.row.key)"/>'
+                 '<q-btn class="slurp-narrow" flat dense icon="sym_o_download" aria-label="Download" @click.stop="$parent.$parent.$emit(\'download\', props.row.key)"/>'
+                 '</template></q-td>')
 
 # where the TUI's texts name its keys, the web names its controls or says nothing (drafts, for Roman's OK)
 SEARCH_HINT = "search names: a part of them, or *.out, run_? …"   # (the TUI's: … (Esc: all again))
@@ -124,7 +126,8 @@ class DirView:
           .tooltip("stop the search (what it found stays)")
       self.status = ui.row().classes("gap-0 items-baseline").props('data-testid="dir-status"')
       self.table = ui.table(columns=self.columns(), rows=[], row_key="key", pagination={"rowsPerPage": 0}) \
-        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 290px)"')
+        .classes("w-full slurp-listing").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 290px)"')
+      theme.row_height(self.table, 40)
       ui.timer(0.25, self.tick) # (in its box: it ends with the subtab)
     for key in ("name", "size", "mtime", "mode", "owner", "you", "acl"):
       self.table.add_slot(f"body-cell-{key}", PARTS_CELL)
@@ -139,8 +142,8 @@ class DirView:
     with_places(panel, self.scheduler, self.show_places)
 
   def columns(self):
-    return [*({"name": key, "label": label, "field": key, "align": "left"} for key, label in files.DIR_COLUMNS),
-            {"name": "download", "label": "", "field": "key", "align": "left"}]
+    return [*({"name": key, "label": label, "field": key, "align": "left", "classes": "slurp-listing-name" if key == "name" else ""} for key, label in files.DIR_COLUMNS),
+            {"name": "download", "label": "", "field": "key", "align": "left", "classes": "slurp-listing-end"}]
 
   def cluster(self):
     return self.core.cluster(self.uid)

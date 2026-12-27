@@ -53,6 +53,7 @@ class FilePicker:
                             rows=[], row_key="key", pagination={"rowsPerPage": 0}) \
         .classes("w-full col-grow slurp-dialog-body slurp-dialog-fill").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(85dvh - 330px)"')
       theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
+      theme.row_height(self.table, 40)
       self.status = ui.label("").classes("text-grey-7").props('data-testid="file-pick-status"')
       self.preview = ui.column().classes("w-full gap-0 q-pa-xs rounded-borders slurp-dialog-note").style("border: 1px solid var(--s-line); height: 9.5em; overflow: hidden")
       with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):

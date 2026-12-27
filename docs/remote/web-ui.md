@@ -380,11 +380,11 @@ the cluster, 5000 matches at most): what it found comes in as it goes, the statu
 it (a new search, or leaving, too). A click on a directory (or on `../`) enters it in the same subtab, **← Back**
 returns to the one before as you left it; a click on a file opens it in its view, in a subtab of its own.
 
-**Download** (on a file's row) saves the file on the computer of the browser that clicked, from the cluster, of any
-size: it is read in parts with the tab's connection and passed on through slurp as it comes, nothing of it is kept on
-the machine slurp runs on. A download that breaks off (the connection lost) ends as failed in the browser, never as
-a shorter file. Directories are not downloaded. The link the browser fetches works once, for a minute, only for the
-page that asked and through its web link.
+**Download** (on a file's row; on a phone an icon at its right edge) saves the file on the computer of the browser
+that clicked, from the cluster, of any size: it is read in parts with the tab's connection and passed on through
+slurp as it comes, nothing of it is kept on the machine slurp runs on. A download that breaks off (the connection
+lost) ends as failed in the browser, never as a shorter file. Directories are not downloaded. The link the browser
+fetches works once, for a minute, only for the page that asked and through its web link.
 
 **▤ Open a directory…** (next to **Shell on the cluster**; the terminal's `d`) asks which: the tab's places, home
 first (a click opens one), or a path typed (`~/…` and relative paths are in your home); **Open** with nothing typed
