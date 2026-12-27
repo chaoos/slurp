@@ -522,10 +522,13 @@ def test_a_wheel_scrolls_a_narrow_window(views, check):
   check("a phone: pulled down at its top, the page is not loaded anew", views.page().evaluate(rule) == "none")
   page = views.page(phone=False, viewport={"width": 600, "height": 700})
   views.open("job 7001")
+  page.wait_for_function("document.documentElement.scrollHeight >= innerHeight + 300") # (the job's view is there: before it nothing scrolls)
   page.mouse.move(300, 400)
   page.mouse.wheel(0, 300)
-  page.wait_for_timeout(500)
-  check("a narrow window: the wheel scrolls it", page.locator(".slurp-job-bar").count() == 1 and page.evaluate("scrollY") > 200, page.evaluate("scrollY"))
+  y = page.evaluate("""() => new Promise((done) => { // (it glides, on a busy machine for more than half a second)
+    const end = Date.now() + 10000, look = () => scrollY > 200 || Date.now() > end ? done(scrollY) : setTimeout(look, 50);
+    look(); })""")
+  check("a narrow window: the wheel scrolls it", page.locator(".slurp-job-bar").count() == 1 and y > 200, y)
 
 
 # a view that fills a phone's screen -> what scrolls in it
