@@ -36,24 +36,18 @@ browsers, each with its own view (no lock screen). Whoever has the URL can do al
 very screen in the browser (see below). The web UI needs the Python package `nicegui` (`pip install "slurp-ui[web]"`);
 without it `W` says so, and the URL opens the terminal page, as before.
 
-**Through Cloudflare** (the relay *Cloudflare* in the setup panel, for web
-links only) there is nothing to do on your side: slurp runs Cloudflare's
-tunnel client, `cloudflared`, which gets a random public address
-(`https://<words>.trycloudflare.com`, a free *quick tunnel*, no account), and
-the link window shows it with the token: open it in any browser, anywhere. No
-ssh, no password, no helper. The address is the key (whoever has it gets
-this slurp), so keep it to yourself, prefer a short expiry and revoke the
-link when done. Cloudflare ends the HTTPS, so unlike an SSH relay it can read
-what passes. A quick tunnel has no uptime guarantee; when it is lost slurp
-opens a new one, at a new address. slurp shows the address once it is in
-DNS (a browser that asks too early would keep "no such name" for minutes).
-The first time, slurp asks, then downloads `cloudflared` (about 40 MB, from
-Cloudflare's releases on GitHub) into `~/.local/share/slurp/bin` (the link
-window shows *downloading cloudflared* and *installing cloudflared*), unless one is on `PATH`
-or the config names one (`"cloudflared": "/path/to/cloudflared"`). It uses
-HTTP/2 over TCP (port 7844), as QUIC (UDP) is often blocked: on Alps
-(daint) it is. The web links remember their relay apart from shells and
-drives (`link_relay_web`).
+**Through Cloudflare** (the relay *Cloudflare* in the setup panel, for web links only) there is nothing to do on your
+side: slurp runs Cloudflare's tunnel client, `cloudflared`, which gets a random public address
+(`https://<words>.trycloudflare.com`, a free *quick tunnel*, no account), and the link window shows it with the token:
+open it in any browser, anywhere. No ssh, no password, no helper. The address is the key (whoever has it gets this
+slurp), so keep it to yourself, prefer a short expiry and revoke the link when done (and look at the [phones](phone.md)
+it let in: they stay). Cloudflare ends the HTTPS, so unlike an SSH relay it can read what passes. A quick tunnel has no
+uptime guarantee; when it is lost slurp opens a new one, at a new address. slurp shows the address once it is in DNS (a
+browser that asks too early would keep "no such name" for minutes). The first time, slurp asks, then downloads
+`cloudflared` (about 40 MB, from Cloudflare's releases on GitHub) into `~/.local/share/slurp/bin` (the link window shows
+*downloading cloudflared* and *installing cloudflared*), unless one is on `PATH` or the config names one
+(`"cloudflared": "/path/to/cloudflared"`). It uses HTTP/2 over TCP (port 7844), as QUIC (UDP) is often blocked: on Alps
+(daint) it is. The web links remember their relay apart from shells and drives (`link_relay_web`).
 
 **On the same machine** (the relay *same machine*, for web links only), when the browser runs on the machine slurp
 runs on (your desktop or laptop): the link is the web view's own address, `http://localhost:<port>/?token=…`. No ssh,
@@ -81,7 +75,8 @@ passes. A web link takes one of three ways, the first that works unless you choo
   tailnet address and passes what comes to the web view. Nothing else is needed; plain HTTP, inside WireGuard.
 
 The setup panel shows which ways work on the machine and why the others do not. As with Cloudflare, the address with
-its token is the key: whoever in your tailnet has it gets this slurp, until you revoke the link or it expires.
+its token is the key: whoever in your tailnet has it gets this slurp, until you revoke the link or it expires (a
+[phone](phone.md) let in through it stays signed in).
 
 The terminal page is another view of the same slurp (textual-serve's page, a
 terminal). **One view is active at a time**: its keys and mouse go to slurp,
@@ -105,7 +100,8 @@ avoids it).
 A web link that ends (revoked, or its time limit) ends for good: its open pages say "Session ended.", its token
 opens nothing any more, by whatever way someone reaches the port on the machine slurp runs on (another user of a login node, an
 `ssh -L` of one's own), and it cannot be extended any more (make a new one). A page of the web UI that loses slurp
-without being told (its link got a new address, its connection is down) says so after a minute.
+without being told (its link got a new address, its connection is down) says at once that slurp is not reachable, and
+after a minute what may be wrong.
 
 When no web link is left (revoked, expired) and no [phone](phone.md) is signed in, the web view stops listening.
 In the connection window's Links, the session of the browser you are on is
@@ -131,8 +127,8 @@ UI's own code, the same for everyone, to anyone who reaches the holder):
   helper's link (a web link's has its token), which that browser hands to the slurp helper and shows nowhere. What
   they send travels the way the page does: through an SSH web link only that browser and slurp can read it; a page
   that came through a Cloudflare link says that Cloudflare carries what Copy and Open on my computer send, and can
-  read it (it ends the HTTPS). A web link's token opens nothing once the link ended. (Until no link has a token of its
-  own, the web view's first token does; it is never shown.)
+  read it (it ends the HTTPS). A web link's token opens nothing once the link ended. (Before the first web link, or the
+  phones' way in, is made, the web view's first token does; it is never shown.)
 - **Then a ticket for this browser** (a cookie, `slurp_web_<port>`, over HTTPS `__Host-slurp_web`, with the port if it
   is not 443: HttpOnly, SameSite=Strict, no expiry date), for that link, shared by the browser's tabs. It is live until
   the page's socket opens (5 minutes at most: a slow relay), while one of its sockets is open, and 5 minutes after the
@@ -143,8 +139,11 @@ UI's own code, the same for everyone, to anyone who reaches the holder):
   cookie (`__Host-slurp_phone`: HttpOnly, SameSite=Strict, HTTPS only, 400 days) that slurp gives it once its number was
   typed, and keeps as a hash. It is taken only at the phones' own address (the machine's name in the tailnet, its port,
   HTTPS), and opens the web UI, not the terminal page. With it the phone gets a ticket as above; all that follows holds
-  for a phone as for a web link. Without a key that address answers with the page that shows a number, slurp's icons and
-  the web UI's own code, and nothing else.
+  for a phone as for a web link. Without a key that address answers with the page that shows a number and with what is
+  the same for everyone (slurp's icons and fonts, what makes an app of it, the code of the web UI and of the terminal
+  page), and with nothing else, unless the URL has the token of a live web link: with it slurp opens there as at the
+  link's own address. An SSH link's token opens it there too, without the link's password. Only devices of your tailnet
+  reach that address.
 - **The page's socket** (socket.io, a websocket only) needs the ticket and the page's own address (its Origin): a
   page of another site, or on another port of localhost, cannot use it (nor the terminal page's). The web UI's own
   code (NiceGUI's files, of its version) needs no ticket (those who have none get 40 files at a time, all together);
@@ -173,3 +172,7 @@ only: the page asks no one else for anything.
 
 Whoever has a link's URL (and, for an SSH relay, its password) gets this slurp, with its shells: revoke ends the
 access, and the web UI's own shells of the browsers that came through the link, not what else was started through it.
+They can also let in a phone of your tailnet with it ([Open on a phone](phone.md)). That phone has a key of its own and
+**stays signed in after the link ended**, revoked or by its time limit, until you **Remove** it: the question of
+**Revoke** names the phones let in through the link, and **Phones signed in** says of each through which link it was
+let in.
