@@ -51,9 +51,10 @@ link (made, extended, a new password, revoked) go to the terminal and to every b
 ## A page that was away
 
 A page loses its connection to slurp when its computer sleeps, the network changes, or a phone is locked or shows
-another app. Back within 5 minutes it goes on where it was. Later it is loaded anew, by itself, as by a reload: slurp's
-tabs are there, but not the subtabs opened in it, a script's edits that were not saved, and what was typed in forms; nor
-its shells, unless *Browser shells* in [Options](#options) keeps them for longer.
+another app. Back within 5 minutes it goes on where it was, with what was typed as the connection went. Later it is
+loaded anew, by itself, as by a reload: slurp's tabs are there, but not the subtabs opened in it, a script's edits that
+were not saved, and what was typed in forms; nor its shells, unless *Browser shells* in [Options](#options) keeps them
+for longer.
 
 While slurp does not answer, the page is dimmed and says so (*slurp not reachable · reconnecting…*). Looked at again it
 connects at once. After a minute in view it says what may be wrong, with **Reload**. When slurp answers again but has

@@ -242,6 +242,8 @@ class ScriptView:
       self.editor.value = text
     finally:
       self.setting = False
+    if self.editing: # (letters under way belong to the text before: the page says what it has once this is in it)
+      self.editor.client.run_javascript(f"window.slurpSay?.({self.editor.id})")
     self.editor.style(f"height: min(60dvh, {max(text.count(chr(10)) + 3, 8) * 1.5 + 1:.1f}em)")
 
   def show_text(self):

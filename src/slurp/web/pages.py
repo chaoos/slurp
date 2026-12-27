@@ -28,6 +28,11 @@ BACK = "slurp is reachable again"
 #   NiceGUI says it only at socket.io's own tries, else it loads the page anew), window.nextMessageId;
 # - NiceGUI loads the page anew when one try takes 20 s (timeout): in a network that swallows everything that is an
 #   error page of the browser's in place of this one. So no try has a time limit of socket.io's, but one of this script's;
+# - NiceGUI says again after a drop what slurp said meanwhile, but not what the page said: what is typed into a connection that has
+#   died unnoticed (18 s at most) never arrives. An editor even says only what changes, by its place in the text (codemirror.js): with
+#   one of them lost, all after it goes to the wrong place, into the file too. So each field and editor that said something since the
+#   ping before slurp's last one says what is in it now, as its connection goes: socket.io keeps that for the next one, before what is
+#   typed after it. An editor says it as one change that puts the whole text in place of what slurp has (sections, inserted);
 # - NiceGUI asks the page's address once whether the page is still there (NiceGUI-Check), and not again until it was
 #   connected. Asked in the first moment of a drop the answer is yes (204); so this script goes on asking;
 # - sessionStorage.__nicegui_tab_closed: whether the page of this browser tab was closed: then the next one is its
@@ -65,12 +70,24 @@ GONE_SCRIPT = """<script>
     if (s && s !== known) {
       known = s; seen = tried = Date.now();
       s.io.timeout(false);
-      s.io.on("ping", function () { seen = Date.now(); });
+      s.io.on("ping", function () { seen = Date.now(); before = said; said = new Set(); });
       s.io.on("reconnect_attempt", function () { tried = Date.now(); });
-      s.on("connect", function () { seen = Date.now(); leaving = false; });
+      s.on("connect", function () { seen = Date.now(); leaving = false; setTimeout(again, 1000); }); // (what slurp put into one meanwhile is there)
+      s.on("disconnect", again);
+      var emit = s.emit;
+      s.emit = function (kind, data) { if (kind === "event") said.add(data.id); return emit.apply(this, arguments); };
     }
     return s;
   }
+  var said = new Set(), before = new Set(); // the elements that said something to slurp since its last ping, and between the two before
+  function again() { new Set([...before, ...said]).forEach(say); }
+  function say(id) { // what is in a field, in an editor
+    var c = getElement(id), doc = c && c.editor && c.editor.state.doc;
+    if (doc) c.$emit("update:value", {sections: [0, doc.length], inserted: [doc.toJSON()]});
+    else if (c && c.inputValue !== undefined) c.$emit("update:value", c.inputValue);
+  }
+  window.slurpSay = say;
+  var early = setInterval(function () { if (socket()) clearInterval(early); }, 100); // (what is said from the start on)
   function connect(s) { // a new try, now (one that hangs is given up)
     s.io.opts.query.next_message_id = window.nextMessageId;
     tried = Date.now();

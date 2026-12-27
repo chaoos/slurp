@@ -1,0 +1,178 @@
+"""What is typed in a browser gets to slurp whole, and what one sees is what a button takes: over a slow way (a phone's data,
+Tailscale through a relay), and over a connection that has died before anyone noticed (a tunnel, a phone between two
+networks). An editor of NiceGUI's says only what changes, by its place in the text: one of these lost, or slurp's older text
+put over what is just being typed, and Save writes a garbled script. In a real browser, over roadkit.py's road."""
+import asyncio
+
+import pytest
+
+pytest.importorskip("nicegui")
+pytest.importorskip("playwright")
+
+SCRIPT = "#!/bin/bash\n#SBATCH --nodes=1\n#SBATCH --mem=8\n#SBATCH --time=00:10:00\nsrun ./app --input a.h5\nsrun ./post --input b.h5\n"
+APP, POST = 4, 5 # (the lines typed at)
+
+
+async def on_web(fn):
+  """fn() on the web UI's own loop -> its result"""
+  from nicegui import core
+  async def step():
+    return fn()
+  return await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(step(), core.loop))
+
+
+def local_tab(w):
+  """The tab of this machine, open in the terminal too (a browser opens it first), whose files can be read"""
+  from slurp.state import ClusterState
+  core = w.front.server.core
+  core.rows[0] = dict(core.rows[0], in_tui=True)
+  core.clusters[10] = ClusterState("Local")
+
+
+class Editing:
+  """A script opened in the page and being edited"""
+
+  def __init__(self, w, path):
+    self.w, self.path = w, path
+
+  async def open(self):
+    from nicekit import of_page
+    from slurp.web.view import TabPanel
+    local_tab(self.w)
+    self.page = page = await self.w.open()
+    self.keys = page.keyboard
+    self.lines = page.locator(".slurp-script-text .cm-line")
+    panel = await on_web(lambda: of_page(TabPanel))
+    def opened():
+      with panel.view.client:
+        panel.open_path(str(self.path))
+    await on_web(opened)
+    def checked(): # (what the file is is asked first; Edit needs a check's findings)
+      self.view = panel.views[f"path {self.path}"][2]
+      return self.view is not None and self.view.ctx is not None and self.view.findings
+    for _ in range(100):
+      if await on_web(checked):
+        break
+      await asyncio.sleep(0.1)
+    await self.press("Edit")
+    await self.w.browser.run(lambda: self.button("Save").wait_for())
+    return self
+
+  def button(self, name):
+    return self.page.get_by_role("button", name=name, exact=True)
+
+  async def press(self, name):
+    await self.w.browser.run(lambda: self.button(name).click())
+
+  async def at_end_of(self, line):
+    await self.w.browser.run(lambda: self.lines.nth(line).click())
+    await self.w.browser.run(lambda: self.keys.press("End"))
+
+  async def type(self, text, delay=20):
+    await self.w.browser.run(lambda: self.keys.type(text, delay=delay))
+
+  async def key(self, name):
+    await self.w.browser.run(lambda: self.keys.press(name))
+
+  async def seen(self):
+    """The text as the browser shows it"""
+    return await self.w.js("[...document.querySelectorAll('.slurp-script-text .cm-line')].map(l => l.textContent).join('\\n')")
+
+  async def slurps(self):
+    return await on_web(self.view.current_text)
+
+  async def saved(self):
+    await self.press("Save")
+    for _ in range(60):
+      if await on_web(lambda: self.view.saved_text == self.view.current_text()):
+        break
+      await asyncio.sleep(0.1)
+    return self.path.read_text()
+
+  async def same(self, check, what, wanted):
+    """The browser, slurp and (saved) the file have that text"""
+    seen, slurps = await self.seen(), await self.slurps()
+    check(f"{what}: the editor has what was typed", seen == wanted, seen)
+    check("…slurp has it too", slurps == wanted, slurps)
+    saved = await self.saved()
+    check("…and Save writes just that", saved == wanted, saved)
+
+
+@pytest.fixture
+def script(tmp_path):
+  path = tmp_path / "job.sh"
+  path.write_text(SCRIPT)
+  return path
+
+
+def test_a_script_typed_in_a_tunnel(way, check, script, monkeypatch):
+  """In view all the time: nothing says for seconds that the connection is gone (18 s; here 6), and one types on, also once
+  the page says so"""
+  from slurp.web import away
+  monkeypatch.setattr(away, "RECONNECT", 5.0)
+  async def tunnel(w):
+    e = await Editing(w, script).open()
+    await e.at_end_of(APP)
+    await e.type(" --epochs 10")
+    await asyncio.sleep(1)
+    w.road.set("swallows")
+    await e.type(" --lr 0.1")
+    check("typed as the connection is gone: the page does not know it yet", await w.js("window.socket.connected"))
+    ok = await w.until("!window.socket.connected", 12)
+    await e.type(" --amp")
+    await e.key("Enter")
+    await e.type("echo done")
+    await asyncio.sleep(1.5)
+    w.road.set("open")
+    ok = ok and await w.until("window.socket.connected", 15)
+    check("back: the same page", ok and await w.same())
+    await e.at_end_of(POST + 1)
+    await e.type(" --plot")
+    await asyncio.sleep(1.5)
+    await e.same(check, "typed in a tunnel", SCRIPT.replace("a.h5", "a.h5 --epochs 10 --lr 0.1 --amp\necho done").replace("b.h5", "b.h5 --plot"))
+  way(tunnel, {"SILENT = 20000": "SILENT = 3000"})
+
+
+def test_a_script_typed_as_the_network_went(way, check, script):
+  """…then the phone was locked: only keys that are no letters (Enter, Tab), and nothing typed after it"""
+  async def locked(w):
+    e = await Editing(w, script).open()
+    await e.at_end_of(APP)
+    w.road.set("swallows")
+    await e.key("Enter")
+    await e.key("Tab")
+    await w.js("hide(true)")
+    await asyncio.sleep(3.5)
+    w.road.set("open")
+    await w.js("hide(false)")
+    check("back: the same page", await w.until("window.socket.connected", 12) and await w.same())
+    await asyncio.sleep(0.5)
+    seen = await e.seen()
+    check("the editor has a new line, indented", seen.splitlines()[APP + 1].isspace(), seen)
+    await e.same(check, "typed as the network went", seen)
+  way(locked, {"SILENT = 20000": "SILENT = 3000"})
+
+
+def test_a_field_typed_as_the_network_went(way, check, tmp_path):
+  """A field says the whole of what is in it with each letter: the last one lost, a button takes less than one sees"""
+  for name in ("results", "results-new"):
+    (tmp_path / name).mkdir()
+    (tmp_path / name / f"a_file_of_{name}.txt").write_text("x\n")
+  async def typed(w):
+    local_tab(w)
+    page = await w.open()
+    field = page.locator(".q-dialog input")
+    await w.browser.run(lambda: page.get_by_role("button", name="Open a directory…").filter(visible=True).first.click())
+    await w.browser.run(lambda: field.fill(str(tmp_path / "results")))
+    await asyncio.sleep(0.5)
+    w.road.set("swallows")
+    await w.browser.run(lambda: page.keyboard.type("-new", delay=20))
+    await w.js("hide(true)")
+    await asyncio.sleep(3.5)
+    w.road.set("open")
+    await w.js("hide(false)")
+    check("back: the same page", await w.until("window.socket.connected", 12) and await w.same())
+    check("the field shows what was typed", await w.browser.run(field.input_value) == str(tmp_path / "results-new"))
+    await w.browser.run(lambda: page.locator(".q-dialog").get_by_role("button", name="Open", exact=True).click())
+    check("Open opens that directory", await w.shows("a_file_of_results-new", 10), await w.js("document.body.innerText"))
+  way(typed, {"SILENT = 20000": "SILENT = 3000"})
