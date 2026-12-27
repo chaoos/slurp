@@ -93,6 +93,9 @@ def test_the_bar_of_a_shell(check, core, daint, written, monkeypatch):  # noqa: 
           and script_of(button, "click").rstrip().endswith("emit();\n      }"), script_of(button, "click"))
     emit(button, "click", None)
     check("…the dialog goes", await until(core, lambda: dialog.is_deleted, 3))
+    emit(bar, "click", {"result": "nothing"})
+    check("Paste with no text on the clipboard: said, no field to paste into", await until(core, lambda: "there is no text on the clipboard" in user.notify.messages, 3)
+          and the_dialog(user, "paste") is None, user.notify.messages)
     # ---- on a phone the line over it has the shell's name alone
     status = next(e for e in user.client.elements.values() if isinstance(e, ui.label) and e.text == "shell on me@daint")
     rest = list(status.parent_slot.parent)[1]

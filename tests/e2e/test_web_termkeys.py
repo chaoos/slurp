@@ -488,6 +488,11 @@ def test_paste_and_copy(phone, check):
   dialog.get_by_role("button", name="Cancel").tap()
   dialog.wait_for(state="detached")
   check("…Cancel: the terminal has the keys again", p.focused() == "shell" and len(p.sent()) == 1, (p.focused(), p.sent()))
+  p.page.evaluate("() => { navigator.clipboard.readText = () => Promise.resolve(''); }") # (nothing on it, or a picture)
+  p.key("paste")
+  p.page.get_by_text("there is no text on the clipboard").wait_for()
+  check("no text on the clipboard: said, no field to paste into; the keys stay in the terminal", dialog.count() == 0 and p.focused() == "shell"
+        and len(p.sent()) == 1, (dialog.count(), p.focused(), p.sent()))
   if p.protocol is None: # (the others let no test read their clipboard)
     return
   p.context.close()

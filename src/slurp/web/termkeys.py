@@ -15,6 +15,7 @@ value of an element of the page, nor logged."""
 
 from .narrow import NARROW
 from .theme import TERMINAL_DARK_BG
+from .toast import toast
 
 FONT = 12       # px of a terminal's font on a phone: 52 columns instead of 41 in 390px
 KEYBOARD = 120  # px the page gets lower by at least when a phone's keyboard comes up (more than the browser's own bars)
@@ -173,8 +174,8 @@ window.slurpKeys = (() => {
   for (const kind of ["mousedown", "contextmenu"]) // (a browser that focuses by the mouse's events; a finger that rests on a key)
     document.addEventListener(kind, (e) => { if (e.target.closest?.(".slurp-keys")) e.preventDefault(); });
 
-  // ---- Paste: the clipboard into the terminal; "ask": the browser does not let the page read it, or it is empty (its
-  // dialog takes the focus; back() gives it to the terminal again if it had it: so the keyboard is there again)
+  // ---- Paste: the clipboard into the terminal; "ask": the browser does not let the page read it (its dialog takes the
+  // focus; back() gives it to the terminal again if it had it: so the keyboard is there again); "nothing": no text is on it
   let had = 0;
   function back(id) {
     if (had === id) terminal(id)?.focus();
@@ -182,9 +183,9 @@ window.slurpKeys = (() => {
   }
   async function paste(id, emit) {
     had = document.activeElement === terminal(id)?.textarea ? id : 0;
-    let text = "";
+    let text = null; // (stays so: it could not be read)
     try { text = await navigator.clipboard.readText(); } catch (e) {}
-    if (!put(id, text)) emit({result: "ask"});
+    if (!put(id, text)) emit({result: text === null ? "ask" : "nothing"});
   }
   function put(id, text) {
     const t = terminal(id);
@@ -367,6 +368,8 @@ def terminal(options, on_data, copy=None, **k):
       result = e.args[0] if isinstance(e.args, list) and len(e.args) == 1 else e.args
       if isinstance(result, dict) and result.get("result") == "ask":
         paste_dialog(term)
+      elif isinstance(result, dict) and result.get("result") == "nothing":
+        toast("there is no text on the clipboard", type="warning")
       elif isinstance(result, dict) and copied is not None:
         copied(result)
     ui.html(bar(copy is not None), sanitize=False).classes("slurp-keys").props(f'data-term="{term.id}" data-testid="keys"') \
