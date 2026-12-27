@@ -125,10 +125,18 @@ def dialogs(served, browser_name, check):
       browser.close()
 
 
+# the paths in the fields of the dialog on top whose end is not in sight (it comes there a moment after the path)
+CUT = """async () => {
+  const cut = () => [...[...document.querySelectorAll(".q-dialog__inner > .q-card")].pop().querySelectorAll(".slurp-path input")]
+    .filter((e) => e.scrollWidth - e.clientWidth - e.scrollLeft > 1).map((e) => e.value);
+  if (cut().length) await new Promise((done) => setTimeout(done, 400));
+  return cut();
+}"""
+
 @pytest.mark.parametrize("size", SIZES)
 def test_a_dialog_is_a_sheet(dialogs, check, size):
   """Every one of them on a phone: over the bottom edge, as wide as the screen, never higher than it; all its buttons in
-  reach whatever is in it; nothing pushes it wider"""
+  reach whatever is in it; nothing pushes it wider; a path in a field shows its end, which says which one it is"""
   page = dialogs.page(size=SIZES[size])
   for name in SHEETS:
     dialogs.open(name)
@@ -140,6 +148,8 @@ def test_a_dialog_is_a_sheet(dialogs, check, size):
     check(f"{name}: what scrolls in it has room", s["middle"] is None or s["middle"] >= min(120, s["needs"]), s)
     check(f"{name}: …and no empty room under it", size != "upright" or s["empty"] <= 16, s)
     check(f"{name}: no field took the focus (the keyboard would cover it)", not s["focus"], s)
+    cut = page.evaluate(CUT)
+    check(f"{name}: the end of a path is in sight", not cut, cut)
     dialogs.close()
 
 

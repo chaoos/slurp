@@ -307,7 +307,7 @@ class Wizard:
     ui.label(TW.DEST_NOTE).classes("text-grey-7")
     self.dst_row = self.side_row("dst", "To")
     with ui.row().classes("items-center w-full no-wrap gap-2 slurp-wrap"):
-      self.dst_path = ui.input(value=self.dest_path, placeholder="the destination folder", on_change=self.dst_typed).props("dense").classes("col-grow slurp-full")
+      self.dst_path = ui.input(value=self.dest_path, placeholder="the destination folder", on_change=self.dst_typed).props("dense").classes("col-grow slurp-full slurp-path")
       self.dst_browse = ui.button("Browse…", on_click=busy_click(self.dst_browse_pressed)).props("no-caps dense flat")
     self.dst_places = ui.row().classes("items-center gap-1")
     self.dst_preview = ui.label("").classes("text-grey-7").style("white-space: pre-wrap")

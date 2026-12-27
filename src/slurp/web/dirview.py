@@ -18,6 +18,7 @@ from .files import connection, label_of, reachable, ready
 from .joblist import HEADER_CELL, PARTS_CELL, STYLE_CLASS
 from .help import help_button, help_corner
 from .toast import toast
+from .view import name_tab
 from .busy import busy_click
 
 FOLLOW_EVERY = 2.0 # seconds between listings while following (the TUI's)
@@ -268,9 +269,8 @@ class DirView:
       self.quiet = False
     self.show_buttons()
     for tab, _, view in self.panel.views.values(): # (its subtab's label: the directory shown now, as the TUI's)
-      if view is self and tab.label != label_of(self.path, "dir"):
-        tab.label = label_of(self.path, "dir")
-        tab.update()
+      if view is self:
+        name_tab(tab, label_of(self.path, "dir"))
     self.table.classes("slurp-busy") # (the rows before stay, dimmed, until this one's are there: no empty table between)
     self.show_status_text("listing …")
     self.list_now()

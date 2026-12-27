@@ -27,6 +27,11 @@ FRAME = """
 .nicegui-grid { grid-template-columns: minmax(0, 1fr) !important; }
 .nicegui-grid > .text-weight-bold { margin-top: 6px; }
 .slurp-pre { white-space: pre-wrap; }
+/* a path in one line that is too long for it: its end after a …, many begin alike (a subtab's; in the list of transfers). A line from right to left is cut
+   at its left; the path in it, between U+2066 and U+2069, is one from left to right: no slash moves */
+:is(.slurp-end, .slurp-row-line > .text-cyan-8) { min-width: 0; direction: rtl; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(.slurp-end, .slurp-row-line > .text-cyan-8)::before { content: "\\2066"; }
+:is(.slurp-end, .slurp-row-line > .text-cyan-8)::after { content: "\\2069"; }
 .slurp-wrap { flex-wrap: wrap !important; }
 
 /* the header: ☰, the connection, the time a web link has left, the links; under them the tabs and +; the login's status
@@ -57,6 +62,7 @@ FRAME = """
 :is(.slurp-nav, .slurp-subnav) .q-tab .q-btn { display: none; }
 :is(.slurp-nav, .slurp-subnav) .q-tab--active .q-btn { display: inline-flex; min-width: 32px; min-height: 32px; margin-left: 20px; opacity: 1; }
 .slurp-subnav .q-tab__label { max-width: 45vw; overflow: hidden; text-overflow: ellipsis; }
+.slurp-end:empty, .q-tab:has(> .q-tab__content > .slurp-end:not(:empty)) .q-tab__label:not(.slurp-end) { display: none; }
 .nicegui-row.slurp-subnav > .q-tabs { flex: 1 1 0; min-width: 0; }
 .nicegui-row.slurp-subnav > .q-space { display: none; }
 .nicegui-row.slurp-subnav > .slurp-narrow { min-width: 40px; min-height: 40px; }
@@ -206,7 +212,7 @@ TABLES = """
 .slurp-rows .slurp-row-state .slurp-badge .q-icon { margin-right: 4px; vertical-align: -3px; }
 .slurp-rows .slurp-row-state .slurp-badge + .slurp-badge { margin-left: 4px; }
 .slurp-rows .slurp-row-act { order: 5; margin-left: auto; overflow: visible; }
-.slurp-rows .slurp-row-line { flex: 1 0 100%; }
+.slurp-rows .slurp-row-line { flex: 1 0 100%; display: flex; align-items: baseline; white-space: pre; }
 .slurp-rows tbody > tr > td.slurp-row-wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 .slurp-rows .slurp-row-last { order: 6; flex: 1 0 100%; }
 .slurp-rows tbody > tr > td.slurp-row-kept { display: block; min-height: 20px; } /* (what it sorts by comes later: its line is there already) */

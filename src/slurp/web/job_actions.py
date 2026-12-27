@@ -260,7 +260,7 @@ async def categorize_dialog(store, jids, describe):
       tree.select(current[0])
     tree.visible = bool(store.paths)
     path = ui.input(value=current[0] if len(current) == 1 else "", placeholder=jobactions.CATEGORIZE_PLACEHOLDER) \
-      .props(theme.AUTOFOCUS).classes("w-full")
+      .props(theme.AUTOFOCUS).classes("w-full slurp-path")
     path.on("keydown.enter", ok)
     ui.label(jobactions.CATEGORIZE_NOTE).classes("text-grey-7")
     error = ui.label("").classes("text-red-8")

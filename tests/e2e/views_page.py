@@ -17,6 +17,7 @@ sys.path[:0] = [os.path.join(HERE, "..", "web"), os.path.join(HERE, "..")]
 
 LOG, SCRIPT = "train_model_on_many_nodes_2026-11-14.log", "submit_the_training.sh"
 LINES = 4000 # (of the log)
+DEEP = "sub/ensemble_of_the_second_production/beta_5.3" # (two directories in it, run_11 and run_12: their paths begin alike)
 SCRIPT_TEXT = """#!/bin/bash
 #SBATCH --job-name=training
 #SBATCH --nodes=1
@@ -36,7 +37,8 @@ def make_files(folder):
   """The directory of job 7001, and a stand-in for Slurm's commands (the tab Local runs its own here) first on PATH"""
   from h5kit import h5_file
   work, tools = os.path.join(folder, "results_of_the_long_run"), os.path.join(folder, "bin")
-  os.makedirs(os.path.join(work, "sub"))
+  for run in ("run_11", "run_12"):
+    os.makedirs(os.path.join(work, DEEP, run))
   os.makedirs(tools)
   def write(name, text):
     with open(os.path.join(work, name), "w") as f:
@@ -135,7 +137,7 @@ def views(work, transfers):
           "step": lambda view, _: open_text(local(view), "7001 step 7001.0", "7001 · step 7001.0", step),
           "guides": lambda view, name: guides.open_guides(local(view), *[name] * bool(name)),
           "catalogue": lambda view, rule: catalogue.open_catalogue(local(view), *[rule] * bool(rule)),
-          "categories": lambda view, _: categories.open_categories(view.show_cluster(11)), "daint": lambda view, _: view.show_cluster(11),
+          "categories": lambda view, path: categories.open_categories(view.show_cluster(11), path), "daint": lambda view, _: view.show_cluster(11),
           "transfers": lambda view, name: view.show_transfers(name or "list"), "transfer": lambda view, name: view.show_transfers(transfers[name]),
           "wizard": lambda view, _: wizard(view), "connection": connection}
 

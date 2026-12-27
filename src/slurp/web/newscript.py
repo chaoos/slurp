@@ -56,7 +56,7 @@ class NewScriptForm:
                             .classes("w-24") for key, label in NUMBERS}
           with ui.row().classes("items-center gap-2 w-full no-wrap slurp-wrap"):
             self.name = ui.input("name", value=NS.NAME).props(f'{FIELD} data-testid="newscript-name"').classes("w-48")
-            self.path = ui.input("file", value=NS.first_path(self.directory)).props(f'{FIELD} data-testid="newscript-path"').classes("col-grow")
+            self.path = ui.input("file", value=NS.first_path(self.directory)).props(f'{FIELD} data-testid="newscript-path"').classes("col-grow slurp-path")
           self.note = ui.element("div").classes("w-full").props('data-testid="newscript-note"')
           show_parts(self.note, [(NS.ASKING, "dim")])
           self.preview = ui.codemirror("", language="Shell").classes("w-full").style("height: 32dvh").props('data-testid="newscript-preview"')

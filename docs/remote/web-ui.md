@@ -82,6 +82,8 @@ How a phone gets there and stays signed in is in [slurp on your phone](phone.md)
   cluster**, **Open a directory…** and **Map a directory…** are in **⋮** beside the subtabs, **This slurp in your
   browser…**, **About slurp** and a newer slurp in **☰**. What slurp says is shown at the top of the screen; a tap on it
   takes it away (over an open dialog the tap goes to the dialog).
+- **A path that is too long** shows its end, which says which one it is: in the tab of a directory or a category, in the
+  list of transfers, and in a field while you do not type in it.
 - **A list has two lines for each row**: a job's name and state, under them its number, category, progress, time used and
   time limit, findings and error output. A job's steps, an array's tasks, the transfers and their runs, the endpoints, a
   category's jobs and old files in scratch look the same. A number that says little by itself has its column's name

@@ -13,7 +13,7 @@ pytest.importorskip("playwright")
 
 from browserkit import low_screen, phone_options, push  # noqa: E402
 from linkkit import free_port  # noqa: E402
-from views_page import LINES, LOG, SCRIPT  # noqa: E402
+from views_page import DEEP, LINES, LOG, SCRIPT  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -430,6 +430,64 @@ def test_a_text_and_a_listing_fill_a_phone(views, check):
   check("…a short list is as high as it is", listing.evaluate(BOX)[3] < 600, listing.evaluate(BOX))
 
 
+# (the letters of an element's text that one sees, in the order one sees them: not those behind its edge, nor where the … of a cut line is; WebKit says
+# of those that they are 0 px wide)
+LETTERS = """(e) => {
+  const text = [...e.childNodes].find((n) => n.nodeType === 3 && n.data), box = e.getBoundingClientRect(), range = document.createRange();
+  const all = [...text.data].map((c, k) => { range.setStart(text, k); range.setEnd(text, k + 1); return [c, range.getBoundingClientRect()]; });
+  const from = box.left - 2 + (all.some(([, r]) => r.left < box.left - 2) ? 11 : 0), to = box.right + 2 - (all.some(([, r]) => r.right > box.right + 2) ? 11 : 0);
+  return all.filter(([, r]) => r.width > 0 && r.left > from && r.right < to).sort(([, a], [, b]) => a.left - b.left).map(([c]) => c).join("");
+}"""
+
+@both_sizes
+def test_a_directory_has_the_end_of_its_path(views, check, phone):
+  """Of directories whose paths begin alike a phone shows the ends, in the tab and in the field while nobody types in it; a wide page the path's
+  start, in the tab as many letters as the terminal"""
+  page = views.page(phone)
+  label = page.locator(".slurp-subnav .q-tab--active .q-tab__label").filter(visible=True)
+  field = page.locator(".slurp-path input").filter(visible=True)
+  hidden = lambda: field.evaluate("e => [e.scrollLeft, e.scrollWidth - e.clientWidth - e.scrollLeft].map(Math.round)") # (px of it at its left, at its right)
+  def named(what, path):
+    page.wait_for_function("path => [...document.querySelectorAll('.slurp-path input')].some((e) => e.offsetParent && e.value === path)", arg=path)
+    page.wait_for_timeout(400) # (the field: a moment later)
+    seen, (left, right) = label.evaluate(LETTERS), hidden()
+    if phone:
+      check(f"{what}: its tab has the end of its path", (path + "/").endswith(seen) and len(seen) > 14, seen)
+      check(f"{what}: …its field too", left > 0 and right <= 1, (left, right))
+    else:
+      check(f"{what}, wide: its tab has the start of its path", seen == (path + "/")[:40], seen)
+      check(f"{what}, wide: …its field too", left == 0, (left, right))
+  work = os.path.join(views.folder, "results_of_the_long_run", DEEP)
+  for run in ("run_11", "run_12"):
+    views.open(f"file {DEEP}/{run}")
+    named(run, f"{work}/{run}")
+  page.locator(".slurp-listing tbody tr").filter(has_text="../", visible=True).click()
+  named("the directory above it", work)
+  check("nothing makes the page wider than the screen", fits(page))
+  if phone:
+    if views.name == "chromium": # (only its protocol moves a finger)
+      left, top, right, bottom = field.evaluate(BOX)
+      cdp = page.context.new_cdp_session(page)
+      for kind, *x in (("Start", left + 40), *(("Move", left + 40 + 20 * k) for k in range(1, 11)), ("End",)):
+        cdp.send("Input.dispatchTouchEvent", {"type": f"touch{kind}", "touchPoints": [{"x": at, "y": (top + bottom) / 2} for at in x]})
+      page.wait_for_timeout(500) # (it glides)
+      moved = hidden()
+      page.wait_for_timeout(700)
+      check("a finger moves the path to its start: it stays where it was put", moved[1] > 20 and hidden() == moved, (moved, hidden()))
+    field.tap()
+    page.keyboard.press("Home")
+    page.wait_for_timeout(500)
+    check("one types at the path's start: it stays in sight", hidden()[0] == 0, hidden())
+    field.evaluate("e => e.blur()")
+    named("typed", work)
+    page.set_viewport_size({"width": 320, "height": 640})
+    views.open("transfers")
+    source = page.locator(".slurp-rows tr").filter(has_text="long run", visible=True).locator("td").filter(has_text="many/parts")
+    seen, more = source.locator("span").nth(2).evaluate(LETTERS), source.locator("span").nth(3)
+    check("the list of transfers, on a small phone: the end of a path, and that there are more", seen.endswith("of/many/parts") and more.inner_text() == " +1"
+          and more.evaluate(BOX)[2] <= source.evaluate(BOX)[2], (seen, source.inner_text(), more.evaluate(BOX), source.evaluate(BOX)))
+
+
 def test_a_wheel_scrolls_a_narrow_window(views, check):
   """A desktop browser's narrow window is laid out as a phone too: its wheel scrolls the page (not in WebKit on Linux, with the rule that keeps a
   finger from pulling the page down to load it anew)"""
@@ -627,6 +685,10 @@ def test_the_categories_on_a_phone(views, check):
   jobs.locator("tbody tr").nth(12).wait_for()
   height = jobs.locator(".q-table__middle").evaluate("e => e.clientHeight")
   check("its jobs: at most 60% of the screen (one sees that there is a list, and what is under it)", 300 < height <= 507, height)
+  path = "proj X/production/an ensemble with a long name 03/beta 5.3"
+  views.open(f"categories {path}")
+  seen = page.locator(".slurp-subnav .q-tab--active .q-tab__label").filter(visible=True).evaluate(LETTERS)
+  check("the tab of one: the end of its path", path.endswith(seen) and len(seen) > 14, seen)
 
 
 @both_sizes

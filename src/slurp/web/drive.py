@@ -209,9 +209,9 @@ async def drive_window(view, uid):
           place = ui.select(options, value=LV.place_of(start, places, home), on_change=place_chosen).props("dense outlined") \
             .style("min-width: min(14rem, 100%)").tooltip(LV.DRIVE_FIELD_TIPS["place"])
           remote = ui.input(value=start, on_change=lambda e: match_place()).props('dense outlined data-testid="drive-remote"') \
-            .classes("col-grow").tooltip(LV.DRIVE_FIELD_TIPS["remote"])
+            .classes("col-grow slurp-path").tooltip(LV.DRIVE_FIELD_TIPS["remote"])
         ui.label("Mount at")
-        path = ui.input(value=first["path"]).props('dense outlined data-testid="drive-path"').classes("w-full").tooltip(LV.DRIVE_FIELD_TIPS["path"])
+        path = ui.input(value=first["path"]).props('dense outlined data-testid="drive-path"').classes("w-full slurp-path").tooltip(LV.DRIVE_FIELD_TIPS["path"])
         ui.label("Read only")
         read_only = ui.switch(value=bool(first["read_only"]))
         ui.label("")

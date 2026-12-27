@@ -335,12 +335,12 @@ class GlobusForm:
         self.chosen = ui.element("div").props('data-testid="globus-chosen"')
         self.paths = {}
         if not tab:
-          self.paths["path"] = ui.input("Its folder", value=(settings.get("path") if d else "") or "", placeholder=EV.FOLDER_HINT).props(FIELD).classes("w-full")
+          self.paths["path"] = ui.input("Its folder", value=(settings.get("path") if d else "") or "", placeholder=EV.FOLDER_HINT).props(FIELD).classes("w-full slurp-path")
         else:
           self.paths["tab_path"] = ui.input(f"A folder on {self.tab_name}", value=self.link.get("tab_path", ""), placeholder=EV.TAB_FOLDER_HINT) \
-            .props(FIELD).classes("w-full")
+            .props(FIELD).classes("w-full slurp-path")
           self.paths["collection_path"] = ui.input(EV.COLLECTION_FOLDER_LABEL, value=self.link.get("collection_path", ""),
-                                                   placeholder=EV.COLLECTION_FOLDER_HINT).props(FIELD).classes("w-full")
+                                                   placeholder=EV.COLLECTION_FOLDER_HINT).props(FIELD).classes("w-full slurp-path")
           ui.label(EV.LINK_NOTE).classes("text-grey-7")
       self.result = ui.label("").props('data-testid="globus-form-result"').style("white-space: pre-wrap")
       with ui.row().classes("w-full justify-end items-center gap-2 slurp-dialog-buttons"):

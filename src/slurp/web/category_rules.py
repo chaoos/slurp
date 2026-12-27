@@ -362,7 +362,7 @@ class RuleForm:
         self.pattern = ui.input(label, value=r.get("pattern", ""), placeholder=placeholder).props(FIELD + " " + theme.AUTOFOCUS).classes("w-full q-mt-sm")
         ui.label(note).classes("text-grey-7")
         label, placeholder = CV.FORM_CATEGORY
-        self.path = ui.input(label, value=self.category, placeholder=placeholder).props(FIELD).classes("w-full q-mt-sm")
+        self.path = ui.input(label, value=self.category, placeholder=placeholder).props(FIELD).classes("w-full q-mt-sm slurp-path")
         ui.label(CV.FORM_SCOPE).classes("text-weight-bold q-mt-sm")
         self.scope = ui.radio(dict(CV.SCOPE_LABELS), value=r.get("scope", "new")).props("dense")
         ui.label(CV.FORM_SCOPE_NOTE).classes("text-grey-7")

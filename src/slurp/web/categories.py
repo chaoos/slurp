@@ -20,6 +20,7 @@ from .joblist import parts, state_part
 from .help import help_button, help_corner
 from .busy import busy_click
 from .away import away
+from .view import PathLabel
 
 # where the TUI's texts name its keys or have none, the web's (drafts, for Roman's OK)
 GONE = "the category {} was deleted or moved meanwhile (elsewhere)"
@@ -75,7 +76,7 @@ def open_categories(panel, path=""):
   if name not in panel.views and cluster.categories is None: # (as the terminal: they come with the job list)
     tell(CV.not_read(web=True), "warning", cluster.name)
     return
-  panel.open_view(name, lambda box: CategoriesView(panel, box, path, name), name if path else "Categories", icon="categories")
+  panel.open_view(name, lambda box: CategoriesView(panel, box, path, name), PathLabel(name, name) if path else "Categories", icon="categories")
 
 
 async def name_dialog(title, value, note, label):

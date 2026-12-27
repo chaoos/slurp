@@ -21,6 +21,22 @@ def tab_dot(row):
   return "busy" if mark == "◌" else "idle"
 
 
+class PathLabel(str):
+  """A subtab's label that is a path, shortened, and the whole path: on a phone its end is the label (many begin alike)"""
+
+  def __new__(cls, label, path):
+    self = super().__new__(cls, label)
+    self.path = path
+    return self
+
+def name_tab(tab, label):
+  """Another label of a subtab (new_subtab's)"""
+  if tab.label != label:
+    tab.label = str(label)
+    tab.update()
+  tab.path.text = getattr(label, "path", "")
+
+
 class SubtabPanel:
   """A panel with subtabs (this browser's): those that stay (fixed: name -> its box; HOME: the one shown when the one
   shown closes), and what this browser opened beside them (views: one each, with ✕). Its class makes self.view (the
@@ -45,7 +61,8 @@ class SubtabPanel:
     """A subtab of that name (with its ✕; icon: a concept's, in front of its label) and its box -> (its tab, its box)"""
     from nicegui import ui
     with self.subtabs:
-      with ui.tab(name=name, label=label or name, icon=theme.icon(icon) or None) as tab:
+      with ui.tab(name=name, label=str(label or name), icon=theme.icon(icon) or None) as tab:
+        tab.path = ui.label(getattr(label, "path", "")).classes("q-tab__label slurp-narrow slurp-end") # (web/narrow.py: instead of the label)
         ui.button(icon="close").props('flat dense round size=xs aria-label="close"').on("click.stop", lambda: self.close_view(name)) \
           .tooltip(self.CLOSE_TIP) # (.stop: the click does not choose the tab it closes)
     with self.area:
@@ -89,9 +106,8 @@ class SubtabPanel:
       return False
     tab, box, _ = self.views[name]
     box.clear()
-    if label is not None and label != tab.label:
-      tab.label = label
-      tab.update()
+    if label is not None:
+      name_tab(tab, label)
     if icon is not None and theme.icon(icon) != tab.props.get("icon"):
       tab.props["icon"] = theme.icon(icon)
       tab.update()
