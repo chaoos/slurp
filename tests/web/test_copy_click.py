@@ -17,6 +17,7 @@ def test_the_answer_goes_into_the_copy_that_the_click_began(check, core, monkeyp
   import nicegui
   from nicegui import ui
   from slurp.web import clipboard
+  from slurp.web.busy import is_busy
   async def scenario(user, server):
     core.server = server
     await user.open("/")
@@ -72,8 +73,12 @@ def test_the_answer_goes_into_the_copy_that_the_click_began(check, core, monkeyp
     check("a secret the same", ok and sent == ['return window.slurpCopy.put(11, "pass word");'] and not any("pass word" in m for m in said()), sent)
     sent.clear()
     click(path, 12)
-    ok = await until(lambda: len(sent) == 1)
-    check("a path whose address is copied (no button) the same", ok and sent == ['return window.slurpCopy.put(12, "s3://runs/a");'], sent)
+    click(path, 12) # (begin gives a second click on the same, meanwhile, the number of the first)
+    ok = await until(lambda: len(sent) >= 1 and not is_busy(path))
+    check("a path whose address is copied (no button) the same; a second tap at once is that copy", ok and sent == ['return window.slurpCopy.put(12, "s3://runs/a");'], sent)
+    click(path, 13)
+    ok = await until(lambda: len(sent) == 2)
+    check("…tapped again later: copied again", ok and sent[1] == 'return window.slurpCopy.put(13, "s3://runs/a");', sent)
   simulate(core, scenario)
 
 

@@ -28,7 +28,7 @@ def _start(controls, fade):
     if isinstance(c, ui.button):
       c.props("loading")
       done.append((c, "loading"))
-    elif c.enabled:
+    elif getattr(c, "enabled", False): # (a text that is clicked has none: only that a second click does nothing)
       c.disable()
       done.append((c, "enabled"))
     else:

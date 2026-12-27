@@ -62,9 +62,8 @@ def script(text):
   return PUT % (mine.pop(), json.dumps(text)) if mine else COPY % json.dumps(text)
 
 def on_copy(element, work):
-  """A click on element (a button: busy meanwhile) copies: work() (async) with copy_text or copy_secret in it. The page
-  begins the copy during the click; when work copies nothing after all, that is over at once"""
-  from nicegui import ui
+  """A click on element (a button: busy meanwhile; a second click does nothing then) copies: work() (async) with copy_text
+  or copy_secret in it. The page begins the copy during the click; when work copies nothing after all, that is over at once"""
   from .busy import busy_click
   def clicked(event):
     mine = [event.args] if isinstance(event.args, int) else []
@@ -75,7 +74,7 @@ def on_copy(element, work):
       finally:
         if mine and not element.is_deleted:
           element.client.run_javascript(DROP % mine.pop())
-    return busy_click(run)(event) if isinstance(element, ui.button) else run()
+    return busy_click(run)(event)
   return element.on("click", clicked, js_handler=BEGIN)
 
 
