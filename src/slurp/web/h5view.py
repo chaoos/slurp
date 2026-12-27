@@ -182,6 +182,7 @@ class H5View:
     from .pager import Pager
     command = list(answer["command"])
     self.box.clear()
+    self.box.classes(remove=FILL) # (the pager under the note fills the screen)
     with self.box:
       ui.label(answer["note"]).classes("text-amber-9")
     self.pager = Pager(self.panel, self.box, None, text=answer["fallback"], refresher=lambda: remote.run(command),

@@ -52,7 +52,8 @@ def make_files(folder):
   write("plain.md", "no heading here, only words " * 30)
   for k in range(40):
     write(f"file{k:02}.dat", "x" * k * 100)
-  h5_file(os.path.join(work, "data.h5"))
+  for name in ("data.h5", "old.h5"):
+    h5_file(os.path.join(work, name))
   for name in ("scontrol", "sacct", "squeue", "sinfo", "sstat", "sbatch", "srun", "sacctmgr"):
     with open(os.path.join(tools, name), "w") as f:
       f.write(SCONTROL if name == "scontrol" else "#!/bin/sh\nexit 1\n")
@@ -104,6 +105,12 @@ def fake_core(work):
   watch["samples"][:] = [(time.time() - 60 * (30 - k), (2 + k % 5) * 2 ** 30, None, (3 + k % 3) * 2 ** 30, None) for k in range(30)]
   placement.probe = lambda job: placement.analyse({k: placement_lines(f"nid00{k + 1}") for k in range(2)})
   h5kit.Reader(core)
+  opens = core.h5_open
+  async def h5_open(uid, path, *a, **k): # (old.h5: as where slurp has no h5py)
+    if not path.endswith("old.h5"):
+      return await opens(uid, path, *a, **k)
+    return {"fallback": "HDF5 \"old.h5\" {\n" + "".join(f"   DATASET \"d{n}\"\n" for n in range(100)) + "}\n", "note": h5kit.HV.FALLBACK_NOTE, "command": ["true"]}
+  core.h5_open = h5_open
   transfer = core.transfer("long run", daint, local, paths=["/data/run/with/a/long/path/of/many/parts", "/data/*.log"],
     runs=[{"number": 1, "started": time.time() - 900, "ended": time.time() - 835, "result": "done", "bytes": 10 * 2 ** 30, "files": 9}],
     progress={"bytes": 3 * 2 ** 30, "total": 10 * 2 ** 30, "files": 4, "files_total": 9, "history": [[time.time() - 60 + 2 * k, k * k * 2 ** 20] for k in range(20)]},

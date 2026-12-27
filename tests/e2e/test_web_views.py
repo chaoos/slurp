@@ -533,7 +533,17 @@ def test_a_wheel_scrolls_a_narrow_window(views, check):
 
 # a view that fills a phone's screen -> what scrolls in it
 FILLS = {f"file {LOG}": ".slurp-pager", "file .": ".slurp-listing .q-table__middle", "step": ".slurp-pager", "file notes.md": ".slurp-two-doc",
-         "guides": ".slurp-two-list", "catalogue": ".slurp-two-list", "file data.h5": ".slurp-two-doc"}
+         "guides": ".slurp-two-list", "catalogue": ".slurp-two-list", "file data.h5": ".slurp-two-doc", "file old.h5": ".slurp-pager"}
+
+def test_a_view_that_fills_the_screen_ends_on_it(views, check):
+  page = views.page()
+  for line, inside in FILLS.items():
+    views.open(line)
+    part = page.locator(f"{inside}:visible").first
+    part.wait_for()
+    page.wait_for_timeout(300) # (its height goes by its top, a frame later)
+    bottom, high, whole = part.evaluate(BOX)[3], page.evaluate("innerHeight"), page.evaluate("document.documentElement.scrollHeight")
+    check(f"{line}: all of it is on the screen, the page itself does not scroll", bottom <= high and whole <= high, (bottom, high, whole))
 
 def test_a_low_screen_shows_the_end_of_a_list(views, check):
   """A phone held sideways is lower than such a view may be, so the page scrolls too: a finger on a list or a text at its end moves the
