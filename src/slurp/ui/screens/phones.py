@@ -11,6 +11,7 @@ from textual.widgets import Button, Input, Static
 from ... import phoneview as PV
 
 EVERY = 1.5 # seconds between looks at who waits and who is signed in, while the window is open
+BESIDE, BELOW = 13, 3 # columns and lines of the window that the code does not get: the border, the space beside it, a scroll bar and the ?; the border and the buttons
 
 
 class Code(Static):
@@ -79,8 +80,7 @@ class PhonesScreen(ModalScreen):
 
   def on_resize(self):
     size = self.size or self.app.size # (no size yet: just opened)
-    columns = min(size.width * 96 // 100, 88) - 10 # (the border, the space beside it and a scroll bar)
-    lines = max(size.height * 96 // 100 - 3, 5) # (the button's row and the border stay)
+    columns, lines = min(size.width * 96 // 100, 88) - BESIDE, max(size.height * 96 // 100 - BELOW, 5)
     if (columns, lines) != (self.columns, self.lines):
       self.columns, self.lines = columns, lines
       self.query_one("#ph-body").styles.max_height = lines
@@ -148,12 +148,12 @@ class PhonesScreen(ModalScreen):
   def draw_code(self):
     """As large as the terminal lets it be in view as a whole (of a part of it, or of one whose lines wrap, a phone reads nothing)"""
     from ...links import qr
-    says, code = self.query_one("#ph-qr", Static), Text.from_ansi(qr.terminal(self.link(), self.lines))
+    says, code = self.query_one("#ph-qr", Static), Text.from_ansi(qr.terminal(self.link(), self.lines, self.columns))
     rows = code.plain.splitlines()
-    high, wide = len(rows), len(rows[0]) - qr.QUIET # (its white edge at the right may be cut)
+    high, wide = len(rows), len(rows[0]) - qr.QUIET + 1 # (of the white at its right one column is enough; without any no reader finds the code)
     fits = high <= self.lines and wide <= self.columns
     says.styles.max_width = None if fits else "100%" # (words wrap)
-    says.update(code if fits else PV.TOO_SMALL.format(columns=-(-(wide + 10) * 100 // 96), lines=-(-(high + 3) * 100 // 96))) # (as on_resize counts them)
+    says.update(code if fits else PV.TOO_SMALL.format(columns=-(-(wide + BESIDE) * 100 // 96), lines=-(-(high + BELOW) * 100 // 96))) # (as on_resize counts them)
 
   async def new_code(self, asked=False):
     """asked: by its button (else why there is none is not said each time: it is asked for again)"""

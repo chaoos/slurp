@@ -64,3 +64,10 @@ def test_in_few_lines(machine, lines, level, above, below):
   code = squares(qr.modules(text, level=level))
   white = "0" * (len(code) + 8)
   assert in_terminal(qr.terminal(text, lines)) == [white] * above + [f"0000{r}0000" for r in code] + [white] * below
+
+def test_in_few_columns():
+  """One column of white at the right is enough; with fewer the smaller code"""
+  text = "https://christophers-macbook-pro.tailwhale-gecko.ts.net:8500/phone#AbCdEfGhIjKlMnOpQrStUv"
+  large, small = (qr.terminal(text, columns=n) for n in (999, 0))
+  wide = len(in_terminal(large)[0]) - 3
+  assert len(small) < len(large) == len(qr.terminal(text, columns=wide)) and qr.terminal(text, columns=wide - 1) == small

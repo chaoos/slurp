@@ -162,11 +162,12 @@ def svg(text):
   return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" shape-rendering="crispEdges" role="img" aria-label="QR code">'
           f'<path fill="#fff" d="M0 0h{size}v{size}H0z"/><path fill="#000" d="{"".join(d)}"/></svg>')
 
-def terminal(text, lines=99):
-  """In a terminal: two rows a line, black on white whatever its colours are. lines: how many there are for it: with too few
-  it has less white above and below (2 rows and 1: enough for readers, and a code cut off is read by none), and L if that is smaller"""
+def terminal(text, lines=99, columns=999):
+  """In a terminal: two rows a line, black on white whatever its colours are. lines, columns: how many there are for it. With too few
+  lines it has less white above and below (2 rows and 1: enough for readers, and a code cut off is read by none); of the white at its
+  right all but one column may be cut off; and where it is still too large it is of L, if that is smaller"""
   m = modules(text)
-  if len(m) + 3 > 2 * lines:
+  if len(m) + 3 > 2 * lines or QUIET + len(m) + 1 > columns:
     m = min(m, modules(text, level="L"), key=len)
   side, size = [False] * QUIET, len(m) + 2 * QUIET
   white = max(3, min(2 * QUIET + 1, 2 * lines - len(m))) # (rows above and below it, together: an odd number, as its own is)

@@ -13,6 +13,7 @@ from textual.widgets import Button, Input, Static
 
 from slurp import phoneview as PV
 from slurp.links import qr, tailscale
+from slurp.ui.app import Slurp
 from slurp.ui.screens import dialogs, phones as screens
 from slurp.ui.screens.dialogs import ConfirmScreen
 from slurp.ui.screens.phones import PhonesScreen
@@ -27,6 +28,7 @@ class Core(FakePhoneCommands):
     self.calls = []
 
 class Host(App):
+  CSS = Slurp.CSS # (without it a dialog's ? takes no columns, and the window has three more for the code than in slurp)
   def __init__(self, core):
     super().__init__()
     self.webui = types.SimpleNamespace(core=core)
@@ -39,11 +41,16 @@ class Host(App):
 def text(screen, selector):
   return "\n".join(str(w.render()) for w in screen.query(selector) if isinstance(w, Static))
 
-def in_app(monkeypatch, core, scenario, size=(110, 60)):
+def in_app(monkeypatch, core, scenario, size=(110, 60), app=None):
+  """app: slurp's own (else a small one)"""
   monkeypatch.setattr(screens, "EVERY", 0.1)
-  async def main():
-    app = Host(core)
+  if app:
+    monkeypatch.setattr(PhonesScreen, "core", core)
+  async def main(app=app and app() or Host(core)):
     async with app.run_test(size=size) as pilot:
+      if isinstance(app, Slurp):
+        await pilot.pause(0.3)
+        await app.run_action("phones")
       async def until(cond, t=4):
         for _ in range(int(t / 0.05)):
           if cond():
@@ -166,7 +173,9 @@ def test_no_address(check, monkeypatch):
   in_app(monkeypatch, core, scenario)
 
 
-@pytest.mark.parametrize("machine", ["box.tail1234", "laptop.tail1a2b3c", "christophers-macbook-pro.tailwhale-gecko"])
+MACHINES = ["box.tail1234", "laptop.tail1a2b3c", "christophers-macbook-pro.tailwhale-gecko"] # (codes of 41, 45 and 49 columns)
+
+@pytest.mark.parametrize("machine", MACHINES)
 def test_a_small_terminal(check, monkeypatch, machine):
   """80x24: the QR code is in view as a whole, whatever the machine's name (a smaller one, with less white around it); what
   follows scrolls, Close stays. A higher terminal: as large as ever"""
@@ -194,11 +203,12 @@ def test_a_small_terminal(check, monkeypatch, machine):
   in_app(monkeypatch, core, scenario, size=(80, 24))
 
 
-def test_a_terminal_that_is_too_small(check, monkeypatch):
-  """No phone reads a part of a code, or one whose lines wrap: how large the terminal must be stands in its place, with the
-  way without it below"""
-  from slurp.links import qr
+@pytest.mark.parametrize("machine", MACHINES)
+def test_a_terminal_that_is_too_small(check, monkeypatch, machine):
+  """No phone reads a part of a code, one whose lines wrap or one with no white at its right: how large the terminal must be
+  stands in its place, with the way without it below"""
   core = Core()
+  core.phone_address = f"https://{machine}.ts.net:8500"
   async def scenario(app, pilot, until):
     screen = app.screen
     await until(lambda: getattr(core, "phone_codes", None))
@@ -207,12 +217,12 @@ def test_a_terminal_that_is_too_small(check, monkeypatch):
     words = " ".join(str(says.render()).split())
     columns, lines = ([int(w) for w in words.split() if w.isdigit()] + [0, 0])[:2]
     check("44x18: it says what the code needs, in view, with the address and the field", words == PV.TOO_SMALL.format(columns=columns, lines=lines)
-          and 44 < columns <= 60 and 20 < lines <= 24 and all(body.region.contains_region(screen.query_one(n).region) for n in ("#ph-qr", "#ph-without", "#ph-ask")),
+          and 50 < columns < 66 and 20 < lines <= 26 and all(body.region.contains_region(screen.query_one(n).region) for n in ("#ph-qr", "#ph-without", "#ph-ask")),
           (words, [screen.query_one(n).region for n in ("#ph-body", "#ph-qr", "#ph-without", "#ph-ask")]))
-    def whole(): # (each of its lines in one line of the terminal, all of it in view but the white at its right)
+    def whole(): # (each of its lines in one line of the terminal, all of it in view but some of the white at its right)
       drawn, at, view = str(says.render()).splitlines(), says.region, body.scrollable_content_region
       return "▀" in str(says.render()) and at.height == len(drawn) and view.y <= at.y and at.bottom <= view.bottom and view.x <= at.x \
-        and at.right - qr.QUIET <= view.right and at.width == len(drawn[0])
+        and at.right - qr.QUIET < view.right and at.width == len(drawn[0])
     for size, what in (((columns, lines - 1), "one line less than that"), ((columns - 1, lines), "one column less"), ((columns - 1, 60), "…in a high one too")):
       await pilot.resize_terminal(*size)
       await pilot.pause(0.3)
@@ -220,7 +230,7 @@ def test_a_terminal_that_is_too_small(check, monkeypatch):
     for size, what in (((columns, lines), "as large as it says: the whole code"), ((columns, 60), "…and in a high one"), ((110, 60), "…and in a large one")):
       await pilot.resize_terminal(*size)
       check(what, await until(whole), (size, says.region, body.scrollable_content_region))
-  in_app(monkeypatch, core, scenario, size=(44, 18))
+  in_app(monkeypatch, core, scenario, size=(44, 18), app=Slurp)
 
 
 def test_the_code_has_its_place_late(check, monkeypatch):
@@ -256,6 +266,9 @@ def test_what_counts_is_in_view(check, monkeypatch):
     screen.query_one("#ph-copy", Button).focus().press()
     number = core.phone_scans(core.phone_codes[-1]["code"])
     check("a phone shows its number: said, with the field", await until(lambda: said("scanned it")), text(screen, "#ph-state"))
+    await pilot.resize_terminal(60, 24)
+    await pilot.pause(0.2)
+    check("…also as the terminal gets narrower, and what is above it longer", said("scanned it"), screen.query_one("#ph-ask").region)
     await pilot.press(*number)
     check("…which has the keyboard, though a button was pressed last", await until(lambda: said("is signed in")), app.focused)
   in_app(monkeypatch, core, scenario, size=(80, 24))
@@ -263,7 +276,6 @@ def test_what_counts_is_in_view(check, monkeypatch):
 
 def test_in_the_app(check, monkeypatch):
   """60x24, in the app itself, which gives its dialogs a ?: a line above the code wraps by it, the code is in view all the same"""
-  from slurp.ui.app import Slurp
   from slurp.ui.screens.help import ViewHelpScreen
   core = Core()
   monkeypatch.setattr(screens.PhonesScreen, "core", core)
@@ -293,7 +305,6 @@ def test_in_the_app(check, monkeypatch):
 
 def test_from_the_menu(check, monkeypatch):
   """The app's own: the menu's entry opens it; without the session holder it says why nothing can come in; its ? opens its help"""
-  from slurp.ui.app import Slurp
   from slurp.ui.screens.help import ViewHelpScreen
   from slurp.ui.webcore_phones import NO_HOLDER
   async def main():
@@ -334,7 +345,6 @@ def test_the_app_and_the_way_in(check, monkeypatch):
   """The app keeps the web view while the phones have their way in, hands them what happens to it, and ends it before the web
   view, however slurp ends: whoever takes the web view's port then would get what a phone sends there, its key"""
   from slurp.links import share
-  from slurp.ui.app import Slurp
   done, asked = [], []
   async def main():
     app = Slurp()
