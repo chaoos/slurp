@@ -126,8 +126,13 @@ def mark_lines(editor, found, at_line=None):
   marks = [{"kind": "line", "line": n, "class": MARK[severity]} for n, severity in sorted(worst.items())]
   if at_line and 1 <= at_line <= lines:
     marks.append({"kind": "line", "line": at_line, "attributes": {"style": AT_LINE}})
-  editor.decorations = marks
-  editor.line_tooltips = {n: "\n".join(t) for n, t in tips.items()}
+  tooltips = {n: "\n".join(t) for n, t in tips.items()}
+  # (by the element's methods, not by its props: with one of them NiceGUI sends all, the text as slurp has it too, and what is just being
+  # typed would go from the editor; the props are for one that is drawn again)
+  with editor.props.suspend_updates():
+    editor.decorations, editor.line_tooltips = marks, tooltips
+  editor.run_method("setDecorations", marks)
+  editor.run_method("setLineTooltips", tooltips)
 
 
 async def fix_preview(path, target, old, new, done):

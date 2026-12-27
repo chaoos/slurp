@@ -105,6 +105,30 @@ def script(tmp_path):
   return path
 
 
+def test_a_script_over_a_slow_way(way, check, script):
+  """While one types the lines are marked by what the checks find (a pause of 0.6 s each time)"""
+  async def slow(w):
+    e = await Editing(w, script).open()
+    w.road.delay = 0.15
+    await e.at_end_of(APP)
+    words = [" --epochs", " 10", " --lr", " 0.1", " --name", " first"]
+    for word in words:
+      await e.type(word, delay=110)
+      await asyncio.sleep(0.7)
+    await asyncio.sleep(1.5)
+    check("the marks came meanwhile", await w.js("document.querySelectorAll('.slurp-script-text .cm-line.bg-red-1, .slurp-script-text .cm-line.bg-amber-1').length") > 0)
+    await e.same(check, "typed over a slow way", SCRIPT.replace("a.h5", "a.h5" + "".join(words)))
+    # what slurp puts into the editor while letters are under way: the browser's text is the one that counts after it
+    await e.at_end_of(POST)
+    def put():
+      e.view.set_editor(e.view.current_text().replace("#SBATCH --nodes=1\n", ""))
+    await asyncio.gather(e.type(" --plot --all", delay=40), on_web(put))
+    await asyncio.sleep(1.5)
+    seen, slurps = await e.seen(), await e.slurps()
+    check("slurp changed the text while one typed: both have the same one", seen == slurps and "--nodes" not in seen and "srun ./post --input b.h5" in seen, (seen, slurps))
+  way(slow)
+
+
 def test_a_script_typed_in_a_tunnel(way, check, script, monkeypatch):
   """In view all the time: nothing says for seconds that the connection is gone (18 s; here 6), and one types on, also once
   the page says so"""

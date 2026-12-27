@@ -27,6 +27,8 @@ version may need the helper of the same version).
   [A page that was away](remote/web-ui.md#a-page-that-was-away).
 - **The web UI**, for every browser:
     - A view opens at its top and comes back where it was left (a job was opened where the view before it was scrolled to).
+    - A script edited over a slow connection stays as you typed it: letters were lost or went to the wrong place while its
+      lines were marked, and **Save** wrote it so.
     - What is selected in a file's text stays selected while you scroll and while lines come, and is copied whole.
     - **Copy the screen** copies what is seen of a shell, also scrolled back (it copied the end of the output).
     - The transfer wizard's buttons stay in its window when the browser's is low. Quota's table scrolls in its own frame,
