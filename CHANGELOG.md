@@ -116,8 +116,9 @@ version may need the helper of the same version).
   else, and it writes nothing while the cluster does not say whether something else has changed the file. What you type
   while **Reload** reads the file stays (it was gone). What you typed and took back does not come back: when a check of
   it ended after **Done**, it was shown as the file's text, and the next **Edit** and **Save** wrote it. **Done** asks
-  also when all of the text was deleted (it showed an empty script). **Submit** says when the checks are not done yet,
-  also when you typed while they ran, or what they found so far (it said that they found nothing).
+  also when all of the text was deleted (it showed an empty script), and not about what **Save** is just writing, nor
+  does the ✕ of the subtab. **Submit** says when the checks are not done yet, also when you typed while they ran, or
+  what they found so far (it said that they found nothing).
 - A file that is followed shows its end when it is loaded again, also one that was opened at its beginning (it went back
   there, and what was written then was not seen).
 - Diagnostics that fail say *not measured*, or keep what was measured before (they said *measuring …* for good), and so

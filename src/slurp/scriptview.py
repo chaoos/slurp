@@ -20,7 +20,7 @@ from .jobactions import array_ids_text, array_task_count, command_args, without_
 
 LIVE_DELAY = 0.6 # seconds after the last change until the script is checked as typed
 POLL = 3         # seconds between the looks whether the file changed (then it is checked again)
-
+SAVE_TIME = 5    # seconds that Done, and the ✕ of its subtab, wait for a Save that is under way; then they ask (a connection that is gone: minutes)
 
 
 def time_before_save(path):

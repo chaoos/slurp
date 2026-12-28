@@ -1,5 +1,6 @@
 """The script window while something is under way: its file is read, checked or saved (on a slow cluster each takes a while), or changed
 by something else"""
+import asyncio
 import os
 import threading
 import time
@@ -320,6 +321,90 @@ def test_submit_before_the_checks_are_done(check, monkeypatch, tmp_path):
   in_its_window(monkeypatch, script, scenario)
 
 
+def test_done_while_it_is_saved(check, monkeypatch, tmp_path):
+  """Save, then Done at once: one was asked whether to lose the changes that were on their way into the file. When nobody can say whether
+  something else has changed it, it is not written (it was), and the editor stays"""
+  monkeypatch.setattr(scriptview, "POLL", 60)
+  monkeypatch.setattr(scriptview, "SAVE_TIME", 2)
+  script = tmp_path / "job.sh"
+  script.write_text(SCRIPT)
+  async def scenario(pilot, screen, area, status, summary, said):
+    await until(pilot, lambda: screen.first_shown)
+    slowly(monkeypatch, "time_before_save", "fs_write", seconds=0.4) # (1.2 s for one Save)
+    screen.action_edit()
+    area().insert("# one\n", (1, 0))
+    mine = area().text
+    screen.action_save()
+    screen.action_back()
+    await pilot.pause(0.2)
+    asked = shown(pilot)
+    ok = await until(pilot, lambda: not screen.editing or shown(pilot) == "ConfirmScreen")
+    check("saved, then left", ok and asked == shown(pilot) == "ScriptScreen" and said == ["saved job.sh"] and script.read_text() == mine == area().text, (asked, said))
+    screen.action_edit()
+    area().insert("# once more\n", (1, 0))
+    screen.action_save()
+    screen.action_back()
+    ok = await until(pilot, lambda: not screen.editing or shown(pilot) == "ConfirmScreen")
+    check("…and again: it has as much time as the first", ok and shown(pilot) == "ScriptScreen" and "# once more" in script.read_text(), script.read_text())
+    monkeypatch.setattr(scriptview, "SAVE_TIME", 60)
+    screen.action_edit()
+    area().insert("# two\n", (1, 0))
+    screen.action_save()
+    area().insert("# three\n", (1, 0))
+    screen.action_back()
+    ok = await until(pilot, lambda: shown(pilot) == "ConfirmScreen")
+    check("typed on after it: asked about that", ok and "# two" in script.read_text() and "# three" not in script.read_text(), script.read_text())
+    pilot.app.screen.dismiss(False)
+    await pilot.pause(0.1)
+    script.write_text(SCRIPT)
+    os.utime(script, (1.8e9, 1.8e9))
+    mine = area().text
+    question = lambda: " ".join(str(s.render()) for s in pilot.app.screen.query(Static))
+    monkeypatch.setattr(scriptview, "SAVE_TIME", 1.5)
+    screen.action_save()
+    screen.action_back()
+    ok = await until(pilot, lambda: shown(pilot) == "ConfirmScreen")
+    await pilot.pause(1.7)
+    check("the file was changed: asked that, and nothing over it", ok and "Overwrite it with your version?" in question() and len(pilot.app.screen_stack) == 3,
+          (question(), pilot.app.screen_stack))
+    pilot.app.screen.dismiss(True)
+    ok = await until(pilot, lambda: not screen.editing or shown(pilot) == "ConfirmScreen")
+    check("…Overwrite: saved, then left", ok and shown(pilot) == "ScriptScreen" and script.read_text() == mine, question())
+    monkeypatch.setattr(scriptview, "SAVE_TIME", 60)
+    screen.action_edit()
+    area().insert("# four\n", (1, 0))
+    script.write_text(SCRIPT + "# by something else\n")
+    def fails(path):
+      raise OSError("no answer from daint within 60 s")
+    monkeypatch.setattr(scriptview, "fs_stat", fails)
+    screen.action_save()
+    screen.action_back()
+    ok = await until(pilot, lambda: not screen.saving)
+    await pilot.pause(0.3)
+    check("its time cannot be asked: not written, still in the editor", ok and script.read_text() == SCRIPT + "# by something else\n" and screen.editing
+          and screen.unsaved() and shown(pilot) == "ScriptScreen", (script.read_text(), shown(pilot)))
+    answers = threading.Event()
+    def hangs(path):
+      answers.wait(20)
+      raise OSError("the connection to daint lost")
+    monkeypatch.setattr(scriptview, "fs_stat", hangs)
+    monkeypatch.setattr(scriptview, "SAVE_TIME", 0.5)
+    screen.action_save()
+    screen.action_back()
+    await pilot.pause(0.2)
+    at_first = shown(pilot)
+    screen.action_back()
+    ok = await until(pilot, lambda: shown(pilot) == "ConfirmScreen")
+    check("no answer to Save (the connection is gone): asked after some seconds, once", ok and at_first == "ScriptScreen" and screen.saving, (at_first, shown(pilot)))
+    pilot.app.screen.dismiss(True)
+    ok = await until(pilot, lambda: not screen.editing)
+    answers.set()
+    await until(pilot, lambda: not screen.saving)
+    await pilot.pause(0.7)
+    check("…and one can leave", ok and shown(pilot) == "ScriptScreen" and not screen.editing, shown(pilot))
+  in_its_window(monkeypatch, script, scenario)
+
+
 def test_the_time_after_a_save_cannot_be_asked(check, monkeypatch, tmp_path):
   """The connection ends right after the file is written: the next Save wrote over what something else had changed since, without a
   question, and the change that slurp made itself was said to be somebody's"""
@@ -376,6 +461,17 @@ def test_save_over_a_slow_line(check, monkeypatch, tmp_path):
       if shown(pilot) == "ConfirmScreen":
         pilot.app.screen.dismiss(True)
         await pilot.pause(2)
+    for n in range(4):
+      said.clear()
+      area().insert(f"# {n}c\n", (1, 0))
+      screen.action_save()
+      end = time.monotonic() + 5
+      while not said and time.monotonic() < end:
+        await asyncio.sleep(0)
+      area().insert(f"# {n}d\n", (1, 0))
+      last = area().text
+      screen.action_save()
+      check("in the moment in which the first is done: both", await until(pilot, lambda: script.read_text() == last and not screen.unsaved(), 5), said)
     script.write_text(SCRIPT)
     ok = await until(pilot, lambda: any("changed on disk" in s for s in said))
     check("a change by something else: said", ok, said)

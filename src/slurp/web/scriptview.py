@@ -8,9 +8,12 @@ tab); a change of the file is seen by itself and checked again.
 Unsaved edits: Done, Reload and closing the subtab ask first, as the TUI's Esc, Reload and closing do; leaving the page
 (a reload, closing the browser's tab) asks the browser's own question, as quitting the TUI asks."""
 
+import asyncio
 import json
+import math
 import os
 import shlex
+import time
 
 from . import pull, theme
 from .. import findings
@@ -66,6 +69,9 @@ class ScriptView:
     self.mtime = None       # the text's time
     self.seen = None        # the file's, when the check that runs, or ran last, is the poll's
     self.saving = False     # a Save is under way: the file may have its new time already, which is not known here yet
+    self.written = True     # the last one was not in vain
+    self.patience = 0.0     # until when Done, and the ✕ of the subtab, wait for it
+    self.closes = False     # that was clicked
     self.editing = False
     self.saved_text = ""    # the text as it is in the file (while editing)
     self.first_shown = False
@@ -428,11 +434,20 @@ class ScriptView:
     button is busy until it is written: one click after another, and the poll, held a Save for a change by something else"""
     if not self.editing or not reachable(self.panel):
       return
-    self.saving = True
+    self.saving, self.written = True, False
+    self.patience = time.monotonic() + sv.SAVE_TIME
     try:
       await self.write()
     finally:
       self.saving = False
+
+  async def save_done(self):
+    """While Save is under way: until it is done, if that is soon (Done and ✕ asked about changes that were on their way into the file) ->
+    whether what was clicked follows (not if it was not written: that is said, and one stays)"""
+    waits = self.saving
+    while self.saving and time.monotonic() < self.patience:
+      await asyncio.sleep(0.1)
+    return self.written or self.saving or not waits
 
   async def write(self):
     text, expected, known, path = self.current_text(), self.mtime, self.saved_text, self.path
@@ -440,14 +455,16 @@ class ScriptView:
     if changed is None: # (it could not be asked: said on the page)
       return
     if changed[0]:
+      self.patience = math.inf # (no second question over this one)
       if not await confirm("The file changed on disk", f"{path} was changed by something else since you opened it. "
                            "Overwrite it with your version?", "Overwrite"):
         return
+      self.patience = time.monotonic() + sv.SAVE_TIME
     result = await self.work(lambda: (sv.write_script(path, text),), "save", "save")
     if result is None or self.box.is_deleted: # (it failed: said on the page; the edits stay unsaved)
       return
     self.saved_text = self.text = text
-    self.mtime = result[0]
+    self.mtime, self.written = result[0], True
     self.told_changed = False
     tell(f"saved {os.path.basename(path)}", caption=self.caption(), timeout=3)
     self.show_status()
@@ -501,6 +518,8 @@ class ScriptView:
 
   async def leave_editing(self):
     """Stop editing, asking first if there are unsaved changes -> whether it stopped"""
+    if not await self.save_done():
+      return False
     if not self.editing:
       return True
     if self.current_text() == self.saved_text:
@@ -524,6 +543,15 @@ class ScriptView:
 
   async def closing(self):
     """Its subtab is to close (✕): with unsaved changes, asked first (the TUI's request_close_view) -> whether it may"""
+    if self.closes: # (clicked twice)
+      return False
+    self.closes = True
+    try:
+      return await self.save_done() and await self.may_close()
+    finally:
+      self.closes = False
+
+  async def may_close(self):
     if not self.unsaved():
       return True
     if not await confirm("Unsaved changes", f"{os.path.basename(self.path)} has unsaved changes. Close the subtab and lose "

@@ -924,15 +924,19 @@ class Slurp(TransfersTab, App):
     screens = [s for m, stack in stacks.items() if mode is None or m == mode for s in stack]
     return [s for s in screens if isinstance(s, ScriptScreen) and s.unsaved()]
 
-  def request_close_view(self, view):
-    """Close a subtab, asking first if a script in it has unsaved edits"""
-    unsaved = self.unsaved_scripts(view.mode)
+  def request_close_view(self, view, cluster=None, wait=True):
+    """Close a subtab, asking first if a script in it has unsaved edits (while they are saved: once they are, if that is soon)"""
+    cluster, unsaved = cluster or self.cluster, self.unsaved_scripts(view.mode)
+    saving = next((s for s in unsaved if s.saving), None)
+    if saving is not None and wait:
+      saving.after_save(lambda: self.request_close_view(view, cluster, wait=False))
+      return
     if not unsaved:
-      self.close_view(view)
+      self.close_view(view, cluster)
       return
     names = ", ".join(os.path.basename(s.path) for s in unsaved)
     self.push_screen(ConfirmScreen("Unsaved changes", f"{names} has unsaved changes. Close the subtab and lose them?",
-                                   "Close"), lambda ok: self.close_view(view) if ok else None)
+                                   "Close"), lambda ok: self.close_view(view, cluster) if ok else None)
 
   def refresh_view_tabs(self, screen):
     if getattr(screen, "TRANSFERS", False): # (a window of the Transfers tab: its own subtabs)

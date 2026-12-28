@@ -71,7 +71,10 @@ class ScriptScreen(SplitScreen):
     self.known_text = ""   # the editor's as it was put there, or typed, or as the last full check has it: a change to it is none
     self.live_timer = None
     self.first_shown = False
-    self.save_again = False # Save was pressed once more while it ran
+    self.saving = False    # Save is under way: the file may have its new time, which is not known here yet (another Save, and the poll,
+                           # held that for a change by something else)
+    self.save_again = False # Save was pressed once more meanwhile
+    self.leaving = None    # what follows once it is done (after_save): Done, or the ✕ of the subtab, was pressed meanwhile
     self.reloading = None  # the Reload that runs (an older one's text is dropped)
 
   def compose_left(self):
@@ -234,7 +237,7 @@ class ScriptScreen(SplitScreen):
       return scriptview.mtime(self.path)
     def compare(mtime):
       self.polling = False
-      if self.mtime != was or self.saving(): # (it was read or saved since this was asked: the next look)
+      if self.mtime != was or self.saving: # (it was read or saved since this was asked: the next look)
         return
       if mtime is not None and mtime != was:
         if self.editing: # (not under the user's edits: Save asks before it overwrites)
@@ -351,14 +354,9 @@ class ScriptScreen(SplitScreen):
     """One at a time: pressed again meanwhile, what was typed since is saved after it"""
     if not self.editing:
       return
-    self.save_again = self.saving()
-    if not self.save_again:
+    self.save_again = self.saving
+    if not self.saving:
       self.save()
-
-  def saving(self):
-    """A Save is under way: the file may have its new time already, which is not known here yet (another Save, and the poll, held
-    that for a change by something else)"""
-    return bool(scheduler_of(self).running("save"))
 
   def save(self):
     text, expected, known = self.current_text(), self.mtime, self.saved_text
@@ -366,20 +364,31 @@ class ScriptScreen(SplitScreen):
       return (scriptview.changed_since(self.path, expected, known),) # (None: it failed, said)
     def compare(result):
       if result is None:
-        return
-      if result[0]:
-        self.app.push_screen(ConfirmScreen("The file changed on disk", f"{self.path} was changed by something else since "
-                                           "you opened it. Overwrite it with your version?", "Overwrite"),
-                             lambda ok: self.write(text) if ok else None)
+        self.saving = False
+        self.leave_now(False)
+      elif result[0]:
+        self.saving, then, tab = False, self.leaving, self.app.tab_of(self)
+        self.leave_now(False) # (no second question over this one)
+        def answer(ok):
+          if ok:
+            self.write(text)
+            if then is not None:
+              self.after_save(then)
+        where = "" if tab in (None, self.app.cluster) else f" on {tab.name}" # (it comes up over the tab that is shown by now)
+        self.app.push_screen(ConfirmScreen("The file changed on disk", f"{self.path}{where} was changed by something else since "
+                                           "you opened it. Overwrite it with your version?", "Overwrite"), answer)
       else:
         self.write(text)
+    self.saving = True
     in_background(self, look, compare, group="save")
 
   def write(self, text):
     def work():
       return (scriptview.write_script(self.path, text),) # (None: it failed, said; the edits stay unsaved)
     def written(result):
+      self.saving = False
       if result is None:
+        self.leave_now(False)
         return
       self.saved_text = self.text = text
       self.mtime = result[0]
@@ -390,6 +399,9 @@ class ScriptScreen(SplitScreen):
       if self.save_again and self.unsaved():
         self.save_again = False
         self.save()
+      else:
+        self.leave_now()
+    self.saving = True
     in_background(self, work, written, group="save")
 
   @on(Button.Pressed, "#sc-reload")
@@ -416,7 +428,7 @@ class ScriptScreen(SplitScreen):
       self.reloading = None
       if result is None: # (it cannot be read: the error is shown)
         return
-      if self.editing and (self.saving() or (self.current_text(), self.mtime) != was): # (typed, or saved, while it was read)
+      if self.editing and (self.saving or (self.current_text(), self.mtime) != was): # (typed, or saved, while it was read)
         self.notify(scriptview.not_reloaded(self.path), severity="warning", timeout=8)
         return
       text, mtime, lacks = result
@@ -446,10 +458,13 @@ class ScriptScreen(SplitScreen):
     event.stop()
     self.leave_editing(lambda: None)
 
-  def leave_editing(self, then):
+  def leave_editing(self, then, wait=True):
     """Stop editing (asking first if there are unsaved changes), then run then()"""
     if not self.editing:
       then()
+      return
+    if self.saving and wait:
+      self.after_save(lambda: self.leave_editing(then, wait=False))
       return
     if self.current_text() == self.saved_text:
       typed = self.typed_since()
@@ -465,6 +480,20 @@ class ScriptScreen(SplitScreen):
         then()
     self.app.push_screen(ConfirmScreen("Unsaved changes", "Leave without saving? Your changes are lost (Ctrl+S saves).",
                                        "Discard"), answer)
+
+  def after_save(self, then):
+    """then() once the Save that is under way is done, at the latest in SAVE_TIME (it asks about changes that are on their way into the
+    file). It does not follow if Save fails: that is said, and one stays"""
+    if self.leaving is None:
+      self.leave_timer = self.set_timer(scriptview.SAVE_TIME, self.leave_now)
+    self.leaving = then
+
+  def leave_now(self, go=True):
+    then, self.leaving = self.leaving, None
+    if then is not None:
+      self.leave_timer.stop()
+      if go:
+        then()
 
   def stop_editing(self):
     self.editing = False

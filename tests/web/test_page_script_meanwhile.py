@@ -2,6 +2,7 @@
 changed by something else"""
 import asyncio
 import os
+import threading
 import time
 
 import pytest
@@ -310,6 +311,126 @@ def test_submit_before_the_checks_are_done(check, core, fast, monkeypatch, tmp_p
     says, array = await submit()
     check("those of a script that was changed: not what was found before", "The checks are not done yet. " in says and not array and "not an array: one job" in says, (says, array))
   in_its_view(core, script, scenario, first=lambda v: v.editor.value == first)
+
+
+def test_done_while_it_is_saved(check, core, fast, monkeypatch, tmp_path):  # noqa: F811
+  """Save, then Done at once: one was asked whether to lose the changes that were on their way into the file. When nobody can say whether
+  something else has changed it, it is not written (it was), and the editor stays"""
+  monkeypatch.setattr(sv, "POLL", 60)
+  script = tmp_path / "job.sh"
+  script.write_text(SCRIPT)
+  async def scenario(user, v, asks):
+    said = user.notify.messages
+    slowly(monkeypatch, "time_before_save", "fs_write", seconds=0.4)
+    click(user, "Edit")
+    v.editor.value = mine = SCRIPT + "# one\n"
+    click(user, "Save")
+    click(user, "Done")
+    await asyncio.sleep(0.2)
+    asked = asks("Unsaved changes")
+    ok = await until(lambda: not v.editing or asks("Unsaved changes"))
+    check("saved, then left", ok and not asked and not asks("Unsaved changes") and said == ["saved job.sh"] and script.read_text() == mine == v.editor.value, said)
+    click(user, "Edit")
+    v.editor.value = mine + "# two\n"
+    click(user, "Save")
+    await asyncio.sleep(0.1)
+    v.editor.value = mine + "# two\n# three\n"
+    click(user, "Done")
+    ok = await until(lambda: asks("Unsaved changes"))
+    check("typed on after it: asked about that", ok and script.read_text() == mine + "# two\n", script.read_text())
+    asks("Unsaved changes", answer="No")
+    await until(lambda: not asks("Unsaved changes"))
+    script.write_text(SCRIPT)
+    os.utime(script, (1.8e9, 1.8e9))
+    monkeypatch.setattr(sv, "SAVE_TIME", 1.5)
+    click(user, "Save")
+    click(user, "Done")
+    ok = await until(lambda: asks("The file changed on disk"))
+    await asyncio.sleep(1.7)
+    check("the file was changed: asked that, and nothing beside it", ok and asks("The file changed on disk") and not asks("Unsaved changes"))
+    asks("The file changed on disk", answer="Overwrite")
+    ok = await until(lambda: not v.editing or asks("Unsaved changes"))
+    check("…Overwrite: saved, then left", ok and not asks("Unsaved changes") and script.read_text() == mine + "# two\n# three\n", script.read_text())
+    script.write_text(SCRIPT)
+    os.utime(script, (1.9e9, 1.9e9))
+    await asyncio.sleep(0.2)
+    click(user, "Edit")
+    v.editor.value = mine + "# four\n"
+    click(user, "Save")
+    click(user, "Done")
+    await until(lambda: asks("The file changed on disk"))
+    asks("The file changed on disk", answer="No")
+    await asyncio.sleep(0.5)
+    check("…No: one stays, nothing more is asked", v.editing and v.unsaved() and not asks("Unsaved changes") and script.read_text() == SCRIPT, script.read_text())
+    monkeypatch.setattr(sv, "SAVE_TIME", 60)
+    script.write_text(SCRIPT + "# by something else\n")
+    def fails(path):
+      raise OSError("no answer from daint within 60 s")
+    monkeypatch.setattr(sv, "fs_stat", fails)
+    said.clear()
+    click(user, "Save")
+    ok = await until(lambda: said and not v.saving)
+    check("its time cannot be asked: said, not written, still in the editor", ok and "no answer from daint" in said[0] and script.read_text() == SCRIPT + "# by something else\n"
+          and v.editing and v.unsaved(), (said, script.read_text()))
+    answers = threading.Event()
+    def hangs(path):
+      answers.wait(20)
+      raise OSError("the connection to daint lost")
+    monkeypatch.setattr(sv, "fs_stat", hangs)
+    monkeypatch.setattr(sv, "SAVE_TIME", 0.5)
+    click(user, "Save")
+    click(user, "Done")
+    await asyncio.sleep(0.2)
+    at_first = asks("Unsaved changes")
+    click(user, "Done")
+    ok = await until(lambda: asks("Unsaved changes"))
+    check("no answer to Save (the connection is gone): asked after some seconds", ok and not at_first and v.saving, (at_first, ok))
+    asks("Unsaved changes", answer="Discard")
+    ok = await until(lambda: not v.editing)
+    await asyncio.sleep(0.3)
+    check("…once, and one can leave", ok and not asks("Unsaved changes"), v.editing)
+    answers.set()
+    await until(lambda: not v.saving)
+    monkeypatch.setattr(sv, "fs_stat", os.stat)
+    monkeypatch.setattr(sv, "SAVE_TIME", 60)
+    name = next(n for n, (_, _, view) in v.panel.views.items() if view is v)
+    click(user, "Check")
+    await until(lambda: v.first_shown)
+    click(user, "Edit")
+    v.editor.value = mine + "# five\n"
+    click(user, "Save")
+    v.panel.close_view(name)
+    v.panel.close_view(name)
+    ok = await until(lambda: name not in v.panel.views or asks("Unsaved changes"))
+    check("Save, then the ✕ of the subtab: closed once it is saved", ok and not asks("Unsaved changes") and script.read_text() == mine + "# five\n", script.read_text())
+    v.panel.open_path(str(script))
+    await until(lambda: view_of(v.panel, script) is not None and view_of(v.panel, script).first_shown)
+    again = view_of(v.panel, script)
+    click(user, "Edit")
+    again.editor.value = mine + "# six\n"
+    click(user, "Save")
+    await asyncio.sleep(0.1)
+    again.editor.value = mine + "# six\n# seven\n"
+    v.panel.close_view(name)
+    v.panel.close_view(name)
+    ok = await until(lambda: asks("Unsaved changes"))
+    await asyncio.sleep(0.3)
+    check("typed on after it: asked about that, once", ok and len(asks("Unsaved changes")) == 1 and script.read_text() == mine + "# six\n", (len(asks("Unsaved changes")), script.read_text()))
+    asks("Unsaved changes", answer="No")
+    script.write_text(SCRIPT)
+    os.utime(script, (1.85e9, 1.85e9))
+    ends = threading.Event()
+    monkeypatch.setattr(sv, "fs_write", lambda *args: ends.wait(20))
+    monkeypatch.setattr(sv, "SAVE_TIME", 0.5)
+    click(user, "Save")
+    click(user, "Done")
+    await until(lambda: asks("The file changed on disk"))
+    asks("The file changed on disk", answer="Overwrite")
+    ok = await until(lambda: asks("Unsaved changes"), 5)
+    check("Overwrite, and no answer to that: Done asks after some seconds", ok and again.saving)
+    ends.set()
+    await until(lambda: not again.saving)
+  in_its_view(core, script, scenario)
 
 
 def test_the_time_after_a_save_cannot_be_asked(check, core, fast, monkeypatch, tmp_path):  # noqa: F811

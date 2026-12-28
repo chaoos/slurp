@@ -6,7 +6,7 @@ import threading
 import time
 
 import pytest
-from textual.widgets import Button, TextArea
+from textual.widgets import Button, Static, TextArea
 
 from slurp import scriptview
 from slurp.checks import engine as checks
@@ -16,6 +16,7 @@ from slurp.state import ClusterSession
 from slurp.ui.app import Slurp
 from slurp.ui.screens import job as job_screen
 from slurp.ui.screens.cancel import CancelScreen
+from slurp.ui.screens.dialogs import ConfirmScreen
 from slurp.ui.screens.files import FileScreen
 from slurp.ui.screens.script import ScriptScreen
 from test_script_long import SCRIPT, until
@@ -92,6 +93,61 @@ def test_save_and_the_other_tab(check, two, monkeypatch, tmp_path):
     check("it is in this one's file, and that of the other is as it was", ok and (tmp_path / "a" / "job.sh").read_text() == mine
           and (tmp_path / "b" / "job.sh").read_text() == OF_B, (said, (tmp_path / "b" / "job.sh").read_text()))
     check("…what is checked after it is this one's", app.cluster.name == "b" and not screen.unsaved() and area.text == mine == screen.text, screen.text)
+  two(scenario)
+
+
+def test_save_and_close(check, two, monkeypatch, tmp_path):
+  """Ctrl+S, then the ✕ of the subtab before it is done: one was asked whether to lose what was on its way into the file. And a question
+  that comes up once another tab is shown says of which one the file is: both have one of that path"""
+  monkeypatch.setattr(scriptview, "POLL", 60)
+  monkeypatch.setattr(scriptview, "SAVE_TIME", 60)
+  file = tmp_path / "a" / "job.sh"
+  async def scenario(app, pilot, a, b, said, opened):
+    async def edited():
+      a.seconds = 0
+      screen = await opened(ScriptScreen(["Jobs"], "/work/job.sh"))
+      await until(pilot, lambda: screen.first_shown)
+      screen.action_edit()
+      screen.query_one("#script-text", TextArea).insert("# mine\n", (1, 0))
+      said.clear()
+      a.seconds = 0.5
+      return screen
+    asks = lambda: isinstance(app.screen, ConfirmScreen)
+    question = lambda: " ".join(str(s.render()) for s in app.screen.query(Static))
+    screen = await edited()
+    mine = screen.current_text()
+    screen.action_save()
+    app.action_close_view()
+    await pilot.pause(0.2)
+    asked = asks()
+    app.select_cluster(2)
+    ok = await until(pilot, lambda: not app.clusters[1].view.views or asks())
+    check("closed once it is saved, also from another tab: nothing asked", ok and not asked and not asks() and file.read_text() == mine, (said, file.read_text()))
+    app.select_cluster(1)
+    screen = await edited()
+    file.write_text(SCRIPT)
+    os.utime(file, (1.8e9, 1.8e9))
+    screen.action_save()
+    app.select_cluster(2)
+    ok = await until(pilot, asks)
+    check("the question says of which tab the file is", ok and "/work/job.sh on a was changed by something else since you opened it. " in question(), question())
+    app.screen.dismiss(False)
+    app.select_cluster(1)
+    await pilot.pause(0.2)
+    screen.action_save()
+    ok = await until(pilot, asks)
+    check("…of the tab that is shown it need not", ok and "/work/job.sh was changed by something else since you opened it. " in question(), question())
+    app.screen.dismiss(False)
+    await pilot.pause(0.1)
+    monkeypatch.setattr(scriptview, "SAVE_TIME", 0.3)
+    a.seconds = 1.5
+    screen.action_save()
+    app.action_close_view()
+    ok = await until(pilot, asks, 1.2)
+    check("a Save that takes long: asked", ok and screen.saving and "Close the subtab and lose them?" in question(), question())
+    app.screen.dismiss(True)
+    check("…and closed", await until(pilot, lambda: not app.clusters[1].view.views, 5), app.clusters[1].view.views)
+    await pilot.pause(2)
   two(scenario)
 
 
