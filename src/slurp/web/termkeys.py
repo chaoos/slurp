@@ -143,17 +143,17 @@ window.slurpKeys = (() => {
   const SPARE = "\\n".repeat(8);
   // the field's text as the last change left it (with another, xterm.js has been there: it empties the field after an Enter,
   // a ^C, a paste, and puts there what is selected on the screen, for a mouse's menu); the key that is down is one for the
-  // field; xterm.js took a key press for the change; AltGr or a dead key was pressed, xterm.js lets the next key pass;
-  // something was typed at a caret that was moved: the shell has it elsewhere than the field
-  let ours = "", soft = false, pressed = false, dead = false, apart = false;
+  // field; xterm.js took a key press for the change; AltGr or a dead key was pressed, xterm.js lets the next key pass
+  let ours = "", soft = false, pressed = false, dead = false;
+  let theirs = ""; // the same as the shell has it: what is typed at a caret that was moved comes at its end
   const lines = (text) => text.search(/[^\\n]|$/); // (those at its start)
+  const bare = (text) => text.slice(lines(text)); // (how many of them there are only the field knows)
   const few = (field) => { // (or the caret is among them)
     const at = field.selectionEnd, there = lines(field.value);
     return at < there || at === there && at < SPARE.length / 2;
   };
   function fill(field) {
-    ours = field.value = SPARE;
-    apart = false;
+    ours = theirs = field.value = SPARE;
     field.setSelectionRange(SPARE.length, SPARE.length);
   }
   const here = (field) => field === document.activeElement && android(field);
@@ -179,14 +179,14 @@ window.slurpKeys = (() => {
     // (what is behind the caret, which a finger on the space bar moved: the shell's is where it was, what is typed or erased
     // here is there; but where a word was corrected, what is behind it is typed anew)
     const there = went.length === behind || came.length === behind;
-    if (there || apart || [...went, ...came].includes("\\n")) {
-      apart ||= behind > 0;
+    if (there || bare(theirs) !== bare(ours) || [...went, ...came].includes("\\n")) {
       went.length -= behind;
       came.length -= behind;
     }
     if (went.length && came[0]?.startsWith(went[0])) came[0] = came[0].slice(went.shift().length); // (a mark for a letter that is there: it alone)
     const spares = Math.min(Math.max(lines(ours) - same, 0), went.length), text = came.join("");
     const gone = went.length - spares || Math.min(spares, 1); // (of the spare lines one: what is before them only the shell knows)
+    theirs = cells(theirs).slice(0, -gone || undefined).join("") + text;
     if (!gone && !text) return;
     const key = armed.has(id) && gone + came.length === 1, pasted = came.length > 1 && text.includes("\\n"); // (from the keyboard's clipboard)
     if (pasted) arm(id, false);
@@ -219,11 +219,12 @@ window.slurpKeys = (() => {
     else pressed = true; // (a real key, of a keyboard at a tablet)
   });
   hear(["beforeinput"], (e, field) => { // (a menu's Cut: what xterm.js has put there, all of it selected, is none of the shell's line)
-    if (field.value !== ours) ours = field.value.slice(0, field.selectionStart);
+    if (field.value !== ours) ours = theirs = field.value.slice(0, field.selectionStart);
   });
   hear(["input"], (e, field, t, id) => {
     e.stopPropagation();
-    if (!pressed && e.inputType !== "insertFromPaste") changed(t, id, e); // (xterm.js sent what is pasted)
+    if (!pressed && e.inputType !== "insertFromPaste") changed(t, id, e);
+    else if (bare(theirs) === bare(ours)) theirs = field.value; // (xterm.js sent it)
     pressed = false;
     ours = field.value;
     setTimeout(() => spare(field));

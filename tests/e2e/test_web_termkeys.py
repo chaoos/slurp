@@ -417,6 +417,9 @@ def test_androids_keyboard(phone, check):
   p.page.evaluate("navigator.clipboard.writeText('df -h')")
   p.shell.tap()
   sends("the browser's own paste comes once", ["df -h"], press("Control+Shift+V"))
+  p.page.evaluate("navigator.clipboard.writeText('teh cat')")
+  sends("…a word of it is corrected: what is behind it is typed anew", ["teh cat", "\x7f" * 6 + "he cat"], press("Control+Shift+V"), compose("the", back=3, end=3))
+  p.page.evaluate("navigator.clipboard.writeText('df -h')")
   sends("…and a backspace after it", ["\x7f"], erase)
   p.key("paste")
   p.page.wait_for_timeout(200)
@@ -513,6 +516,42 @@ def test_androids_keyboard_lines_and_the_caret(phone, check):
   p.commit("ls data")
   sends("…one that begins with the letter behind it, all at once (slid, a suggestion): its letters in their order", ["do "], lambda: p.caret(11), commit("do "))
   p.page.keyboard.press("Enter")
+  p.commit("foo all")
+  sends("one of two equal letters at the end goes, the caret between them: the shell's line is the field's; an earlier word is corrected: all behind it anew",
+        ["\x7f", "\x7f" * 5 + "un al"], lambda: p.caret(14), erase, compose("fun", back=3, end=11))
+  p.page.keyboard.press("Enter")
+  p.commit("foo bar")
+  sends("…of two that differ: the lines do from then on, also after a letter at the end; what is put right comes where the shell's cursor is",
+        ["\x7f", "x", "\x7f\x7fun"], lambda: p.caret(14), erase, lambda: p.caret(14), commit("x"), compose("fun", back=3, end=11))
+  p.page.keyboard.press("Enter")
+  p.commit("gti ")
+  sends("a letter typed there and erased again, as it came at the shell's cursor: both have the same line again",
+        ["x", "\x7f", "\x7f" * 3 + "it "], lambda: p.caret(11), commit("x"), erase, compose("git", back=3, end=11))
+  p.page.keyboard.press("Enter")
+  p.commit("teh e\u0301")
+  sends("…after an accent was taken away", ["\x7fe", "\x7f" * 4 + "he e"], erase, compose("the", back=3, end=11))
+  p.page.keyboard.press("Enter")
+  sends("…after two of the lines that are always there went at once", ["\x7f", "teh cat", "\x7f" * 6 + "he cat"], lambda: p.caret(6, 8), erase, commit("teh cat"),
+        compose("the", back=3, end=9))
+  p.page.keyboard.press("Enter")
+  sends("…after one of them went with the first letters", ["a a a a", "\x7f\x7f", "\x7f" * 5 + "the a a"], commit("a a a a"), lambda: p.caret(7, 10), erase,
+        compose("the", back=1, end=8))
+  p.page.keyboard.press("Enter")
+  p.commit("e")
+  sends("…after an accent typed before the first letter, which the shell has on it: both went with one backspace there, with two here",
+        ["\u0301", "\x7f\x7f", "teh cat", "\x7f" * 6 + "he cat"], lambda: p.caret(8), commit("\u0301"), lambda: p.caret(8, 10), erase, commit("teh cat"),
+        compose("the", back=3, end=11))
+  p.page.keyboard.press("Enter")
+  p.context.grant_permissions(["clipboard-read", "clipboard-write"])
+  p.page.evaluate("navigator.clipboard.writeText('teh cat')")
+  def emptied():
+    with p.at_once(): # (the field is not filled anew yet)
+      p.caret(0, len(p.field()))
+      p.erase()
+      p.menu("Paste")
+  for name, want, step in (("", [], lambda: p.menu("Paste")), (", all in its field was erased right before", ["\x7f"], emptied)):
+    sends(f"…in what the browser itself pasted (a phone's bubble){name}", [*want, "teh cat", "\x7f" * 6 + "he cat"], step, compose("the", back=3, end=3))
+    p.page.keyboard.press("Enter")
   p.commit("foo bar")
   p.caret(12)
   sends("a letter composed before the last word, and taken back", ["x", "\x7f"], compose("x", end=12), compose(""))
@@ -612,6 +651,10 @@ def test_a_tablets_keyboard(phone, check):
   sends("…a key press that puts nothing into the field (the Windows key and a letter, on Android), then a letter of the other keyboard", ["C", "x"], press("C"),
         lambda: p.page.evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keypress', {key: 'v', keyCode: 118, charCode: 118, metaKey: true, bubbles: true}))"),
         commit("x"))
+  p.page.keyboard.press("Enter")
+  sends("a capital, then words of the other keyboard, one of which is put right: what is behind it is typed anew", ["A", " teh cat", "\x7f" * 6 + "he cat"],
+        press("A"), commit(" teh cat"), compose("the", back=3, end=13))
+  p.page.keyboard.press("Enter")
   sends("Ctrl, Alt or the Windows key and a backspace are other keys", ["make", "\b", "\x1b\x7f", "\x7f"], compose("make"),
         press("Control+Backspace"), press("Alt+Backspace"), press("Meta+Backspace"))
   sends("AltGr and a letter, Enter: both come", ["q", "\r"], press("AltGraph"), press("q"), press("Enter"))
