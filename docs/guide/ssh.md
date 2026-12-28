@@ -67,7 +67,9 @@ point: all commands and remote file access run in the background.
 
 The remote host needs Slurm commands, a POSIX shell, and standard Linux file
 tools; it does not need Python, a copy of this repository, or Textual
-installed.
+installed. What a command prints is kept there until it is sent, in a folder of
+the session's own in `/tmp` (or `$TMPDIR`); when that has no room left, slurp
+says so.
 
 Each tab keeps its own job list, shell, and session. Switching tabs shows the
 list as it was loaded; `r` (or **Reload**) loads it again. While a list

@@ -346,6 +346,93 @@ def no_room(channel, n):
       resource.setrlimit(resource.RLIMIT_FSIZE, (soft, hard))
 
 
+def test_no_room_for_an_answer(check, channel):
+  """The disk of the login node's /tmp is almost full: an answer was cut short there, and those that came next were taken for its rest: a
+  file one downloaded had them in it, and nobody said so"""
+  zeros = lambda n: ["head", "-c", str(n), "/dev/zero"]
+  with no_room(channel, 30_720):
+    ((code, some, _),) = channel.request([(zeros(100_000), None, None)], timeout=10, retry=False)
+    check("one there is no room for: what there is of it, and that it failed", code and 10_000 < len(some) < 100_000 and not some.strip(b"\0"), (code, len(some)))
+    whole, after = channel.request([(zeros(len(some)), None, None), (["echo", "yes"], None, None)], timeout=10, retry=False)
+    check("one that just fits: all of it, and the next one", whole[:2] == (0, some) and after[:2] == (0, b"yes\n"), (whole[0], len(whole[1]), after))
+
+
+def test_an_answer_there_was_no_room_for(check, channel, tmp_path):
+  """Many a program does not see that (squeue ends as if all of its list were written): what there is of it is not taken for all"""
+  folder = channel.request([(["sh", "-c", 'printf %s "$d"'], None, None, "")])[0][1].decode()
+  os.mkdir(f"{folder}/{channel.next_id}.t") # (nothing can be written there after the next one: as on a disk without room)
+  (code, said, why), after = channel.request([(["echo", "some of it"], None, None), (["echo", "yes"], None, None)], timeout=10, retry=False)
+  check("it has failed: why", (code, said, why.decode()) == (255, b"", remote.NO_ROOM), (code, said, why))
+  check("the next one is answered", after == (0, b"yes\n", b""), after)
+  os.rmdir(f"{folder}/{channel.next_id - 2}.t")
+  end = time.monotonic() + 5
+  while len(os.listdir(folder)) > 1 and time.monotonic() < end:
+    time.sleep(0.02)
+  check("nothing is left of them there", os.listdir(folder) == ["turn"], os.listdir(folder))
+  for text, name, why in ("new", "job.sh", None), ("newer", "gone/job.sh", remote.NO_ROOM): # (a file one writes prints nothing: over what is in it there may be room)
+    os.mkdir(f"{folder}/{channel.next_id}.t")
+    said = write(channel, tmp_path / name, text)
+    check(f"{name}: written, or why not", said == why and (why or (tmp_path / name).read_text() == text), said)
+
+
+def test_no_new_file_can_be_made(check, channel, tmp_path):
+  """A disk without a free inode (XFS: without a block) takes no new file, link or folder. The answers waited for each other for good there,
+  the connection was given up after a minute, and every shell with it: now they come (that there is no room left)"""
+  for name in ("ln", "mkdir"):
+    tool = tmp_path / "bin" / name
+    tool.write_text('#!/bin/sh\necho "No space left on device" >&2\nexit 1\n')
+    tool.chmod(0o755)
+  channel.send('printf() { [ "$1" ] || { rm -f "$d/turn"; return 1; }; command printf "$@"; }\n') # (the session's own shell: neither)
+  for text in ("one", "two", "three"):
+    said, took = ask(channel, ["echo", text], 10)
+    check(f"{text}: its answer", said == len(text) + 1, (said, took))
+
+
+def test_an_answer_that_is_cut_short(check, channel, tmp_path):
+  """…or by a login node that can start no more processes: the session is given up, nobody gets what is another one's"""
+  head, cut = tmp_path / "bin" / "head", tmp_path / "cut"
+  head.write_text(f'#!/bin/sh\n[ ! -e "{cut}" ] || {{ rm "{cut}"; exit 1; }}\nexec {shutil.which("head")} "$@"\n')
+  head.chmod(0o755)
+  got = {}
+  def one(name, argv):
+    got[name] = ask(channel, argv, 10)[0]
+  one("before", ["echo", "yes"])
+  cut.write_text("")
+  asking = threading.Thread(target=one, args=("cut", ["echo", "one"]), daemon=True)
+  asking.start()
+  end = time.monotonic() + 10
+  while cut.exists() and time.monotonic() < end:
+    time.sleep(0.02)
+  time.sleep(0.2)
+  one("next", ["echo", "two"])
+  asking.join(10)
+  check("both are told that the connection is lost", got["before"] == 4 and all("cut short" in str(got.get(name)) for name in ("cut", "next")) and not channel.ready, (got, channel.state))
+
+
+def test_no_process_for_an_answer(check, channel, tmp_path):
+  """A login node that can start no more processes: how long an answer is cannot be counted. It has failed (it was one that printed nothing: an
+  empty job list)"""
+  count, fails = tmp_path / "bin" / "wc", tmp_path / "fails"
+  count.write_text(f'#!/bin/sh\n[ ! -e "{fails}" ] || {{ rm "{fails}"; exit 126; }}\nexec {shutil.which("wc")} "$@"\n')
+  count.chmod(0o755)
+  one = lambda: channel.request([(["echo", "a job"], None, None)], timeout=10, retry=False)[0]
+  check("before", one() == (0, b"a job\n", b""))
+  fails.write_text("")
+  code, said, why = one()
+  check("it has failed: why", (code, said, why.decode()) == (255, b"", remote.NO_PROCESS), (code, said, why))
+  check("the next one", one() == (0, b"a job\n", b""))
+
+
+def test_a_command_that_leaves_something_behind(check, channel, tmp_path):
+  """What it left running writes into its output still, while that is on its way: what it had written as it ended is the answer"""
+  for name in ("head", "cat"):
+    tool = tmp_path / "bin" / name
+    tool.write_text(f'#!/bin/sh\nfor f; do [ ! -e "$f" ] || echo late >>"$f"; done\nexec {shutil.which(name)} "$@"\n')
+    tool.chmod(0o755)
+  one, two, three = channel.request([(["sh", "-c", "echo out; echo err >&2"], None, None), (["true"], None, None), (["echo", "yes"], None, None)], timeout=10, retry=False)
+  check("each has its own", (one, two[:2], three[:2]) == ((0, b"out\n", b"err\n"), (0, b""), (0, b"yes\n")), (one, two, three))
+
+
 @pytest.mark.parametrize("where", ["over SSH", "here"])
 def test_no_room_for_a_text(check, channel, tmp_path, where):
   """A full disk or a quota that is reached: the file has its old text (it had the beginning of the new one, or nothing)"""

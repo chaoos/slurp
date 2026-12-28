@@ -272,6 +272,27 @@ PING_INTERVAL = 15 # seconds without an answer from the cluster before a heartbe
 PING_SLOW = 5      # seconds without an answer to the heartbeat: shown as not responding
 PING_DEAD = 60     # seconds without an answer to the heartbeat, nor any other: the session is given up and reconnected
 
+NO_ROOM = "no room left in /tmp (or TMPDIR) on the login node"
+NO_PROCESS = "the login node could start no more processes"
+
+# In the session's shell: one result at a time to slurp. $1: the command, $2: its exit code, $3: said if there was no room for what
+# it printed: many a program (squeue) ends as if it were all there. From where the command wrote it: a copy was cut short where that
+# disk was almost full, and the results after it were read as its rest. No more of it than counted: what the command left running may
+# write there still. Whoever gets the file "turn" is the one: a file that is
+# renamed needs no room and no inode, which a full disk has not. It is a new one each time if it can be (what cleans /tmp takes old ones)
+OUT = f"""out() {{
+n=$(wc -c 2>/dev/null <"$d/$1.o") m=$(wc -c 2>/dev/null <"$d/$1.e") r=$2 s=$3
+[ "$n" ] && [ "$m" ] || [ "$s" ] || r=255 s='{NO_PROCESS}'
+""" + """until mv "$d/turn" "$d/$1.l" 2>/dev/null; do [ -d "$d" ] || exit 1; sleep 0.01; done
+if [ "$s" ]; then n=0 m=${#s}; fi
+printf '%s %s %s %s %s\\n%s' TOKEN "$1" $r $n $m "$s"
+[ $n = 0 ] || head -c $n "$d/$1.o"
+[ "$s" ] || [ $m = 0 ] || head -c $m "$d/$1.e"
+{ printf '' >"$d/turn"; } 2>/dev/null || mv "$d/$1.l" "$d/turn"
+rm -f "$d/$1.o" "$d/$1.e" "$d/$1.l"
+}
+"""
+
 class RemoteSSH:
   """The SSH session of a tab. One ssh process is the login (its prompts appear in the terminal pane) and then the
   command channel of the app: it runs /bin/sh on the cluster, which runs every command of the app in the
@@ -379,12 +400,12 @@ class RemoteSSH:
     proc = subprocess.Popen([*launcher, *argv], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=tty, start_new_session=True, env=os.environ | {"TERM": "xterm-256color"})
     self.proc = proc
-    # the shell keeps the results in a temporary directory, out() writes one result at a time (mkdir is the lock; without
-    # the directory the shell has ended: so does what still waited for a command)
+    # the shell keeps the results in a temporary directory; without it the shell has ended: so does what still waited for a command
     setup = ('d=$(mktemp -d "${TMPDIR:-/tmp}/slurp.XXXXXX") || exit 1\n'
              "trap 'rm -rf \"$d\"' EXIT\n"
              "trap 'exit 1' HUP INT TERM PIPE\n"
-             'out() { until mkdir "$d/l" 2>/dev/null; do [ -d "$d" ] || exit 1; sleep 0.01; done; cat "$1"; rm -f "$1"; rmdir "$d/l"; }\n'
+             "printf '' >\"$d/turn\" || exit 1\n"
+             + OUT.replace("TOKEN", self.token) +
              f"printf '\\n%s ready\\n%s\\n%s\\n%s\\n%s\\n' {self.token} \"$(id -un)\" \"$(id -Gn)\" \"$HOME\" \"$(hostname)\"\n")
     try:
       proc.stdin.write(setup.encode())
@@ -397,7 +418,7 @@ class RemoteSSH:
 
   def reader(self, proc, generation, token):
     """Thread: wait for the shell (what the login scripts print before is dropped), then hand out the results"""
-    fd, buf = proc.stdout.fileno(), bytearray() # (grows in place: bytes would be copied whole with every chunk of a big result)
+    fd, buf, tok = proc.stdout.fileno(), bytearray(), token.encode() # (it grows in place: bytes would be copied whole with every chunk of a big result)
     def more():
       chunk = os.read(fd, 1 << 16)
       if not chunk:
@@ -415,9 +436,15 @@ class RemoteSSH:
       head = take(buf.index(b"\n") + 1)
       return head[:-1]
     def exact(n):
-      while len(buf) < n:
+      """A result; one within which the next one begins was cut short there (a process that could not be started, say)"""
+      looked = 0
+      while True:
+        if 0 <= buf.find(tok, looked) < n:
+          raise ValueError("unexpected output in the session: a result was cut short on the way")
+        if len(buf) >= n:
+          return take(n)
+        looked = max(0, len(buf) - len(tok))
         more()
-      return take(n)
     error = "the session ended"
     try:
       marker = f"\n{token} ready\n".encode()
@@ -435,7 +462,6 @@ class RemoteSSH:
         self.pre_login_due = False # (logged in: the next login tries without the command first again)
       self.event(f"session {generation}: connected as {user} on {hostname} "
                  f"after {time.monotonic() - self.connecting_since:.1f} s")
-      tok = token.encode()
       while True:
         head = line().split()
         if len(head) != 5 or head[0] != tok:
@@ -510,9 +536,9 @@ class RemoteSSH:
     parts += [f"export {k}={shlex.quote(str(v))}" for k, v in (env or {}).items()]
     parts.append(f"exec sh -c 'echo $$ >\"$0\"; exec \"$@\"' {f}.pid\" " + shlex.join(map(str, argv)))
     given = "/dev/null" if stdin is None else f"<'{end}'"
-    return (f"{{ ( {'; '.join(parts)} ) >{f}.o\" 2>{f}.e\" <{given}; r=$?; "
-            f"{{ printf '%s %s %s %s %s\\n' {self.token} {cid} \"$r\" $(wc -c <{f}.o\") $(wc -c <{f}.e\"); "
-            f"cat {f}.o\" {f}.e\"; }} >{f}.f\"; rm -f {f}.o\" {f}.e\" {f}.pid\"; out {f}.f\"; }} &\n"
+    done = "" if stdin is None else "[ $r = 0 ] || " # (such a one prints nothing: it has done what it should, room or not)
+    return (f"{{ ( {'; '.join(parts)} ) >{f}.o\" 2>{f}.e\" <{given}; r=$?; s=; {done}{{ echo >{f}.t\"; }} 2>/dev/null || r=255 s='{NO_ROOM}'; "
+            f"rm -f {f}.pid\" {f}.t\"; out {cid} $r \"$s\"; }} &\n"
             + ("" if stdin is None else f"{stdin}\n{end}\n"))
 
   def carried_so_far(self):

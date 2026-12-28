@@ -139,6 +139,12 @@ version may need the helper of the same version).
 - **Over a slow connection** a long answer (a file that the web UI downloads, a very long job list) is waited for as
   long as it comes. After a minute slurp took the connection for dead, in the middle of it and each time again, and
   every shell of that cluster ended with it.
+- **Where the login node's `/tmp` is almost full** (or `$TMPDIR`, or a quota there), a file that is shown or downloaded
+  is the one on the cluster, or slurp says *no room left*. An answer for which there was no room twice was cut short,
+  and what other commands printed came in the place of its end, without a word; once the disk was full there was no
+  answer at all.
+- **A search in the subdirectories** of a directory on a cluster no longer ends the connection when it is stopped (with
+  Esc, or by the next search as one types on): half of the time it did, and every shell of that cluster ended with it.
 - **A connection that ends** while slurp has a command run on the login node leaves nothing there once that command has
   ended. A shell of slurp's went on for good then, looking 100 times a second for a folder that was gone (in all
   versions before). On the login node `ps -u $USER -o pid,ppid,etime,args | grep '/bin/sh$'` shows those that are left,
