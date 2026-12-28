@@ -675,13 +675,16 @@ class RemoteSSH:
     return ["ssh", "-S", self.control_path, "-T", "-s", self.destination, name]
 
   def path_info(self, path):
-    source = ("p=$1; [ -e \"$p\" ] || [ -L \"$p\" ] || exit 0; "
+    source = ("p=$1; [ -e \"$p\" ] || { [ -L \"$p\" ] && ! readlink -f -- \"$p\" >/dev/null 2>&1; } || exit 0; " # (nor is what a link leads
+              # to, in a folder that is there: it is made when that is written to)
               "f=0; d=0; [ ! -f \"$p\" ] || f=1; [ ! -d \"$p\" ] || d=1; "
               "stat -L -c \"$f $d %s %Y\" -- \"$p\"; readlink -f -- \"$p\"")
     result = self.run(["sh", "-c", source, "sh", path], quiet=True)
     lines = (result.stdout or "").splitlines()
+    if not result.returncode and not lines:
+      return {"exists": False} # (for certain; the others: it could not be asked)
     if result.returncode or len(lines) < 2:
-      return {}
+      return {"why": (result.stderr or "").strip().rpartition(" ... failed: ")[2]} # (without the command, where there was no answer)
     try:
       isfile, isdir, size, mtime = lines[0].split()
       return {"exists": True, "isfile": isfile == "1", "isdir": isdir == "1",
@@ -699,8 +702,10 @@ class RemoteSSH:
     return info["size"]
   def stat(self, path):
     info = self.path_info(path)
-    if not info.get("exists"):
-      raise OSError(f"remote path does not exist: {path}")
+    if "exists" not in info:
+      raise OSError(f"cannot look at {path} on {self.destination}: {info.get('why') or 'no answer'}")
+    if not info["exists"]:
+      raise FileNotFoundError(f"remote path does not exist: {path}")
     return type("Stat", (), {"st_size": info["size"], "st_mtime": info["mtime"]})()
   def realpath(self, path): return self.path_info(path).get("realpath", path)
 

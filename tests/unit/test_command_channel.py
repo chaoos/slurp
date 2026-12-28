@@ -378,6 +378,36 @@ def test_why_a_text_is_not_written(check, channel, tmp_path):
     check(f"{size} bytes: why", said and "No such file" in said or "nonexistent" in str(said), said)
 
 
+def test_the_time_of_a_file(check, channel, tmp_path):
+  """One that is not there, or that a link leads to in vain, is told from one that cannot be asked about: Save writes the first anew, and the
+  second not at all"""
+  path = tmp_path / "job.sh"
+  path.write_text("x")
+  check("it is there", channel.stat(str(path)).st_size == 1)
+  why = _raises(lambda: channel.stat(str(tmp_path / "gone")))
+  check("not there", isinstance(why, FileNotFoundError), why)
+  link = tmp_path / "link.sh"
+  link.symlink_to("gone")
+  why = _raises(lambda: channel.stat(str(link)))
+  said = write(channel, link, "x")
+  check("nor is what a link leads to: it is made", isinstance(why, FileNotFoundError) and said is None and (tmp_path / "gone").read_text() == "x"
+        and link.is_symlink(), (why, said))
+  link = tmp_path / "far.sh"
+  link.symlink_to("moved/away")
+  why = _raises(lambda: channel.stat(str(link)))
+  check("…its folder neither: it cannot be asked", isinstance(why, OSError) and not isinstance(why, FileNotFoundError), why)
+  stat = tmp_path / "bin" / "stat"
+  stat.write_text('#!/bin/sh\necho "fork: Resource temporarily unavailable" >&2\nexit 1\n')
+  stat.chmod(0o755)
+  why = _raises(lambda: channel.stat(str(path)))
+  check("it cannot be asked: why", isinstance(why, OSError) and not isinstance(why, FileNotFoundError) and "Resource temporarily unavailable" in str(why)
+        and not channel.exists(str(path)), why)
+  channel.close()
+  why = str(_raises(lambda: channel.stat(str(path))))
+  check("nor over a connection that is closed: that, without the command", why.startswith(f"cannot look at {path} on {channel.destination}: ")
+        and "connection" in why and "sh -c" not in why, why)
+
+
 def _raises(fn):
   try:
     fn()

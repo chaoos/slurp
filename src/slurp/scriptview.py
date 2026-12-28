@@ -22,10 +22,26 @@ LIVE_DELAY = 0.6 # seconds after the last change until the script is checked as 
 POLL = 3         # seconds between the looks whether the file changed (then it is checked again)
 
 
+
+def time_before_save(path):
+  """(in a worker) The file's time, None if there is none. Raises OSError if it cannot be asked"""
+  try:
+    return fs_stat(path).st_mtime
+  except FileNotFoundError:
+    return None
+
+def changed_since(path, stamp, text):
+  """(in a worker) Whether something else has written the file since it had this text, at this time (None: that could not be asked, the
+  connection ended right after a Save: by its text then). Raises OSError if that cannot be asked: Save does not write then"""
+  now = time_before_save(path)
+  if now is None: # (it is gone: written again)
+    return False
+  return now != stamp if stamp is not None else read_shown(path) != (text, "")
+
 def mtime(path):
   """(in a worker) The file's time, None if it cannot be asked"""
   try:
-    return fs_stat(path).st_mtime
+    return time_before_save(path)
   except OSError:
     return None
 

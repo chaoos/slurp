@@ -320,6 +320,37 @@ def test_submit_before_the_checks_are_done(check, monkeypatch, tmp_path):
   in_its_window(monkeypatch, script, scenario)
 
 
+def test_the_time_after_a_save_cannot_be_asked(check, monkeypatch, tmp_path):
+  """The connection ends right after the file is written: the next Save wrote over what something else had changed since, without a
+  question, and the change that slurp made itself was said to be somebody's"""
+  monkeypatch.setattr(scriptview, "POLL", 0.2)
+  script = tmp_path / "job.sh"
+  script.write_text(SCRIPT)
+  time_of, lost = scriptview.mtime, []
+  monkeypatch.setattr(scriptview, "mtime", lambda path: None if lost else time_of(path))
+  async def scenario(pilot, screen, area, status, summary, said):
+    await until(pilot, lambda: screen.first_shown)
+    screen.action_edit()
+    async def save():
+      said.clear()
+      area().insert("# mine\n", (1, 0))
+      screen.action_save()
+      await until(pilot, lambda: "saved job.sh" in said or shown(pilot) == "ConfirmScreen")
+      return shown(pilot) == "ConfirmScreen"
+    lost.append(True)
+    asked = await save()
+    lost.clear()
+    await pilot.pause(0.7)
+    check("saved; nobody else has changed it", not asked and screen.mtime is None and said == ["saved job.sh"], said)
+    lost.append(True)
+    asked = await save()
+    lost.clear()
+    check("saved once more: no question", not asked and script.read_text() == area().text, script.read_text())
+    script.write_text(other := area().text + "srun ./added_elsewhere\n")
+    check("changed by something else since: asked", await save() and script.read_text() == other, script.read_text())
+  in_its_window(monkeypatch, script, scenario)
+
+
 def test_save_over_a_slow_line(check, monkeypatch, tmp_path):
   """Save pressed twice, and the poll while Save runs: the file has its new time before that is known here, which was held for a change
   by something else (said, and asked before the second)"""
@@ -329,7 +360,7 @@ def test_save_over_a_slow_line(check, monkeypatch, tmp_path):
   script.write_text(SCRIPT)
   async def scenario(pilot, screen, area, status, summary, said):
     await until(pilot, lambda: screen.first_shown)
-    slowly(monkeypatch, "mtime", "fs_write", seconds=0.4)
+    slowly(monkeypatch, "time_before_save", "fs_write", seconds=0.4)
     screen.action_edit()
     for n, wait in enumerate((0.1, 0.5, 0.9, 1.3)):
       said.clear()

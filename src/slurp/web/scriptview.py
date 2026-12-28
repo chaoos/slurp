@@ -295,7 +295,7 @@ class ScriptView:
       if mtime is None or mtime == was or self.mtime != was or self.saving: # (it was read or saved since this was asked: the next look)
         return
       if self.editing: # (not under the user's edits: Save asks before it overwrites)
-        if not self.told_changed:
+        if was is not None and not self.told_changed: # (None: it could not be asked, it may be that of the last Save)
           self.told_changed = True
           tell("the file was changed on disk while you edit it: Save asks before it overwrites, reloading this view loads it",
                "warning", self.caption(), 8)
@@ -435,9 +435,11 @@ class ScriptView:
       self.saving = False
 
   async def write(self):
-    text, expected, path = self.current_text(), self.mtime, self.path
-    mtime = await self.work(lambda: sv.mtime(path), "save", "saving")
-    if expected is not None and mtime is not None and mtime != expected:
+    text, expected, known, path = self.current_text(), self.mtime, self.saved_text, self.path
+    changed = await self.work(lambda: (sv.changed_since(path, expected, known),), "save", "save")
+    if changed is None: # (it could not be asked: said on the page)
+      return
+    if changed[0]:
       if not await confirm("The file changed on disk", f"{path} was changed by something else since you opened it. "
                            "Overwrite it with your version?", "Overwrite"):
         return

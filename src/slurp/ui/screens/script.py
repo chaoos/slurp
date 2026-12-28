@@ -238,7 +238,7 @@ class ScriptScreen(SplitScreen):
         return
       if mtime is not None and mtime != was:
         if self.editing: # (not under the user's edits: Save asks before it overwrites)
-          if not getattr(self, "told_changed", False):
+          if was is not None and not getattr(self, "told_changed", False): # (None: it could not be asked, it may be that of the last Save)
             self.told_changed = True
             self.notify("the file was changed on disk while you edit it: Save asks before it overwrites, Reload loads it",
                         severity="warning", timeout=8)
@@ -361,18 +361,19 @@ class ScriptScreen(SplitScreen):
     return bool(scheduler_of(self).running("save"))
 
   def save(self):
-    text = self.current_text()
-    expected = self.mtime
-    def stat():
-      return scriptview.mtime(self.path)
-    def compare(mtime):
-      if expected is not None and mtime is not None and mtime != expected:
+    text, expected, known = self.current_text(), self.mtime, self.saved_text
+    def look():
+      return (scriptview.changed_since(self.path, expected, known),) # (None: it failed, said)
+    def compare(result):
+      if result is None:
+        return
+      if result[0]:
         self.app.push_screen(ConfirmScreen("The file changed on disk", f"{self.path} was changed by something else since "
                                            "you opened it. Overwrite it with your version?", "Overwrite"),
                              lambda ok: self.write(text) if ok else None)
       else:
         self.write(text)
-    in_background(self, stat, compare, group="save")
+    in_background(self, look, compare, group="save")
 
   def write(self, text):
     def work():

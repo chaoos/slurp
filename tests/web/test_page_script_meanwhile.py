@@ -312,6 +312,37 @@ def test_submit_before_the_checks_are_done(check, core, fast, monkeypatch, tmp_p
   in_its_view(core, script, scenario, first=lambda v: v.editor.value == first)
 
 
+def test_the_time_after_a_save_cannot_be_asked(check, core, fast, monkeypatch, tmp_path):  # noqa: F811
+  """The connection ends right after the file is written: the next Save wrote over what something else had changed since, without a
+  question, and the change that slurp made itself was said to be somebody's"""
+  monkeypatch.setattr(sv, "POLL", 0.2)
+  script = tmp_path / "job.sh"
+  script.write_text(SCRIPT)
+  time_of, lost = sv.mtime, []
+  monkeypatch.setattr(sv, "mtime", lambda path: None if lost else time_of(path))
+  async def scenario(user, v, asks):
+    said = user.notify.messages
+    click(user, "Edit")
+    async def save():
+      said.clear()
+      v.editor.value += "# mine\n"
+      click(user, "Save")
+      await until(lambda: "saved job.sh" in said or asks("The file changed on disk"))
+      return bool(asks("The file changed on disk"))
+    lost.append(True)
+    asked = await save()
+    lost.clear()
+    await asyncio.sleep(0.7)
+    check("saved; nobody else has changed it", not asked and v.mtime is None and said == ["saved job.sh"], said)
+    lost.append(True)
+    asked = await save()
+    lost.clear()
+    check("saved once more: no question", not asked and script.read_text() == v.editor.value, script.read_text())
+    script.write_text(other := v.editor.value + "srun ./added_elsewhere\n")
+    check("changed by something else since: asked", await save() and script.read_text() == other, script.read_text())
+  in_its_view(core, script, scenario)
+
+
 def test_save_over_a_slow_line(check, core, fast, monkeypatch, tmp_path):  # noqa: F811
   """Save clicked twice, and the poll while Save runs: the file has its new time before that is known here, which was held for a change
   by something else (said, and asked before the second). The button is busy until the file is written"""
@@ -321,7 +352,7 @@ def test_save_over_a_slow_line(check, core, fast, monkeypatch, tmp_path):  # noq
   script.write_text(SCRIPT)
   async def scenario(user, v, asks):
     said = user.notify.messages
-    slowly(monkeypatch, "mtime", "fs_write", seconds=0.4)
+    slowly(monkeypatch, "time_before_save", "fs_write", seconds=0.4)
     click(user, "Edit")
     for n, wait in enumerate((0.1, 0.5, 0.9, 1.3)):
       said.clear()
