@@ -81,6 +81,9 @@ version may need the helper of the same version).
   on the next line; it was not shown at all.
 - In slurp's own terminal a line goes on behind ⚠️ or ❤️, behind a vowel sign in Thai or Hindi, and in Korean names of files
   from a Mac: the rest of it was missing.
+- **Edit outside** with vim 9.1 shows all of vim's first screen; the end of it was missing (the lines after the text, the
+  line at the bottom, the cursor's place). slurp opened again while vim runs shows the first line of the text, not what vim
+  asks the terminal (`+q436f+q6b75…`).
 - **Long job lists** (thousands of jobs, big arrays) load much faster and ask far less of Slurm:
     - The batch scripts are no longer loaded with the list (one `scontrol` for each queued job). Those of your own jobs
       are fetched when their row is in sight, once per array, and kept. Until then a queued job shows its `sbatch` line

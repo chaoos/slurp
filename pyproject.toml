@@ -29,7 +29,7 @@ classifiers = [
 dependencies = [
     "humanize>=4",
     "python-dateutil>=2.8",  # durations of the finished-jobs window (2w, 1mo, ...)
-    "pyte>=0.8",             # the terminal emulator of the shells
+    "pyte>=0.8.1",           # the terminal emulator of the shells
     "rich>=13",
     "textual[syntax]>=8.2",  # with syntax highlighting in the script editor (tree-sitter); 8.2: compact buttons, modes
 ]

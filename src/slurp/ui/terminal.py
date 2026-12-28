@@ -67,9 +67,7 @@ def make_vt_screen(cols, rows, reply):
   """-> a screen (pyte) that answers terminal queries through reply, supports the alternate screen of vim, less, htop, and
   keeps the lines that scroll off its top (the history; not those of the alternate screen), and the stream that feeds it"""
   import collections
-  import pyte
-
-  from ..emulator import Screen
+  from ..emulator import Screen, Stream
 
   class VTScreen(Screen):
     saved = None
@@ -119,7 +117,7 @@ def make_vt_screen(cols, rows, reply):
 
   screen = VTScreen(cols, rows)
   screen.history = collections.deque(maxlen=scrollback_lines())
-  return screen, pyte.ByteStream(screen)
+  return screen, Stream(screen)
 
 SWITCH_KEY = "ctrl+right_square_bracket" # Ctrl-]: the one key that does not go to the shell
 

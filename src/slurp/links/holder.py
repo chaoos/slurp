@@ -469,9 +469,7 @@ def wake(path, wait=WAKE_WAIT):
 def make_shadow(cols, rows):
   """A pyte screen of what the app shows (it answers nothing: the active view's terminal answers), with the alternate
   screen and the private modes the app set (for a view that becomes active)"""
-  import pyte
-
-  from ..emulator import Screen
+  from ..emulator import Screen, Stream
 
   class Shadow(Screen):
     def __init__(self, columns, lines):
@@ -513,7 +511,7 @@ def make_shadow(cols, rows):
       super().reset_mode(*modes, **kwargs)
 
   screen = Shadow(cols, rows)
-  return screen, pyte.ByteStream(screen)
+  return screen, Stream(screen)
 
 COLORS = {"black": 0, "red": 1, "green": 2, "brown": 3, "yellow": 3, "blue": 4, "magenta": 5, "cyan": 6, "white": 7}
 

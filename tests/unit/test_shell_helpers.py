@@ -2,7 +2,7 @@
 the kinds of terminals, the scrollback and how long a browser's shell outlives its page (the settings), and Pty: a
 command in a pseudo terminal of its own on an asyncio loop (its size from a browser, bounded; its input in order; its end
 and exit code without waiting on the loop; one that ignores its hangup killed); a backspace over a letter of several bytes,
-in every terminal that is typed in, and over a wide one on the screen of slurp's own"""
+in every terminal that is typed in, and over a wide one on the screen of slurp's own; what pyte's screen does not know"""
 import asyncio
 import os
 import time
@@ -189,6 +189,22 @@ def test_a_wide_letter_on_the_screen(check, monkeypatch):
       m.setattr(emulator, "wcwidth", lambda c, width=emulator.wcwidth: width(c) if c else 1/0)
       stream.feed("\x1b[H\x1b[J\ud55c\uae00\r\x1b[2C\x1b[Px".encode())
     check(f"{name}: a program that deletes one half of it: no width is asked of no letter (an older wcwidth raises)", vt.display[0].rstrip() == "\ud55cx", vt.display[0])
+
+
+def test_what_the_screen_does_not_know(check):
+  """What was read with a sequence that pyte raises at was lost: vim 9.1 asks ESC[?4m as it starts, and the end of its first screen
+  was neither on slurp's terminal nor, with the session holder, on the user's own"""
+  for name, vt, stream, told in screens():
+    for data in (b"\x1b[1m\x1b[?4ma\x1b[?996nb\x1b[1;2;3A\xed\x95", b"\x9cc\x1b[?1001r\x1b[3", b"1md\x1b[6n"): # (a letter, then a color cut in two)
+      stream.feed(data)
+    a, d = vt.buffer[0][0], vt.buffer[0][5]
+    check(f"{name}: it is passed over, what follows is there", (vt.display[0].rstrip(), a.bold, a.underscore, d.fg) == ("ab\ud55ccd", True, False, "red"), (vt.display[0], a, d))
+    check("…and what it can answer it answers", told == ([b"\x1b[1;7R"] if "terminal" in name else []), told)
+    for data in (b"\r\x1b[J\x1bP+q436f\x1b\\a\x1b", b"P+q6b75", b"\x1b", b"\\b"):
+      stream.feed(data)
+    check(f"{name}: what vim asks about the keys is not drawn, also when it is read in parts", vt.display[0].rstrip() == "ab", vt.display[0])
+    stream.feed(b"\r\x1b[J\x1bPnever ended\x1b[31mc\x1b_nor this\x07d")
+    check("…one that does not end takes no more than up to the next sequence", (vt.display[0].rstrip(), vt.buffer[0][0].fg) == ("cd", "red"), vt.display[0])
 
 
 def test_a_letter_without_a_width_on_the_screen(check):

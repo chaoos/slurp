@@ -1,11 +1,15 @@
-"""pyte's screen, with what other terminals do and pyte does not: for slurp's own terminal (ui/terminal.py) and
+"""pyte's screen and its parser, with what other terminals do and pyte does not: for slurp's own terminal (ui/terminal.py) and
 the session holder's copy of the user's (links/holder.py)"""
+import logging
 import unicodedata
 from itertools import groupby
 
 import pyte
+from pyte.control import BEL, ESC
 from pyte.modes import DECAWM
 from pyte.screens import wcwidth
+
+log = logging.getLogger("slurp")
 
 
 def pieces(text):
@@ -43,3 +47,27 @@ class Screen(pyte.Screen):
   def display(self):
     """The lines as text (pyte's raises where half a wide letter is left, by a program that deletes one cell of it)"""
     return ["".join(self.buffer[y][x].data for x in range(self.columns)) for y in range(self.lines)]
+
+
+class Stream(pyte.ByteStream):
+  escaped = string = False # (an ESC came last; what comes is a string that is passed over)
+
+  def _send_to_parser(self, data):
+    """A sequence that pyte raises at is passed over (vim 9.1 asks ESC[?4m as it starts, Midnight Commander sends ESC[?1001r):
+    what was read with it, all that follows, was lost. So is a string between ESC P, X, ^ or _ and ESC \\ (vim's questions about
+    keys): pyte drew it, now it takes it for a title of a kind it does not know. Any other sequence ends it too: one that never
+    ends, in a file that is no text, would take all that comes after it"""
+    escaped, self.escaped = self.escaped, data == ESC
+    try:
+      if self.string and (escaped or data == BEL):
+        self.string = False
+        if escaped and data != "\\":
+          super()._send_to_parser("\\")
+          super()._send_to_parser(ESC)
+      if escaped and data in "PX^_":
+        super()._send_to_parser("]")
+        data, self.string = "9", True
+      return super()._send_to_parser(data)
+    except Exception as e:
+      log.debug(f"a control sequence that pyte does not know: {type(e).__name__}")
+      return self._taking_plain_text # (its parser has begun anew)
