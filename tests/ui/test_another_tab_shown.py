@@ -151,6 +151,71 @@ def test_save_and_close(check, two, monkeypatch, tmp_path):
   two(scenario)
 
 
+def test_closed_as_the_answer_comes(check, two, monkeypatch, tmp_path):
+  """Save, the ✕ of the subtab, another tab, and Close once one is asked there. The window is there for a moment more: the text of a Save
+  whose first answer came then went into the file of that path on the cluster shown. So did one that was to overwrite, once a browser had
+  closed its tab"""
+  monkeypatch.setattr(scriptview, "POLL", 60)
+  monkeypatch.setattr(scriptview, "SAVE_TIME", 0.3)
+  file, closed, changed_since, close_view = tmp_path / "a" / "job.sh", threading.Event(), scriptview.changed_since, Slurp.close_view
+  monkeypatch.setattr(scriptview, "changed_since", lambda *args: (changed_since(*args), closed.wait(20))[0])
+  monkeypatch.setattr(Slurp, "close_view", lambda *args: (close_view(*args), closed.set())[0])
+  async def scenario(app, pilot, a, b, said, opened):
+    asks = lambda: isinstance(app.screen, ConfirmScreen)
+    async def edited():
+      app.select_cluster(1)
+      screen = await opened(ScriptScreen(["Jobs"], "/work/job.sh"))
+      await until(pilot, lambda: screen.first_shown)
+      screen.action_edit()
+      screen.query_one("#script-text", TextArea).insert("# mine\n", (1, 0))
+      return screen
+    screen = await edited()
+    screen.action_save()
+    app.action_close_view()
+    app.select_cluster(2)
+    ok = await until(pilot, asks)
+    app.screen.dismiss(True)
+    await until(pilot, lambda: not screen.is_attached)
+    await pilot.pause(0.3)
+    of_b = lambda: (tmp_path / "b" / "job.sh").read_text()
+    check("it is dropped: both files are as they were", ok and closed.is_set() and file.read_text() == SCRIPT and of_b() == OF_B, (file.read_text(), of_b()))
+    screen = await edited()
+    file.write_text(SCRIPT + "# by something else\n")
+    os.utime(file, (1.8e9, 1.8e9))
+    screen.action_save()
+    app.select_cluster(2)
+    ok = await until(pilot, asks)
+    app.close_cluster(app.clusters[1])
+    app.screen.dismiss(True)
+    await pilot.pause(0.5)
+    check("its tab is closed meanwhile: neither is written", ok and app.cluster.name == "b" and of_b() == OF_B and "mine" not in file.read_text(), of_b())
+  two(scenario)
+
+
+def test_closed_while_it_is_checked(check, two, monkeypatch):
+  """What came of the check of a script whose subtab was closed did not find its place in a window that was taken apart, and an error was shown"""
+  errors, ends = [], threading.Event()
+  monkeypatch.setattr(Slurp, "notify", lambda self, message, **how: errors.append(message))
+  def steps(path, text, mtime, progress):
+    end = time.monotonic() + 20
+    while not ends.is_set() and time.monotonic() < end:
+      progress("its paths")
+    yield from ()
+  async def scenario(app, pilot, a, b, said, opened):
+    for _ in range(3):
+      ends.clear()
+      monkeypatch.setattr(scriptview, "check_steps", steps)
+      screen = await opened(ScriptScreen(["Jobs"], "/work/job.sh"))
+      await pilot.pause(0.1)
+      app.action_close_view()
+      await until(pilot, lambda: not screen.is_attached)
+      ends.set()
+      await pilot.pause(0.1)
+    said = [e for e in errors if "failed" in e]
+    check("no error is shown", not said, said)
+  two(scenario)
+
+
 def test_two_clicks_on_tabs(check, two):
   """Another tab and this one again, before slurp has done what the first click asks for (it was busy, or both came at once over a line that
   hung): the buttons of this one's subtabs were still being removed, and a second one of the same name ended slurp, with all its shells"""

@@ -5,6 +5,7 @@ import concurrent.futures
 import inspect
 import threading
 
+from textual.css.query import NoMatches
 from textual.dom import DOMNode
 
 from ..cluster import remote
@@ -15,14 +16,19 @@ from ..cluster.workers import Scheduler
 def loop_runs(app, loop):
   return app._loop is loop and loop is not None and loop.is_running() and not loop.is_closed()
 
+def gone(node):
+  """Whether a widget's window is closed. It is there for a moment then, the last of it in parts: what still came for it went to the tab
+  shown by then (a Save into the file of that name there), or did not find its place (an error that was shown)"""
+  return not node.is_attached or node._pruning or getattr(node.screen, "closed", None) is not None
+
 _calls = set() # the tasks of call_from_thread under way
 
 def call_from_thread(app, fn, *args, **kwargs):
   """From a thread: fn(*args, **kwargs) on the app's loop, its result, as app.call_from_thread; but only while that loop runs:
   once it stopped or closed (the app ended; a test's app that quit) fn is dropped, None (Textual's waits for a loop
   that does not run any more forever, and leaves its coroutine never awaited when the loop is closed); so is a call
-  cancelled on the loop (the app ends: asyncio cancels its tasks; Textual's raised CancelledError). fn's error is raised
-  here, as by Textual's."""
+  cancelled on the loop (the app ends: asyncio cancels its tasks; Textual's raised CancelledError), and what finds no
+  place in a window that is closed. fn's error is raised here, as by Textual's."""
   loop = app._loop
   if not loop_runs(app, loop):
     return None
@@ -36,6 +42,10 @@ def call_from_thread(app, fn, *args, **kwargs):
         future.set_result(await result if inspect.isawaitable(result) else result)
     except asyncio.CancelledError: # (finished(): dropped)
       raise
+    except NoMatches as e:
+      node = getattr(fn, "__self__", None)
+      if not isinstance(node, DOMNode) or node is app or not gone(node):
+        future.set_exception(e)
     except BaseException as e:
       future.set_exception(e)
   def finished(task):
@@ -79,7 +89,7 @@ class TextualScheduler(Scheduler):
     call_from_thread(self.app, fn) # (an app whose loop ended: dropped)
 
   def alive(self):
-    return self.node is self.app or self.node.is_attached
+    return self.node is self.app or not gone(self.node)
 
   def notify_error(self, tab, message):
     self.app.notify(message, title=tab, severity="error", timeout=10)

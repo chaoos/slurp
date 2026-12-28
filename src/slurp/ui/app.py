@@ -883,6 +883,8 @@ class Slurp(TransfersTab, App):
       return
     if view.session is not None:
       view.session.terminate()
+    for screen in (getattr(self, "_screen_stacks", {}) or {}).get(view.mode, ()): # (they go a moment later: ui/workers.py, gone)
+      screen.closed = cluster
     cluster.view.views.remove(view)
     if cluster.view.current_view == view.mode:
       cluster.view.current_view = self.home_mode(cluster)
@@ -912,11 +914,12 @@ class Slurp(TransfersTab, App):
       self.request_close_view(view)
 
   def tab_of(self, node):
-    """The tab in one of whose subtabs a widget's window is, shown or not (None: in what all tabs share, the job list and the overview, or
-    in the Transfers tab)"""
+    """The tab in one of whose subtabs a widget's window is, shown or not, or was until that was closed (None: in what all tabs share, the
+    job list and the overview, or in the Transfers tab)"""
     stacks = getattr(self, "_screen_stacks", {}) or {}
     screen = next((n for n in node.ancestors_with_self if isinstance(n, Screen)), None)
-    return next((c for c in self.clusters if screen and any(screen in stacks.get(v.mode, ()) for v in c.view.views)), None)
+    closed = getattr(screen, "closed", None)
+    return closed or next((c for c in self.clusters if screen and any(screen in stacks.get(v.mode, ()) for v in c.view.views)), None)
 
   def unsaved_scripts(self, mode=None):
     """Script views with unsaved edits (of one subtab, or of all)"""

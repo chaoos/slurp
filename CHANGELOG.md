@@ -103,9 +103,9 @@ version may need the helper of the same version).
   in a terminal of 40 lines the address to open, or the `ssh` command, was cut off below its edge.
 - **Several clusters** in slurp's terminal: what a view does goes to its own cluster, also once another tab is shown.
   **Save** in a script, and a click on another cluster's tab before it was written: the text went into the file of the
-  same path on that cluster, without a question. The reason that one gives for a cancel was kept with the job of that
-  number there. And while a tab with a script or a followed file open waits for its login, the other tabs go on (after a
-  minute or two nothing loaded in any of them).
+  same path on that cluster, without a question; so it could when the subtab was closed in the middle of a Save. The reason
+  that one gives for a cancel was kept with the job of that number there. And while a tab with a script or a followed file
+  open waits for its login, the other tabs go on (after a minute or two nothing loaded in any of them).
 - **Script view**: a script longer than 1 MB is no longer cut. Only its beginning is read, and **Save** and *Mute … in
   this script* wrote just that into the file (in the tab **Local**; over SSH they failed). It says now that it shows
   only the beginning, and **Edit** and **Fixed copy…** refuse; so for a script that is not all UTF-8 (Save wrote � for
@@ -126,7 +126,8 @@ version may need the helper of the same version).
   it ended after **Done**, it was shown as the file's text, and the next **Edit** and **Save** wrote it. **Done** asks
   also when all of the text was deleted (it showed an empty script), and not about what **Save** is just writing, nor
   does the ✕ of the subtab. **Submit** says when the checks are not done yet, also when you typed while they ran, or
-  what they found so far (it said that they found nothing).
+  what they found so far (it said that they found nothing). In slurp's terminal a subtab that is closed while its script
+  is checked no longer shows an error (*No nodes match …*).
 - A file that is followed shows its end when it is loaded again, also one that was opened at its beginning (it went back
   there, and what was written then was not seen), and goes on by itself after it could not be read for a while.
 - Diagnostics that fail say *not measured*, or keep what was measured before (they said *measuring …* for good), and so
