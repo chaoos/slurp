@@ -1,0 +1,152 @@
+"""What the views of one tab do while another cluster's tab is shown: they ask, and write to, their own cluster"""
+import asyncio
+import subprocess
+import threading
+import time
+
+import pytest
+from textual.widgets import Button, TextArea
+
+from slurp import scriptview
+from slurp.checks import engine as checks
+from slurp.cluster import categories, remote
+from slurp.cluster.jobs import Job, SACCT_FIELDS
+from slurp.state import ClusterSession
+from slurp.ui.app import Slurp
+from slurp.ui.screens import job as job_screen
+from slurp.ui.screens.cancel import CancelScreen
+from slurp.ui.screens.files import FileScreen
+from slurp.ui.screens.script import ScriptScreen
+from test_script_long import SCRIPT, until
+
+OF_B = "#!/bin/bash\n#SBATCH --time=02:00:00\nsrun ./of_b\n"
+
+
+class Elsewhere(remote.RemoteSSH):
+  """A cluster: what is in the folder root is /work there; each command takes a while (seconds)"""
+  def __init__(self, name, root):
+    super().__init__(name)
+    self.root, self.seconds, self.state, self.home = str(root), 0, "ready", "/work"
+
+  def request(self, requests, timeout=60, retry=True, partial=False):
+    if not self.ready:
+      return super().request(requests, timeout, retry, partial) # (which waits for the login)
+    time.sleep(self.seconds)
+    answers = []
+    for argv, _, _, *given in requests:
+      result = subprocess.run([str(a).replace("/work/", f"{self.root}/") for a in argv], input="".join(given).encode(), capture_output=True)
+      answers.append((result.returncode, result.stdout, result.stderr))
+    return answers
+
+
+@pytest.fixture
+def two(monkeypatch, tmp_path):
+  """scenario(app, pilot, a, b, said, opened): slurp with the tabs of the clusters a (shown) and b, on both of which there is a
+  /work/job.sh; what is said; opened(window): shown in a subtab of a"""
+  monkeypatch.setattr(checks, "cached_quota", lambda ttl=300: None)
+  monkeypatch.setattr("slurp.checks.environment.replay_environment", lambda ctx: {})
+  for name, text in (("a", SCRIPT), ("b", OF_B)):
+    (tmp_path / name).mkdir()
+    (tmp_path / name / "job.sh").write_text(text)
+  def run(scenario):
+    async def main():
+      app = Slurp()
+      async with app.run_test(size=(200, 45)) as pilot:
+        await until(pilot, lambda: app.main is not None)
+        said, connections = [], [Elsewhere(name, tmp_path / name) for name in "ab"]
+        for c in connections:
+          tab = ClusterSession(c.destination, c.destination)
+          tab.connection = c
+          app.clusters.append(tab)
+        monkeypatch.setattr(ScriptScreen, "notify", lambda self, message, **how: said.append(message))
+        app.activate_cluster(1, connect=False)
+        await pilot.pause(0.3)
+        async def opened(window):
+          app.open_window(window)
+          await until(pilot, lambda: app.screen is window and window.query(TextArea))
+          return window
+        try:
+          await scenario(app, pilot, *connections, said, opened)
+        finally:
+          for c in connections: # (nothing waits for a login any more)
+            c.state = "closed"
+    asyncio.run(main())
+  return run
+
+
+def test_save_and_the_other_tab(check, two, monkeypatch, tmp_path):
+  """Ctrl+S, then a click on another cluster's tab before it is done: the text went into the file of that path there, and nobody was asked"""
+  monkeypatch.setattr(scriptview, "POLL", 60)
+  async def scenario(app, pilot, a, b, said, opened):
+    screen = await opened(ScriptScreen(["Jobs"], "/work/job.sh"))
+    await until(pilot, lambda: screen.first_shown)
+    area = screen.query_one("#script-text", TextArea)
+    screen.action_edit()
+    area.insert("# mine\n", (1, 0))
+    mine, a.seconds = area.text, 0.5
+    screen.action_save()
+    await pilot.pause(0.2)
+    app.select_cluster(2)
+    ok = await until(pilot, lambda: "saved job.sh" in said and screen.first_shown)
+    check("it is in this one's file, and that of the other is as it was", ok and (tmp_path / "a" / "job.sh").read_text() == mine
+          and (tmp_path / "b" / "job.sh").read_text() == OF_B, (said, (tmp_path / "b" / "job.sh").read_text()))
+    check("…what is checked after it is this one's", app.cluster.name == "b" and not screen.unsaved() and area.text == mine == screen.text, screen.text)
+  two(scenario)
+
+
+def test_a_view_behind_the_other_tab(check, two, monkeypatch, tmp_path):
+  """A script, and a file that is followed, left open in their tab: they show what is in their own cluster's file, also what is new in it
+  (a script had the text of the other's file, and one that was edited was said to be changed on disk)"""
+  monkeypatch.setattr(scriptview, "POLL", 0.2)
+  (tmp_path / "a" / "out.log").write_text("a: step 1\n")
+  (tmp_path / "b" / "out.log").write_text("b: step 1\nb: step 2\nb: step 3\n")
+  async def scenario(app, pilot, a, b, said, opened):
+    script = await opened(ScriptScreen(["Jobs"], "/work/job.sh"))
+    await until(pilot, lambda: script.first_shown)
+    app.switch_mode("_default")
+    log = await opened(FileScreen(["Jobs"], "/work/out.log", follow=True))
+    await until(pilot, lambda: "step 1" in log.area.text)
+    text = script.query_one("#script-text", TextArea)
+    app.select_cluster(2)
+    await pilot.pause(2.5)
+    check("they are as they were", app.cluster.name == "b" and text.text == SCRIPT and log.area.text.strip() == "a: step 1", (text.text, log.area.text))
+    (tmp_path / "a" / "job.sh").write_text(SCRIPT + "# new\n")
+    with open(tmp_path / "a" / "out.log", "a") as f:
+      f.write("a: step 2\n")
+    ok = await until(pilot, lambda: "# new" in text.text and "a: step 2" in log.area.text)
+    check("…and have what is new", ok and "of_b" not in text.text and "b:" not in log.area.text, (text.text, log.area.text))
+    script.action_edit()
+    text.insert("# mine\n", (1, 0))
+    await pilot.pause(1)
+    check("an edited one: nobody changed its file", not [s for s in said if "changed on disk" in s], said)
+  two(scenario)
+
+
+def test_a_job_and_the_other_tab(check, two, monkeypatch):
+  """A job is cancelled, with a reason, and another cluster's tab shown before scancel has answered: the reason was kept with the job of
+  that number there. And its window has its own notes and category when it is drawn meanwhile, not those of that other job"""
+  monkeypatch.setattr(job_screen, "load_details", lambda job: {"files": [], "sstat": {}, "nodes": [], "progress": None})
+  monkeypatch.setattr(job_screen, "load_jobs", lambda *a, **how: [])
+  kept, answers = [], threading.Event()
+  monkeypatch.setattr("slurp.ui.screens.categories.change_categories", lambda app, cluster, op, done, *what: kept.append((cluster.name, *op)))
+  monkeypatch.setattr(job_screen, "run_cmd", lambda args, **how: (answers.wait(20), subprocess.CompletedProcess(args, 0, "", ""))[1])
+  async def scenario(app, pilot, a, b, said, opened):
+    job = Job(rec=dict.fromkeys(SACCT_FIELDS, "") | {"JobID": "77", "JobIDRaw": "77", "JobName": "sim", "User": "me", "State": "RUNNING"}, queued=True)
+    for tab, note in zip(app.clusters[1:], ("of a", "of b")):
+      tab.categories = categories.Store("default")
+      tab.categories.job_note("77", note)
+    app.open_view("job 77", lambda: job_screen.JobScreen(job), kind="job", key="job 77")
+    await until(pilot, lambda: isinstance(app.screen, job_screen.JobScreen) and app.screen.query("#cancel-job") and app.screen.checks_tab)
+    screen = app.screen
+    screen.query_one("#cancel-job", Button).press()
+    await until(pilot, lambda: isinstance(app.screen, CancelScreen))
+    app.screen.dismiss({"reason": {"reason": "other", "text": "wrong input"}})
+    await pilot.pause(0.2)
+    app.select_cluster(2)
+    await pilot.pause(0.2)
+    screen.show_notes()
+    check("its own notes, while the other tab is shown", app.cluster.name == "b" and screen.notes_shown == "of a", screen.notes_shown)
+    answers.set()
+    ok = await until(pilot, lambda: kept)
+    check("the reason is kept with the job of its own cluster", ok and kept == [("a", "cancel_reason", "77", {"reason": "other", "text": "wrong input"})], kept)
+  two(scenario)

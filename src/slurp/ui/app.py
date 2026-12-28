@@ -17,7 +17,7 @@ from textual.binding import Binding
 from textual.containers import Horizontal
 from textual.coordinate import Coordinate
 from textual.reactive import reactive
-from textual.screen import ModalScreen
+from textual.screen import ModalScreen, Screen
 from textual.widgets import (
   Button, Checkbox, DataTable, Input, Select, Static, TextArea
 )
@@ -910,6 +910,13 @@ class Slurp(TransfersTab, App):
     view = next((v for v in self.cluster.view.views if v.mode == self.current_mode), None)
     if view is not None:
       self.request_close_view(view)
+
+  def tab_of(self, node):
+    """The tab in one of whose subtabs a widget's window is, shown or not (None: in what all tabs share, the job list and the overview, or
+    in the Transfers tab)"""
+    stacks = getattr(self, "_screen_stacks", {}) or {}
+    screen = next((n for n in node.ancestors_with_self if isinstance(n, Screen)), None)
+    return next((c for c in self.clusters if screen and any(screen in stacks.get(v.mode, ()) for v in c.view.views)), None)
 
   def unsaved_scripts(self, mode=None):
     """Script views with unsaved edits (of one subtab, or of all)"""

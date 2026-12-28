@@ -116,7 +116,8 @@ class ArrayScreen(SplitScreen):
     grid = Table.grid(padding=(0, 2))
     grid.add_column(style="bold")
     grid.add_column()
-    store = self.app.cluster.categories if self.app.clusters else None
+    tab = self.own_tab()
+    store = tab.categories if tab else None
     asking = time.monotonic() - self.load_started if self.fetching else None
     for label, value in arrayview.array_info(self.array_id, self.job.rec if self.job else {}, self.overview,
                                              store.cancel_reason_of(self.array_id) if store else None, asking,

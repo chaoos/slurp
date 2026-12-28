@@ -200,7 +200,8 @@ class JobScreen(SplitScreen):
     grid = Table.grid(padding=(0, 2))
     grid.add_column(style="bold")
     grid.add_column()
-    store = self.app.cluster.categories if self.app.clusters else None
+    tab = self.own_tab()
+    store = tab.categories if tab else None
     category = store.category_of(job.jid) if store else ""
     cancelled = store.cancel_reason_of(job.jid) if store else None
     actions = {"array": "screen.open_array_window", "category": "screen.open_category", "job": "app.open_job('{}')",
@@ -610,14 +611,15 @@ class JobScreen(SplitScreen):
     from .cancel import CancelScreen, job_choices
     jid = self.job.rec["JobIDRaw"]
     args = ["scancel", str(jid)]
+    cluster = self.app.cluster # (the window's tab: also if another one is shown when scancel answers)
     def answered(answer):
       if answer is not None:
-        self.cancel_reason = answer["reason"]
+        self.cancel_reason = cluster, answer["reason"]
         self.run_job_action("cancel", args)
     self.app.push_screen(CancelScreen(f"Cancel job {self.job.jid}?", f"This cannot be undone.  {shlex.join(args)}", "Cancel job",
                                       job_choices(self.job, list(self.app.jobs.values()))), answered)
 
-  cancel_reason = None # (said in the dialog: kept once the cancel worked)
+  cancel_reason = None # (the tab, and what was said in the dialog: kept there once the cancel worked)
 
   def action_cancel_step(self):
     """x: the step under the cursor of the steps; from elsewhere in the window it goes there first (which step is seen)"""
@@ -756,8 +758,8 @@ class JobScreen(SplitScreen):
       if action == "cancel":
         self.notify(f"Cancellation requested for job {self.job.jid}")
         from .cancel import keep_reason
-        keep_reason(self.app, self.app.cluster, self.job.jid, self.cancel_reason,
-                    after=lambda: self.show_job() if self.is_mounted else None)
+        cluster, reason = self.cancel_reason
+        keep_reason(self.app, cluster, self.job.jid, reason, after=lambda: self.show_job() if self.is_mounted else None)
         self.cancel_reason = None
         if self.is_mounted:
           self.load(refresh_job=True)
@@ -792,7 +794,8 @@ class JobScreen(SplitScreen):
 
   # ---- notes (Markdown, kept with the categories on the cluster)
   def show_notes(self):
-    store = self.app.cluster.categories if self.app.clusters else None
+    tab = self.own_tab()
+    store = tab.categories if tab else None
     text = store.job_notes_of(self.job.jid) if store else ""
     box = self.query_one("#job-notes-box", Vertical)
     box.border_title = "notes" if text else ""
@@ -804,7 +807,7 @@ class JobScreen(SplitScreen):
   def note_bases(self):
     """Relative paths in the notes: from the job's directory, else the home directory"""
     from .files import home_of
-    return [b for b in (self.job.rec.get("WorkDir"), home_of(self.app.cluster)) if b and b not in ("(null)", "None")]
+    return [b for b in (self.job.rec.get("WorkDir"), home_of(self.own_tab())) if b and b not in ("(null)", "None")]
 
   @on(Markdown.LinkClicked, "#job-notes")
   def note_link(self, event):

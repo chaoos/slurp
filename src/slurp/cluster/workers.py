@@ -22,6 +22,10 @@ from ..state import log
 class Scheduler:
   """Delivers worker results to a frontend, for one receiver"""
 
+  def connection(self, shown):
+    """The connection of work that names none: that of the receiver's own tab; shown: the active tab's (for one that is of no tab)"""
+    return shown
+
   def submit(self, body, group, exclusive, name):
     """Start body() on a thread, in group; returns a worker (remote.start_worker sets worker.abort on it)"""
     raise NotImplementedError

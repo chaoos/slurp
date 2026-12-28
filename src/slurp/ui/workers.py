@@ -65,6 +65,12 @@ class TextualScheduler(Scheduler):
   def __init__(self, node):
     self.node, self.app = node, node.app
 
+  def connection(self, shown):
+    """That of the tab whose subtab the node is in, also while another one is shown: a Save whose tab was left in the middle of it wrote
+    into the file of that name on the other cluster"""
+    tab = self.app.tab_of(self.node) if hasattr(self.app, "tab_of") else None
+    return shown if tab is None or tab is self.app.cluster else tab.connection
+
   def submit(self, body, group, exclusive, name):
     return self.node.run_worker(body, thread=True, group=group, exclusive=exclusive, exit_on_error=False, name=name)
 

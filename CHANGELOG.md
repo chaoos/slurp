@@ -94,6 +94,10 @@ version may need the helper of the same version).
   what a script draws again and again in one place (`tput sc`, then `tput rc`), and what was there before a full-screen
   program is back also where one before it had never ended (a connection that broke while `less` ran). GNU `screen` and
   `tput init` no longer clear the lines that were there, and `tmux` no longer has `6c` typed at its prompt as it starts.
+- **Several clusters** in slurp's terminal: what a view does goes to its own cluster, also once another tab is shown.
+  **Save** in a script, and a click on another cluster's tab before it was written: the text went into the file of the
+  same path on that cluster, without a question. The reason that one gives for a cancel was kept with the job of that
+  number there.
 - **Script view**: a script longer than 1 MB is no longer cut. Only its beginning is read, and **Save** and *Mute … in
   this script* wrote just that into the file (in the tab **Local**; over SSH they failed). It says now that it shows
   only the beginning, and **Edit** and **Fixed copy…** refuse; so for a script that is not all UTF-8 (Save wrote � for

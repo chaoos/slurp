@@ -58,7 +58,7 @@ def check_cancelled():
   if event is not None and event.is_set():
     raise Cancelled()
 
-CURRENT = object() # start_worker(connection=CURRENT): the connection of the active tab
+CURRENT = object() # start_worker(connection=CURRENT): the connection of the receiver's tab, or of the active one (Scheduler.connection)
 
 # The receiver of a worker is a Scheduler (cluster/workers.py), or a frontend's object that an adapter makes one of:
 # register_scheduler(type, make) (ui/workers.py: a Textual widget or app). This module knows no frontend.
@@ -78,11 +78,11 @@ def scheduler_of(target):
 
 def start_worker(target, fn, group, exclusive=True, connection=CURRENT, name=""):
   """Run fn() in a thread worker of target (a Scheduler, or a receiver with an adapter, e.g. a Textual widget). The
-  worker keeps the connection of the tab that was active when it was started (or the given one), so switching tabs
-  does not redirect its commands; worker.abort stops the command it is waiting for; an error is logged and shown
-  instead of ending the app."""
+  worker keeps the connection of the target's tab (or the given one), so switching tabs does not redirect its
+  commands, nor those of the worker that comes after it; worker.abort stops the command it is waiting for; an error
+  is logged and shown instead of ending the app."""
   sched = scheduler_of(target)
-  bound = ssh_connection if connection is CURRENT else connection
+  bound = sched.connection(ssh_connection) if connection is CURRENT else connection
   abort = threading.Event()
   if exclusive:
     sched.cancel_group(group)
