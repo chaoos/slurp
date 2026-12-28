@@ -953,20 +953,23 @@ class Slurp(TransfersTab, App):
       if b.display != self.cluster.view.jobs_open:
         b.display = self.cluster.view.jobs_open
     wanted = {str(v.id) for v in self.cluster.view.views}
-    have = set()
+    have, going = set(), set()
     for b in bar.query("Button.view-tab, Button.view-close"): # remove only the buttons of closed subtabs (ids stay unique)
       if b.id in ("view-jobs", "view-close-jobs", "view-overview"):
         continue
       vid = b.id.rsplit("-", 1)[1]
-      if vid not in wanted or getattr(b, "removing", False):
-        if not getattr(b, "removing", False):
-          b.removing = True
-          b.remove()
+      if getattr(b, "removing", False):
+        going.add(vid)
+      elif vid not in wanted:
+        b.removing = True
+        b.remove()
       else:
         have.add(vid)
+    if going & wanted and self.tabs_timer is None: # (their tab is shown again before they are gone, as after two clicks at once: a second
+      self.tabs_timer = self.set_timer(0.05, self.tabs_again) # button of that name ends slurp)
     views = self.cluster.view.views
     for i, v in enumerate(views):
-      if str(v.id) not in have:
+      if str(v.id) not in have | going:
         tip = f"{v.title}: opens when the tab is connected" if v.pending else v.title
         # (in the place of the subtab in the list: before the button of the next one that has one)
         after = next((b for w in views[i + 1:] if str(w.id) in have for b in bar.query(f"#view-tab-{w.id}")), None)
@@ -981,6 +984,12 @@ class Slurp(TransfersTab, App):
         label = icons.label(v.icon, v.title[:40] + (" (ended)" if v.session is not None and v.session.done else ""))
         if str(b.label) != label:
           b.label = label
+
+  tabs_timer = None
+
+  def tabs_again(self):
+    self.tabs_timer = None
+    self.refresh_status()
 
   def confirm_close_cluster(self, index):
     if not 0 <= index < len(self.clusters):

@@ -151,6 +151,25 @@ def test_save_and_close(check, two, monkeypatch, tmp_path):
   two(scenario)
 
 
+def test_two_clicks_on_tabs(check, two):
+  """Another tab and this one again, before slurp has done what the first click asks for (it was busy, or both came at once over a line that
+  hung): the buttons of this one's subtabs were still being removed, and a second one of the same name ended slurp, with all its shells"""
+  async def scenario(app, pilot, a, b, said, opened):
+    for _ in range(2):
+      await opened(ScriptScreen(["Jobs"], "/work/job.sh"))
+      app.show_view(None)
+      await pilot.pause(0.5)
+    buttons = lambda: [b.id for b in app.screen.query("#view-tabs Button") if b.id.rsplit("-", 1)[1].isdigit()]
+    before = buttons()
+    for _ in range(3):
+      app.select_cluster(2)
+      app.select_cluster(1)
+      await pilot.pause(0.02)
+    await pilot.pause(0.5)
+    check("the buttons of its subtabs are there again, in their order", len(before) == 4 and buttons() == before, (before, buttons()))
+  two(scenario)
+
+
 def test_a_view_behind_the_other_tab(check, two, monkeypatch, tmp_path):
   """A script, and a file that is followed, left open in their tab: they show what is in their own cluster's file, also what is new in it
   (a script had the text of the other's file, and one that was edited was said to be changed on disk)"""

@@ -98,6 +98,8 @@ version may need the helper of the same version).
   stayed (a script pasted into `nano` was shown with other lines than those it saved, `clear` in `tmux` cleared
   nothing). In a shell that is not set to UTF-8 `watch` shows whole numbers (20000000 was 20), and a box has lines (they
   were the letters `l`, `q` and `x`).
+- In slurp's own terminal two quick clicks on tabs, another one and back while slurp is busy, no longer end slurp and
+  all its shells.
 - **Several clusters** in slurp's terminal: what a view does goes to its own cluster, also once another tab is shown.
   **Save** in a script, and a click on another cluster's tab before it was written: the text went into the file of the
   same path on that cluster, without a question. The reason that one gives for a cancel was kept with the job of that
