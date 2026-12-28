@@ -4,7 +4,7 @@ where it ran, rsync's statistics, its errors, its events). Both show inside the 
 details: ← Back returns (a run: to the list; the list: to the transfer), as the directory view's Back (the terminal:
 windows over the transfer's, Esc goes back)."""
 
-from . import theme
+from . import pull, theme
 from .. import transferview as TV
 from .joblist import STYLE_CLASS
 from .help import help_button
@@ -24,6 +24,7 @@ class RunsView:
     self.drawn = {}
     self.hint = RUNS_HINT
     with box:
+      pull.without_button(owner.reload) # (its button is with the details, which are not shown then)
       with ui.column().classes("w-full gap-1") as self.list_box:
         with ui.row().classes("items-center gap-2 w-full slurp-bar"):
           ui.button("← Back", on_click=lambda: owner.show_mode("details")).props("no-caps dense flat").tooltip("back to the transfer")

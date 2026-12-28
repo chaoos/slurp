@@ -6,7 +6,7 @@ Go to line).
 A job's check is shared by its views (ui/webcore_checks.py): this view shows the latest one, its own (on open and on
 Check, with the tab's connection) or another view's (the TUI's job window, another browser: the tab's topic "checks")."""
 
-from . import theme
+from . import pull, theme
 from .. import findings
 from ..checks import engine as checks
 from ..checks import placement
@@ -265,7 +265,8 @@ class PlacementDialog:
           ui.label("NUMA guide").classes("text-primary cursor-pointer underline").props('data-testid="numa-guide"') \
             .on("click", self.numa_guide).tooltip("the guides at NUMA placement, in a subtab of the tab")
       with ui.row().classes("w-full justify-end slurp-dialog-buttons"):
-        ui.button("Refresh", icon=theme.icon("reload"), on_click=self.probe).props("no-caps flat")
+        pull.reloads(ui.button("Refresh", icon=theme.icon("reload"), on_click=self.probe).props("no-caps flat"), self.probe,
+                     lambda: self.scheduler.running("placement"))
         ui.button("Close", on_click=self.dialog.close).props("no-caps")
     self.scheduler = PageScheduler(view.client, self.dialog)
     self.dialog.open()

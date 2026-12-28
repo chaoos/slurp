@@ -109,6 +109,15 @@ How a phone gets there and stays signed in is in [slurp on your phone](phone.md)
   file its tree with the chosen group under it, or the item that you tapped. **← Contents** goes back. A script's long
   lines wrap; **Check**, **Edit**, **Test** and **Submit…** stay in its bar, the rest is in its **⋮**. A transfer's
   picture goes from top to bottom, and why **Run now** or the wizard's next step has to wait is said in a line.
+- **Pull a view down to reload it**, as in any app there: from its top, until the arrow under the header is blue, then
+  let go. The arrow turns until the view is loaded. This takes the place of its button, which is not shown on a phone:
+  where these pages say **Reload** (or **Refresh**, **Again**, **Run again**) of a view, pull it down. While the job list
+  loads, its **Abort** is there. A dialog that has such a button elsewhere (Health, Quota, a file or folder to choose, a
+  job's diagnostics and placement) is pulled down the same way. A text or a list that is scrolled is pulled from its own
+  top, or at the buttons over it; a script that you edit only at the buttons. What moves something else reloads nothing: a
+  finger at the end of a selection, on a page that is zoomed in, or on edits that a page which has ended still shows. A
+  command that you typed for a job's nodes runs again only after a question. In a shell a finger scrolls the lines. A
+  tablet, and a computer whose window is narrow, have the buttons.
 - **A dialog** comes from the bottom edge, as wide as the screen, with its buttons always in view; what does not fit
   scrolls over them. No field takes the keyboard by itself: tap it; it stays in sight, over the buttons, while you type.
   Hold a button or a field to read what it is for.
@@ -335,7 +344,7 @@ the dialog says that it runs **on the machine slurp runs on**.
 **Categories** in the ☰ menu opens the categories window of the tab shown in a subtab of the page's (**◆ Categories**);
 a click on a job's category (in its view's details) opens it at that category, in a subtab of its own (**◆ category
 a/b**), one per category as in the terminal, shown again when it is open. Before the job list has read the
-categories, it says so (*Reload in the job list*) and opens nothing. It is the terminal's window ([Categories](../guide/job-list.md#categories)):
+categories, it says so (*reload the job list*) and opens nothing. It is the terminal's window ([Categories](../guide/job-list.md#categories)):
 
 - **The tree**, with how many jobs each category has, the hidden ones marked, **not categorized** (the jobs of the job
   list in no category) at the end; a click chooses one. **New**, **Rename** (another path moves it with all it has,

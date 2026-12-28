@@ -8,7 +8,7 @@ it goes when another view closes its tab."""
 
 import html
 
-from . import theme
+from . import pull, theme
 from .. import storageview as SV
 from . import tabs as T
 from .help import help_corner
@@ -53,7 +53,8 @@ class QuotaWindow:
         with ui.scroll_area().classes("slurp-dialog-body slurp-dialog-fill").style("height: min(60dvh, 40rem)"):
           self.body = ui.column().classes("w-full gap-1").props('data-testid="quota-info"')
         with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
-          ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props('no-caps data-testid="quota-reload"')
+          reload = ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props('no-caps data-testid="quota-reload"')
+          pull.reloads(reload, self.reload, lambda: self.fetching)
           ui.button("Close", on_click=self.dialog.close).props("no-caps flat")
     ends = [T.closes_with_tab(self.view, self.uid, self.dialog),
             when_gone(self.client, lambda: background_tasks.create(self.stop(), name="quota gone"))]

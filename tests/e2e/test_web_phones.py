@@ -13,7 +13,7 @@ import pytest
 pytest.importorskip("nicegui")
 pytest.importorskip("playwright")
 
-from browserkit import phone_options # noqa: E402
+from browserkit import PULL, phone_options # noqa: E402
 from phonekit import HOST, Place, Serve # noqa: E402
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")) # (nicekit and its fakes)
@@ -307,6 +307,8 @@ async def as_an_app(check, browser_name, out_dir):
     check("no way there: the worker's page says what to look at", await shows(page, "slurp is not reachable")
           and await shows(page, "Is Tailscale switched on on this phone?"), await page.locator("body").inner_text())
     await page.screenshot(path=os.path.join(out_dir, f"phones_not_reachable-{browser_name}.png"))
+    await page.evaluate(PULL, {})
+    check("... pulled down it tries again, as Try again does, and says so", await shows(page, "No answer yet. Trying again by itself"), await page.locator("body").inner_text())
     await icon.goto(f"https://{HOST}:8500/")
     check("... also on a phone that showed its number only", await shows(icon, "slurp is not reachable"), await icon.locator("body").inner_text())
     serve.set("on")

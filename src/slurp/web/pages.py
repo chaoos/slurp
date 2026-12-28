@@ -246,6 +246,7 @@ GONE_SCRIPT = """<script>
   });
   window.addEventListener("pageshow", function (e) { if (e.persisted) { closed(phone && hidden()); come(); } });
   window.addEventListener("online", come);
+  window.slurpCome = come; // (web/pull.py: a finger pulls the page down)
 
   setInterval(function () {
     if (Date.now() - ticked > 10000 && !hidden()) come(); // (the computer slept, this page in view)

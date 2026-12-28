@@ -72,7 +72,7 @@ def test_info():
   empty = cat.Store("c")
   assert "In the job list: mark jobs (m), then c puts them" in CV.plain(CV.info_parts(empty, "", [], jobs_of, cluster))
   assert "In the job list: mark jobs, then Categorize… puts them" in CV.plain(CV.info_parts(empty, "", [], jobs_of, cluster, web=True))
-  assert "the others when it is back (Reload)" in CV.plain(CV.info_parts(store, "proj X", ["9001"], jobs_of, cluster, offline=True, web=True))
+  assert "the others when it is back (reload this view)" in CV.plain(CV.info_parts(store, "proj X", ["9001"], jobs_of, cluster, offline=True, web=True))
   store.set_rule(cat.rule_entry({"id": "r", "pattern": "prod-[0-9]", "category": "proj X/production", "scope": "all", "after": 0}))
   text = CV.plain(CV.info_parts(store, "proj X/production", ["9001", "9002"], jobs_of, cluster, web=True))
   assert "Rules prod-[0-9]: matches 2 of the job list  (Rules…)" in text and "(u)" not in text

@@ -14,7 +14,7 @@ changes: self.lines is what the browser has)."""
 import codecs
 import os
 
-from . import theme, viewbox
+from . import pull, theme, viewbox
 from .. import files
 from ..cluster import remote
 from ..cluster.paths import resolve_path, word_at
@@ -35,12 +35,13 @@ HINTS = {"window": "scrolling reads on; Top / Bottom: start / end, Go to: a line
 class Pager:
   """A file or a text, as one browser shows it"""
 
-  def __init__(self, panel, box, path, text=None, refresher=None, title=None, crumbs=(), bases=(), env=None, follow=False,
+  def __init__(self, panel, box, path, text=None, refresher=None, asks="", says="", title=None, crumbs=(), bases=(), env=None, follow=False,
                at_end=None):
     from nicegui import ui
     from .pagertext import PagerText
     from .workers import PageScheduler
     self.panel, self.outer, self.path, self.text, self.refresher = panel, box, path, text, refresher
+    self.asks, self.says = asks, says # (what the refresher runs, when it is asked about before a pull runs it again; said then: pulled())
     self.crumbs = [*crumbs, title or (os.path.basename(path) if path else "")]
     # (relative paths in it: from the given bases, a file's also from its directory, as the TUI's)
     self.bases = list(dict.fromkeys([*bases, os.path.dirname(path)])) if path else list(bases)
@@ -84,11 +85,13 @@ class Pager:
             if path is not None:
               self.follow_button = ui.button("", on_click=self.toggle_follow).props("no-caps dense flat") \
                 .tooltip("show what is written to the file as it comes (each second)")
-              ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat").tooltip("read the file again")
+              reload = ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat").tooltip("read the file again")
+              pull.reloads(reload, self.pulled, lambda: self.scheduler.running("load"))
               ui.button("Download", on_click=busy_click(lambda: web_files.download(self.panel, self.path))).props("no-caps dense flat") \
                 .tooltip("the file to this computer")
             elif refresher is not None:
-              ui.button("Run again", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat").tooltip("run it again")
+              again = ui.button("Run again", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat").tooltip("run it again")
+              pull.reloads(again, self.pulled, lambda: self.scheduler.running("rerun"))
               self.watch_button = ui.button("Watch", on_click=self.toggle_watch).props("no-caps dense flat") \
                 .tooltip(f"run it again every {WATCH_EVERY} s")
             help_button("FileScreen") # (a text's too: the terminal shows it in the same window)
@@ -425,6 +428,21 @@ class Pager:
       self.rerun()
     elif web_files.reachable(self.panel):
       self.load()
+
+  async def pulled(self):
+    """Pulled down (web/pull.py): Reload, but a file whose start is in sight, and not all of it, stays there: one is flung to
+    the top of a log, and one more time (a log opens at its end). A command that may do something is asked about first"""
+    top, bottom = self.view
+    if self.path is not None and self.start_pos == 0 and top == 0 and bottom < len(self.lines) - 1:
+      if web_files.reachable(self.panel):
+        self.jump("top")
+      return
+    if self.asks:
+      from .scriptview import confirm
+      if not await confirm("Run it again?", self.asks, "Run again", color="primary"):
+        return
+      toast(self.says) # (the arrow has gone with the question)
+    self.reload()
 
   # ---- searching
   def find(self, forward):

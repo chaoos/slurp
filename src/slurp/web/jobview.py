@@ -4,7 +4,7 @@ page (web/workers.py); its own countdown to the next automatic reload, as the TU
 
 import time
 
-from . import theme
+from . import pull, theme
 from .. import joblist, jobview
 from ..notes import candidates, linked
 from ..cluster import remote
@@ -98,6 +98,7 @@ class JobView:
       with ui.row().classes("items-center gap-2 w-full slurp-job-bar"):
         self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=lambda: self.load(refresh_job=True)).props("no-caps dense").classes("slurp-reload") \
           .tooltip("the job's state, times, files and progress again")
+        pull.reloads(self.reload_button, lambda: self.load(refresh_job=True), lambda: self.scheduler.running("details"))
         self.actions = ActionsBar(self) # (Cancel job, Restart job, Run array, Array, Shell…, Notes…, Categorize…)
         ui.space()
         self.countdown = ui.button("", icon=theme.icon("reload"), on_click=self.panel.jobs.toggle_auto_refresh).props("flat dense no-caps").classes("slurp-countdown") \

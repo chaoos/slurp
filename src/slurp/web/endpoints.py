@@ -10,7 +10,7 @@ connection window, its SSH settings) is not in the web UI yet: said so."""
 
 import time
 
-from . import theme
+from . import pull, theme
 from .clipboard import copy_button
 from .away import away
 from .. import endpointview as EV, joblist
@@ -73,7 +73,8 @@ class EndpointsView:
     with box, ui.column().classes("w-full gap-1") as self.box:
       with ui.row().classes("items-center gap-2 w-full slurp-bar"):
         ui.button("New endpoint…", icon=theme.icon("new_script"), on_click=busy_click(self.new), color="primary").props("no-caps dense").classes("q-px-sm")
-        ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense outline").classes("q-px-sm").tooltip(EV.TIPS["reload"])
+        reload = ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense outline").classes("q-px-sm").tooltip(EV.TIPS["reload"])
+        pull.reloads(reload, self.reload)
         ui.space()
         self.countdown = ui.button("", icon=theme.icon("reload"), on_click=busy_click(self.toggle_auto_refresh)).props("flat dense no-caps").classes("slurp-countdown") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
@@ -179,7 +180,7 @@ class EndpointsView:
   async def toggle_auto_refresh(self):
     on = not joblist.auto_refresh()
     await self.core.set_auto_refresh(on)
-    toast(f"automatic refreshing {'on: every ' + str(joblist.refresh_seconds()) + ' s' if on else 'off (Reload reloads)'}", timeout=4000)
+    toast(f"automatic refreshing {'on: every ' + str(joblist.refresh_seconds()) + ' s' if on else 'off (reload this view by hand)'}", timeout=4000)
     self.tick()
 
   # ---- what acts on the endpoint chosen (the terminal's questions and messages)

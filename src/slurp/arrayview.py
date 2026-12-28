@@ -118,7 +118,7 @@ def array_info(array_id, rec, overview, cancelled=None, asking=None, failed=Fals
   if asking is not None:
     rows.append(("", [(f"asking Slurm … {asking:.0f} s", "yellow")]))
   elif failed:
-    rows.append(("", [("loading failed (see the message); Reload tries again", "red")]))
+    rows.append(("", [("loading failed (see the message); reload this view to try again", "red")]))
   elif overview:
     rows.append(("", [(f"as of {now:%H:%M:%S}", "dim")]))
   return rows

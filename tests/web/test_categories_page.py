@@ -285,7 +285,7 @@ def test_offline(check, core):
     await settle(core, 0.2)
     check("the cluster cannot be reached: Slurm not asked", not jobs_asks(core), jobs_asks(core))
     check("…the terminal's words, with the web's control", "the cluster cannot be reached: the numbers are of the jobs kept with the job list; "
-          "the others when it is back (Reload)" in info(win), info(win))
+          "the others when it is back (reload this view)" in info(win), info(win))
     check("…the jobs of the job list shown, the old one: cluster not reachable", cell(win, "9001", "name") == "prod-1"
           and cell(win, "8000", "state") == "cluster not reachable", (cell(win, "9001", "name"), cell(win, "8000", "state")))
     await press(core, win, win.reload)

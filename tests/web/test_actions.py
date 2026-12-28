@@ -267,7 +267,7 @@ def test_notes_shown_in_every_view(check, core, no_loads):
       check("unchanged: nothing written", len(changes(core)) == 1, changes(core))
       cluster.categories = None
       emit(mine.actions.notes, "click", {})
-      ok = await until(lambda: user.notify.contains("the notes are read with the job list: load it first (Reload in the job list)"))
+      ok = await until(lambda: user.notify.contains("the notes are read with the job list: load it first (reload the job list)"))
       check("the categories not read yet: says so, with the control (the TUI: the key r)", ok, user.notify.messages)
     finally:
       await other.http_client.aclose()

@@ -168,7 +168,7 @@ def test_diagnostics_and_the_memory_watch(check, core, monkeypatch):
     texts = [h.content for h in user.find(ui.html).elements if "Memory" in h.content]
     check("the diagnostics, read only, measured with the tab's connection (this machine here), on all nodes",
           ok and measured == [(None, "Local")] and texts and "job (its cgroup, as Slurm counts it): 60.0 GiB of 64.0 GiB limit (94%)" in texts[0]
-          and any(t.startswith("job 9001 on all 1 nodes · measured at") and t.endswith("· Again: measure again") for t in labels(user)), (measured, labels(user)))
+          and any(t.startswith("job 9001 on all 1 nodes · measured at") and t.endswith("over one second") for t in labels(user)), (measured, labels(user)))
     check("…what looks wrong stands out; the cluster's text is escaped", texts and 'class="text-red-8 text-weight-bold"' in texts[0]
           and "python train.py &lt;epochs&gt; &amp; more" in texts[0], texts)
     ok = await until(lambda: ("record_memory", 10, "9001") in core.calls and len(w["samples"]) == 3)

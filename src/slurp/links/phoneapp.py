@@ -73,6 +73,9 @@ async function look(tapped) {
   tried = false;
 }
 document.getElementById("again").onclick = () => look(true);
+let from = null; // (pulled down, as slurp's views: web/pull.py)
+addEventListener("touchstart", (e) => { from = e.touches.length === 1 && scrollY <= 1 ? e.touches[0].clientY : null; }, {passive: true});
+addEventListener("touchend", (e) => { if (from !== null && e.changedTouches[0].clientY - from > 110) look(true); from = null; }, {passive: true});
 setInterval(look, 4000, false);
 document.addEventListener("visibilitychange", () => look(false));
 addEventListener("online", () => look(false));

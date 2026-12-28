@@ -146,6 +146,8 @@ export default {
       // (sizes, then the scroll asked for: once the box is shown, a hidden one has no height)
       const box = this.$refs.box;
       this.size();
+      if (this.first === 1) delete box.dataset.above;
+      else box.dataset.above = "yes"; // (a finger that goes down at the top reads on there: it does not load the file anew, web/pull.py)
       if (box.clientHeight > 0 && this.want !== null) {
         const want = this.want;
         this.want = null;

@@ -16,6 +16,7 @@ version may need the helper of the same version).
     - Lists have two lines for each row instead of a row of columns. The buttons of a dialog are always in view. A log or
       a directory's list fills the screen and is all that scrolls. A finger moves no tab: it swipes their row. A path that
       is too long shows its end, which says which one it is.
+    - A view or a dialog that is pulled down loads again, as in any app there; its Reload button is not shown.
     - A terminal has the keys that a phone's keyboard lacks (Esc, Tab, Ctrl, ^C, the arrows), Paste and Copy; a finger
       scrolls it; while the keyboard is there it has all the room that is left. What is typed with an Android keyboard is
       there letter by letter (a word came with the space after it, so `q` alone did not leave `less`; in Firefox some

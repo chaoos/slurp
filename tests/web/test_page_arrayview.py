@@ -255,7 +255,7 @@ def test_cancel_and_reload(check, core, lab):
     made["fail"].append("sacct timed out")
     emit(button("Reload"), "click", {})
     await user.should_see("loading array 9600 failed: sacct timed out")
-    ok = await until(lambda: "loading failed (see the message); Reload tries again" in texts(view.info))
+    ok = await until(lambda: "loading failed (see the message); reload this view to try again" in texts(view.info))
     check("a failed load says so (and why), the tasks of before stay", ok and len(view.groups) == 5)
     made["fail"].clear()
     loads = len(made["loads"])

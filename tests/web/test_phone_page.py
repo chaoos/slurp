@@ -14,10 +14,12 @@ from slurp.web import narrow, theme, viewbox  # noqa: E402
 def test_the_stylesheet(check):
   style = theme.head().split("</style>")[0]
   check("the phone's rules come after all others (they must win)", style.endswith(narrow.css()) and style.count(narrow.css()) == 1)
-  check("one condition for a phone, and its opposite, in the page's style", style.count("@media (max-width: 700px)") == 2
-        and f"@media {narrow.NARROW} {{" in style and f"@media {narrow.WIDE} {{" in style)
+  check("one condition for a phone, one for a finger on it, and their opposites, in the page's style", style.count("@media (max-width: 700px)") == 3
+        and [style.count(f"@media {which} {{") for which in (narrow.NARROW, narrow.WIDE, narrow.FINGER, narrow.NO_FINGER)] == [2, 1, 1, 1])
   check("…the opposite: wide enough and (high enough, wider still, or with a mouse)", narrow.WIDE ==
         "not (((max-width: 700px)) or ((max-height: 500px) and (max-width: 950px) and (hover: none)))", narrow.WIDE)
+  check("…a finger: a phone, and what points on it is coarse", narrow.FINGER ==
+        "(max-width: 700px) and (pointer: coarse), (max-height: 500px) and (max-width: 950px) and (hover: none) and (pointer: coarse)", narrow.FINGER)
   check("the braces of its blocks are closed", narrow.css().count("{") == narrow.css().count("}"))
   asked = re.findall(r'matchMedia\("([^"]*)', theme.head())
   check("each script of the page's head asks for a condition, none for the name it is written by", narrow.NARROW in asked and all(a.startswith("(") for a in asked), asked)

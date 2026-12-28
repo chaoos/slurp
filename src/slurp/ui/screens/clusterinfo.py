@@ -102,7 +102,7 @@ class ClusterInfoScreen(ModalScreen):
     if self.cluster.destination and (c is None or not c.ready):
       self.query_one("#ci-title", Static).update(self.title_text())
       self.query_one("#ci-info", Static).update(Text(f"Not connected to {self.cluster.destination}: Connect in the overview or "
-                                                     "the job list, then Reload.", style="bold yellow"))
+                                                     "the job list, then load this again.", style="bold yellow"))
       return
     self.fetching = True
     self.query_one("#ci-title", Static).update(self.title_text())

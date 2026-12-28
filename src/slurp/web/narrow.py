@@ -5,14 +5,17 @@ sideways (844x390, 932x430: wider than 700px, so low and without a mouse); a nar
 What the views do for it: they give their parts classes. slurp-wide / slurp-narrow: one of two twins of a control, shown
 when wide or on a phone (each with a data-testid of its own; the twin comes after the wide one, or is an entry of a
 menu). slurp-pre: text that keeps its spaces, wrapped on a phone. slurp-wrap: a row that does not wrap when wide. The
-classes of tables, dialogs, views and terminals: at their part of the stylesheet below.
+classes of tables, dialogs, views and terminals: at their part of the stylesheet below. FINGER is a phone with a finger on
+it: there a view is pulled down to load it again (web/pull.py), and its Reload button is not seen. slurp-finger /
+slurp-no-finger: words, or an entry of a menu, for there only, for elsewhere only.
 
 CSS comes after every other rule of the page (theme.head()): it must win over them. Quasar's rules are in cascade
 layers: theme.py says how to win over its !important ones (LAYERED); display: none of its class "hidden" (visible =
 False) is one of them, so no rule here shows what a view hides."""
 
 NARROW = "(max-width: 700px), (max-height: 500px) and (max-width: 950px) and (hover: none)"
-WIDE = "not (" + " or ".join(f"({part})" for part in NARROW.split(", ")) + ")"
+FINGER = ", ".join(f"{part} and (pointer: coarse)" for part in NARROW.split(", ")) # (not a computer's narrow window)
+WIDE, NO_FINGER = ("not (" + " or ".join(f"({part})" for part in which.split(", ")) + ")" for which in (NARROW, FINGER))
 
 # the page, its header, the rows of tabs, what is said
 FRAME = """
@@ -21,8 +24,8 @@ FRAME = """
 .nicegui-content { overflow-wrap: anywhere; padding: 8px 10px; }
 .nicegui-content .q-table__container { min-width: 0; max-width: 100%; }
 .q-table, .q-tab, .q-btn { overflow-wrap: normal; }
-@media (hover: none) { html, body { overscroll-behavior-y: none; } } /* (a finger pulling down at the top would reload the page. Not in a desktop's
-   narrow window: WebKit on Linux does not scroll such a page by the wheel at all) */
+@media (hover: none), (pointer: coarse) { html, body { overscroll-behavior-y: none; } } /* (a finger pulling down at the top would load the whole page
+   anew: slurp loads the view, web/pull.py. Not in a desktop's narrow window: WebKit on Linux does not scroll such a page by the wheel at all) */
 /* the grids of labels and values in one column, a label over its value */
 .nicegui-grid { grid-template-columns: minmax(0, 1fr) !important; }
 .nicegui-grid > .text-weight-bold { margin-top: 6px; }
@@ -408,6 +411,19 @@ PHONES = """
 .slurp-phones .nicegui-row > .nicegui-column { flex: 1 1 0; }
 """
 
+# with a finger (FINGER): what a pull turns to (web/pull.py) is not seen, but there for a screen reader, which cannot pull; the job list's
+# Abort is seen, beside the ?, where it moves nothing as it comes and goes
+FINGERS = """.slurp-no-finger { display: none !important; }
+.q-btn.slurp-pulled:not(.slurp-aborts) { display: inline-flex !important; position: absolute; width: 1px; height: 1px; min-width: 0; min-height: 0;
+  margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.slurp-controls > :is(.slurp-aborts, [data-testid^="help-"]) { order: 1; } /* (Abort comes where nothing was: at the right) */
+@media (max-width: 340px) { .slurp-aborts .block { font-size: 0; } .slurp-aborts .on-left { margin: 0; } }
+.q-dialog__inner > .q-card:has(.slurp-pulls) { min-height: min(240px, var(--q-dialog-viewport-height, 100dvh)); } /* (one with a line in it: a finger has its
+  way in it all the same) */
+.slurp-bar:has(> .slurp-pulled):not(:has(> .slurp-narrow:not(.hidden))) > .slurp-line { flex: 99 1 0; width: auto; min-width: 0; } /* (the ? beside it, not in a
+  line of its own; with Contents there are two) */
+"""
+
 PARTS = [FRAME, PHONES, TABLES, VIEWS, DIALOGS, TERMINALS]
 LAYERED = [FRAME_LAYERED, TABLES_LAYERED, DIALOGS_LAYERED]
 
@@ -415,6 +431,8 @@ def css():
   """The stylesheet of a phone, and what of it a wide page hides or takes as if it were not there"""
   return (f"@media {WIDE} {{ .slurp-narrow {{ display: none !important; }} :is(.slurp-group, .slurp-contents) {{ display: contents; }} }}\n"
           f"@media {NARROW} {{\n.slurp-wide {{ display: none !important; }}\n{''.join(PARTS)}}}\n"
+          f"@media {NO_FINGER} {{ .slurp-finger {{ display: none !important; }} }}\n"
+          f"@media {FINGER} {{\n{FINGERS}}}\n"
           f"@layer theme {{ @media {NARROW} {{{''.join(LAYERED)}}} }}\n")
 
 

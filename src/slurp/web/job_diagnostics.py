@@ -9,7 +9,7 @@ import html
 import time
 from datetime import datetime
 
-from . import theme
+from . import pull, theme
 from .. import diagnostics
 from ..cluster import remote
 from ..cluster.details import MEMORY_EVERY
@@ -18,7 +18,6 @@ from .jobview import SECTION
 from .help import help_button, help_corner
 from .toast import toast
 
-AGAIN = " · Again: measure again" # (the TUI's " · r: again": the button's name instead of its key)
 SPAN_CLASS = {**STYLE_CLASS, "bold underline": "text-weight-bold underline"}
 COLORS = {"cyan": "#00838f", "magenta": "#7b1fa2"} # (the plots' colours: the TUI's, as Quasar's cyan-8 and purple-7)
 UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"]
@@ -81,6 +80,7 @@ class DiagnosticsView:
           ui.label(f"diagnostics {job.jid}" + (f" {node}" if node else "")).classes("font-bold")
           ui.space()
           self.again_button = ui.button("Again", icon=theme.icon("reload"), on_click=self.again).props("no-caps dense flat").tooltip("measure again")
+          pull.reloads(self.again_button, self.again, lambda: self.scheduler.running("diagnostics"))
           help_button("DiagnosticsScreen")
           ui.button("✕", on_click=self.dialog.close).props("flat dense")
         self.status = ui.label(self.said).classes("text-grey-6")
@@ -107,7 +107,7 @@ class DiagnosticsView:
     if error and self.said != diagnostics.NOT_MEASURED: # (what was measured before stays)
       notify(self.section.view, f"no diagnostics: {error}", "negative", 10)
     elif result is not None:
-      self.said = diagnostics.NOT_MEASURED if error else diagnostics.measured_text(self.job.jid, self.node, result, datetime.now(), AGAIN)
+      self.said = diagnostics.NOT_MEASURED if error else diagnostics.measured_text(self.job.jid, self.node, result, datetime.now(), "")
       self.text.content = spans_html(diagnostics.diagnostics_parts(result))
     if result is not None:
       self.section.diagnosed(self.node, result)

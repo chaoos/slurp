@@ -160,9 +160,16 @@ changes to the web UI, by hand, on an iPhone (Safari) and on an Android phone (C
    signed in.
 8. Scroll the job list fast, in both directions; open one of a job's files and go back by the subtabs (the phone's own back
    leaves slurp). Read a long file upwards; select some of its text, scroll, copy it. Download a file.
-9. With VoiceOver (iPhone) or TalkBack (Android): a row of the job list is read with its name and its state, a button
-   with what it does. With the phone's own text size set larger: nothing is cut off or covered. On a tablet with a
-   keyboard, if there is one: it types into a shell, and the key bar stays under it.
+9. Pull a view down: the job list, a log at its top and at the buttons over it, a script at its buttons while you edit it,
+   Health. The arrow comes out under the header, for Health from the upper edge of its window, and the view loads again;
+   the page itself does not (its other subtabs are still there), neither in the browser nor in the window of an icon on
+   the home screen. A finger that scrolls back to the top reloads nothing, nor does one that moves the end of a selection
+   down (hold a word of a job's view, then drag the lower handle), one on a page that is zoomed in, or one in the text of
+   a script that you edit. After the keyboard was there (type in the filter field, close it) a pull still works (with
+   iOS 26.0 perhaps only the second one).
+10. With VoiceOver (iPhone) or TalkBack (Android): a row of the job list is read with its name and its state, a button
+    with what it does. With the phone's own text size set larger: nothing is cut off or covered. On a tablet with a
+    keyboard, if there is one: it types into a shell, and the key bar stays under it.
 
 With **Open on a phone…** (it changes this machine's `tailscale serve`; it needs `sudo tailscale set --operator=$USER`
 once, and HTTPS certificates switched on in the tailnet's admin console):

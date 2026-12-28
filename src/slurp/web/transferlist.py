@@ -8,7 +8,7 @@ subtab."""
 
 import time
 
-from . import theme
+from . import pull, theme
 from .. import joblist, transferlist as TL, transferview as TV
 from .away import away
 from .joblist import HEADER_CELL, PARTS_CELL, icon_parts
@@ -58,8 +58,9 @@ class TransferList:
       with ui.row().classes("items-center gap-2 w-full slurp-bar"):
         ui.button("New transfer", icon=theme.icon("new_script"), on_click=busy_click(self.new_transfer), color="primary").props("no-caps dense").classes("q-px-sm") \
           .tooltip("set up a transfer")
-        ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense outline").classes("q-px-sm") \
+        reload = ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense outline").classes("q-px-sm") \
           .tooltip("ask again now: the runs on the clusters and at Globus, the endpoints")
+        pull.reloads(reload, self.reload)
         self.summary = ui.label("").classes("text-grey-7").props('data-testid="transfers-summary"')
         ui.space()
         self.countdown = ui.button("", icon=theme.icon("reload"), on_click=busy_click(self.toggle_auto_refresh)).props("flat dense no-caps").classes("slurp-countdown") \
@@ -201,7 +202,7 @@ class TransferList:
   async def toggle_auto_refresh(self):
     on = not joblist.auto_refresh()
     await self.core.set_auto_refresh(on)
-    toast(f"automatic refreshing {'on: every ' + str(joblist.refresh_seconds()) + ' s' if on else 'off (Reload reloads)'}", timeout=4000)
+    toast(f"automatic refreshing {'on: every ' + str(joblist.refresh_seconds()) + ' s' if on else 'off (reload this view by hand)'}", timeout=4000)
     self.tick()
 
   async def new_transfer(self):

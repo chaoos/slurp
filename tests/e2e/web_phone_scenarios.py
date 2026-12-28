@@ -55,8 +55,8 @@ LOOK = r"""(o) => {
   const style = (e) => { if (!styles.has(e)) styles.set(e, getComputedStyle(e)); return styles.get(e); };
   const rect = (e) => e.getBoundingClientRect();
   const shown = (e) => {
-    const r = rect(e);
-    return r.width > 0 && r.height > 0 && e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
+    const r = rect(e), pulled = e.closest(".slurp-pulled"); // (a Reload is there for a screen reader only: slurp/web/pull.py)
+    return r.width > 0 && r.height > 0 && e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}) && !(pulled && style(pulled).clipPath !== "none");
   };
   const all = (root, which) => [...root.querySelectorAll(which)].filter(shown);
   const what = (e) => { // its words, its classes, its test id or the one it is in

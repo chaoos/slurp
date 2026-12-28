@@ -13,7 +13,7 @@ text in the pager (the terminal's file window), as the terminal."""
 import asyncio
 import os
 
-from . import theme
+from . import pull, theme
 from .. import h5view as HV
 from . import files, panes
 from .help import help_button
@@ -83,6 +83,7 @@ class H5View:
           ui.space()
           self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense flat") \
             .tooltip("open the file again (e.g. while a job writes it)")
+          pull.reloads(self.reload_button, self.reload, lambda: self.opening)
           help_button("H5Screen")
         with self.panes.row() as self.body:
           self.tree_box = ui.column().classes(f"shrink-0 gap-0 {panes.LIST}") \

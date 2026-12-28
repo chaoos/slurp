@@ -222,8 +222,8 @@ def test_the_controls_fold(tables, check):
   fold = page.get_by_test_id("jobs-fold")
   folded = lambda: [page.get_by_text(words, exact=True).filter(visible=True).count() for words in ("finished since", "group arrays", "Only problems")]
   coloured = lambda: "text-primary" in (fold.get_attribute("class") or "")
-  check("over the list: Reload, the countdown, the filter; what says which jobs are listed is folded", folded() == [0, 0, 0]
-        and page.get_by_role("button", name="Reload").filter(visible=True).count() == 1 and fold.is_visible())
+  check("over the list: the countdown, the filter; what says which jobs are listed is folded", folded() == [0, 0, 0]
+        and page.locator(".slurp-controls .slurp-countdown").is_visible() and fold.is_visible())
   check("…the button says what it is and that it is closed, uncoloured: all as usual", (fold.get_attribute("aria-label"), fold.get_attribute("aria-expanded"), coloured())
         == ("which jobs are listed", "false", False), (fold.get_attribute("aria-label"), fold.get_attribute("aria-expanded"), coloured()))
   high = lambda: page.evaluate("%s.getBoundingClientRect().top + window.scrollY" % TABLE) # (in the page: Playwright scrolls it when it taps again)

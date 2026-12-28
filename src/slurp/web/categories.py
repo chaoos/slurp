@@ -14,7 +14,7 @@ said of a category's jobs (known, asked), the category chosen, the row chosen an
 import time
 from types import SimpleNamespace
 
-from . import theme
+from . import pull, theme
 from .. import categoryview as CV
 from .joblist import parts, state_part
 from .help import help_button, help_corner
@@ -154,6 +154,7 @@ class CategoriesView:
           with ui.row().classes("items-center gap-2"):
             self.reload = ui.button(CV.BUTTONS["reload"][0], icon=theme.icon("reload"), on_click=busy_click(self.reload_pressed), color="primary") \
               .props("no-caps dense").tooltip(CV.tip("reload", web=True))
+            pull.reloads(self.reload, self.reload_pressed, lambda: self.fetching)
             self.in_list = ui.button(CV.BUTTONS["list"][0], on_click=self.in_list_pressed).props(flat).tooltip(CV.tip("list", web=True))
             self.categorize = ui.button(CV.categorize_label(0), on_click=busy_click(self.categorize_pressed)).props(flat) \
               .tooltip(CV.tip("categorize", web=True))

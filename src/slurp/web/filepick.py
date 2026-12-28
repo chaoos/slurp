@@ -5,7 +5,7 @@ tail) says of it), Choose and Cancel. Listed and read with the tab's connection,
 
 import os
 
-from . import theme
+from . import pull, theme
 from .. import files
 from ..cluster import listing as lister, remote
 from .joblist import STYLE_CLASS
@@ -45,7 +45,8 @@ class FilePicker:
         self.path_field = ui.input(value=self.path).props("dense").classes("col-grow slurp-path") \
           .tooltip("a directory or a file: Enter goes there (~: your home)")
         self.path_field.on("keydown.enter", self.path_submitted)
-        ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat aria-label=Reload").classes("slurp-icon").tooltip(RELOAD_TIP)
+        reload = ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat aria-label=Reload").classes("slurp-icon").tooltip(RELOAD_TIP)
+        pull.reloads(reload, self.reload, lambda: self.scheduler.running("fp-list"))
       self.filter = ui.input(placeholder="filter the files: a part of the name, or a pattern: run_123*.log, step_??.out, *.[oe]*",
                              on_change=lambda: self.populate()).props("dense clearable").classes("w-full")
       self.table = ui.table(columns=[{"name": k, "label": label, "field": k, "align": "left"}

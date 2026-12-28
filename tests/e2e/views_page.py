@@ -1,7 +1,7 @@
 """The web UI over the fake core of its unit tests (tests/web/nicekit.py), in a process of its own, for the browser tests
-of its views (test_web_views.py): what they look like and do in a browser needs no cluster. On the tab Local: the jobs
-7001 (running, with files) and 7002 (failed), the array 9600, a directory with a log, a script, Markdown files and an
-HDF5 file; on daint a long tree of categories; a transfer "long run".
+of its views (test_web_views.py, test_web_pull.py): what they look like and do in a browser needs no cluster. On the tab Local: the jobs
+7001 (running, with files) and 7002 (failed), the array 9600, a directory with a log, a script, Markdown files, an
+HDF5 file and a core dump; on daint a long tree of categories; a transfer "long run".
 
 python views_page.py PORT DIR: serves http://127.0.0.1:PORT/. A line on its stdin is a view to open in the page opened
 last ("job 7001", "file notes.md", "guides"; VIEWS), its answer on stdout a line too ("ok", or what went wrong)."""
@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 from datetime import datetime
+from types import SimpleNamespace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(HERE, "..", "web"), os.path.join(HERE, "..")]
@@ -54,6 +55,8 @@ def make_files(folder):
     write(f"file{k:02}.dat", "x" * k * 100)
   for name in ("data.h5", "old.h5"):
     h5_file(os.path.join(work, name))
+  with open(os.path.join(work, "core.4242"), "wb") as f:
+    f.write(b"\x7fELF\2\1".ljust(16, b"\0") + (4).to_bytes(2, "little") + bytes(4078)) # (little endian, ET_CORE)
   for name in ("scontrol", "sacct", "squeue", "sinfo", "sstat", "sbatch", "srun", "sacctmgr"):
     with open(os.path.join(tools, name), "w") as f:
       f.write(SCONTROL if name == "scontrol" else "#!/bin/sh\nexit 1\n")
@@ -81,6 +84,14 @@ def fake_core(work):
   from slurp.cluster import details, jobs
   from slurp.cluster.details import Entry
   core = FakeCore(TABS)
+  core.answers = threading.Event() # (a job's details and its diagnostics have their answer once it is set: "held")
+  core.answers.set()
+  core.fails = False # ("fails": its diagnostics do)
+  async def set_auto_refresh(on): # (as slurp's own: ui/webui.py)
+    from slurp.config import update_config
+    core.calls.append(("set_auto_refresh", on))
+    update_config(auto_refresh=on)
+  core.set_auto_refresh = set_auto_refresh
   local, daint, jureca = with_categories(core)
   daint.connection = test_connwindow.connection()
   for k in range(14):
@@ -89,12 +100,17 @@ def fake_core(work):
   tasks = {t: test_page_arrayview.task(t, now) for t in range(1, 151)}
   lab = test_page_arrayview.lab_tab(tasks)
   local.jobs, local.loaded, local.updated, local.categories = lab.jobs, True, now, lab.categories
-  arrayview.array_overview = lambda array_id: {"tasks": tasks, "limit": 30}
+  def array_overview(array_id):
+    core.calls.append(("array_overview", array_id))
+    return {"tasks": tasks, "limit": 30}
+  arrayview.array_overview = array_overview
   log, script = os.path.join(work, LOG), os.path.join(work, SCRIPT)
   running = test_diagnostics.a_job("7001", workdir=work, stdout=log)
   running.rec["JobName"], running.command = "train_the_large_model", "srun ./train --input data.h5 --epochs 100 --learning-rate 0.0003"
   local.jobs["7001"], local.jobs["7002"] = running, test_diagnostics.a_job("7002", "FAILED", workdir=work)
   def load_details(job):
+    core.calls.append(("load_details", job.jid))
+    core.answers.wait(30) # (in a worker)
     files = [Entry("stdout", log, path=log, exists=True, note="271.1 KiB, 3 min ago"), Entry("stderr", "goes to the stdout file"),
              Entry("script", script, path=script, exists=True, note="300 Bytes"),
              *[Entry("file", os.path.join(work, f"file{k:02}.dat"), path=os.path.join(work, f"file{k:02}.dat"), exists=True, note="1 KiB") for k in range(12)],
@@ -103,6 +119,14 @@ def fake_core(work):
   details.load_details = load_details
   watch = details.memory_watch("7001", running, tab="Local")
   watch["samples"][:] = [(time.time() - 60 * (30 - k), (2 + k % 5) * 2 ** 30, None, (3 + k % 3) * 2 ** 30, None) for k in range(30)]
+  def runtime_diagnostics(job, node=None):
+    core.calls.append(("runtime_diagnostics", job.jid))
+    core.answers.wait(30)
+    if core.fails:
+      raise RuntimeError("the node does not answer")
+    nodes = details.parse_memory_probe(test_diagnostics.PROBE)
+    return {"nodes": nodes, "memory": details.memory_summary(job, nodes, {}), "node": node, "time": time.time()}
+  details.runtime_diagnostics = runtime_diagnostics
   placement.probe = lambda job: placement.analyse({k: placement_lines(f"nid00{k + 1}") for k in range(2)})
   h5kit.Reader(core)
   opens = core.h5_open
@@ -111,6 +135,11 @@ def fake_core(work):
       return await opens(uid, path, *a, **k)
     return {"fallback": "HDF5 \"old.h5\" {\n" + "".join(f"   DATASET \"d{n}\"\n" for n in range(100)) + "}\n", "note": h5kit.HV.FALLBACK_NOTE, "command": ["true"]}
   core.h5_open = h5_open
+  reload = core.transfers_reload
+  async def transfers_reload(*tids):
+    core.calls.append(("transfers_reload", *tids))
+    return await reload(*tids)
+  core.transfers_reload = transfers_reload
   transfer = core.transfer("long run", daint, local, paths=["/data/run/with/a/long/path/of/many/parts", "/data/*.log"],
     runs=[{"number": 1, "started": time.time() - 900, "ended": time.time() - 835, "result": "done", "bytes": 10 * 2 ** 30, "files": 9}],
     progress={"bytes": 3 * 2 ** 30, "total": 10 * 2 ** 30, "files": 4, "files_total": 9, "history": [[time.time() - 60 + 2 * k, k * k * 2 ** 20] for k in range(20)]},
@@ -134,12 +163,38 @@ def connection(view, words):
   view.links.refresh()
 
 def job_list(view, state):
-  """The job list of the tab Local while it loads ("loading"), once the list is there and the jobs' files are read ("files"), as it is
-  else ("")"""
+  """The job list of the tab Local while it loads ("loading"; "loading, waiting": for its connection), once the list is there and the
+  jobs' files are read ("files"), without Slurm ("no Slurm"), as it is else ("")"""
   local = view.core.cluster(10)
-  local.loader, local.listed = object() if state else None, state == "files"
+  local.loader, local.listed, local.no_slurm = object() if state.startswith(("loading", "files")) else None, state == "files", state == "no Slurm"
+  local.connection = SimpleNamespace(ready=False, state="connecting", error="") if state.endswith("waiting") else None
   local.load_started = time.monotonic()
   view.core.server.push(10, "jobs", None)
+
+def overview(view, uid):
+  """The load of a tab's overview has its answer (the fake core's runs until then)"""
+  view.core.overview_done(int(uid), None)
+
+def held(view, on):
+  """A job's details and its diagnostics have no answer from the cluster ("held"), until it gives them ("held no")"""
+  if on == "no":
+    view.core.answers.set()
+  else:
+    view.core.answers.clear()
+
+def fails(view, on):
+  """A job's diagnostics fail ("fails"), or no longer ("fails no")"""
+  view.core.fails = on != "no"
+
+def runs(view, tid):
+  """The runs of a transfer, in its subtab"""
+  view.show_transfers(tid).views[f"transfer {tid}"][2].show_mode("runs")
+
+def asked(view, work):
+  """What slurp's app was asked since the last time: its names, one a line, in the file "asked" beside the job's directory"""
+  calls, view.core.calls[:] = list(view.core.calls), []
+  with open(os.path.join(os.path.dirname(work), "asked"), "w") as f:
+    f.write("\n".join(str(call[0]) for call in calls))
 
 def views(work, transfers):
   """name -> what opens it: fn(view, the rest of the line)"""
@@ -154,7 +209,9 @@ def views(work, transfers):
           "catalogue": lambda view, rule: catalogue.open_catalogue(local(view), *[rule] * bool(rule)),
           "categories": lambda view, path: categories.open_categories(view.show_cluster(11), path), "daint": lambda view, _: view.show_cluster(11),
           "transfers": lambda view, name: view.show_transfers(name or "list"), "transfer": lambda view, name: view.show_transfers(transfers[name]),
-          "wizard": lambda view, _: wizard(view), "connection": connection, "list": job_list}
+          "wizard": lambda view, _: wizard(view), "connection": connection, "list": job_list, "overview": overview, "held": held, "fails": fails,
+          "runs": lambda view, _: runs(view, transfers[""]),
+          "asked": lambda view, _: asked(view, work)}
 
 
 async def serve(core, port):

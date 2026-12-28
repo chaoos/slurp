@@ -9,7 +9,7 @@ and searched with the tab's connection (never remote.CURRENT, the TUI's tab), on
 import os
 import time
 
-from . import theme, viewbox
+from . import pull, theme, viewbox
 from .. import files
 from ..cluster import listing as lister, remote
 from ..resources.icons import file_kind
@@ -117,7 +117,7 @@ class DirView:
         help_button("DirScreen")
       with ui.row().classes("items-center w-full gap-3 slurp-bar"): # (two groups: each a line on a phone)
         with ui.element("div").classes("slurp-group"):
-          ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense")
+          pull.reloads(ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense"), self.reload, lambda: self.scanning)
           self.follow_box = ui.checkbox("Follow", on_change=self.follow_changed).props("dense") \
             .tooltip("list it again every 2 s, while it is shown")
           self.hidden_box = ui.checkbox("Hidden files", value=True, on_change=self.hidden_changed).props("dense")

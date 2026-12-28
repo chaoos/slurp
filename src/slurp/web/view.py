@@ -4,7 +4,7 @@ subtabs this browser opened on it. First in the header, always: the Transfers ta
 The tabs themselves, their connections and logins, and the transfers are the app's, shared by every view."""
 import re
 
-from . import away, tabmove, theme, viewbox
+from . import away, pull, tabmove, theme, viewbox
 from .toast import toast
 
 TRANSFERS = "transfers" # (the name of the Transfers tab in the header; a cluster tab's: its id)
@@ -460,6 +460,7 @@ class BrowserView:
         ui.tooltip("the connection of the tab shown: a click opens its window")
       self.status_page = ui.link("", "#", new_tab=True).classes("text-sm text-primary slurp-status") # (its site's, while the login fails)
       self.status_page.visible = False
+    pull.without_button(lambda: None).classes(pull.PAGE) # (what has nothing to load again: an answer of slurp's)
     self.area = ui.column().classes("w-full")
     with self.area: # (the TUI's words)
       with ui.column().classes("w-full items-center q-pa-xl gap-3 text-center").props('data-testid="no-tabs"') as self.no_tabs: # (an empty state)

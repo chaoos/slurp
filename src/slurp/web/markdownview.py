@@ -11,7 +11,7 @@ import os
 import re
 from urllib.parse import unquote
 
-from . import theme
+from . import pull, theme
 from ..cluster import remote
 from ..state import TAIL_BYTES
 from . import files, panes
@@ -59,7 +59,8 @@ class MarkdownView:
           ui.label(path).classes("text-weight-bold slurp-line").style("word-break: break-all")
           self.panes.contents()
           ui.space()
-          ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat").tooltip("read the file again")
+          reload = ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat").tooltip("read the file again")
+          pull.reloads(reload, self.reload, lambda: self.scheduler.running("reload"))
           help_button("MarkdownScreen")
         with ui.row().classes("items-center gap-2") as self.note_row:
           self.spin = ui.spinner(size="1em")

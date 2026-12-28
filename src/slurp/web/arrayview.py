@@ -9,7 +9,7 @@ import time
 
 from . import joblist as joblist_web
 from .clipboard import copy_button
-from . import theme
+from . import pull, theme
 from .away import away
 from .help import help_button
 from .. import arrayview, joblist
@@ -79,7 +79,7 @@ class ArrayView:
         ui.space()
         with ui.column().classes("gap-1 items-stretch slurp-array-buttons"):
           with ui.row().classes("gap-1 no-wrap slurp-loose"):
-            ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense").classes("col-grow")
+            pull.reloads(ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense").classes("col-grow"), self.reload, lambda: self.fetching)
             self.countdown = ui.button("", icon=theme.icon("reload"), on_click=self.panel.jobs.toggle_auto_refresh).props("flat dense no-caps").classes("slurp-countdown") \
               .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
             help_button("ArrayScreen") # (its help: helptexts_web, the web's wording of the terminal's)

@@ -14,7 +14,7 @@ from functools import lru_cache
 
 from ..checks import engine as checks
 from ..state import log
-from . import panes
+from . import panes, pull
 from .guides import LINK, keyless, own_links, target
 from .help import help_button
 from .viewbox import FILL
@@ -72,6 +72,7 @@ class CatalogueView:
     self.panes = panes.Panes() # (a phone shows the contents first, then what one taps)
     with box:
       with ui.column().classes(f"w-full gap-1 {FILL}") as self.box:
+        pull.without_button(lambda: self.load(again=True), lambda: not self.first.done())
         with ui.row().classes("items-center gap-2 w-full no-wrap slurp-bar"):
           self.panes.contents()
           self.title = ui.label(self.title_text()).classes("text-weight-bold")
@@ -87,13 +88,14 @@ class CatalogueView:
           self.toc = ui.column().classes(f"gap-0 shrink-0 {panes.LIST}").style("width: 18rem; max-height: 75dvh; overflow: auto")
           self.doc = ui.column().classes(f"grow min-w-0 gap-0 no-wrap {panes.DOC}").style("max-height: 75dvh; overflow: auto")
           self.doc.on("click", self.clicked, js_handler=LINK)
-    background_tasks.create(self.load(), name="rule catalogue", context=panel.view.client)
+    self.first = background_tasks.create(self.load(), name="rule catalogue", context=panel.view.client)
 
   def title_text(self):
     return TITLE + (f" › {self.rule_id}" if self.rule_id else "")
 
-  async def load(self):
-    """At once without the facts of the tab, then with them (asked once, when the app keeps none)"""
+  async def load(self, again=False):
+    """At once without the facts of the tab, then with them (asked once, when the app keeps none); again: pulled down
+    (web/pull.py), with the facts as they are known now"""
     draw = asyncio.create_task(self.draw())
     try:
       answer = await self.panel.view.core.tab_facts(self.panel.uid)
@@ -104,7 +106,7 @@ class CatalogueView:
     if answer is None or answer["facts"] is None or self.box.is_deleted:
       return
     self.facts, self.where = answer["facts"], answer["where"]
-    self.anchor = self.anchor or self.rule_id # (drawn anew: at the rule again, as the terminal's)
+    self.anchor = self.anchor or ("" if again else self.rule_id) # (drawn anew: at the rule again, as the terminal's)
     await self.draw()
 
   async def draw(self):

@@ -10,7 +10,7 @@ import urllib.request
 
 import ui_scenarios as uis
 from ui_scenarios import check, until
-from browserkit import PHONE, BrowserThread, HolderThread, TlsEdge, tunnel
+from browserkit import PHONE, PULL, BrowserThread, HolderThread, TlsEdge, tunnel
 from slurp.config import update_config
 from slurp.links.share import Link
 from slurp.ui.screens.dialogs import ConfirmScreen
@@ -90,6 +90,16 @@ async def _button_or_entry(browser, page, name, menu, entry):
       return
     await dots.click()
     await page.get_by_test_id(entry).filter(visible=True).click()
+  await browser.run(act)
+
+async def reload_view(browser, page):
+  """Reload of the view shown: its button; at a phone's size the view is pulled down from its top"""
+  async def act():
+    if PHONE:
+      await page.evaluate("window.scrollTo(0, 0)")
+      await page.evaluate(PULL, {})
+    else:
+      await page.get_by_role("button", name="Reload").filter(visible=True).first.click()
   await browser.run(act)
 
 async def to_contents(browser, page):

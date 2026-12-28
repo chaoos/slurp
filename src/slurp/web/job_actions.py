@@ -464,7 +464,7 @@ class ActionsBar:
     if cluster is None or job is None:
       return
     if cluster.categories is None:
-      tell("the notes are read with the job list: load it first (Reload in the job list)", "warning", cluster.name)
+      tell("the notes are read with the job list: load it first (reload the job list)", "warning", cluster.name)
       return
     text = await notes_dialog(job.jid, cluster.categories.job_notes_of(job.jid))
     if text is None or cluster.categories is None or text.strip() == cluster.categories.job_notes_of(job.jid):

@@ -32,7 +32,7 @@ def test_reading(check, tmp_path):
   check("a markdown string", H.markdown_value(f, "/notes.md") == "# Hello")
   check("listings to a path", set(H.listings_of(f, H.groups_to("/data/big"))) == {"/", "/data"})
   check("values shortened", len(H.h5_value("x" * 1000)) == 300)
-  check("the status line: the terminal's key, the web's button", "r: reload" in H.status_text(path, 10) and "Reload (e.g." in H.status_text(path, 10, web=True))
+  check("the status line: the terminal's key, the web's words", "r: reload" in H.status_text(path, 10) and "reload it (e.g." in H.status_text(path, 10, web=True))
   f.close()
 
 

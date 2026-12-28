@@ -13,6 +13,7 @@ pytest.importorskip("playwright")
 
 from browserkit import low_screen, phone_options, push  # noqa: E402
 from linkkit import free_port  # noqa: E402
+from pullkit import LOADED, Pulls  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHEETS = ("about", "close tab", "connection", "copy", "destination", "directory", "drive", "file", "help", "helper", "interactive job", "links", "new script", "notes",
@@ -23,7 +24,7 @@ SIZES = {"upright": (390, 844), "bars": (390, 664), "small": (320, 568), "sidewa
 SHEET = """() => {
   const card = [...document.querySelectorAll(".q-dialog__inner > .q-card")].pop(), box = card.getBoundingClientRect();
   const row = card.querySelector(":scope > .slurp-dialog-buttons");
-  const seen = [...row.querySelectorAll("button")].filter(b => b.offsetParent !== null).map(b => [b, b.getBoundingClientRect()]);
+  const seen = [...row.querySelectorAll("button")].filter(b => b.offsetParent !== null && getComputedStyle(b).clipPath === "none").map(b => [b, b.getBoundingClientRect()]);
   const lost = seen.filter(([b, r]) => r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight + 1
     || !(b.matches(":disabled") || b.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)))).map(([b]) => b.innerText);
   const middle = card.querySelector(":scope > .slurp-dialog-body"), inside = document.createRange();
@@ -347,3 +348,27 @@ def test_a_tooltip_goes_with_the_finger(dialogs, check):
   up.hover()
   page.wait_for_timeout(400)
   check("the mouse on it: its tooltip", shown() == ["the folder above"], shown())
+
+
+@pytest.mark.parametrize("name", ["quota", "file", "sources", "destination"])
+def test_a_dialog_loads_again(dialogs, check, name):
+  page = dialogs.page()
+  p = Pulls(dialogs, page)
+  card = dialogs.open(name)
+  check(f"{name}: no button for it in sight", not p.in_sight(), p.in_sight())
+  check("…pulled down: loaded again", p.pull(y=card.bounding_box()["y"] + 25) == LOADED)
+  rows = card.locator(".q-table__middle")
+  if rows.count():
+    rows.evaluate("e => { e.scrollTop = 400; }")
+    page.wait_for_timeout(300)
+    check("…its list that is scrolled goes back to its top", not p.pull(over=rows) and not p.told())
+  dialogs.close()
+
+
+def test_other_dialogs_take_no_pull(dialogs, check):
+  page = dialogs.page()
+  p = Pulls(dialogs, page)
+  for name in ("about", "options", "notes", "help", "links"):
+    card = dialogs.open(name)
+    check(f"{name}: nothing to load again, and not the view under it", not p.pull(y=card.bounding_box()["y"] + 25) and not p.told())
+    dialogs.close()

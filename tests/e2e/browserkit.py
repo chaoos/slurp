@@ -75,6 +75,40 @@ def push(page, name, e, up):
     page.mouse.wheel(0, up)
   page.wait_for_timeout(500) # (it glides)
 
+# a finger from the middle of the screen, or (x, y), that rests there for so many ms, none, goes by so many px, 200 down, and is lifted, or ends as said
+# (anew: what is under it is drawn anew meanwhile): a view that is pulled down loads again (slurp/web/pull.py). page.evaluate(PULL, {…}) of either API, in
+# every browser: its events are the page's own making
+PULL = """async (how) => {
+  const {x, y, by, ends, fingers, rest, anew} = {x: innerWidth / 2, y: innerHeight / 2, by: [0, 200], ends: "touchend", fingers: 1, rest: 0, ...how};
+  const on = document.elementFromPoint(x, y);
+  const say = (type, part) => {
+    const at = [...Array(fingers).keys()].map((n) => ({identifier: n, target: on, clientX: x + 40 * n + by[0] * part, clientY: y + by[1] * part}));
+    on.dispatchEvent(Object.assign(new Event(type, {bubbles: true, cancelable: true}), {touches: type === ends ? [] : at, targetTouches: type === ends ? [] : at, changedTouches: at}));
+  };
+  say("touchstart", 0);
+  if (rest) await new Promise((done) => setTimeout(done, rest));
+  for (let k = 1; k <= 10; k++) {
+    say("touchmove", k / 10);
+    await new Promise((done) => setTimeout(done, 10));
+    if (anew && k === 3) on.replaceWith(on.cloneNode(true)); // (its events go on, but no longer to the page)
+  }
+  say(ends, 1);
+}"""
+
+def finger(page, name, x, y, by=(0, 200), ends="touchend"):
+  """The same with Chromium's own touches, which also scroll what lets them (sync API); in the other browsers PULL"""
+  if name != "chromium":
+    page.evaluate(PULL, {"x": x, "y": y, "by": by, "ends": ends})
+    return
+  cdp = page.context.new_cdp_session(page)
+  touch = lambda kind, *at: cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": x + by[0] * part, "y": y + by[1] * part} for part in at]})
+  touch("touchStart", 0)
+  for k in range(1, 11):
+    touch("touchMove", k / 10)
+    page.wait_for_timeout(10)
+  touch("touchEnd" if ends == "touchend" else "touchCancel")
+  cdp.detach()
+
 # a tap that opens a tooltip empties the selection (Quasar), and a browser that is driven is given the focus again with each
 # touch: it then shows the caret of the field in focus, i.e. scrolls to it. If that one is out of sight, the page moved between
 # the finger's down and up, and the tap was of nothing (no phone does that): the caret of a field in focus stays

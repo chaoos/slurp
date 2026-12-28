@@ -6,7 +6,7 @@ directory, or a file: its directory, the file chosen), Reload lists the director
 whose name matches (directories stay, to go on); a click on a file chooses it and Choose takes it: the identity files'
 field with it (core.ssh_browse_chosen)."""
 
-from . import theme
+from . import pull, theme
 from .. import files, sshform as SF
 from .help import help_corner
 
@@ -56,7 +56,8 @@ class Browse:
         self.up_button = ui.button("↑ Up", on_click=self.up).props("no-caps dense flat").tooltip(UP_TIP)
         self.path = ui.input(value="").props('dense data-testid="ssh-browse-path"').classes("col-grow slurp-path").tooltip(PATH_TIP)
         self.path.on("keydown.enter", self.path_submitted)
-        ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat aria-label=Reload").classes("slurp-icon").tooltip(RELOAD_TIP)
+        reload = ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat aria-label=Reload").classes("slurp-icon").tooltip(RELOAD_TIP)
+        pull.reloads(reload, self.reload, lambda: self.busy)
       self.filter = ui.input(placeholder=FILTER, on_change=lambda: self.populate()).props('dense clearable data-testid="ssh-browse-filter"').classes("w-full")
       self.table = ui.table(columns=[{"name": "shown", "label": "Name", "field": "shown", "align": "left"}], rows=[], row_key="name",
                             pagination={"rowsPerPage": 0}) \

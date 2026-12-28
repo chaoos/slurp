@@ -103,7 +103,7 @@ def test_the_overview_first_and_its_lines(check, core, monkeypatch, caplog):
           core.overview_loads)
     core.overview_done(11, None)
     ok = await until(core, lambda: "did not answer" in line(ov, "health"), 2)
-    check("…no answer: said, with the web's words", ok and line(ov, "health") == "the cluster did not answer (Reload asks again)", line(ov, "health"))
+    check("…no answer: said, with the web's words", ok and line(ov, "health") == "the cluster did not answer (reload this view to ask again)", line(ov, "health"))
     core.overview_done(11, {**info(), "failed": True, "errors": ["sinfo: Unable to contact slurm controller"]})
     ok = await until(core, lambda: "Slurm did not answer" in line(ov, "health"), 2)
     check("…Slurm's error said", ok, line(ov, "health"))

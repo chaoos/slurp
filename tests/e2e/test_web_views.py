@@ -11,7 +11,7 @@ import pytest
 pytest.importorskip("nicegui")
 pytest.importorskip("playwright")
 
-from browserkit import low_screen, phone_options, push  # noqa: E402
+from browserkit import PULL, low_screen, phone_options, push  # noqa: E402
 from linkkit import free_port  # noqa: E402
 from views_page import DEEP, LINES, LOG, SCRIPT  # noqa: E402
 
@@ -371,30 +371,17 @@ def test_the_header_says_how_the_connection_is(views, check):
     check("wide: the terminal's words, in one line", got == line, got)
 
 
-def test_the_job_list_stands_still(views, check):
-  """While it loads on a phone: what it says of the load moves no row under a finger"""
-  page = views.page()
-  views.open("jobs")
-  row = page.locator(".q-table tbody tr").filter(visible=True).nth(1)
-  top = lambda: round(row.bounding_box()["y"])
-  before = top()
-  for state, words in (("loading", "loading jobs"), ("files", "reading the files of the jobs")):
-    views.open(f"list {state}")
-    page.get_by_text(re.compile(f"^{words}")).filter(visible=True).wait_for()
-    check(f"it says \"{words} …\", nothing moved", top() == before, (before, top()))
-  views.open("list")
-
-
 def test_a_job_on_a_phone(views, check):
   page = views.page()
   views.open("job 7001")
   box = lambda text, **kw: page.get_by_text(text, **kw).filter(visible=True).first.evaluate(BOX)
   page.get_by_text("file00.dat").filter(visible=True).first.wait_for()
   check("nothing is wider than the screen", fits(page))
-  page.get_by_role("button", name="Reload", exact=False).filter(visible=True).first.click()
-  middles = sorted((t + b) / 2 for _, t, _, b in page.locator(".slurp-job-bar .q-btn").filter(visible=True).evaluate_all(f"all => all.map({BOX})"))
+  page.evaluate(PULL, {})
+  buttons = page.locator(".slurp-job-bar .q-btn:not(.slurp-pulled)").filter(visible=True) # (its Reload is out of sight)
+  middles = sorted((t + b) / 2 for _, t, _, b in buttons.evaluate_all(f"all => all.map({BOX})"))
   lines = 1 + sum(b - a > 15 for a, b in zip(middles, middles[1:]))
-  check("what can be done with it is in two lines, also while it loads again", lines == 2, (lines, middles, page.locator(".slurp-job-bar .q-btn").filter(visible=True).all_inner_texts()))
+  check("what can be done with it is in two lines, also while it loads again", lines == 2, (lines, middles, buttons.all_inner_texts()))
   label, value = box("WorkDir", exact=True), box("sbatch job1.sh")
   check("a label is beside its value", box("Submitted with", exact=True)[1] == value[1] and value[0] > label[0] + 90, (label, value))
   kind, note, path = box("script", exact=True), box("300 Bytes"), page.locator(".slurp-file-path", has_text="submit_the").evaluate(BOX)
@@ -815,7 +802,7 @@ def test_a_script_on_a_phone(views, check):
   views.open(f"file {SCRIPT}")
   page.get_by_text("R01 · line 4", exact=False).filter(visible=True).first.wait_for()
   bar = page.locator(".slurp-script-bar:visible")
-  buttons = bar.locator(".q-btn").filter(visible=True)
+  buttons = bar.locator(".q-btn:not(.slurp-pulled)").filter(visible=True) # (its Reload is out of sight)
   check("nothing is wider than the screen", fits(page))
   check("its bar: what is needed most, in one line", [b.strip() for b in buttons.all_inner_texts()][:4] == ["Check", "Edit", "Test", "Submit…"]
         and bar.evaluate("e => e.clientHeight") < 50, (buttons.all_inner_texts(), bar.evaluate("e => e.clientHeight")))
@@ -824,7 +811,7 @@ def test_a_script_on_a_phone(views, check):
   more = page.get_by_test_id("script-more").filter(visible=True)
   menu = open_menu(page, more)
   check("⋮: the rest, in the words of the wide page's buttons", menu.locator(".q-item:visible .q-item__section--main").all_inner_texts()
-        == ["Explain", "Reload", "Edit outside", "Fixed copy…", "Rule catalogue"], menu.inner_text())
+        == ["Explain", "Edit outside", "Fixed copy…", "Rule catalogue"], menu.inner_text())
   menu.get_by_test_id("script-explain").click()
   page.get_by_text("Explain on", exact=False).filter(visible=True).wait_for()
   check("…Explain does what the button does", "⟵" in page.locator(".cm-content:visible").inner_text())
@@ -833,7 +820,7 @@ def test_a_script_on_a_phone(views, check):
   check("while one edits it is one line too: Save and Done for Edit", [b.strip() for b in buttons.all_inner_texts()][:5] == ["Check", "Save", "Done", "Test", "Submit…"]
         and bar.evaluate("e => e.clientHeight") < 60, buttons.all_inner_texts())
   open_menu(page, more)
-  check("…Explain is not in ⋮ then", menu.get_by_test_id("script-reload").is_visible() and menu.get_by_test_id("script-explain").is_hidden())
+  check("…Explain is not in ⋮ then", menu.get_by_text("Edit outside").is_visible() and menu.get_by_test_id("script-explain").is_hidden())
   page.keyboard.press("Escape")
   menu.wait_for(state="hidden")
   page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")

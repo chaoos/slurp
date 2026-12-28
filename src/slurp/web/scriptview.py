@@ -12,7 +12,7 @@ import json
 import os
 import shlex
 
-from . import theme
+from . import pull, theme
 from .. import findings
 from .. import scriptview as sv
 from ..cluster import remote
@@ -93,9 +93,10 @@ class ScriptView:
         self.edit_button = button("Edit", self.edit, "edit it here, checked as you type; Save writes it", icon=theme.icon("edit"))
         self.save_button = button("Save", self.save, "write it to the file and check it fully", color="positive")
         self.done_button = button("Done", self.done, "stop editing")
-        button("Reload", self.reload_pressed,
-               "read the script from the file again (while editing: into the editor, after asking if there are unsaved "
-               "changes)", icon=theme.icon("reload")).classes("slurp-wide")
+        reload = button("Reload", self.reload_pressed,
+                        "read the script from the file again (while editing: into the editor, after asking if there are unsaved "
+                        "changes)", icon=theme.icon("reload")).classes("slurp-wide")
+        pull.reloads(reload, self.reload_pressed, lambda: self.scheduler.running("reload"))
         button("Edit outside", self.edit_outside,
                "open it in your own editor ($VISUAL / $EDITOR), in a shell of this browser's; checked again when saved").classes("slurp-wide")
         button("Test", self.test, "sbatch --test-only: would Slurm accept it, and when would it start?", icon=theme.icon("test"))
@@ -105,6 +106,7 @@ class ScriptView:
         with ui.button(icon="more_vert").props('flat round dense aria-label="more" data-testid="script-more"').classes("slurp-narrow"):
           with ui.menu().props("anchor='bottom right' self='top right'"):
             self.more = {label: entry(label, theme.icon(icon), busy_click(on_click), testid) for label, on_click, icon, testid in less}
+          self.more["Reload"].classes("slurp-no-finger") # (there it is pulled down)
         help_button("ScriptScreen")
       self.status = ui.element("div").classes(f"w-full {STATUS}")
       self.editor = ui.codemirror("", language="Shell", on_change=self.typed).classes("w-full slurp-script-text")
@@ -287,7 +289,7 @@ class ScriptView:
       if self.editing: # (not under the user's edits: Save asks before it overwrites)
         if not self.told_changed:
           self.told_changed = True
-          tell("the file was changed on disk while you edit it: Save asks before it overwrites, Reload loads it",
+          tell("the file was changed on disk while you edit it: Save asks before it overwrites, reloading this view loads it",
                "warning", self.caption(), 8)
         return
       self.mtime = mtime

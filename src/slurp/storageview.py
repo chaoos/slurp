@@ -21,7 +21,7 @@ def not_connected(cluster):
   if not cluster.destination:
     return None if cluster.name else "no tab"
   if c is None or not c.ready:
-    return f"Not connected to {cluster.destination}: Connect in the overview or the job list, then Reload."
+    return f"Not connected to {cluster.destination}: Connect in the overview or the job list, then load this again."
   return None
 
 

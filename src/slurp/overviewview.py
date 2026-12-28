@@ -84,7 +84,7 @@ def health(cluster, d, info, spinner="", web=False):
   if info is None:
     if d.get("loading") or "info" not in d:
       return [(f"{spinner} asking the cluster …" if spinner else "asking the cluster …", "yellow")]
-    return [("the cluster did not answer (Reload asks again)" if web else "the cluster did not answer (r asks again)", "red")]
+    return [("the cluster did not answer (reload this view to ask again)" if web else "the cluster did not answer (r asks again)", "red")]
   if info.get("failed") and info.get("no_slurm"):
     return [("the machine did not answer: " + "; ".join(info["errors"])[:120], "red")]
   if info.get("failed"):

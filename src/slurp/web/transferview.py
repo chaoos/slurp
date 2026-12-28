@@ -12,7 +12,7 @@ move); what acts on the transfer is the app's command, with its id, and what tha
 import asyncio
 import time
 
-from . import theme
+from . import pull, theme
 from .. import joblist, transferlist as TL, transferview as TV
 from ..diagnostics import plot_note
 from .away import away
@@ -109,7 +109,7 @@ class TransferView:
         button("logout", "Disconnect", "disconnect", self.log_out)
         button("edit", "Edit…", "edit", self.edit)
         button("job", "Its job", "jobs", self.open_job)
-        button("reload", "Reload", "reload", self.reload)
+        pull.reloads(button("reload", "Reload", "reload", self.reload), self.reload)
         button("verify", "Verify", "check", self.verify)
         button("copy", "Copy as a command", "copy", self.copy_command).classes("slurp-late")
         button("delete", "Delete", "cancel_job", self.delete, "negative").classes("slurp-late")

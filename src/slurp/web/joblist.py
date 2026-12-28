@@ -9,9 +9,9 @@ from .. import joblist
 from ..resources import icons
 from ..state import ClusterState
 from ..cluster.jobs import COLLAPSE_MIN, array_task_id, collapse_arrays, fmt_time, progress_for_job
-from . import theme
+from . import pull, theme
 from .away import away
-from .busy import busy_click
+from .busy import busy_click, settled
 from .help import help_button
 from .toast import toast
 
@@ -27,7 +27,7 @@ STYLE_CLASS = {"": "", "bold": "text-weight-bold", "dim": "text-grey-6", "green"
 # where the TUI's texts name its keys, the web names its controls (drafts, for Roman's OK)
 PRESETS = [v for _, v in joblist.SINCE_CHOICES if v != "custom"] # (the values of finished since's choices)
 HINTS = {"problems": "Only problems: all", "marked": "Categorize…; the header's checkbox: none", "hidden": ": Categories (☰ Menu → Categories), Show in the job list",
-         "reload": " (Reload)", "abort": " · Abort", "connect": "click Connect to load the jobs"}
+         "reload": " (reload the list to try again)", "abort": " · Abort", "connect": "click Connect to load the jobs"}
 
 FOLD = "which jobs are listed" # (a phone's button beside the filter: finished since, whose, arrays, only problems)
 
@@ -158,6 +158,7 @@ class JobList:
       with ui.column().classes("slurp-panel w-full gap-1"): # (its controls and its status, on a panel)
         with ui.row().classes("items-center gap-2 w-full slurp-controls") as self.controls: # (slurp-fold: on a phone folded away)
           self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload_or_abort).props("no-caps dense").classes("q-px-sm")
+          pull.reloads(self.reload_button, self.pulled)
           ui.label("finished since").classes("slurp-fold")
           self.since = ui.select({v: label for label, v in joblist.SINCE_CHOICES}, value="1d", on_change=self.since_chosen) \
             .props("dense options-dense").classes("w-32 slurp-fold").tooltip("also list the jobs that finished within this time")
@@ -198,7 +199,9 @@ class JobList:
       with ui.column().classes("w-full items-center q-pa-xl gap-2 text-center").props('data-testid="no-slurm"') as self.no_slurm_box:
         ui.icon(theme.icon("cluster"), size="48px").classes("text-grey-6")
         self.no_slurm = ui.markdown("").classes("text-grey-7").style("max-width: 60ch")
-        ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload_or_abort)).props("no-caps unelevated color=primary")
+        for words, where in (("**Reload** looks again", "slurp-no-finger"), ("Pull down to look again", "slurp-finger")): # (web/pull.py)
+          ui.markdown(f"{words} (e.g. after module load slurm).").classes(f"text-grey-7 {where}")
+        pull.reloads(ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload_or_abort)).props("no-caps unelevated color=primary"), self.pulled)
       self.no_slurm_box.visible = False # (until the list says there is no Slurm)
       with ui.column().classes("w-full gap-2 q-pa-sm").props('data-testid="jobs-skeleton"') as self.skeleton: # (the first load: rows to come)
         for width in (100, 92, 97, 85, 95, 88):
@@ -291,6 +294,7 @@ class JobList:
     self.reload_button.text = "Abort" if loading else "Reload"
     self.reload_button.props(f'icon={theme.icon("cancel_job" if loading else "reload")}')
     self.reload_button.props("color=negative" if loading else "color=primary")
+    self.reload_button.classes(**{"add" if loading else "remove": "slurp-aborts"}) # (Abort is there on a phone too: web/narrow.py)
     since = cluster.since_value
     if since != self.since_shown: # (changed, by any view: shown as it is now; "custom …" chosen here goes)
       self.since_shown, self.custom_chosen = since, False
@@ -312,7 +316,7 @@ class JobList:
     where = cluster.destination or "the machine slurp runs on" # (as the terminal says it: "this machine" would be the browser's computer in a page)
     no_slurm = cluster.no_slurm
     self.no_slurm.content = (f"**No Slurm on {where}**\n\nsqueue is not found there, so there are "
-                             "no jobs to list.\n\n**Reload** looks again (e.g. after module load slurm)." if no_slurm else "")
+                             "no jobs to list." if no_slurm else "")
     self.no_slurm_box.visible = no_slurm and not self.centred
     self.table.visible = not no_slurm and not self.centred
     self.tick()
@@ -411,9 +415,18 @@ class JobList:
       if aborted is not None:
         toast(self.ABORTED[aborted], caption=cluster.name)
       return
-    why = await self.core.reload(self.uid)
-    if why:
-      toast(why, type="warning", caption=cluster.name if cluster else None)
+    self.say(await self.core.reload(self.uid))
+
+  async def pulled(self):
+    """Pulled down (web/pull.py): Reload, never Abort: a load that runs is waited for. It ends once the new list is there
+    (what the files of the jobs say comes after that), or with these if they are being read already"""
+    cluster = self.cluster()
+    if cluster is None:
+      return
+    files = cluster.loader is not None and cluster.listed
+    if cluster.loader is None:
+      self.say(await self.core.reload(self.uid))
+    await settled(lambda: cluster.loader is None or cluster.listed and not files, pull.LONGEST)
 
   ABORTED = {"files": "reading the files of the jobs aborted: commands, error files and progress of the new jobs are missing",
              "list": "loading aborted: the list is the one loaded before"}
@@ -465,7 +478,7 @@ class JobList:
   async def toggle_auto_refresh(self):
     on = not joblist.auto_refresh()
     await self.core.set_auto_refresh(on)
-    toast(f"automatic refreshing {'on: every ' + str(joblist.refresh_seconds()) + ' s' if on else 'off (Reload reloads)'}", timeout=4000)
+    toast(f"automatic refreshing {'on: every ' + str(joblist.refresh_seconds()) + ' s' if on else 'off (reload this view by hand)'}", timeout=4000)
     self.tick()
 
   async def categorize(self):

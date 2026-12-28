@@ -60,7 +60,7 @@ def test_information(check):
         and text(av.array_info("9600", {}, None, asking=2.4)[-1][1]) == "asking Slurm … 2 s", first)
   failed = av.array_info("9600", {}, {"tasks": {}, "errors": ["sacct -X -j: timed out"]}, failed=True)
   check("Slurm's errors (labelled red), a failed load", failed[1] == (("error", "red"), "sacct -X -j: timed out")
-        and text(failed[-1][1]) == "loading failed (see the message); Reload tries again", failed)
+        and text(failed[-1][1]) == "loading failed (see the message); reload this view to try again", failed)
   started = (now - timedelta(minutes=10)).isoformat(timespec="seconds")
   early = {"errors": [], "tasks": {
     1: {"state": "RUNNING", "exit": "0:0", "reason": "", "submit": started, "start": started, "end": "Unknown", "elapsed": "00:10:00", "nodes": "1", "node": "nid1"},

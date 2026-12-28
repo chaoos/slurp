@@ -3,7 +3,7 @@ slurp/coreview.py decides what it reads and says): what the core is from (gdb --
 the tab's connection), its size and date, and Open with GDB: the command, editable, then GDB in a shell of this
 browser's (a subtab of its own, where the TUI runs it in its terminal pane)."""
 
-from . import theme
+from . import pull, theme
 from .. import coreview
 from ..cluster import remote
 from .files import connection, reachable
@@ -53,6 +53,7 @@ class CoreView:
       self.info = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline")
       ui.button("Open with GDB", on_click=self.open_gdb).props("no-caps dense")
       help_button("CoreScreen")
+      pull.without_button(self.inspect, lambda: self.scheduler.running("core-metadata"))
     self.show_info()
     self.inspect()
 

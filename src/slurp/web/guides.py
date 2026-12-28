@@ -14,7 +14,7 @@ from urllib.parse import unquote
 
 from ..checks import engine as checks
 from ..state import log
-from . import panes
+from . import panes, pull
 from .help import help_button
 from .viewbox import FILL
 
@@ -87,6 +87,7 @@ class GuidesView:
     self.panes = panes.Panes() # (a phone shows the contents first, then what one taps)
     with box:
       with ui.column().classes(f"w-full gap-1 {FILL}") as self.box:
+        pull.without_button(self.again, lambda: not self.first.done())
         with ui.row().classes("items-center gap-2 w-full no-wrap"):
           self.panes.contents()
           with ui.row().classes("items-center gap-2 no-wrap") as self.asking:
@@ -105,7 +106,7 @@ class GuidesView:
             ui.skeleton("text", height="1.6em").style("width: 40%")
             for width in ("95%", "90%", "70%", "92%", "60%"):
               ui.skeleton("text").style(f"width: {width}")
-    background_tasks.create(self.load(), name="guides", context=panel.view.client)
+    self.first = background_tasks.create(self.load(), name="guides", context=panel.view.client)
 
   async def load(self):
     """The tab's facts (asked once when the app keeps none), then the guides with them"""
@@ -120,6 +121,11 @@ class GuidesView:
     html, headings = await asyncio.to_thread(render, guides_markdown(answer["facts"], answer["name"], web=True))
     if not self.box.is_deleted:
       self.show(html, headings)
+
+  async def again(self):
+    """Pulled down (web/pull.py): with the facts as they are known now (a tab that was not connected before)"""
+    self.anchor = "" # (it was gone to)
+    await self.load()
 
   def show(self, html, headings):
     from nicegui import ui

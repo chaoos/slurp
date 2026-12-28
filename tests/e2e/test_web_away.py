@@ -12,7 +12,8 @@ import pytest
 pytest.importorskip("nicegui")
 pytest.importorskip("playwright")
 
-from browserkit import PHONE # noqa: E402
+from browserkit import PHONE, PULL # noqa: E402
+from pullkit import DONE # noqa: E402
 from roadkit import HIDE, pointer, silent # noqa: E402
 
 NOTICE = "slurp is not reachable from here"
@@ -391,3 +392,58 @@ def test_a_page_that_stays_while_it_loads(way, check, browser_name, kind):
       await asyncio.sleep(0.5)
       check("stopped: noted as open", await w.js(is_open))
   way(loading)
+
+
+async def pulled_page(w):
+  """A phone's page of a tab whose job list was pulled down once -> (what pulls it down, how often the list was loaded)"""
+  from slurp.state import ClusterState
+  core = w.front.server.core
+  core.clusters[11] = ClusterState("daint", "daint")
+  page = await w.open(phone=True)
+  pull = lambda: w.browser.run(lambda: page.evaluate(PULL, {}))
+  await pull()
+  await w.until(NO_ARROW)
+  await w.js("window.socket.io.reconnectionDelayMax(60000), window.socket.io.reconnectionDelay(60000), 0") # (none of its own meanwhile)
+  return pull, lambda: core.calls.count(("reload", 11))
+
+NO_ARROW, TURNS = f"({DONE})()", """document.querySelector("#slurp-pull")?.dataset.is === "asked\""""
+
+
+def test_pulled_down_without_a_connection(way, check):
+  """A view that is pulled down on a phone (web/pull.py) while slurp does not answer: it connects at once, then loads again.
+  Where the page says that slurp is not there, a pull is a tap on its Reload"""
+  async def pulled_down(w):
+    pull, loads = await pulled_page(w)
+    check("connected: loaded again", loads() == 1, loads())
+    w.road.set("closed")
+    await w.until("document.body.classList.contains('slurp-down')")
+    w.road.set("open")
+    await asyncio.sleep(1)
+    check("the page is dimmed", not await w.js("window.socket.connected") and loads() == 1, loads())
+    await pull()
+    check("pulled down: connected at once, and loaded again", await w.until("window.socket.connected", 2.5) and await w.until(NO_ARROW, 5) and loads() == 2 and await w.same(), loads())
+    w.road.set("closed")
+    await w.until("document.body.classList.contains('slurp-down')")
+    await pull()
+    await asyncio.sleep(1)
+    check("no way to slurp: the arrow turns, nothing is loaded", await w.js(TURNS) and loads() == 2, loads())
+    check("…until the page says so", await w.shows(NOTICE, 8) and await w.until(NO_ARROW, 3), await w.js("document.body.innerText"))
+    w.road.set("sockets closed") # (it stays there)
+    under = await w.js("(document.body.style.minHeight = '3000px', window.scrollTo(0, 300), window.scrollY)")
+    await pull()
+    anew = await w.until("window.mark === undefined && document.readyState !== 'loading'", 10)
+    w.road.set("open")
+    check("that pulled down, over a page that is scrolled: its Reload", under > 200 and anew and await w.until("window.socket && window.socket.connected && window.did_handshake", 15), (under, anew))
+  way(pulled_down, {"now - since > 60000 && !box": "now - since > 4000 && !box"})
+
+
+def test_pulled_down_over_a_dead_connection(way, check):
+  """…that died, and nobody noticed: what the pull asked for is asked again over the new one"""
+  async def pulled_down(w):
+    pull, loads = await pulled_page(w)
+    w.road.set("swallows")
+    w.road.set("open")
+    await pull()
+    check("the arrow turns", await w.js(TURNS) and loads() == 1, loads())
+    check("…until there is a new connection, and it is loaded again", await w.until(NO_ARROW, 15) and loads() == 2 and await w.same(), loads())
+  way(pulled_down, {"SILENT = 20000": "SILENT = 3000"})

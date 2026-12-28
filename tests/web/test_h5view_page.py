@@ -94,7 +94,7 @@ def test_the_tree_an_item_and_a_page(check, core, monkeypatch, tmp_path, caplog)
           panel.subtabs.value == files.key_of(path) and panel.views[files.key_of(path)][0].props["label"] == "data.h5"
           and calls(core, "h5_open") == [(11, path, (user.client.id, f"hdf5 {path} /"), "/")], calls(core, "h5_open"))
     check("…the line of the file (its size, Reload)", h5v.status.text == HV.status_text(path, os.path.getsize(path), web=True)
-          and "Reload (e.g. while a job writes it)" in h5v.status.text, h5v.status.text)
+          and "reload it (e.g. while a job writes it)" in h5v.status.text, h5v.status.text)
     top = root(h5v)
     check("the tree: the file's name, its members as the terminal labels them (a group as name/, a dataset with its shape)",
           top["label"] == "data.h5" and ids(top["children"]) == ["/gone", "/notes.md", "/one", "/other", "/results"]
@@ -279,7 +279,7 @@ def test_a_big_group_and_what_failed(check, core, monkeypatch, caplog):
   with_categories(core)
   out = sent(monkeypatch)
   members = [item(f"/g/d{i}", "dataset", "  scalar int64") for i in range(HV.H5_MEMBERS)]
-  core.h5_answers.update(open={"handle": 3, "status": "/x/data.h5  2 MB · Reload (e.g. while a job writes it)",
+  core.h5_answers.update(open={"handle": 3, "status": "/x/data.h5  2 MB · reload it (e.g. while a job writes it)",
                                "listings": {"/": ([item("/g", "group"), item("/bad", "group")], 0)}},
                          list={"/g": (members, 17)})
   async def scenario(user, server):
@@ -354,7 +354,7 @@ def test_what_cannot_be_opened(check, core, monkeypatch, tmp_path, caplog):
           and h5v.status.classes == ["text-red-8"] and info(h5v) == "cannot open /x/b.h5"
           and "opening an HDF5 file failed: cannot read the HDF5 file over SSH (bad signature)" in notes(user), (h5v.status.text, notes(user)))
     check("…also on a phone: no tree to go back to", h5v.panes.shows == "both" and not h5v.panes.button.visible, h5v.panes.shows)
-    core.h5_answers["open"] = {"handle": 5, "status": "/x/b.h5  1 kB · Reload (e.g. while a job writes it)", "listings": {"/": ([], 0)}}
+    core.h5_answers["open"] = {"handle": 5, "status": "/x/b.h5  1 kB · reload it (e.g. while a job writes it)", "listings": {"/": ([], 0)}}
     emit(button(h5v.box, "Reload"), "click", {})
     await until(core, lambda: h5v.handle == 5, 2)
     check("…Reload: opened again", h5v.handle == 5 and h5v.status.text.startswith("/x/b.h5  1 kB") and h5v.status.classes == [], h5v.status.text)

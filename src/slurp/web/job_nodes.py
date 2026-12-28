@@ -65,8 +65,9 @@ class NodesSection:
     if pager is not None: # (open already: the new output in it)
       pager[2].text = text
       pager[2].load(rerun=True)
+    asks = "" if cmd in PRESETS.values() else jobnodes.output_title(cmd, node) # (one typed may do more than show something)
     open_text(view.panel, key, title, text, refresher=lambda: run_on_nodes(job, cmd, node), crumbs=["Jobs", job.jid],
-              bases=bases, env=env)
+              bases=bases, env=env, asks=asks, says=jobnodes.running_text(cmd, node))
 
   def run_command(self, cmd):
     from ..cluster.details import run_on_nodes

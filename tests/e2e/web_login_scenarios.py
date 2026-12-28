@@ -7,7 +7,7 @@ import asyncio
 import ui_scenarios as uis
 from ui_scenarios import check, until
 from browserkit import PHONE, BrowserThread, HolderThread
-from web_scenarios import open_page, shows, to_job_list
+from web_scenarios import open_page, reload_view, shows, to_job_list
 from slurp.state import ClusterSession
 from slurp.ui.screens.links import LinkSetupScreen
 
@@ -73,18 +73,14 @@ async def t_web_login_and_views(app, pilot):
       await page2.get_by_role("tab").filter(has_text="Local").first.click()
     await browser.run(show_local)
     lab_loads, local_loads = tui_tab.load_started, app.clusters[0].load_started
-    async def reload_shown():
-      await page.get_by_role("button", name="Reload").filter(visible=True).first.click()
     started = lab2.load_started
-    await browser.run(reload_shown)
+    await reload_view(browser, page)
     ok = await until(pilot, lambda: lab2.load_started != started and lab2.loader is None, 30)
     check("a Reload in the first browser loads the tab it shows (lab2): not the TUI's tab, not the other browser's",
           ok and tui_tab.load_started == lab_loads and app.clusters[0].load_started == local_loads,
           (lab2.load_started != started, tui_tab.load_started == lab_loads, app.clusters[0].load_started == local_loads))
-    async def reload_local():
-      await page2.get_by_role("button", name="Reload").filter(visible=True).first.click()
     started = app.clusters[0].load_started
-    await browser.run(reload_local)
+    await reload_view(browser, page2)
     ok = await until(pilot, lambda: app.clusters[0].load_started != started and app.clusters[0].loader is None, 30)
     check("…one in the second browser loads its tab (Local)", ok and tui_tab.load_started == lab_loads)
     check("…the TUI still shows its own tab", app.cluster is tui_tab)
