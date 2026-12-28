@@ -240,10 +240,10 @@ GONE_SCRIPT = """<script>
   // (asked, one may stay. WebKit says nothing after this as a page goes that is still loading, an iPhone not even this: there it is
   // noted as closed until it is loaded)
   window.addEventListener("beforeunload", function () { setTimeout(function () { if (document.readyState === "complete") closed(phone && hidden()); }, 1000); });
-  if (phone) {
-    var loading = setInterval(function () { closed(true); }, 100);
-    window.addEventListener("load", function () { clearInterval(loading); closed(hidden()); });
-  }
+  if (phone) var loading = setInterval(function () { closed(true); }, 100);
+  document.addEventListener("readystatechange", function () { // (stopped, it is complete too; not in WebKit)
+    if (document.readyState === "complete") { clearInterval(loading); closed(phone && hidden()); }
+  });
   window.addEventListener("pageshow", function (e) { if (e.persisted) { closed(phone && hidden()); come(); } });
   window.addEventListener("online", come);
 

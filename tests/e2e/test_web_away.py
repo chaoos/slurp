@@ -352,3 +352,42 @@ def test_a_duplicate_of_a_tab_that_stayed(way, check):
     ok = await w.until("sessionStorage.__nicegui_tab_closed === 'false'", 5)
     check("the browser asked, one stayed: noted as open", asked == ["beforeunload"] and ok and await w.same(), (asked, await w.js("sessionStorage.__nicegui_tab_closed")))
   way(stayed)
+
+
+@pytest.mark.parametrize("kind", ["fine", "coarse"])
+def test_a_page_that_stays_while_it_loads(way, check, browser_name, kind):
+  """…a page that works, but one of its files hangs: once it is loaded, or was stopped, it is noted as open, also where one was
+  asked before that and stayed"""
+  async def loading(w):
+    page, hung, asked = await w.open(pointer(kind)), [], []
+    async def hang(route):
+      hung.append(route)
+    await w.browser.run(lambda: page.route("**/*.woff2", hang))
+    async def anew():
+      await w.js("window.mark = 'this page'")
+      await w.browser.run(lambda: page.reload(wait_until="commit"))
+      ok = await w.until("window.mark === undefined && window.socket && window.socket.connected && window.did_handshake")
+      check("it works, and is not loaded yet", ok and hung and await w.js("document.readyState") == "interactive", hung)
+    is_open = "sessionStorage.__nicegui_tab_closed === 'false'"
+    await anew()
+    await w.js("window.addEventListener('beforeunload', (e) => { if (!window.stopped) { e.preventDefault(); e.returnValue = ''; } })")
+    await w.browser.run(lambda: page.locator("body").click(position={"x": 5, "y": 5})) # (a browser asks only on a page that was used)
+    async def stay(dialog):
+      asked.append(dialog.type)
+      await dialog.dismiss()
+    await w.browser.on(page, "dialog", lambda dialog: asyncio.ensure_future(stay(dialog)))
+    await w.js("void setTimeout(() => location.reload(), 50)")
+    await asyncio.sleep(1.5) # (one who does not stay is gone by then)
+    async def loaded():
+      while hung:
+        await hung.pop().abort()
+    await w.browser.run(loaded)
+    ok = await w.until(is_open, 3)
+    check("the browser asked, one stayed, and it is loaded: noted as open", asked == ["beforeunload"] and ok, (asked, await w.js("sessionStorage.__nicegui_tab_closed")))
+    await w.js("window.stopped = true")
+    await anew()
+    await w.js("window.stop()")
+    if kind == "fine" or browser_name != "webkit": # (it does not say so: a phone's stays noted as closed there)
+      await asyncio.sleep(0.5)
+      check("stopped: noted as open", await w.js(is_open))
+  way(loading)
