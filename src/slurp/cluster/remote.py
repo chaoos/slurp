@@ -584,7 +584,8 @@ class RemoteSSH:
           break
         if sent < len(entries) and len(running) <= AT_ONCE // 2:
           n = AT_ONCE - len(running)
-          script = "".join(self.wrap(cid, *r) for (cid, _), r in zip(entries[sent:sent + n], requests[sent:sent + n]))
+          script = "jobs >/dev/null 2>&1\n" # (dash, the sh of Debian and Ubuntu, keeps each command that has ended as a process until it is asked)
+          script += "".join(self.wrap(cid, *r) for (cid, _), r in zip(entries[sent:sent + n], requests[sent:sent + n]))
           try:
             self.send(script)
           except TimeoutError: # (an OSError too)

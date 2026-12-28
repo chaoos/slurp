@@ -150,7 +150,9 @@ version may need the helper of the same version).
 - **A connection that ends** while slurp has a command run on the login node leaves nothing there once that command has
   ended. A shell of slurp's went on for good then, looking 100 times a second for a folder that was gone (in all
   versions before). On the login node `ps -u $USER -o pid,ppid,etime,args | grep '/bin/sh$'` shows those that are left,
-  with the parent 1; `kill` ends them.
+  with the parent 1; `kill` ends them. While a connection lasts, a command that has ended is gone also where the login
+  node's `sh` is dash (Debian, Ubuntu): each stayed there as a process, some 5,500 a day in a tab that does nothing, and
+  once they were as many as a user may have the connection ended.
 - The tab **Local** has its job list also when a job runs in a folder whose name is not UTF-8: one such job, and nothing
   was loaded (over SSH it was).
 - **Edit outside** with vim 9.1 shows all of vim's first screen; the end of it was missing (the lines after the text, the

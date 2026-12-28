@@ -154,6 +154,17 @@ def test_a_session_that_is_killed(check, channel, tmp_path):
   shutil.rmtree(folder)
 
 
+def test_what_has_ended_there(check, channel, tmp_path):
+  """Where sh is dash (Debian, Ubuntu) each command stayed there as an ended process until the session ended: 5,500 a day in a tab that does
+  nothing, and they count against the number of processes a user may have (at that the session ended, with every shell of the tab)"""
+  shell = tmp_path / "shell"
+  channel.send(f'echo $$ >"{shell}"\n') # (first: a command of its own lets it look for what has ended)
+  for n in range(40):
+    channel.run(["true"])
+  there = channel.run(["ps", "-o", "stat=", "--ppid", shell.read_text().strip()]).stdout.split()
+  check("nothing is left of it", len(there) < 6, there)
+
+
 def test_an_answer_that_is_not_all_utf8(check, channel):
   """One job in a folder of an old name, and the tab Local had no job list (over SSH it had)"""
   for where, connection in (("over SSH", channel), ("here", None)):
