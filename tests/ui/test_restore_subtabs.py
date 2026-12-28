@@ -140,6 +140,41 @@ def test_the_start_with_placeholders_on_the_overview(check, home, start_on_overv
   asyncio.run(main())
 
 
+def test_the_row_is_in_the_order_of_the_list(check, home, start_on_overview):
+  """Six kept subtabs open one after the other, and the row is drawn also while one of them is not in its place yet:
+  its buttons are in the order of the list each time (they stayed as 0 2 4 1 3 5, or another order, after such a start)"""
+  from slurp.config import update_config
+  names, wrong = [f"{i}.log" for i in range(6)], []
+  for name in names:
+    (home / "runs" / name).write_text("step 1/10\n")
+  update_config(tabs=[{"destination": None, "views": {"views": [{"type": "path", "path": str(home / "runs" / name), "title": name, "icon": "file"}
+                                                                for name in names], "shown": 2, "jobs_open": False}}], active=0)
+  class App(Slurp):
+    opened = 0
+    def open_view(self, *args, **kwargs):
+      super().open_view(*args, **kwargs)
+      self.opened += 1
+      self.refresh_status()
+    def refresh_view_tabs(self, screen):
+      super().refresh_view_tabs(screen)
+      ids = [b.id for b in screen.query("#view-tabs Button") if not getattr(b, "removing", False)][3:]
+      if ids != [f"view-{what}-{v.id}" for v in self.cluster.view.views for what in ("tab", "close")]:
+        wrong.append(row(screen))
+  row = lambda screen: [str(b.label).split()[-1] for b in screen.query("#view-tabs Button.view-tab") if b.id not in ("view-overview", "view-jobs")]
+  async def main():
+    app = App()
+    async with app.run_test(size=(160, 40)) as pilot:
+      ok = await until(pilot, lambda: app.main is not None and app.opened == 6 and not app.cluster.view.restoring
+                       and not any(v.pending for v in app.cluster.view.views), 20)
+      check("all are open, in their order", ok and titles(app) == names, (app.opened, titles(app)))
+      app.show_overview(); await until(pilot, lambda: isinstance(app.screen, OverviewScreen) and row(app.screen) == names, 5)
+      check("their buttons too", row(app.screen) == names and row(app.main) == names, (row(app.screen), row(app.main)))
+      app.close_view(app.cluster.view.views[1]); await until(pilot, lambda: len(row(app.screen)) == 5, 5)
+      check("one is closed: the others stay as they are", row(app.screen) == names[:1] + names[2:], row(app.screen))
+  asyncio.run(main())
+  check("…each time the row was drawn, each button with its ✕ after it", not wrong, wrong[:4])
+
+
 def dead_pid():
   import subprocess
   p = subprocess.Popen(["true"]); p.wait()

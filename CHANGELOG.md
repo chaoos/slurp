@@ -101,7 +101,8 @@ version may need the helper of the same version).
 - In slurp's own terminal two quick clicks on tabs, another one and back while slurp is busy, no longer end slurp and
   all its shells, nor does **New password** in the window of a link. That window scrolls to all of the link's commands:
   in a terminal of 40 lines the address to open, or the `ssh` command, was cut off below its edge. **Options** shows the
-  **Forget** of what slurp remembers: it lay beyond the window's right edge.
+  **Forget** of what slurp remembers: it lay beyond the window's right edge. And after a start the buttons of the kept
+  subtabs stand in their order (with several files they often stood in another one, such as 1 3 5 2 4 6).
 - **Several clusters** in slurp's terminal: what a view does goes to its own cluster, also once another tab is shown.
   **Save** in a script, and a click on another cluster's tab before it was written: the text went into the file of the
   same path on that cluster, without a question; so it could when the subtab was closed in the middle of a Save. The reason

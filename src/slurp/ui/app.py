@@ -975,17 +975,18 @@ class Slurp(TransfersTab, App):
         have.add(vid)
     if going & wanted and self.tabs_timer is None: # (their tab is shown again before they are gone, as after two clicks at once: a second
       self.tabs_timer = self.set_timer(0.05, self.tabs_again) # button of that name ends slurp)
-    views = self.cluster.view.views
-    for i, v in enumerate(views):
+    for v in self.cluster.view.views:
       if str(v.id) not in have | going:
         tip = f"{v.title}: opens when the tab is connected" if v.pending else v.title
-        # (in the place of the subtab in the list: before the button of the next one that has one)
-        after = next((b for w in views[i + 1:] if str(w.id) in have for b in bar.query(f"#view-tab-{w.id}")), None)
         bar.mount(Button(icons.label(v.icon, v.title[:40]), id=f"view-tab-{v.id}", classes="view-tab" + (" -pending" if v.pending else ""),
                          compact=True, tooltip=tip),
-                  Button("✕", id=f"view-close-{v.id}", classes="view-close", compact=True, tooltip="close the subtab"),
-                  **({"before": after} if after is not None else {}))
-        have.add(str(v.id))
+                  Button("✕", id=f"view-close-{v.id}", classes="view-close", compact=True, tooltip="close the subtab"))
+    # in the order of the list, those that are there already too (a kept subtab that opens is the last one until it is put in its place)
+    there = {b.id: b for b in bar.children if not getattr(b, "removing", False)}
+    row = [there[b] for v in self.cluster.view.views for b in (f"view-tab-{v.id}", f"view-close-{v.id}") if b in there]
+    if [b for b in there.values() if b in row] != row:
+      for b in row:
+        bar.move_child(b, after=-1)
     for v in self.cluster.view.views:
       for b in bar.query(f"#view-tab-{v.id}"):
         b.variant = "primary" if self.current_mode == v.mode else "default"
