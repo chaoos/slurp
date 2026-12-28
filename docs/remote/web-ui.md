@@ -67,9 +67,11 @@ you tap in the first second or two is done if slurp answers by then, but nothing
 After a minute in view, or sooner if it was still loading, it says what may be wrong, with
 **Reload**, and shows edits of a script that are not saved: they stay in the page until it is loaded anew. When slurp
 answers again but has not kept the page, the page is loaded anew by itself: it was away for longer, or it is on
-[a phone that is signed in](phone.md) and slurp was started again. One whose web link ended says *Session ended.*, also
-when that was while it was away; if it has edits of a script that are not saved, it shows those, as above. Quitting slurp
-ends all web links, and a new one has another address.
+[a phone that is signed in](phone.md) and slurp was started again. A page whose web link ends says *Session ended.*. One
+that was away then cannot be told, as the address of its link is gone too: after a minute in view it says that its link may
+have ended. (Only at the address of a link on the same machine does slurp still answer, while another web link or a phone
+needs it: there the page says *Session ended.* when it is back.) Edits of a script that are not saved are shown in each
+case, as above. Quitting slurp ends all web links, and a new one has another address.
 
 Nobody looks at a page that is away, so it asks the clusters nothing: its lists, job views, followed files and
 **Watch** go on when it is back, with what is due at once. News that nobody on it asked for (a run that ended, a login
