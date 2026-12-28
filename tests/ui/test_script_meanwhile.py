@@ -115,6 +115,61 @@ def test_explain_before_the_checks(check, monkeypatch, tmp_path):
   in_its_window(monkeypatch, script, scenario)
 
 
+def test_typed_while_it_is_loaded_again(check, monkeypatch, tmp_path):
+  """Reload with nothing changed asks nothing; what is typed, or saved, until the file is read was gone"""
+  monkeypatch.setattr(scriptview, "POLL", 60)
+  script = tmp_path / "job.sh"
+  script.write_bytes(SCRIPT.replace("\n", "\r\n").encode())
+  async def scenario(pilot, screen, area, status, summary, said):
+    await until(pilot, lambda: screen.first_shown)
+    slowly(monkeypatch, "read_shown", seconds=1)
+    screen.action_reload()
+    screen.action_edit()
+    ok = await until(pilot, lambda: any("reloaded" in s for s in said))
+    check("only Edit meanwhile, a script with the line ends of Windows: loaded", ok and said == ["reloaded job.sh"], said)
+    screen.action_save() # (its line ends are now those of Linux)
+    await until(pilot, lambda: "saved job.sh" in said and screen.first_shown)
+    said.clear()
+    await pilot.click("#sc-reload")
+    area().insert("# typed\n", (1, 0))
+    mine = area().text
+    kept = "job.sh is not reloaded: it was edited meanwhile"
+    ok = await until(pilot, lambda: kept in said or "reloaded job.sh" in said)
+    check("it is still there, and that is said", ok and kept in said and area().text == mine != SCRIPT and screen.unsaved(), said)
+    said.clear()
+    screen.action_reload()
+    ok = await until(pilot, lambda: shown(pilot) == "ConfirmScreen")
+    reads, read = scriptview.read_shown, []
+    monkeypatch.setattr(scriptview, "read_shown", lambda *args: (reads(*args), read.append(True), time.sleep(1.5))[0])
+    pilot.app.screen.dismiss(True)
+    ok = ok and await until(pilot, lambda: read)
+    screen.action_save()
+    ok = ok and await until(pilot, lambda: kept in said or "reloaded job.sh" in said)
+    monkeypatch.setattr(scriptview, "read_shown", reads)
+    check("the next one asks; saved once the file was read, all the same: what was saved is there", ok and kept in said and await until(pilot, lambda: "saved job.sh" in said)
+          and area().text == mine == script.read_text() and not screen.unsaved(), (said, area().text))
+    said.clear()
+    script.write_text(mine + "# outside\n")
+    screen.action_reload()
+    await pilot.pause(0.3)
+    screen.action_reload()
+    ok = await until(pilot, lambda: said)
+    await pilot.pause(1.3)
+    check("pressed twice: loaded, and nobody edited it", ok and said == ["reloaded job.sh"] and area().text == mine + "# outside\n", said)
+    said.clear()
+    screen.action_reload()
+    area().insert("# typed\n", (1, 0))
+    await pilot.pause(0.3)
+    screen.action_reload()
+    ok = await until(pilot, lambda: shown(pilot) == "ConfirmScreen", 3)
+    if ok:
+      pilot.app.screen.dismiss(True)
+      ok = await until(pilot, lambda: said)
+      await pilot.pause(1.3)
+    check("typed after it and pressed again: asked, then loaded", ok and said == ["reloaded job.sh"] and area().text == mine + "# outside\n" and not screen.unsaved(), said)
+  in_its_window(monkeypatch, script, scenario)
+
+
 def test_save_over_a_slow_line(check, monkeypatch, tmp_path):
   """Save pressed twice, and the poll while Save runs: the file has its new time before that is known here, which was held for a change
   by something else (said, and asked before the second)"""

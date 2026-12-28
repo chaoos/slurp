@@ -167,6 +167,10 @@ ARRAY_LABEL = "Array (task ids)"
 ARRAY_PLACEHOLDER = "e.g. 1-100, 0-9:2, 1,5,7, 1-1000%50"
 ARRAY_TIP = "an array job: its task ids (sbatch --array); empty: not an array (or as the script says)"
 
+def not_reloaded(path):
+  """What one typed while Reload read the file is not lost (the next one asks before that)"""
+  return f"{os.path.basename(path)} is not reloaded: it was edited meanwhile"
+
 def submit_question(findings, ctx, text, lacks=""):
   """What Submit's dialog starts with: (what the checks found, the script's own --array, whether the script uses the
   task id (also where that is not known), whether errors were found). lacks: why text is not all of the script"""

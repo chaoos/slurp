@@ -71,6 +71,7 @@ class ScriptView:
     self.at_line = None     # the line a finding went to (outlined)
     self.said = None        # what Test said, while the status shows it
     self.running = None     # the check that runs (its results; an older one's are dropped)
+    self.reloading = None   # the Reload that runs, or ran last (likewise)
     self.live_timer = None
     self.setting = False    # the editor's text is set here, not typed
     self.edits_said = None  # what the page was told of the edits last: whether there are any, and the saved text
@@ -450,6 +451,8 @@ class ScriptView:
   async def reload_pressed(self):
     """Reload: the script from the file again (changed outside, or to drop the edits): while editing into the editor,
     which stays editable, after asking if there are unsaved changes; then checked"""
+    if self.scheduler.running("reload") and not self.unsaved(): # (the second one took what the first had read for typed)
+      return
     if self.unsaved() and not await confirm("Reload from the file?", "Your unsaved changes are lost; the script is read "
                                              "from the file again.", "Reload"):
       return
@@ -458,9 +461,13 @@ class ScriptView:
   def reload(self):
     if not reachable(self.panel):
       return
-    path = self.path
+    path, was = self.path, (self.current_text().replace("\r", ""), self.mtime) # (the text as the editor has it)
+    self.reloading = this = object()
     def loaded(result):
-      if result is None: # (it cannot be read: the error is shown)
+      if result is None or self.reloading is not this: # (it cannot be read: the error is shown; clicked again, after typing: what was
+        return                                         # typed is given up, that one follows)
+      if self.editing and (self.saving or (self.current_text(), self.mtime) != was): # (typed, or saved, while it was read)
+        tell(sv.not_reloaded(path), "warning", self.caption(), 8)
         return
       text, mtime, lacks = result
       self.mtime, self.told_changed = mtime, False

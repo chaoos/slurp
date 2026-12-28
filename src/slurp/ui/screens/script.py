@@ -68,6 +68,7 @@ class ScriptScreen(SplitScreen):
     self.live_timer = None
     self.first_shown = False
     self.save_again = False # Save was pressed once more while it ran
+    self.reloading = None  # the Reload that runs (an older one's text is dropped)
 
   def compose_left(self):
     with Horizontal(id="script-bar"):
@@ -374,16 +375,25 @@ class ScriptScreen(SplitScreen):
     if event is not None:
       event.stop()
     if not self.unsaved():
-      self.reload()
+      if self.reloading is None: # (the second one took what the first had read for typed)
+        self.reload()
       return
     self.app.push_screen(ConfirmScreen("Reload from the file?", "Your unsaved changes are lost; the script is read "
                                        "from the file again.", "Reload"), lambda ok: self.reload() if ok else None)
 
   def reload(self):
+    was = self.current_text().replace("\r", ""), self.mtime # (the text as the editor has it)
+    self.reloading = this = object()
     def read():
       return scriptview.read_script(self.path)
     def loaded(result):
+      if self.reloading is not this: # (pressed again, after typing: what was typed is given up, that one follows)
+        return
+      self.reloading = None
       if result is None: # (it cannot be read: the error is shown)
+        return
+      if self.editing and (self.saving() or (self.current_text(), self.mtime) != was): # (typed, or saved, while it was read)
+        self.notify(scriptview.not_reloaded(self.path), severity="warning", timeout=8)
         return
       text, mtime, lacks = result
       self.mtime, self.told_changed = mtime, False

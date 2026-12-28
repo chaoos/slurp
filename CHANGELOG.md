@@ -108,7 +108,7 @@ version may need the helper of the same version).
   check P08 (*the script file was changed after submission*) no longer says that of every script longer than 1 MB.
 - **Script view** on a slow cluster: **Explain** before the checks are done leaves the text as it is in the file (it
   went back to the one before, and **Save** wrote that). **Save** pressed twice is not held for a change by something
-  else.
+  else. What you type while **Reload** reads the file stays (it was gone).
 - Diagnostics that fail say *not measured*, or keep what was measured before (they said *measuring …* for good), and so
   does a Markdown file in the web UI that cannot be read again.
 - **Transfers** that run on a cluster: a run of thousands of files starts (its list of files was too long for one

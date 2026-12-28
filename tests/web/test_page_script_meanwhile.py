@@ -135,6 +135,62 @@ def test_explain_before_the_checks(check, core, fast, monkeypatch, tmp_path):  #
   in_its_view(core, script, scenario)
 
 
+def test_typed_while_it_is_loaded_again(check, core, fast, monkeypatch, tmp_path):  # noqa: F811
+  """Reload with nothing changed asks nothing; what is typed, or saved, until the file is read was gone"""
+  monkeypatch.setattr(sv, "POLL", 60)
+  script = tmp_path / "job.sh"
+  script.write_bytes(SCRIPT.replace("\n", "\r\n").encode())
+  async def scenario(user, v, asks):
+    reads, said = slowly(monkeypatch, "read_shown", seconds=1), user.notify.messages
+    click(user, "Reload")
+    await until(lambda: reads)
+    click(user, "Edit")
+    ok = await until(lambda: any("reloaded" in s for s in said))
+    check("only Edit meanwhile, a script with the line ends of Windows: loaded", ok and said == ["reloaded job.sh"], said)
+    click(user, "Save") # (its line ends are now those of Linux)
+    await until(lambda: "saved job.sh" in said and settled(v))
+    said.clear()
+    reads.clear()
+    click(user, "Reload")
+    await until(lambda: reads)
+    v.editor.value = mine = SCRIPT + "# typed\n"
+    kept = "job.sh is not reloaded: it was edited meanwhile"
+    ok = await until(lambda: kept in said or "reloaded job.sh" in said)
+    check("it is still there, and that is said", ok and kept in said and v.editor.value == mine and v.unsaved(), said)
+    said.clear()
+    click(user, "Reload")
+    ok = await until(lambda: asks("Reload from the file?"))
+    slow, read = sv.read_shown, []
+    monkeypatch.setattr(sv, "read_shown", lambda *args: (slow(*args), read.append(True), time.sleep(1.5))[0])
+    asks("Reload from the file?", answer="Reload")
+    ok = ok and await until(lambda: read)
+    click(user, "Save")
+    ok = ok and await until(lambda: kept in said or "reloaded job.sh" in said)
+    monkeypatch.setattr(sv, "read_shown", slow)
+    check("the next one asks; saved once the file was read, all the same: what was saved is there", ok and kept in said and await until(lambda: "saved job.sh" in said)
+          and v.editor.value == mine == script.read_text() and not v.unsaved(), (said, v.editor.value))
+    said.clear()
+    script.write_text(mine + "# outside\n")
+    click(user, "Reload")
+    await asyncio.sleep(0.3)
+    click(user, "Reload")
+    ok = await until(lambda: said)
+    await asyncio.sleep(1.3)
+    check("clicked twice: loaded, and nobody edited it", ok and said == ["reloaded job.sh"] and v.editor.value == mine + "# outside\n", said)
+    said.clear()
+    click(user, "Reload")
+    await asyncio.sleep(0.2)
+    v.editor.value = mine + "# typed\n"
+    click(user, "Reload")
+    ok = await until(lambda: asks("Reload from the file?"), 3)
+    if ok:
+      asks("Reload from the file?", answer="Reload")
+      ok = await until(lambda: said)
+      await asyncio.sleep(1.3)
+    check("typed after it and clicked again: asked, then loaded", ok and said == ["reloaded job.sh"] and v.editor.value == mine + "# outside\n" and not v.unsaved(), said)
+  in_its_view(core, script, scenario)
+
+
 def test_save_over_a_slow_line(check, core, fast, monkeypatch, tmp_path):  # noqa: F811
   """Save clicked twice, and the poll while Save runs: the file has its new time before that is known here, which was held for a change
   by something else (said, and asked before the second). The button is busy until the file is written"""
