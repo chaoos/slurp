@@ -6,6 +6,7 @@ tests/e2e. The helpers here are also test_progress.py's and test_nodes.py's."""
 import asyncio
 import json
 import os
+import re
 import time
 from datetime import datetime
 
@@ -185,13 +186,33 @@ def test_diagnostics_and_the_memory_watch(check, core, monkeypatch):
     press(user, "Again")
     ok = await until(lambda: len(measured) == 3)
     check("Again: measured again", ok)
+    status = lambda: sorted(t for t in labels(user) if re.match(r"job 9001 on .* measured at|measuring on|not measured", t)) # (of both dialogs)
+    done = lambda: not any(t.startswith("measuring") for t in status())
+    ok, was, failed = await until(done), status(), []
+    with monkeypatch.context() as m:
+      m.setattr(details, "runtime_diagnostics", lambda job, node=None: failed.append(node) or 1 / 0)
+      press(user, "Again")
+      ok = ok and await until(lambda: failed and done())
+      check("…it failed: its place, which said \"measuring …\" for good, says when what is shown was measured", ok and len(was) == 2 and status() == was, (was, status()))
+      press(user, "Query runtime diagnostics…")
+      await user.should_see("Runtime diagnostics of job 9001: on which node?")
+      user.find(ui.radio).elements.pop().set_value("nid001")
+      press(user, "Query")
+      ok = await until(lambda: "not measured" in status())
+      check("…the first one fails: not measured", ok and failed[1:] == ["nid001"] and set(status()) == {*was, "not measured"}, status())
+      shown = lambda: [h.content for h in user.find(ui.html).elements if "Memory" in h.content or "no diagnostics" in h.content]
+      before = shown()
+      m.setattr(details, "runtime_diagnostics", lambda job, node=None: failed.append(node) or {"error": "srun: error: Invalid job id"})
+      press(user, "Again")
+      ok = await until(lambda: len(failed) == 3 and done() and any("Invalid job id" in str(x) for x in user.notify.messages))
+      check("…srun says why not, as an answer: said, what was measured stays", ok and set(status()) == {*was, "not measured"} and shown() == before, (status(), shown(), user.notify.messages))
     press(user, "Query runtime diagnostics…")
     await user.should_see("Runtime diagnostics of job 9001: on which node?")
     press(user, "Query")
     ok = await until(lambda: len(measured) == 4)
     views = [lab for lab in labels(user) if lab.startswith("diagnostics 9001")]
     check("all nodes again: its dialog again (one per job and node), measured again", ok and measured[-1] == (None, "Local")
-          and sorted(views) == ["diagnostics 9001", "diagnostics 9001 nid002"], views)
+          and sorted(views) == ["diagnostics 9001", "diagnostics 9001 nid001", "diagnostics 9001 nid002"], views)
   from test_pages import simulate
   simulate(core, scenario)
 

@@ -50,6 +50,7 @@ class MarkdownView:
     from .workers import PageScheduler
     self.panel, self.path, self.env = panel, path, env
     self.crumbs = [*crumbs, os.path.basename(path)]
+    self.shown = False # (once it was read)
     self.panes = panes.Panes("doc") # (a phone shows the text; its headings behind Contents)
     self.panes.listed = False # (none yet)
     with box:
@@ -82,21 +83,23 @@ class MarkdownView:
         return f"cannot read {path}: {e}", None, None
       return None, *render(text)
     def got(result):
-      if result is None:
+      self.spin.visible = False
+      if result is None: # (it failed: said so)
+        self.note.text = f"{path} was not read" + (" again" if self.shown else "")
         return
       error, html, headings = result
-      self.spin.visible = False
       if error: # (said, also in its place: the subtab is not left empty)
         self.note.text = error
         toast(error, type="negative")
         return
       self.show(html, headings)
+    self.note.text = "reading …"
     self.note.visible = self.spin.visible = True
     remote.in_background(self.scheduler, read, got, group="reload", name=f"reading {path}", connection=files.connection(self.panel))
 
   def show(self, html, headings):
     from nicegui import ui
-    self.note.visible = False
+    self.note.visible, self.shown = False, True
     self.doc._props["innerHTML"] = html # (ui.markdown's prop of the rendered text: its content stays empty)
     self.doc.update()
     self.toc.clear()

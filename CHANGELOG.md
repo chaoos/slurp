@@ -95,6 +95,8 @@ version may need the helper of the same version).
   a text of any length is saved (from about 96 KB on it was "Argument list too long").
 - **Script view**: **Save** writes all of the text or, where the disk is full, a quota is reached or the connection ends,
   leaves the file as it was (it was empty then, or had the beginning).
+- Diagnostics that fail say *not measured*, or keep what was measured before (they said *measuring …* for good), and so
+  does a Markdown file in the web UI that cannot be read again.
 - **Over a slow connection** a long answer (a file that the web UI downloads, a very long job list) is waited for as
   long as it comes. After a minute slurp took the connection for dead, in the middle of it and each time again, and
   every shell of that cluster ended with it.

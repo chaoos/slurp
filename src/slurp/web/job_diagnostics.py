@@ -74,6 +74,7 @@ class DiagnosticsView:
     from nicegui import ui
     from .workers import PageScheduler
     self.section, self.job, self.node = section, job, node
+    self.said = diagnostics.NOT_MEASURED # (the status, but while it measures)
     with section.box: # (the dialog goes with the job's view)
       with ui.dialog() as self.dialog, ui.card().classes("w-full max-w-5xl"):
         with ui.row().classes("items-center w-full no-wrap gap-2 slurp-dialog-top"):
@@ -82,7 +83,7 @@ class DiagnosticsView:
           self.again_button = ui.button("Again", icon=theme.icon("reload"), on_click=self.again).props("no-caps dense flat").tooltip("measure again")
           help_button("DiagnosticsScreen")
           ui.button("✕", on_click=self.dialog.close).props("flat dense")
-        self.status = ui.label("").classes("text-grey-6")
+        self.status = ui.label(self.said).classes("text-grey-6")
         self.text = ui.html("", tag="pre").classes("w-full q-ma-none slurp-dialog-body").style("max-height: 70dvh; overflow: auto")
     self.scheduler = PageScheduler(section.view.client, self.dialog)
 
@@ -102,11 +103,15 @@ class DiagnosticsView:
 
   def measured(self, result):
     self.again_button.enable()
-    if result is None:
-      return
-    self.status.text = diagnostics.measured_text(self.job.jid, self.node, result, datetime.now(), AGAIN)
-    self.text.content = spans_html(diagnostics.diagnostics_parts(result))
-    self.section.diagnosed(self.node, result)
+    error = (result or {}).get("error") # (None: it failed otherwise: said so)
+    if error and self.said != diagnostics.NOT_MEASURED: # (what was measured before stays)
+      notify(self.section.view, f"no diagnostics: {error}", "negative", 10)
+    elif result is not None:
+      self.said = diagnostics.NOT_MEASURED if error else diagnostics.measured_text(self.job.jid, self.node, result, datetime.now(), AGAIN)
+      self.text.content = spans_html(diagnostics.diagnostics_parts(result))
+    if result is not None:
+      self.section.diagnosed(self.node, result)
+    self.status.text = self.said
 
 
 class DiagnosticsSection:

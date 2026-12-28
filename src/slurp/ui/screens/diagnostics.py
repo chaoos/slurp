@@ -73,7 +73,7 @@ class NodeChoiceScreen(ModalScreen):
     self.dismiss(None)
 
 
-from ...diagnostics import diagnostics_parts, measured_text, measuring_text, node_parts, size # noqa: E402,F401 (also the web UI's)
+from ...diagnostics import NOT_MEASURED, diagnostics_parts, measured_text, measuring_text, node_parts, size # noqa: E402,F401 (also the web UI's)
 
 def node_text(name, d):
   """What the job does on one node, in sections; what looks wrong highlighted (diagnostics.node_parts)"""
@@ -100,6 +100,7 @@ class DiagnosticsScreen(SplitScreen):
     super().__init__()
     self.job, self.node, self.done = job, node, done
     self.crumbs = ["Jobs", job.jid, f"diagnostics {job.jid}" + (f" {node}" if node else "")] # (the last: the subtab's title)
+    self.said = NOT_MEASURED # (the status, but while it measures)
 
   def compose_left(self):
     with Horizontal(id="diag-bar"):
@@ -126,11 +127,14 @@ class DiagnosticsScreen(SplitScreen):
 
   def measured(self, result):
     self.query_one("#diag-again", Button).disabled = False
-    if result is None:
-      return
-    self.query_one("#diag-status", Static).update(Text(measured_text(self.job.jid, self.node, result, datetime.now()), style="dim"))
-    self.query_one("#diag-text", Static).update(diagnostics_text(result))
-    if self.done is not None:
+    error = (result or {}).get("error") # (None: it failed otherwise: said so)
+    if error and self.said != NOT_MEASURED: # (what was measured before stays)
+      self.notify(f"no diagnostics: {error}", severity="error", timeout=10)
+    elif result is not None:
+      self.said = NOT_MEASURED if error else measured_text(self.job.jid, self.node, result, datetime.now())
+      self.query_one("#diag-text", Static).update(diagnostics_text(result))
+    self.query_one("#diag-status", Static).update(Text(self.said, style="dim"))
+    if result is not None and self.done is not None:
       self.done(result)
 
   def action_back(self):

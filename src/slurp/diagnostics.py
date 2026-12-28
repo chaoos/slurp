@@ -132,6 +132,8 @@ def measured_text(jid, node, result, at, again=" · r: again"):
   where = node or f"all {len(result.get('nodes', {}))} nodes"
   return f"job {jid} on {where} · measured at {at:%H:%M:%S}, over one second{again}"
 
+NOT_MEASURED = "not measured" # (the status of diagnostics that failed, when none came before them: those stay, with theirs)
+
 
 # ---- the memory row: the job's memory of a query (the diagnostics' of all nodes or of one, the last one kept)
 def memory_row(result, prefix=""):

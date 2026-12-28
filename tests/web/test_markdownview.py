@@ -65,3 +65,30 @@ def test_markdown_unreadable(check, core, tmp_path):
     simulate(core, scenario)
   finally:
     os.chmod(md, 0o600)
+
+
+def test_markdown_not_read(check, core, tmp_path, monkeypatch):
+  """Reading it failed otherwise (said in a toast): its place says so too (its spinner turned for good), and a Reload reads it"""
+  from slurp.web import markdownview
+  md = tmp_path / "notes.md"
+  md.write_text("# Notes\n")
+  local_tab(core)
+  render = markdownview.render
+  def broken(text):
+    raise ValueError("no such luck")
+  monkeypatch.setattr(markdownview, "render", broken)
+  async def scenario(user, server):
+    panel, v = await opened(user, str(md))
+    ok = await until(lambda: not v.spin.visible)
+    check("said in its place, nothing turns", ok and v.note.visible and v.note.text == f"{md} was not read", (v.spin.visible, v.note.text))
+    monkeypatch.setattr(markdownview, "render", render)
+    v.reload()
+    said = v.note.text
+    ok = await until(lambda: "Notes" in v.doc.props.get("innerHTML", ""))
+    check("Reload: it says that it reads, then the text", ok and said == "reading …" and not v.note.visible, said)
+    monkeypatch.setattr(markdownview, "render", broken)
+    v.reload()
+    ok = await until(lambda: not v.spin.visible)
+    check("…and once more, in vain: the text stays, over it that it is the one before", ok and v.note.text == f"{md} was not read again" and "Notes" in v.doc.props["innerHTML"], v.note.text)
+  from test_pages import simulate
+  simulate(core, scenario)
