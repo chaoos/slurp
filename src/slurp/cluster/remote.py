@@ -296,7 +296,9 @@ class RemoteSSH:
     self.user, self.groups, self.home = "", [], ""
     self.error = ""              # why the last session ended
     self.connecting_since = 0.0
-    self.last_answer = 0.0       # time.monotonic() of the last result from the cluster
+    self.last_answer = 0.0       # time.monotonic() when something came from the cluster (a long result: some of it)
+    self.carried = 0.0           # seconds in which results were on their way, of all that are there (carried_so_far)
+    self.carries = None          # since when one is
     self.ping_sent = None        # time.monotonic() of the heartbeat waiting for its answer
     self.latency = None          # seconds of the last heartbeat
     self.wanted = True           # reconnect when the session breaks (False after the user closed the login)
@@ -401,6 +403,7 @@ class RemoteSSH:
       if not chunk:
         raise EOFError("the session ended")
       self.bytes_received += len(chunk)
+      self.last_answer = time.monotonic()
       buf.extend(chunk)
     def take(n):
       data = bytes(buf[:n])
@@ -438,9 +441,12 @@ class RemoteSSH:
         if len(head) != 5 or head[0] != tok:
           raise ValueError(f"unexpected output in the session: {b' '.join(head)[:100]!r}")
         cid, code, nout, nerr = map(int, head[1:])
-        out, err = exact(nout), exact(nerr)
+        self.carries = time.monotonic()
+        try:
+          out, err = exact(nout), exact(nerr)
+        finally:
+          self.carried, self.carries = self.carried_so_far(), None
         with self.lock:
-          self.last_answer = time.monotonic()
           entry = self.pending.pop(cid, None)
         if entry is not None:
           entry["result"] = (code, out, err)
@@ -509,6 +515,12 @@ class RemoteSSH:
             f"cat {f}.o\" {f}.e\"; }} >{f}.f\"; rm -f {f}.o\" {f}.e\" {f}.pid\"; out {f}.f\"; }} &\n"
             + ("" if stdin is None else f"{stdin}\n{end}\n"))
 
+  def carried_so_far(self):
+    """Seconds in which results were on their way: no command's time limit counts them, whether it is its own that comes or one before it (they
+    share one line). Of one that comes now, until the last of it that is there: a line that dies in the middle of it is given up as any other"""
+    since = self.carries
+    return self.carried + (0 if since is None else max(self.last_answer - since, 0))
+
   def request(self, requests, timeout=60, retry=True, partial=False):
     """[(argv, env, cwd)], or with its input as the fourth (wrap) -> [(exit code, stdout bytes, stderr bytes)], sent in one
     go; of many, at most AT_ONCE run at a time (the next ones are sent as those end). Waits for the session while it
@@ -526,7 +538,9 @@ class RemoteSSH:
       if time.monotonic() > wait_until:
         raise TimeoutError(f"not connected to {self.destination}")
       time.sleep(0.1)
-    deadline = time.monotonic() + timeout
+    end, carried = time.monotonic() + timeout, self.carried_so_far()
+    def left():
+      return end + self.carried_so_far() - carried - time.monotonic()
     entries = []
     with self.lock:
       for _ in requests:
@@ -553,14 +567,14 @@ class RemoteSSH:
               raise EOFError(f"connection to {self.destination} lost")
             self.abandon([cid for cid, _ in entries])
             time.sleep(0.1)
-            return self.request(requests, max(1, deadline - time.monotonic()), retry, partial)
+            return self.request(requests, max(1, left()), retry, partial)
           sent += n
           continue
         if not running:
           break
         if not running[0]["event"].wait(0.1):
           check_cancelled()
-          if time.monotonic() > deadline:
+          if left() < 0:
             if not partial:
               raise TimeoutError(f"no answer from {self.destination} within {timeout} s")
             self.abandon([cid for cid, _ in entries])
@@ -571,9 +585,9 @@ class RemoteSSH:
     results = []
     for cid, entry in entries:
       if "error" in entry:
-        if retry and self.state != "closed" and time.monotonic() < deadline:
+        if retry and self.state != "closed" and (rest := left()) > 0:
           log.debug(f"{self.destination}: {entry['error']}, sending again after the reconnect")
-          return self.request(requests, deadline - time.monotonic(), retry, partial)
+          return self.request(requests, rest, retry, partial)
         raise EOFError(entry["error"])
       results.append(entry.get("result")) # (None: partial, no answer in time)
     return results

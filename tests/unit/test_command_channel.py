@@ -16,7 +16,17 @@ from slurp.cluster import remote
 
 FAKE_SSH = """import os, queue, subprocess, sys, threading, time
 line = {line}
-shell = subprocess.Popen(["/bin/sh", "-c", sys.argv[-1]], stdin=subprocess.PIPE if line else None, start_new_session=True)
+shell = subprocess.Popen(["/bin/sh", "-c", sys.argv[-1]], stdin=subprocess.PIPE if line else None, stdout=subprocess.PIPE if "down" in line else None, start_new_session=True)
+if "down" in line:
+  def give():
+    gone = 0
+    while data := os.read(shell.stdout.fileno(), 8192):
+      time.sleep(len(data) / line["down"])
+      gone += len(data)
+      while gone > line.get("stops", gone):
+        time.sleep(1)
+      os.write(1, data)
+  threading.Thread(target=give).start()
 if line:
   taken, came = queue.Queue(line.get("takes", 2 << 20) // 8192 + 1), 0
   def take():
@@ -42,7 +52,7 @@ sys.exit(shell.wait())
 def channel(tmp_path, monkeypatch, request):
   """A connection whose ssh is a script that runs its last argument here (no sshd, no network), without a terminal as on a login
   node. Its parameter is the line to it: after how many bytes that "ends" or "dies" (nothing comes through any more), its "rate" a second,
-  how much ssh "takes" in before it has sent it (as the real one: 2 MB)"""
+  that of what comes "down", after how many bytes that "stops", how much ssh "takes" in before it has sent it (as the real one: 2 MB)"""
   fake = tmp_path / "bin"
   fake.mkdir()
   (fake / "ssh.py").write_text(FAKE_SSH.format(line=getattr(request, "param", {})))
@@ -198,6 +208,58 @@ def test_a_long_text_over_a_slow_line(check, channel, monkeypatch, tmp_path):
   check("written", waited[-1] is None and path.stat().st_size == 3 << 19, (waited[-1], channel.error))
   check("…over the connection there was; it is not said to be without an answer", took > 3 and channel.ready and channel.generation == 1
         and max(waited[:-1]) < 1, (took, channel.state, channel.generation, max(waited[:-1])))
+
+
+@pytest.mark.parametrize("channel", [{"down": 400_000}], indirect=True)
+def test_a_long_answer_over_a_slow_line(check, channel, monkeypatch):
+  """What comes of it is a sign of life, before all of it is there: the line was given up in the middle of it, and with it every shell"""
+  monkeypatch.setattr(remote, "PING_INTERVAL", 0.01)
+  monkeypatch.setattr(remote, "PING_DEAD", 1.5)
+  got, waited = [], []
+  reading = threading.Thread(target=lambda: got.append(channel.run(["head", "-c", str(3 << 19), "/dev/zero"], retry=False)), daemon=True)
+  t = time.monotonic()
+  reading.start()
+  while reading.is_alive() and time.monotonic() - t < 40:
+    waited.append(channel.responding() or 0)
+    time.sleep(0.02)
+  took = time.monotonic() - t
+  check("all of it, over the connection there was", got and len(got[0].stdout) == 3 << 19 and channel.ready and channel.generation == 1, (channel.state, channel.error, got and len(got[0].stdout)))
+  check("…which is not said to be without an answer", took > 3 and max(waited) < 1, (took, max(waited)))
+
+
+def ask(channel, argv, timeout):
+  """-> (how long its output is, or why there is none; after how many seconds)"""
+  t = time.monotonic()
+  try:
+    said = len(channel.request([(argv, None, None)], timeout=timeout, retry=False)[0][1])
+  except (OSError, EOFError) as e:
+    said = str(e)
+  return said, time.monotonic() - t
+
+
+@pytest.mark.parametrize("channel", [{"down": 100_000}], indirect=True)
+def test_a_time_limit_and_the_way_of_an_answer(check, channel):
+  """A part of a download is 4 MB, for which it had 2 minutes: below 35 KB a second none came. The limit is the command's: the time in which
+  a result comes does not count, also not for the one that waits behind it"""
+  got = {}
+  long = threading.Thread(target=lambda: got.update(long=ask(channel, ["head", "-c", "500000", "/dev/zero"], 2)), daemon=True)
+  long.start()
+  time.sleep(1)
+  got["behind it"] = ask(channel, ["echo", "yes"], 2)
+  long.join(20)
+  check("all of it, and what waited behind it", got["long"][0] == 500_000 and got["long"][1] > 4 and got["behind it"][0] == 4, got)
+  said, took = ask(channel, ["sleep", "20"], 2)
+  check("a command that takes longer is given up as ever", "within 2 s" in str(said) and took < 4 and channel.ready, (said, took))
+
+
+@pytest.mark.parametrize("channel", [{"down": 1_000_000, "stops": 300_000}], indirect=True)
+def test_a_line_that_dies_in_the_middle_of_an_answer(check, channel):
+  """…nor is it waited for when nothing more of it comes"""
+  got = []
+  asking = threading.Thread(target=lambda: got.append(ask(channel, ["head", "-c", "500000", "/dev/zero"], 2)), daemon=True)
+  asking.start()
+  asking.join(10)
+  check("given up", got and "within 2 s" in str(got[0][0]), got)
 
 
 @pytest.mark.parametrize("channel", [{"dies": 300_000}, {"dies": 300_000, "takes": 0}], indirect=True)

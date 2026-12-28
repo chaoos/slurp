@@ -88,6 +88,9 @@ version may need the helper of the same version).
   history, come back when it gets higher, and the prompt is in sight. They were gone, also with room below them, and
   what was typed was not shown before Enter. In a narrower window they keep their ends, which are there again when it is
   wider.
+- **Over a slow connection** a long answer (a file that the web UI downloads, a very long job list) is waited for as
+  long as it comes. After a minute slurp took the connection for dead, in the middle of it and each time again, and
+  every shell of that cluster ended with it.
 - **A connection that ends** while slurp has a command run on the login node leaves nothing there once that command has
   ended. A shell of slurp's went on for good then, looking 100 times a second for a folder that was gone (in all
   versions before). On the login node `ps -u $USER -o pid,ppid,etime,args | grep '/bin/sh$'` shows those that are left,
