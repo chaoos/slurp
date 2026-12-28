@@ -1335,7 +1335,7 @@ def finished_script(job):
   """The batch script of a finished job, if the accounting stored it (sacct --batch-script, Slurm 21.08+)"""
   from ..cluster.remote import run
   out = run(["sacct", "-j", job.jid.split(".")[0], "--batch-script"], quiet=True)
-  lines = out.splitlines()
+  lines = out.removesuffix("\n").split("\n") # (splitlines would make one of a form feed in a comment, or U+2028)
   if len(lines) > 2 and lines[0].startswith("Batch Script for") and set(lines[1]) <= {"-"}:
     text = "\n".join(lines[2:])
     return text if text.strip() and not text.startswith("NONE") else ""

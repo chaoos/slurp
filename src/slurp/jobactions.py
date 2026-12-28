@@ -161,14 +161,15 @@ def resubmit(jid, args, script, script_arg, env, cwd):
   """(in a worker bound to the job's tab) Submit again with the batch script Slurm kept (written next to the job as
   .slurp-restart-<jid>.sh, in place of the command's script) and/or with the environment it kept (env -i NAME=value …
   sbatch) -> (returncode, stdout, stderr)"""
-  from .cluster.remote import SLURM_ENV, run, run_cmd
+  from .cluster.remote import SLURM_ENV, fs_write, run, run_cmd
   args = list(args)
   cwd = cwd if cwd and cwd not in ("(null)", "None") else None
   if script is not None:
     path = os.path.join(cwd or ".", f".slurp-restart-{jid}.sh")
-    res = run_cmd(["sh", "-c", 'printf "%s" "$1" > "$2"', "sh", script, path], cwd=cwd, retry=False)
-    if res.returncode:
-      return res.returncode, "", f"cannot save the original script: {res.stderr}"
+    try:
+      fs_write(path, script)
+    except OSError as e:
+      return 1, "", f"cannot save the original script: {e}"
     args[script_arg] = path
   if env is not None:
     sbatch = run(["sh", "-c", 'command -v "$1"', "sh", args[0]], quiet=True).strip() # PATH of the job may not have it

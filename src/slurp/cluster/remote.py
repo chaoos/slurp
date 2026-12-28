@@ -199,14 +199,14 @@ def run(cmd, timeout=60, quiet=False):
     log.warning(f"{brief(cmd)} ... failed: {(res.stderr or '').strip()[:300]}")
   return res.stdout or ""
 
-def run_many(cmds, timeout=60):
+def run_many(cmds, timeout=60, text=True):
   """Run several commands; on a remote cluster all of them in a single round trip. CompletedProcess list."""
   for cmd in cmds:
     log.debug(f"running command: {shlex.join(cmd)}")
   c = conn()
   if c is not None:
-    return c.run_many([(cmd, QUERY_ENV, None) for cmd in cmds], timeout=timeout, quiet=True)
-  return [run_cmd(cmd, timeout, QUERY_ENV) for cmd in cmds]
+    return c.run_many([(cmd, QUERY_ENV, None) for cmd in cmds], timeout=timeout, quiet=True, text=text)
+  return [run_cmd(cmd, timeout, QUERY_ENV, text=text) for cmd in cmds]
 
 class RemoteDirEntry:
   """Small os.DirEntry-compatible record returned by remote scandir."""

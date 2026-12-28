@@ -755,7 +755,7 @@ def restart_args(job):
 
 def sacct_dump(text):
   """The content of sacct --env-vars / --batch-script output: what follows the line of dashes under its title"""
-  lines = text.splitlines()
+  lines = text.split("\n") # (splitlines would make one of a form feed in a script, or U+2028)
   for i, line in enumerate(lines[:4]):
     if line.strip() and set(line.strip()) == {"-"}:
       return "\n".join(lines[i + 1:]).strip("\n")
@@ -766,7 +766,7 @@ ENV_NAME = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*(?:%%)?)=")
 def parse_env(text):
   """NAME=value lines (a value may go on over several lines, e.g. exported bash functions) -> dict"""
   env, name = {}, None
-  for line in text.splitlines():
+  for line in text.split("\n"):
     m = ENV_NAME.match(line)
     if m:
       name = m.group(1)
@@ -786,10 +786,10 @@ def original_submission(job, args):
   jid = job.jid
   cmds = [["sacct", "-j", jid, "--env-vars"], ["sacct", "-j", jid, "--batch-script"],
           ["scontrol", "write", "batch_script", jid, "-"]]
-  env_res, script_res, scontrol_res = run_many(cmds)
-  env = parse_env(sacct_dump(env_res.stdout)) if env_res.returncode == 0 else {}
-  script = scontrol_res.stdout if scontrol_res.returncode == 0 and scontrol_res.stdout.startswith("#!") else \
-           sacct_dump(script_res.stdout) if script_res.returncode == 0 else ""
+  env_res, *kept = run_many(cmds, text=False)
+  env = parse_env(sacct_dump(env_res.stdout.decode(errors="replace"))) if env_res.returncode == 0 else {}
+  sacct, scontrol = (res.stdout.decode(errors="surrogateescape") if res.returncode == 0 else "" for res in kept) # (written byte by byte)
+  script = scontrol if scontrol.startswith("#!") else sacct_dump(sacct)
   script = script if script.lstrip().startswith("#!") else ""
   script_arg = None
   if script and "--wrap" not in " ".join(args):

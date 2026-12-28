@@ -206,3 +206,18 @@ def test_the_script_of_a_job_that_is_only_on_disk(check, monkeypatch, tmp_path):
   monkeypatch.setattr(checks, "finished_script", lambda job: SCRIPT + "cp in.dat /data/Z\N{REPLACEMENT CHARACTER}rich/\n")
   _, ctx = checks.check_job(job)
   check("…not all of that is UTF-8: said (its copy had the sign that stands for it)", ctx.lacks == "some of it is not UTF-8 text and shown as \N{REPLACEMENT CHARACTER}", ctx.lacks)
+
+
+def test_the_script_of_the_accounting(check, monkeypatch):
+  """A finished job's script as sacct gives it: its lines as they are (what follows a form feed or U+2028 in a comment became a
+  line of its own, a command, also in Fixed copy)"""
+  from slurp.cluster import remote
+  script = SCRIPT + "# old: \f rm -rf ./out\n# \u2028srun ./b\ntrue\n"
+  said = "Batch Script for 7\n" + "-" * 80 + "\n"
+  monkeypatch.setattr(remote, "run", lambda argv, **how: said + (script + "\n" if "7" in argv else "NONE\n"))
+  class Seven:
+    jid = "7"
+  class Eight:
+    jid = "8.batch"
+  check("as it was submitted", checks.finished_script(Seven) == script, checks.finished_script(Seven))
+  check("none kept", checks.finished_script(Eight) == "")

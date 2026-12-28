@@ -96,7 +96,9 @@ version may need the helper of the same version).
   this script* wrote just that into the file (in the tab **Local**; over SSH they failed). It says now that it shows
   only the beginning, and **Edit** and **Fixed copy…** refuse; so for a script that is not all UTF-8 (Save wrote � for
   the rest) and one that could not be read (an empty editor). *Mute … in this script* works for the first two. Over SSH
-  a text of any length is saved (from about 96 KB on it was "Argument list too long").
+  a text of any length is saved (from about 96 KB on it was "Argument list too long"), and so is the script of a job
+  that is started again with the one Slurm kept, byte by byte (what is not UTF-8 in it became �, a form feed a line
+  break).
 - **Script view**: **Save** writes all of the text or, where the disk is full, a quota is reached or the connection ends,
   leaves the file as it was (it was empty then, or had the beginning).
 - Diagnostics that fail say *not measured*, or keep what was measured before (they said *measuring …* for good), and so

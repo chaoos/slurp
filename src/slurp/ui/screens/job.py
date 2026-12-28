@@ -20,7 +20,7 @@ from textual.worker import get_current_worker
 
 
 from ...state import PRESETS
-from ...cluster.remote import cluster_work, in_background, run, run_cmd, SLURM_ENV, start_worker, tab_name
+from ...cluster.remote import cluster_work, in_background, run_cmd, SLURM_ENV, start_worker, tab_name
 from ...cluster.jobs import (
   annotate, array_ids_not_running_or_completed, array_task_id, array_task_states, compress_array_ids, expand_array_spec, FAILED_JOB_STATES, guess_array_progress, load_jobs, original_array_spec, original_submission, output_progress, PROGRESS, progress_path, progress_pattern, progress_state, record_progress, restart_args, set_array_pattern, set_progress_file, with_array_spec
 )
@@ -738,19 +738,8 @@ class JobScreen(SplitScreen):
 
   @cluster_work("job-action")
   def restart_with_original(self, args, script, script_arg, env, cwd):
-    cwd = cwd if cwd and cwd not in ("(null)", "None") else None
-    if script is not None:
-      path = os.path.join(cwd or ".", f".slurp-restart-{self.job.jid}.sh")
-      res = run_cmd(["sh", "-c", 'printf "%s" "$1" > "$2"', "sh", script, path], cwd=cwd, retry=False)
-      if res.returncode:
-        self.app.call_from_thread(self.job_action_finished, "restart", res.returncode, "", f"cannot save the original script: {res.stderr}")
-        return
-      args[script_arg] = path
-    if env is not None:
-      sbatch = run(["sh", "-c", 'command -v "$1"', "sh", args[0]], quiet=True).strip() # PATH of the job may not have it
-      args = ["env", "-i", *(f"{k}={v}" for k, v in env.items()), sbatch or args[0], *args[1:]]
-    result = run_cmd(args, cwd=cwd, timeout=60, env=SLURM_ENV if env is None else None, retry=False)
-    self.app.call_from_thread(self.job_action_finished, "restart", result.returncode, result.stdout, result.stderr)
+    from ...jobactions import resubmit
+    self.app.call_from_thread(self.job_action_finished, "restart", *resubmit(self.job.jid, args, script, script_arg, env, cwd))
 
   @cluster_work("job-action")
   def run_job_action(self, action, args, cwd=None):
