@@ -43,6 +43,79 @@ class Screen(pyte.Screen):
       if x < self.columns and line[x].data == "":
         line[x] = line[x]._replace(data=" ")
 
+  def resize(self, lines=None, columns=None):
+    """With less room the lines below the cursor go first, then those at the top (into the history), and the cursor goes with its
+    line, as does one that a program saved (above the screen, perhaps). With more room those of the history come back. A line keeps what is
+    beyond the edge: it is there again once the window is wider, but in a full-screen program, which takes the new columns for blank. pyte
+    takes the lines at the top, also with blank ones below, and leaves the cursor in its row: below the screen; and it cuts the lines"""
+    lines, columns = lines or self.lines, columns or self.columns
+    if (lines, columns) == (self.lines, self.columns):
+      return
+    self.margins = None
+    if lines < self.lines:
+      y, up = self.cursor.y, max(self.cursor.y + 1 - lines, 0)
+      self.cursor.y = self.lines - 1
+      for _ in range(up):
+        self.index()
+      self.cursor.y = y - up
+      for row in range(lines, self.lines):
+        self.buffer.pop(row, None)
+      for s in self.savepoints:
+        s.cursor.y -= up
+    elif lines > self.lines and self.cursor.y == self.lines - 1: # (nothing is below it)
+      self.take_back(lines - self.lines)
+    edge = columns - (columns < self.columns) # (of a line that is full the cursor is one further)
+    self.lines, self.columns = lines, columns
+    if self.saved is not None:
+      for line in self.buffer.values():
+        self.cut(line)
+    elif self.cursor.x > edge: # (what is written next would come into the middle of it)
+      self.cut(self.buffer[self.cursor.y])
+    self.cursor.x = min(self.cursor.x, edge)
+    self.dirty.update(range(lines))
+
+  def cut(self, line):
+    """What is beyond the edge goes: a program changes the end of the line"""
+    for x in [x for x in line if x >= self.columns]:
+      del line[x]
+
+  def carriage_return(self):
+    if self.cursor.x == self.columns: # (what was drawn reached the edge: it goes on below)
+      self.cut(self.buffer[self.cursor.y])
+    super().carriage_return()
+
+  def erase_in_line(self, how=0, private=False):
+    super().erase_in_line(how, private)
+    if how != 1:
+      self.cut(self.buffer[self.cursor.y])
+
+  def insert_characters(self, count=None):
+    super().insert_characters(count)
+    self.cut(self.buffer[self.cursor.y])
+
+  def delete_characters(self, count=None):
+    self.cut(self.buffer[self.cursor.y]) # (first: pyte would take it in)
+    super().delete_characters(count)
+
+  def take_back(self, count):
+    """Up to so many lines of the history come back above those of the screen (ui/terminal.py: the holder's copy has none)"""
+
+  def put_away(self):
+    """The normal screen, as a full-screen program starts, for put_back"""
+    saved = {y: dict(line) for y, line in self.buffer.items()}, (self.cursor.x, self.cursor.y), (self.lines, self.columns)
+    self.erase_in_display(2)
+    return saved
+
+  def put_back(self, saved):
+    """The normal screen, once a full-screen program ends (self.saved, None now): it had another size then, perhaps"""
+    lines, columns = self.lines, self.columns
+    buffer, (self.cursor.x, self.cursor.y), (self.lines, self.columns) = saved
+    self.buffer.clear()
+    for row, line in buffer.items():
+      self.buffer[row].update(line)
+    self.resize(lines, columns)
+    self.dirty.update(range(lines))
+
   @property
   def display(self):
     """The lines as text (pyte's raises where half a wide letter is left, by a program that deletes one cell of it)"""

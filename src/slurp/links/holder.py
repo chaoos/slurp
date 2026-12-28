@@ -487,8 +487,7 @@ def make_shadow(cols, rows):
         for m in modes:
           self.private[m] = True
         if any(m in ALT_MODES for m in modes) and self.saved is None:
-          self.saved = ({y: dict(line) for y, line in self.buffer.items()}, (self.cursor.x, self.cursor.y))
-          self.erase_in_display(2)
+          self.saved = self.put_away()
         modes = tuple(m for m in modes if m not in ALT_MODES)
         if not modes:
           return
@@ -499,13 +498,8 @@ def make_shadow(cols, rows):
         for m in modes:
           self.private[m] = False
         if any(m in ALT_MODES for m in modes) and self.saved is not None:
-          buffer, (x, y) = self.saved
-          self.saved = None
-          self.buffer.clear()
-          for row, line in buffer.items():
-            if row < self.lines:
-              self.buffer[row].update(line)
-          self.cursor.x, self.cursor.y = min(x, self.columns - 1), min(y, self.lines - 1)
+          saved, self.saved = self.saved, None
+          self.put_back(saved)
         modes = tuple(m for m in modes if m not in ALT_MODES)
         if not modes:
           return

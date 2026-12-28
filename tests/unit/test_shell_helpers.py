@@ -191,6 +191,98 @@ def test_a_wide_letter_on_the_screen(check, monkeypatch):
     check(f"{name}: a program that deletes one half of it: no width is asked of no letter (an older wcwidth raises)", vt.display[0].rstrip() == "\ud55cx", vt.display[0])
 
 
+def test_a_window_of_another_size(check):
+  """In a lower one the lines at its top were gone, also with blank ones below the prompt, and the cursor stood below the screen: what one
+  typed was not seen before an Enter. In a higher one they come back"""
+  for name, vt, stream, _ in screens():
+    history = getattr(vt, "history", None)
+    def now():
+      return [r.rstrip() for r in vt.display], vt.cursor.y, None if history is None else ["".join(c.data for c in line).rstrip() for line in history]
+    def want(rows, y, above):
+      return rows, y, None if history is None else above
+    vt.resize(8, 12)
+    stream.feed(b"1\r\n2\r\n3\r\n$ ")
+    vt.resize(5, 12)
+    check(f"{name}: the blank lines below the prompt go first", now() == want(["1", "2", "3", "$", ""], 3, []), now())
+    vt.resize(2, 12)
+    stream.feed(b"x")
+    check("…then those at the top, into the history; what is typed is in sight", now() == want(["3", "$ x"], 1, ["1", "2"]), now())
+    vt.resize(6, 12)
+    back = [] if history is None else ["1", "2"]
+    check("higher again: they come back", now() == want([*back, "3", "$ x", "", "", "", ""][:6], len(back) + 1, []), now())
+    stream.feed(b"\r\n4\r\n5\r\n$ \x1b[?1049h\x1b[Hpage\r\n(END)")
+    vt.resize(3, 12)
+    check("…in a full-screen program: nothing of it is in the history", now() == want(["page", "(END)", ""], 1, ["1"]), now())
+    stream.feed(b"\x1b[?1049lls")
+    check("…and once it has ended, what was there before it", now() == want(["4", "5", "$ ls"], 2, ["1", "2", "3", "$ x"]), now())
+    vt.resize(3, 5)
+    stream.feed(b"\r\n12345")
+    vt.resize(3, 3)
+    stream.feed(b"Z")
+    check("a narrower one: the cursor is in it, what is typed in sight", now()[0][2] == "12Z", now())
+    vt.resize(3, 12)
+    stream.feed(b"\x1b[2J\x1b[H1\r\n2\x1b[3;1Hbelow\x1b[1;2r\x1b[2;2H")
+    vt.resize(3, 12)
+    check("the size that it has: nothing changes, nor the region that a program scrolls in", vt.margins == (0, 1), vt.margins)
+    vt.resize(2, 12)
+    vt.resize(3, 12)
+    stream.feed(b"\r\n3\r\n4")
+    check("what was below is gone for good, also the region that a program scrolled in", now()[0] == ["2", "3", "4"], now())
+
+
+def test_a_window_that_was_narrower(check):
+  """A line has its end again once the window is as wide as it was: it was cut at the narrowest width that there had been. Not so what a
+  program wrote anew meanwhile: no old end is behind it"""
+  for name, vt, stream, _ in screens():
+    text = lambda: [r.rstrip() for r in vt.display]
+    whole = [f"abcdefghij {n}" for n in range(1, 4)]
+    shell = "\r\n".join([*whole, "$ "]).encode()
+    vt.resize(6, 12)
+    stream.feed(shell)
+    vt.resize(6, 5)
+    check(f"{name}: narrower", text() == ["abcde"] * 3 + ["$", "", ""], text())
+    vt.resize(6, 12)
+    check("…wide again", text() == [*whole, "$", "", ""], text())
+    if getattr(vt, "history", None) is not None:
+      for size in ((5, 10), (3, 7), (4, 8), (2, 5), (3, 6), (2, 4), (5, 9), (6, 12)):
+        vt.resize(*size)
+      check("…and lower, up and down, a step at a time: those that were in the history too", text() == [*whole, "$", "", ""], text())
+    stream.feed(b"\x1b[?1049h")
+    for width in (5, 8): # (nano ends and starts again each time)
+      stream.feed(b"\x1b[Hnano says")
+      vt.resize(6, width)
+      stream.feed(b"\x1b[?1049l\x1b[?1049h")
+    stream.feed(b"\x1b[Hnano says")
+    vt.resize(6, 6)
+    vt.resize(6, 12)
+    check("…a full-screen program: what comes at the edge is blank", text()[0] == "nano s", text())
+    stream.feed(b"\x1b[?1049l")
+    check("…what was there before it is whole", text() == [*whole, "$", "", ""], text())
+    for what, data, want in (("the rest of the line erased", b"\x1b[1;1Hx\x1b[K", "x"), ("the line erased", b"\x1b[1;1H\x1b[2Kx", "x"), ("all below", b"\x1b[1;1Hx\x1b[J", "x"),
+                             ("letters taken out", b"\x1b[1;1H\x1b[2P", "cde"), ("letters put in", b"\x1b[1;1H\x1b[2@", "  abc"), ("written up to the edge and over it", b"\x1b[1;1H1234567", "12345"),
+                             ("its beginning erased: the end stays", b"\x1b[1;2H\x1b[1K", "  cdefghij 1")):
+      stream.feed(b"\x1b[2J\x1b[H" + shell)
+      vt.resize(6, 5)
+      stream.feed(data)
+      vt.resize(6, 12)
+      check(f"{name}: narrower, {what}, wide again", text()[0] == want, text())
+    stream.feed(b"\x1b[2J\x1b[Hloading 10 %")
+    vt.resize(6, 8)
+    stream.feed(b"!")
+    vt.resize(6, 12)
+    check(f"{name}: a cursor that was beyond the edge: nothing is behind what is written there", text()[0] == "loading!", text())
+
+
+def test_a_cursor_that_is_saved(check):
+  """What a program saved (tput sc) stayed in its row as the lines went up in a lower window: what it draws anew from there came twice"""
+  for name, vt, stream, _ in screens():
+    vt.resize(7, 12)
+    stream.feed(b"a\r\nb\r\n$ run\r\n\x1b7step 1\r\n10 %\r\n")
+    vt.resize(4, 12)
+    stream.feed(b"\x1b8\x1b[Jstep 2\r\n20 %\r\n")
+    check(f"{name}: a block that is drawn anew", [r.rstrip() for r in vt.display] == ["$ run", "step 2", "20 %", ""], vt.display)
+
+
 def test_what_the_screen_does_not_know(check):
   """What was read with a sequence that pyte raises at was lost: vim 9.1 asks ESC[?4m as it starts, and the end of its first screen
   was neither on slurp's terminal nor, with the session holder, on the user's own"""

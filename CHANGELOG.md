@@ -84,6 +84,10 @@ version may need the helper of the same version).
   on the next line; it was not shown at all.
 - In slurp's own terminal a line goes on behind ⚠️ or ❤️, behind a vowel sign in Thai or Hindi, and in Korean names of files
   from a Mac: the rest of it was missing.
+- In slurp's own terminal a shell keeps its lines when the window gets lower: those that no longer fit are in the
+  history, come back when it gets higher, and the prompt is in sight. They were gone, also with room below them, and
+  what was typed was not shown before Enter. In a narrower window they keep their ends, which are there again when it is
+  wider.
 - **Edit outside** with vim 9.1 shows all of vim's first screen; the end of it was missing (the lines after the text, the
   line at the bottom, the cursor's place). slurp opened again while vim runs shows the first line of the text, not what vim
   asks the terminal (`+q436f+q6b75…`).

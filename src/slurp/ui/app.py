@@ -140,8 +140,8 @@ class Slurp(TransfersTab, App):
   #shell-bar { height: 1; background: $panel; }
   #shell-status { width: 1fr; height: 1; padding: 0 1; background: $panel; }
   #shell-help { height: 1; min-height: 1; padding: 0 1; }
-  TerminalScreen TerminalView { border: round $panel-lighten-3; }
-  TerminalScreen TerminalView:focus { border: round $accent; }
+  TerminalScreen .left TerminalView { border: round $panel-lighten-3; } /* (not the pane's, which has one size in all windows) */
+  TerminalScreen .left TerminalView:focus { border: round $accent; }
   MainScreen.-no-tabs #view-tabs { display: none; }
   #cluster-tabs Button.cluster-close { width: 3; min-width: 3; padding: 0; margin-right: 2; color: $text-muted; }
   #cluster-tabs Button.cluster-close:hover { color: $error; }
