@@ -273,6 +273,17 @@ def test_a_window_that_was_narrower(check):
     check(f"{name}: a cursor that was beyond the edge: nothing is behind what is written there", text()[0] == "loading!", text())
 
 
+def test_tabs_in_a_window_of_another_size(check):
+  """pyte has the tab stops of the width it began with: ls in a wider window broke its lines, a narrower one hid a letter behind each tab"""
+  for name, vt, stream, _ in screens():
+    vt.resize(2, 30)
+    stream.feed(b"a\tb\tc\td")
+    check(f"{name}: wider", vt.display[0].rstrip() == "a       b       c       d", vt.display)
+    vt.resize(2, 14)
+    stream.feed(b"\r\x1b[Ja\tb\tc")
+    check("…narrower", vt.display[0].rstrip() == "a       b    c", vt.display)
+
+
 def test_a_cursor_that_is_saved(check):
   """What a program saved (tput sc) stayed in its row as the lines went up in a lower window: what it draws anew from there came twice"""
   for name, vt, stream, _ in screens():

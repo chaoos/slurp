@@ -47,7 +47,8 @@ class Screen(pyte.Screen):
     """With less room the lines below the cursor go first, then those at the top (into the history), and the cursor goes with its
     line, as does one that a program saved (above the screen, perhaps). With more room those of the history come back. A line keeps what is
     beyond the edge: it is there again once the window is wider, but in a full-screen program, which takes the new columns for blank. pyte
-    takes the lines at the top, also with blank ones below, and leaves the cursor in its row: below the screen; and it cuts the lines"""
+    takes the lines at the top, also with blank ones below, and leaves the cursor in its row: below the screen; it cuts the lines, and
+    leaves the tab stops where they were in its first width"""
     lines, columns = lines or self.lines, columns or self.columns
     if (lines, columns) == (self.lines, self.columns):
       return
@@ -64,6 +65,7 @@ class Screen(pyte.Screen):
         s.cursor.y -= up
     elif lines > self.lines and self.cursor.y == self.lines - 1: # (nothing is below it)
       self.take_back(lines - self.lines)
+    self.tabstops = {t for t in self.tabstops if t < columns} | set(range((self.columns + 7) // 8 * 8, columns, 8))
     edge = columns - (columns < self.columns) # (of a line that is full the cursor is one further)
     self.lines, self.columns = lines, columns
     if self.saved is not None:

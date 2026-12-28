@@ -88,7 +88,7 @@ version may need the helper of the same version).
 - In slurp's own terminal a shell keeps its lines when the window gets lower: those that no longer fit are in the
   history, come back when it gets higher, and the prompt is in sight. They were gone, also with room below them, and
   what was typed was not shown before Enter. In a narrower window they keep their ends, which are there again when it is
-  wider.
+  wider. Columns made with tabs stay in line in a window that got wider.
 - **Script view**: a script longer than 1 MB is no longer cut. Only its beginning is read, and **Save** and *Mute … in
   this script* wrote just that into the file (in the tab **Local**; over SSH they failed). It says now that it shows
   only the beginning, and **Edit** and **Fixed copy…** refuse; so for a script that is not all UTF-8 (Save wrote � for
