@@ -1,6 +1,7 @@
 """The command channel of a connection (cluster/remote.py's RemoteSSH) against a local sh in place of ssh: big results are
 read in one go, a text of any length is written, whole or not at all"""
 import contextlib
+import glob
 import os
 import pty
 import resource
@@ -152,6 +153,60 @@ def test_a_session_that_is_killed(check, channel, tmp_path):
     time.sleep(0.05)
   check("nothing goes on there", not channel.ready and os.path.isdir(folder), channel.state)
   shutil.rmtree(folder)
+
+
+def test_the_folder_goes_with_the_session(check, channel, tmp_path):
+  """What waits for its turn there writes a file into the folder just as rm is at it: the folder stayed in the login node's /tmp then, mostly
+  empty (with 60 commands under way 28 of 80 times)"""
+  session, rm = tmp_path / "session", tmp_path / "bin" / "rm"
+  channel.send(f'echo "$d" >"{session}"\n')
+  channel.run(["true"])
+  folder = session.read_text().strip()
+  rm.write_text(f"""#!/bin/sh
+[ "$1" = -rf ] || exec {shutil.which("rm")} "$@"
+shift
+for f; do
+  {shutil.which("rm")} -rf "$f"/*
+  printf '' >"{folder}/turn"
+  rmdir "$f"
+done 2>/dev/null
+""")
+  rm.chmod(0o755)
+  there = os.path.isdir(folder)
+  channel.proc.stdin.close() # (the connection is gone)
+  end = time.monotonic() + 20
+  while (channel.ready or glob.glob(f"{folder}*")) and time.monotonic() < end:
+    time.sleep(0.05)
+  left = glob.glob(f"{folder}*")
+  check("nothing of it is left", there and not left, (there, left))
+  for f in left:
+    shutil.rmtree(f)
+
+
+@pytest.mark.parametrize("when", ["before its input ends", "while the folder is renamed"])
+def test_a_session_that_is_told_to_end(check, channel, tmp_path, when):
+  """A signal to the shell there (an administrator's, or systemd's at the end of a login): its folder stayed. dash and bash take the exit of the
+  signal's trap before the first command of the one at the end; the other came between the renaming and rm"""
+  shell, mv = tmp_path / "shell", tmp_path / "bin" / "mv"
+  channel.send(f'echo $$ >"{shell}"; echo "$d" >>"{shell}"\n')
+  channel.run(["true"])
+  pid, folder = shell.read_text().split()
+  if when == "before its input ends":
+    os.kill(int(pid), signal.SIGTERM)
+  else:
+    mv.write_text(f"""#!/bin/sh
+kill -TERM {pid}
+exec {shutil.which("mv")} "$@"
+""")
+    mv.chmod(0o755)
+  channel.proc.stdin.close() # (the connection is gone)
+  end = time.monotonic() + 20
+  while (channel.ready or glob.glob(f"{folder}*")) and time.monotonic() < end:
+    time.sleep(0.05)
+  left = glob.glob(f"{folder}*")
+  check("nothing of it is left", not channel.ready and not left, (channel.state, left))
+  for f in left:
+    shutil.rmtree(f)
 
 
 def test_what_has_ended_there(check, channel, tmp_path):

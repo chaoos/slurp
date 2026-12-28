@@ -401,10 +401,13 @@ class RemoteSSH:
     proc = subprocess.Popen([*launcher, *argv], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=tty, start_new_session=True, env=os.environ | {"TERM": "xterm-256color"})
     self.proc = proc
-    # the shell keeps the results in a temporary directory; without it the shell has ended: so does what still waited for a command
+    # the shell keeps the results in a temporary directory; without it the shell has ended: so does what still waited for a command (it is
+    # renamed first, to what nobody can guess: rm leaves a directory in which such a one has just written something). A signal ended the
+    # shell before the first command of its EXIT trap (dash, bash), or in the middle of it: the directory goes first now, whatever comes
     setup = ('d=$(mktemp -d "${TMPDIR:-/tmp}/slurp.XXXXXX") || exit 1\n'
-             "trap 'rm -rf \"$d\"' EXIT\n"
-             "trap 'exit 1' HUP INT TERM PIPE\n"
+             f"gone() {{ trap '' HUP INT TERM PIPE; mv \"$d\" \"$d.{self.token}\" 2>/dev/null; rm -rf \"$d\" \"$d.{self.token}\"; }}\n"
+             "trap gone EXIT\n"
+             "trap 'gone; exit 1' HUP INT TERM PIPE\n"
              "printf '' >\"$d/turn\" || exit 1\n"
              + OUT.replace("TOKEN", self.token) +
              f"printf '\\n%s ready\\n%s\\n%s\\n%s\\n%s\\n' {self.token} \"$(id -un)\" \"$(id -Gn)\" \"$HOME\" \"$(hostname)\"\n")
