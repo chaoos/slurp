@@ -346,6 +346,16 @@ def no_room(channel, n):
       resource.setrlimit(resource.RLIMIT_FSIZE, (soft, hard))
 
 
+@pytest.mark.parametrize("channel", [{"down": 100_000}], indirect=True)
+def test_an_answer_nobody_waits_for(check, channel):
+  """A command that prints for good, stopped at its time limit: what it had printed until then is not sent. Every other command of the tab
+  waited for it (100 MB: some minutes)"""
+  said, _ = ask(channel, ["sh", "-c", "head -c 3000000 /dev/zero; exec sleep 100"], 1.5)
+  check("no answer in time", "no answer" in str(said), said)
+  said, took = ask(channel, ["echo", "next"], 20)
+  check("the next one is answered at once (it was 30 s)", said == 5 and took < 5, (said, took))
+
+
 def test_no_room_for_an_answer(check, channel):
   """The disk of the login node's /tmp is almost full: an answer was cut short there, and those that came next were taken for its rest: a
   file one downloaded had them in it, and nobody said so"""

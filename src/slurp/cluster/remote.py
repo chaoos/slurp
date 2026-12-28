@@ -278,18 +278,18 @@ NO_PROCESS = "the login node could start no more processes"
 # In the session's shell: one result at a time to slurp. $1: the command, $2: its exit code, $3: said if there was no room for what
 # it printed: many a program (squeue) ends as if it were all there. From where the command wrote it: a copy was cut short where that
 # disk was almost full, and the results after it were read as its rest. No more of it than counted: what the command left running may
-# write there still. Whoever gets the file "turn" is the one: a file that is
+# write there still. Nothing of one that nobody waits for any more (abandon). Whoever gets the file "turn" is the one: a file that is
 # renamed needs no room and no inode, which a full disk has not. It is a new one each time if it can be (what cleans /tmp takes old ones)
 OUT = f"""out() {{
 n=$(wc -c 2>/dev/null <"$d/$1.o") m=$(wc -c 2>/dev/null <"$d/$1.e") r=$2 s=$3
 [ "$n" ] && [ "$m" ] || [ "$s" ] || r=255 s='{NO_PROCESS}'
 """ + """until mv "$d/turn" "$d/$1.l" 2>/dev/null; do [ -d "$d" ] || exit 1; sleep 0.01; done
-if [ "$s" ]; then n=0 m=${#s}; fi
+if [ -e "$d/$1.no" ]; then n=0 m=0 s=; elif [ "$s" ]; then n=0 m=${#s}; fi
 printf '%s %s %s %s %s\\n%s' TOKEN "$1" $r $n $m "$s"
 [ $n = 0 ] || head -c $n "$d/$1.o"
 [ "$s" ] || [ $m = 0 ] || head -c $m "$d/$1.e"
 { printf '' >"$d/turn"; } 2>/dev/null || mv "$d/$1.l" "$d/turn"
-rm -f "$d/$1.o" "$d/$1.e" "$d/$1.l"
+rm -f "$d/$1.o" "$d/$1.e" "$d/$1.no" "$d/$1.l"
 }
 """
 
@@ -619,11 +619,13 @@ class RemoteSSH:
     return results
 
   def abandon(self, cids):
-    """Forget commands nobody waits for any more and stop them on the cluster (without blocking the caller)"""
+    """Forget commands nobody waits for any more and stop them on the cluster (without blocking the caller). What they have printed is
+    not sent, unless some of it is on its way: the answers of all others would wait for it"""
     with self.lock:
       open_ids = [cid for cid in cids if self.pending.pop(cid, None) is not None]
     if open_ids and self.ready:
-      script = "".join(f'kill $(cat "$d/{cid}.pid" 2>/dev/null) 2>/dev/null\n' for cid in open_ids)
+      script = "".join(f'[ ! -e "$d/{cid}.o" ] || {{ printf "" >"$d/{cid}.no"; }} 2>/dev/null; kill $(cat "$d/{cid}.pid" 2>/dev/null) 2>/dev/null\n'
+                       for cid in open_ids)
       threading.Thread(target=lambda: self.send_quietly(script), daemon=True).start()
 
   def send_quietly(self, text):
