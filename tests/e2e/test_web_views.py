@@ -163,6 +163,24 @@ STILL = """(tab) => new Promise((done) => { let timer; const again = () => { cle
   tab.parentElement.addEventListener("scroll", again); again(); })"""
 
 @both_sizes
+def test_the_countdown_says_what_comes_next(views, check, phone):
+  """The browser counts by itself, in the text of slurp's: what slurp says after that is seen (it stayed at its last time)"""
+  page = views.page(phone)
+  views.open("jobs")
+  words = page.locator(".slurp-controls .slurp-countdown .block").filter(visible=True)
+  counts = lambda: page.wait_for_function("(e) => /^\\d+:\\d\\d$/.test(e.textContent)", arg=words.element_handle())
+  counts()
+  first = words.inner_text()
+  page.wait_for_function("([e, was]) => e.textContent !== was && /^\\d+:\\d\\d$/.test(e.textContent)", arg=[words.element_handle(), first])
+  words.click()
+  words.filter(has_text=re.compile("^off$")).wait_for()
+  page.locator(".q-notification").first.wait_for(state="detached")
+  words.click()
+  counts()
+  check("it counts, says off, and counts again", True)
+
+
+@both_sizes
 def test_the_chosen_tab_is_closed(views, check, phone):
   """…again and again, by its ✕: the tab chosen next is whole in its row, its ✕ too (what brings it there meets the closed
   one as well, which is in no row any more: an error in the page, see the fixture views)"""

@@ -284,8 +284,8 @@ setInterval(() => {
     if (el._slurpKey !== key) { el._slurpKey = key; el._slurpLeft = +key.split(":")[1]; el._slurpAt = performance.now(); }
     const left = Math.max(0, Math.ceil(el._slurpLeft - (performance.now() - el._slurpAt) / 1000));
     const text = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
-    const label = el.querySelector(".q-btn__content .block");
-    if (label && label.textContent !== text) label.textContent = text;
+    const said = el.querySelector(".q-btn__content .block")?.firstChild; // (the text itself: one put in its place would not hear what slurp says next)
+    if (said && said.nodeValue !== text) said.nodeValue = text;
   }
 }, 250);
 </script>"""
