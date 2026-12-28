@@ -1,5 +1,6 @@
 """pyte's screen and its parser, with what other terminals do and pyte does not: for slurp's own terminal (ui/terminal.py) and
 the session holder's copy of the user's (links/holder.py)"""
+import copy
 import logging
 import unicodedata
 from itertools import groupby
@@ -102,16 +103,40 @@ class Screen(pyte.Screen):
   def take_back(self, count):
     """Up to so many lines of the history come back above those of the screen (ui/terminal.py: the holder's copy has none)"""
 
+  def save_cursor(self):
+    self.savepoints.clear() # (one place, as in other terminals; pyte has a stack of them)
+    super().save_cursor()
+
+  def restore_cursor(self):
+    """To where it was saved, as often as a program asks (tput sc, then tput rc again and again): pyte forgets the place, and goes to the
+    top the next time. And it moves the cursor into the region that scrolls: apt, whose bar is below that one, wrote over the line before"""
+    margins, self.margins = self.margins, None
+    saved = [s._replace(cursor=copy.copy(s.cursor)) for s in self.savepoints]
+    hidden = self.cursor.hidden # (not saved with it, in other terminals)
+    super().restore_cursor()
+    self.margins, self.savepoints, self.cursor.hidden = margins, saved, hidden
+
+  def save_ansi(self, *how, **private):
+    """ESC[s, as ESC 7; with a number it is about something else"""
+    if not any(how) and not private:
+      self.save_cursor()
+
+  def restore_ansi(self, *how, **private):
+    """ESC[u, as ESC 8"""
+    if not any(how) and not private:
+      self.restore_cursor()
+
   def put_away(self):
-    """The normal screen, as a full-screen program starts, for put_back"""
-    saved = {y: dict(line) for y, line in self.buffer.items()}, (self.cursor.x, self.cursor.y), (self.lines, self.columns)
+    """The normal screen, as a full-screen program starts, for put_back (the other one has a saved cursor of its own)"""
+    saved = {y: dict(line) for y, line in self.buffer.items()}, (self.cursor.x, self.cursor.y), (self.lines, self.columns), self.savepoints
+    self.savepoints = []
     self.erase_in_display(2)
     return saved
 
   def put_back(self, saved):
     """The normal screen, once a full-screen program ends (self.saved, None now): it had another size then, perhaps"""
     lines, columns = self.lines, self.columns
-    buffer, (self.cursor.x, self.cursor.y), (self.lines, self.columns) = saved
+    buffer, (self.cursor.x, self.cursor.y), (self.lines, self.columns), self.savepoints = saved
     self.buffer.clear()
     for row, line in buffer.items():
       self.buffer[row].update(line)
@@ -125,6 +150,7 @@ class Screen(pyte.Screen):
 
 
 class Stream(pyte.ByteStream):
+  csi = pyte.ByteStream.csi | {"s": "save_ansi", "u": "restore_ansi"}
   escaped = string = False # (an ESC came last; what comes is a string that is passed over)
 
   def _send_to_parser(self, data):

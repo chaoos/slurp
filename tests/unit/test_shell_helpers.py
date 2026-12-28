@@ -285,13 +285,33 @@ def test_tabs_in_a_window_of_another_size(check):
 
 
 def test_a_cursor_that_is_saved(check):
-  """What a program saved (tput sc) stayed in its row as the lines went up in a lower window: what it draws anew from there came twice"""
+  """What a program saved (tput sc) stayed in its row as the lines went up in a lower window: what it draws anew from there came twice.
+  And apt's bar: it saves the cursor, sets the region above the bar and goes back: into that region, over the line before. And a line
+  that is drawn anew again and again from where it was saved once: at the top, from the second time on"""
   for name, vt, stream, _ in screens():
     vt.resize(7, 12)
     stream.feed(b"a\r\nb\r\n$ run\r\n\x1b7step 1\r\n10 %\r\n")
     vt.resize(4, 12)
     stream.feed(b"\x1b8\x1b[Jstep 2\r\n20 %\r\n")
     check(f"{name}: a block that is drawn anew", [r.rstrip() for r in vt.display] == ["$ run", "step 2", "20 %", ""], vt.display)
+    if getattr(vt, "history", None) is not None:
+      vt.resize(2, 12)
+      vt.resize(4, 12)
+      stream.feed(b"\x1b8\x1b[Jstep 3\r\n30 %\r\n")
+      check("…its first line was above the window meanwhile", [r.rstrip() for r in vt.display] == ["$ run", "step 3", "30 %", ""], vt.display)
+    stream.feed(b"\x1b[2J\x1b[H1\r\n2\r\n3\r\nlast\x1b7\x1b[1;3r\x1b8!")
+    check("…a bar below the region that scrolls", [r.rstrip() for r in vt.display] == ["1", "2", "3", "last!"], vt.display)
+    stream.feed(b"\x1b[r\x1b[2J\x1b[H$ run\r\n\x1b7" + b"".join(b"\x1b8\x1b[Jstep %d\r\n%d0 %%" % (n, n) for n in range(1, 5)))
+    check("…saved once, gone back to four times", [r.rstrip() for r in vt.display] == ["$ run", "step 4", "40 %", ""], vt.display)
+    stream.feed(b"\x1b[r\x1b[2J\x1b[H\x1b[?25l\x1b7a\x1b8b\x1b[?25h\x1b8c")
+    check("…whether it is seen is not saved with it (a script that had it hidden: the shell's was gone)", not vt.cursor.hidden and vt.display[0].rstrip() == "c", vt.cursor.hidden)
+    stream.feed(b"\r\n$ \x1b[s\x1b[1;8H12:3\x1b[u" + b"ls\x1b[1;5s\x1b[>1u\x1b[?1u!")
+    check("…also with ESC[s and ESC[u (a clock at the top of the window, in bash's prompt)", [r.rstrip() for r in vt.display] == ["c      12:3", "$ ls!", "", ""], vt.display)
+    stream.feed(b"\x1b[r\x1b[2J\x1b[H$ run\r\n\x1b7step 4")
+    stream.feed(b"\x1b[?1049h\x1b8top\x1b[4;5H\x1b7\x1b[1;1H\x1b8low")
+    check("…a full-screen program has a place of its own", [r.rstrip() for r in vt.display] == ["top", "", "", "    low"], vt.display)
+    stream.feed(b"\x1b[?1049l\x1b8\x1b[Jdone")
+    check("…and the shell's is as it was", [r.rstrip() for r in vt.display] == ["$ run", "done", "", ""], vt.display)
 
 
 def test_what_the_screen_does_not_know(check):
