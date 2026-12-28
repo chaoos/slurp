@@ -565,6 +565,8 @@ def test_androids_keyboard_lines_and_the_caret(phone, check):
   p.write(p.shell, "\x1b[?2004h")
   sends("an undo that brings back a line of what was pasted: pasted again, with its line break", ["\x1b[200~echo a\recho b\x1b[201~", "\x7f" * 7, "\x1b[200~\recho b\x1b[201~", "\x7f"],
         commit("echo a\necho b"), before(7), erase, undo, lambda: p.caret(len(p.field())), erase)
+  p.page.keyboard.press("Enter")
+  sends("…that brings back its line break alone: pasted too, that is no Enter", ["\x1b[200~echo a\r\x1b[201~", "\x7f", "\x1b[200~\r\x1b[201~"], commit("echo a\n"), erase, undo)
   p.write(p.shell, "\x1b[?2004l")
   p.page.keyboard.press("Enter")
   p.commit("e")

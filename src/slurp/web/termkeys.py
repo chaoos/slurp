@@ -186,12 +186,13 @@ window.slurpKeys = (() => {
       came.length -= behind;
     }
     if (went.length && came[0]?.startsWith(went[0])) came[0] = came[0].slice(went.shift().length); // (a mark for a letter that is there: it alone)
-    if (/^history/.test(e.inputType)) came = came.slice(Math.max(lines(now) - same, 0)); // (an undo: one of the spare lines may be back, that is no Enter)
+    const undo = /^history/.test(e.inputType);
+    if (undo) came = came.slice(Math.max(lines(now) - same, 0)); // (one of the spare lines may be back, that is no Enter)
     const spares = Math.min(Math.max(lines(ours) - same, 0), went.length), text = came.join("");
     const gone = went.length - spares || Math.min(spares, 1); // (of the spare lines one: what is before them only the shell knows)
     theirs = cells(theirs).slice(0, -gone || undefined).join("") + text;
     if (!gone && !text) return;
-    const key = armed.has(id) && gone + came.length === 1, pasted = came.length > 1 && text.includes("\\n"); // (from the keyboard's clipboard)
+    const key = armed.has(id) && gone + came.length === 1, pasted = (undo || came.length > 1) && text.includes("\\n"); // (from the keyboard's clipboard)
     if (pasted) arm(id, false);
     const [from, to] = pasted && t.modes.bracketedPasteMode ? ["\\x1b[200~", "\\x1b[201~"] : ["", ""];
     t.input("\\x7f".repeat(gone) + from + text.replaceAll("\\n", "\\r") + to);
