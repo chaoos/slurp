@@ -236,7 +236,13 @@ GONE_SCRIPT = """<script>
   }
   document.addEventListener("visibilitychange", function () { if (phone || !hidden()) closed(hidden()); come(); }); // (as a page goes: after pagehide)
   window.addEventListener("pagehide", function () { closed(true); });
-  window.addEventListener("beforeunload", function () { setTimeout(function () { closed(phone && hidden()); }, 1000); }); // (asked, one may stay)
+  // (asked, one may stay. WebKit says nothing after this as a page goes that is still loading, an iPhone not even this: there it is
+  // noted as closed until it is loaded)
+  window.addEventListener("beforeunload", function () { setTimeout(function () { if (document.readyState === "complete") closed(phone && hidden()); }, 1000); });
+  if (phone) {
+    var loading = setInterval(function () { closed(true); }, 100);
+    window.addEventListener("load", function () { clearInterval(loading); closed(hidden()); });
+  }
   window.addEventListener("pageshow", function (e) { if (e.persisted) { closed(phone && hidden()); come(); } });
   window.addEventListener("online", come);
 

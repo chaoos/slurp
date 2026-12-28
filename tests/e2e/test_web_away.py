@@ -261,20 +261,37 @@ def test_a_reload(way, check, kind):
   way(loaded_anew)
 
 
-def test_a_reload_that_did_not_come_whole(way, check):
-  """…and one more, by the button of what it says then: still the same browser tab, also on an iPhone (no beforeunload)"""
+@pytest.mark.parametrize("kind", ["fine", "coarse"])
+@pytest.mark.parametrize("why", ["fails", "hangs"]) # (WebKit does not say that a page goes which is still loading: no pagehide)
+def test_a_reload_that_did_not_come_whole(way, check, kind, why):
+  """…loaded anew by the browser's own button, then by that of what it says: still the same browser tab, also on an iPhone (no
+  beforeunload), and if each takes its time"""
   async def half_loaded(w):
-    page = await w.open(pointer("coarse"), silent("beforeunload"))
-    tab = await w.js("sessionStorage.__nicegui_tab_id")
-    await w.browser.run(lambda: page.route("**/static/socket.io.min.js", lambda route: route.abort()))
-    await w.js("void setTimeout(() => location.reload(), 50)")
-    check("it says that slurp is not reachable", await w.until("window.mark === undefined") and await w.shows(NOTICE, 8))
-    await w.browser.run(page.unroute_all)
-    await w.browser.run(lambda: page.locator("#slurp-gone button").click()) # (slurp's own Reload is under it)
+    page = await w.open(pointer(kind), *[silent("beforeunload")] * (kind == "coarse"))
+    tab, w.broken = await w.js("sessionStorage.__nicegui_tab_id"), True
+    async def answer(route):
+      if not w.broken:
+        await route.continue_()
+      elif why == "fails":
+        await route.abort()
+    await w.browser.run(lambda: page.route("**/static/" + {"fails": "socket.io.min.js", "hangs": "lang/*"}[why], answer)) # (nicegui.js has run by then)
+    async def anew(reload):
+      await w.js("window.mark = 'this page'")
+      w.road.delay = 0.8 # (each way)
+      await reload()
+      await asyncio.sleep(2)
+      w.road.delay = 0
+    for _ in range(2):
+      await anew(lambda: w.js("void setTimeout(() => location.reload(), 50)"))
+      await w.until("window.mark === undefined && typeof TAB_ID !== 'undefined'")
+      await asyncio.sleep(0.3)
+    check("it says that slurp is not reachable", await w.shows(NOTICE, 8))
+    w.broken = False
+    await anew(lambda: w.browser.run(lambda: page.locator("#slurp-gone button").click())) # (slurp's own Reload is under it)
     ok = await w.until("window.socket && window.socket.connected && window.did_handshake", 12)
     check("Reload: it is there, the same browser tab's", ok and await w.js("sessionStorage.__nicegui_tab_id") == tab, (ok, tab, await w.js("sessionStorage.__nicegui_tab_id")))
     w.browser.errors.clear() # (NiceGUI's, without that file)
-  way(half_loaded, {"all ? 10000 : 60000": "all ? 3000 : 60000"})
+  way(half_loaded, {"all ? 10000 : 60000": "3000"})
 
 
 def test_a_reload_that_was_not_announced(way, check):
