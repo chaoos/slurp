@@ -136,6 +136,13 @@ def test_a_session_that_ends_while_a_command_runs(check, channel):
   check("it is done: nothing is left there", not channel.ready, channel.state)
 
 
+def test_an_answer_that_is_not_all_utf8(check, channel):
+  """One job in a folder of an old name, and the tab Local had no job list (over SSH it had)"""
+  for where, connection in (("over SSH", channel), ("here", None)):
+    said = remote.run_with(connection, lambda: remote.run_cmd(["sh", "-c", "printf '/home/M\\374ller\\n'; printf 'M\\374ller' >&2"]))
+    check(where, (said.stdout, said.stderr) == ("/home/M\N{REPLACEMENT CHARACTER}ller\n", "M\N{REPLACEMENT CHARACTER}ller"), said)
+
+
 def write(channel, path, text, **how):
   """The text into the file, over the connection (None: here) -> why not"""
   try:

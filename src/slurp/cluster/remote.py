@@ -148,7 +148,7 @@ def cluster_work(group, exclusive=True):
 def run_local(cmd, timeout=60, env=None, cwd=None, text=True):
   """subprocess.run with capture_output that the abort of the worker stops"""
   proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=text,
-                          env=env, cwd=cwd or None)
+                          errors="replace" if text else None, env=env, cwd=cwd or None)
   deadline = time.monotonic() + timeout
   while True:
     try:
