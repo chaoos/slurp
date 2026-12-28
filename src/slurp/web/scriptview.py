@@ -139,6 +139,12 @@ class ScriptView:
     cluster = self.cluster()
     return cluster.name if cluster is not None else None
 
+  def elsewhere(self):
+    """What a question says of the script's tab: nothing while the page shows that. It may come up over another one, once a Save is done, and
+    both may have a file of that name"""
+    view = self.panel.view
+    return f" on {self.caption()}" if (view.in_transfers or view.shown != self.uid) and self.caption() else ""
+
   # ---- checking
   def check(self):
     """All checks: first those of the script, its paths and programs (shown at once), then the quota and its
@@ -456,7 +462,7 @@ class ScriptView:
       return
     if changed[0]:
       self.patience = math.inf # (no second question over this one)
-      if not await confirm("The file changed on disk", f"{path} was changed by something else since you opened it. "
+      if not await confirm("The file changed on disk", f"{path}{self.elsewhere()} was changed by something else since you opened it. "
                            "Overwrite it with your version?", "Overwrite"):
         return
       self.patience = time.monotonic() + sv.SAVE_TIME
@@ -527,7 +533,9 @@ class ScriptView:
       if self.typed_on: # (typed and taken back: what was found is not of this text)
         self.check()
       return True
-    if not await confirm("Unsaved changes", "Leave without saving? Your changes are lost (Save writes them).", "Discard"):
+    where = self.elsewhere()
+    if not await confirm("Unsaved changes", f"Leave {os.path.basename(self.path)}{where} without saving? Your changes are lost." if where
+                         else "Leave without saving? Your changes are lost (Save writes them).", "Discard"):
       return False
     self.stop_editing()
     self.check()
@@ -554,8 +562,8 @@ class ScriptView:
   async def may_close(self):
     if not self.unsaved():
       return True
-    if not await confirm("Unsaved changes", f"{os.path.basename(self.path)} has unsaved changes. Close the subtab and lose "
-                         "them?", "Close"):
+    if not await confirm("Unsaved changes", f"{os.path.basename(self.path)}{self.elsewhere()} has unsaved changes. Close the subtab and "
+                         "lose them?", "Close"):
       return False
     self.editing = False
     self.say_unsaved()

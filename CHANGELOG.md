@@ -125,9 +125,10 @@ version may need the helper of the same version).
   while **Reload** reads the file stays (it was gone). What you typed and took back does not come back: when a check of
   it ended after **Done**, it was shown as the file's text, and the next **Edit** and **Save** wrote it. **Done** asks
   also when all of the text was deleted (it showed an empty script), and not about what **Save** is just writing, nor
-  does the ✕ of the subtab. **Submit** says when the checks are not done yet, also when you typed while they ran, or
-  what they found so far (it said that they found nothing). In slurp's terminal a subtab that is closed while its script
-  is checked no longer shows an error (*No nodes match …*).
+  does the ✕ of the subtab. What is asked once another tab is shown says of which tab the script is. **Submit** says when
+  the checks are not done yet, also when you typed while they ran, or what they found so far (it said that they found
+  nothing). In slurp's terminal a subtab that is closed while its script is checked no longer shows an error (*No nodes
+  match …*).
 - A file that is followed shows its end when it is loaded again, also one that was opened at its beginning (it went back
   there, and what was written then was not seen), and goes on by itself after it could not be read for a while.
 - Diagnostics that fail say *not measured*, or keep what was measured before (they said *measuring …* for good), and so

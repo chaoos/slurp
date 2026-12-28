@@ -192,6 +192,43 @@ def test_closed_as_the_answer_comes(check, two, monkeypatch, tmp_path):
   two(scenario)
 
 
+def test_the_questions_over_another_tab(check, two, monkeypatch, tmp_path):
+  """What Done and the ✕ of a subtab ask once the Save they wait for takes long: with another tab, or the transfers, shown by then, they say
+  of which tab the script is (one read it as a question about the script shown, and gave up the other's changes)"""
+  monkeypatch.setattr(scriptview, "POLL", 60)
+  monkeypatch.setattr(scriptview, "SAVE_TIME", 0.3)
+  file = tmp_path / "a" / "job.sh"
+  async def scenario(app, pilot, a, b, said, opened):
+    screen = await opened(ScriptScreen(["Jobs"], "/work/job.sh"))
+    await until(pilot, lambda: screen.first_shown)
+    screen.action_edit()
+    async def asked(leave, *shown):
+      """What is asked after Save and leave(), with that tab shown (none: the script's)"""
+      screen.query_one("#script-text", TextArea).insert("# mine\n", (1, 0))
+      a.seconds = 1.5
+      screen.action_save()
+      leave()
+      for show in shown:
+        show()
+      await until(pilot, lambda: isinstance(app.screen, ConfirmScreen) and app.screen.query(Button))
+      question = " ".join(str(s.render()) for s in app.screen.query(Static))
+      a.seconds = 0
+      app.screen.dismiss(False)
+      await until(pilot, lambda: not screen.saving and screen.first_shown)
+      app.select_cluster(1)
+      await pilot.pause(0.2)
+      return question
+    done, close, other = lambda: screen.leave_editing(lambda: None), app.action_close_view, lambda: app.select_cluster(2)
+    said_ = [await asked(done), await asked(done, other), await asked(close), await asked(close, other)]
+    check("Done, and the ✕", "Leave without saving? Your changes are lost (Ctrl+S saves)." in said_[0] and "job.sh has unsaved changes. Close" in said_[2], said_)
+    check("…over another tab", "Leave job.sh on a without saving? Your changes are lost." in said_[1] and "job.sh on a has unsaved changes. Close" in said_[3], said_)
+    file.write_text(SCRIPT)
+    os.utime(file, (1.8e9, 1.8e9))
+    said_ = await asked(app.show_transfers)
+    check("changed by something else, over the transfers", "/work/job.sh on a was changed by something else" in said_, said_)
+  two(scenario)
+
+
 def test_closed_while_it_is_checked(check, two, monkeypatch):
   """What came of the check of a script whose subtab was closed did not find its place in a window that was taken apart, and an error was shown"""
   errors, ends = [], threading.Event()

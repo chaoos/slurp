@@ -433,6 +433,50 @@ def test_done_while_it_is_saved(check, core, fast, monkeypatch, tmp_path):  # no
   in_its_view(core, script, scenario)
 
 
+def test_a_question_over_another_tab(check, core, fast, monkeypatch, tmp_path):  # noqa: F811
+  """What is asked once a Save has taken a while says of which tab the script is, when the page shows another one by then: that may have a
+  file of the same name"""
+  from nicegui import ui
+  monkeypatch.setattr(sv, "POLL", 60)
+  monkeypatch.setattr(sv, "SAVE_TIME", 0.4)
+  script = tmp_path / "job.sh"
+  script.write_text(SCRIPT)
+  async def scenario(user, v, asks):
+    view, uid = v.panel.view, v.uid
+    name = next(n for n, (_, _, shown) in v.panel.views.items() if shown is v)
+    slowly(monkeypatch, "time_before_save", seconds=1)
+    click(user, "Edit")
+    v.editor.value = SCRIPT + "# one\n"
+    async def asked(title, leave, show):
+      """What is asked after Save and leave(), once the page shows that; answered No"""
+      click(user, "Save")
+      with v.box.client:
+        leave()
+        show()
+      await until(lambda: asks(title))
+      said = [e.text for d in asks(title) for e in d.descendants() if isinstance(e, ui.label)]
+      asks(title, answer="No")
+      await until(lambda: not v.saving and not asks(title))
+      with v.box.client:
+        view.show_cluster(uid)
+      v.editor.value += "# more\n"
+      return said[-1]
+    done, close, stays = lambda: click(user, "Done"), lambda: v.panel.close_view(name), lambda: view.show_cluster(uid)
+    said = [await asked("Unsaved changes", leave, show) for leave in (done, close) for show in (stays, view.show_transfers)]
+    check("Done, and the ✕", said[0] == "Leave without saving? Your changes are lost (Save writes them)."
+          and said[2] == "job.sh has unsaved changes. Close the subtab and lose them?", said)
+    check("…over the transfers", said[1] == "Leave job.sh on Local without saving? Your changes are lost."
+          and said[3] == "job.sh on Local has unsaved changes. Close the subtab and lose them?", said)
+    said = []
+    for time_, show in ((1.8e9, stays), (1.9e9, view.show_transfers)):
+      script.write_text(SCRIPT)
+      os.utime(script, (time_, time_))
+      said.append(await asked("The file changed on disk", lambda: None, show))
+    check("changed by something else", said == [f"{script}{where} was changed by something else since you opened it. Overwrite it with your version?"
+                                               for where in ("", " on Local")], said)
+  in_its_view(core, script, scenario)
+
+
 def test_the_time_after_a_save_cannot_be_asked(check, core, fast, monkeypatch, tmp_path):  # noqa: F811
   """The connection ends right after the file is written: the next Save wrote over what something else had changed since, without a
   question, and the change that slurp made itself was said to be somebody's"""

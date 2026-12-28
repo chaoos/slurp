@@ -374,9 +374,8 @@ class ScriptScreen(SplitScreen):
             self.write(text)
             if then is not None:
               self.after_save(then)
-        where = "" if tab in (None, self.app.cluster) else f" on {tab.name}" # (it comes up over the tab that is shown by now)
-        self.app.push_screen(ConfirmScreen("The file changed on disk", f"{self.path}{where} was changed by something else since "
-                                           "you opened it. Overwrite it with your version?", "Overwrite"), answer)
+        self.app.push_screen(ConfirmScreen("The file changed on disk", f"{self.path}{self.app.elsewhere(tab)} was changed by something "
+                                           "else since you opened it. Overwrite it with your version?", "Overwrite"), answer)
       else:
         self.write(text)
     self.saving = True
@@ -478,8 +477,9 @@ class ScriptScreen(SplitScreen):
         self.stop_editing()
         self.check()
         then()
-    self.app.push_screen(ConfirmScreen("Unsaved changes", "Leave without saving? Your changes are lost (Ctrl+S saves).",
-                                       "Discard"), answer)
+    where = self.app.elsewhere(self.app.tab_of(self))
+    self.app.push_screen(ConfirmScreen("Unsaved changes", f"Leave {os.path.basename(self.path)}{where} without saving? Your changes are lost."
+                                       if where else "Leave without saving? Your changes are lost (Ctrl+S saves).", "Discard"), answer)
 
   def after_save(self, then):
     """then() once the Save that is under way is done, at the latest in SAVE_TIME (it asks about changes that are on their way into the

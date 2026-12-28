@@ -921,6 +921,11 @@ class Slurp(TransfersTab, App):
     closed = getattr(screen, "closed", None)
     return closed or next((c for c in self.clusters if screen and any(screen in stacks.get(v.mode, ()) for v in c.view.views)), None)
 
+  def elsewhere(self, tab):
+    """What a question says of a file's tab: nothing while that is shown. It may come up over another one, once a Save is done, and both
+    may have a file of that name"""
+    return "" if tab is None or tab is self.cluster and not self.in_transfers else f" on {tab.name}"
+
   def unsaved_scripts(self, mode=None):
     """Script views with unsaved edits (of one subtab, or of all)"""
     stacks = getattr(self, "_screen_stacks", {}) or {}
@@ -937,7 +942,7 @@ class Slurp(TransfersTab, App):
     if not unsaved:
       self.close_view(view, cluster)
       return
-    names = ", ".join(os.path.basename(s.path) for s in unsaved)
+    names = ", ".join(os.path.basename(s.path) for s in unsaved) + self.elsewhere(cluster)
     self.push_screen(ConfirmScreen("Unsaved changes", f"{names} has unsaved changes. Close the subtab and lose them?",
                                    "Close"), lambda ok: self.close_view(view, cluster) if ok else None)
 
