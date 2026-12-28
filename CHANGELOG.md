@@ -97,10 +97,10 @@ version may need the helper of the same version).
 - **Script view**: a script longer than 1 MB is no longer cut. Only its beginning is read, and **Save** and *Mute … in
   this script* wrote just that into the file (in the tab **Local**; over SSH they failed). It says now that it shows
   only the beginning, and **Edit** and **Fixed copy…** refuse; so for a script that is not all UTF-8 (Save wrote � for
-  the rest) and one that could not be read (an empty editor). *Mute … in this script* works for the first two. Over SSH
-  a text of any length is saved (from about 96 KB on it was "Argument list too long"), and so is the script of a job
-  that is started again with the one Slurm kept, byte by byte (what is not UTF-8 in it became �, a form feed a line
-  break).
+  the rest) and one that could not be read (an empty editor). *Mute … in this script* works for the first two, writes a
+  rule once, and where slurp reads it, also in a comment with words after its rules. Over SSH a text of any length is
+  saved (from about 96 KB on it was "Argument list too long"), and so is the script of a job that is started again with
+  the one Slurm kept, byte by byte (what is not UTF-8 in it became �, a form feed a line break).
 - **Script view**: **Save** writes all of the text or, where the disk is full, a quota is reached or the connection ends,
   leaves the file as it was (it was empty then, or had the beginning). It asks before it writes over a change of the file
   that slurp was just reading when **Edit** was pressed. In slurp's terminal **Edit** refuses a script with a form feed or

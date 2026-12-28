@@ -124,14 +124,17 @@ def mute_in_file(path, rule_id):
   not into what the view shows of it (the file may be longer, changed since, not all UTF-8)"""
   with changing(path):
     text = fs_read(path).decode("utf-8", errors="surrogateescape")
-    fs_write(path, muted_text(text, rule_id))
+    if (muted := muted_text(text, rule_id)) != text:
+      fs_write(path, muted)
 
 def muted_text(text, rule_id):
-  """The script with # slurp: ignore <id> after the #! line (or added to an existing ignore comment)"""
+  """The script with # slurp: ignore <id> after the #! line, or in the ignore comment that is there: once, and behind its last
+  rule (what one wrote after the rules is not read for more of them)"""
   lines = text.split("\n")
   for i, line in enumerate(lines):
-    if re.match(r"(\s*#\s*slurp:\s*ignore\s+)(.*)", line):
-      lines[i] = line.rstrip() + f" {rule_id}"
+    if line.lstrip().startswith("#") and (m := checks.IGNORE.search(line)):
+      if rule_id not in m[1]:
+        lines[i] = f"{line[:m.end()]} {rule_id}{line[m.end():]}"
       break
   else:
     lines.insert(1 if lines and lines[0].startswith("#!") else 0, f"# slurp: ignore {rule_id}")

@@ -163,6 +163,8 @@ class Command:
   text: str        # with continuation lines joined
   depth: int = 0   # inside loops (for/while/until)
 
+IGNORE = re.compile(r"#\s*slurp:\s*ignore\s+([A-Z]\d\d(?:[\s,]+[A-Z]\d\d)*)") # the rules muted in a script
+
 class Script:
   """A batch script, parsed as far as the checks need it"""
   def __init__(self, text, path=""):
@@ -177,7 +179,7 @@ class Script:
     pending, start = "", 0
     for i, line in enumerate(self.lines, 1):
       stripped = line.strip()
-      m = re.search(r"#\s*slurp:\s*ignore\s+([A-Z]\d\d(?:[\s,]+[A-Z]\d\d)*)", line)
+      m = IGNORE.search(line)
       if m:
         self.ignored_rules |= set(re.findall(r"[A-Z]\d\d", m.group(1)))
       if pending:

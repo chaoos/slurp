@@ -89,6 +89,9 @@ def test_mute_in_the_file(check, tmp_path):
         (path.stat().st_size, len(rest)))
   scriptview.mute_in_file(str(path), "S03")
   check("…another rule: added to it", path.read_bytes() == b"#!/bin/bash\n# slurp: ignore R01 S03\n" + rest)
+  before = path.stat().st_mtime_ns
+  scriptview.mute_in_file(str(path), "S03")
+  check("…once more: the file is left alone", path.stat().st_mtime_ns == before and path.read_bytes() == b"#!/bin/bash\n# slurp: ignore R01 S03\n" + rest)
 
 
 def test_two_changes_of_a_script_at_once(check, monkeypatch, tmp_path):
@@ -134,6 +137,14 @@ def test_mute_in_the_script(check):
   check("added to an ignore comment", scriptview.muted_text("#!/bin/bash\n# slurp: ignore B05\nsrun x\n", "R01")
         == "#!/bin/bash\n# slurp: ignore B05 R01\nsrun x\n")
   check("without #!: at the top", scriptview.muted_text("srun x", "S08") == "# slurp: ignore S08\nsrun x")
+  for what, line, want in (
+    ("a rule that is there already (Mute pressed twice)", "# slurp: ignore B05, R01 S03", "# slurp: ignore B05, R01 S03"),
+    ("words after the rules: before them (behind them it was not read, and Mute did nothing)", "# slurp: ignore B05 (it is meant so)", "# slurp: ignore B05 R01 (it is meant so)"),
+    ("a DOS line", "# slurp: ignore B05\r", "# slurp: ignore B05 R01\r"),
+    ("a comment without a rule in it", "# slurp: ignore this", "# slurp: ignore R01\n# slurp: ignore this"),
+  ):
+    text = scriptview.muted_text(f"#!/bin/bash\n{line}\nsrun x\n", "R01")
+    check(what, text == f"#!/bin/bash\n{want}\nsrun x\n" and "R01" in checks.Script(text).ignored_rules, text)
 
 
 def test_test_and_submit(check, monkeypatch, tmp_path):
