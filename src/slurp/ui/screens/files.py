@@ -894,8 +894,9 @@ class FileScreen(SplitScreen):
     self.file_size = size
     self.decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
     if size is None: # (unreadable: what went wrong)
-      self.chunks = []
+      self.chunks, self.first_line = [], 1
       area.load_text(data.decode())
+      self.show_line_numbers()
       self.update_status()
       return
     self.chunks = [[start, end, data.count(b"\n")]]

@@ -4,6 +4,7 @@ tests/ui/test_file_pager.py): a window of it shown, never the whole file, read o
 a line or a %, the search in the rest of the file; the line numbers are the file's. Following a growing log, a click on
 a path in it."""
 import asyncio
+import os
 
 import pytest
 
@@ -208,6 +209,29 @@ def test_followed_after_it_was_opened_at_its_top(check, core, tmp_path):
     p.reload()
     ok = await until(lambda: len(where) == 2 and done())
     check("…followed: at its end", ok and where[1:] == ["end"] and p.state.text == "following", (where, p.state.text))
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
+def test_a_log_that_is_gone(check, core, small, tmp_path):
+  """What went wrong stands there with the number 1, not that of the part shown before: a finger could not pull it down to read the log
+  again (the page takes it for a part with lines above it), and a phone shows no button for that"""
+  log = a_log(tmp_path / "job.out")
+  local_tab(core)
+  async def scenario(user, server):
+    panel, p = await opened(user, log, at_end=True)
+    ok = await until(lambda: p.file_size is not None and p.first_line is not None and not p.reading)
+    check("the end of a long log", ok and p.first_line > 1, p.first_line)
+    sent = []
+    p.area.load = lambda text, first, *how, load=p.area.load: sent.append(first) or load(text, first, *how)
+    os.rename(log, f"{log}.old")
+    p.reload()
+    ok = await until(lambda: p.file_size is None and not p.reading)
+    check("gone: said, on line 1", ok and p.lines[0].startswith("cannot read") and sent == [1], (p.lines[:1], sent))
+    os.rename(f"{log}.old", log)
+    p.reload()
+    ok = await until(lambda: p.file_size is not None and p.first_line is not None and not p.reading)
+    check("…back: its end", ok and numbers(p, len(p.lines) - 2) == (N, N), numbers(p, len(p.lines) - 2))
   from test_pages import simulate
   simulate(core, scenario)
 

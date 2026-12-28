@@ -201,8 +201,8 @@ class Pager:
     self.file_size = size
     self.decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
     self.mark = None
-    if size is None: # (unreadable: what went wrong)
-      self.chunks = []
+    if size is None: # (unreadable: what went wrong; nothing is above it, so a finger pulls it: web/pull.py)
+      self.chunks, self.first_line = [], 1
       self.lines = data.decode().split("\n")
       self.send_all("top")
       self.update_status()

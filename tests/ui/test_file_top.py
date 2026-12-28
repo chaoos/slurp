@@ -52,6 +52,11 @@ def test_a_text_file_opens_at_its_top(check, home):
       await pilot.press("G")
       ok = await until(pilot, lambda: "LAST LINE" in f.area.text)
       check("G: its end, at the bottom", ok and f.area.cursor_location[0] == f.area.document.line_count - 1 and not f.head_only)
+      ok = await until(pilot, lambda: f.area.show_line_numbers and f.area.line_number_start > 1)
+      (home / "large.log").rename(home / "gone.log")
+      f.action_reload()
+      ok = await until(pilot, lambda: f.area.text.startswith("cannot read")) and ok
+      check("it is gone: what went wrong is its line 1 (it had the number of the part shown before)", ok and f.area.line_number_start == 1, f.area.line_number_start)
       app.show_view(None); await pilot.pause(0.2)
       open_path(app, ["Jobs", "1"], str(home / "running.out"), follow=True) # (a running job's log: followed)
       ok = await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.following and app.screen.file_size is not None)
