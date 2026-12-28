@@ -1042,7 +1042,11 @@ class FileScreen(SplitScreen):
 
   def append(self, pos, size, data):
     self.polling = False
-    if size is None or pos != self.file_pos or not self.is_mounted or self.decoder is None or not self.chunks: # unreadable, reloaded
+    if size is None or pos != self.file_pos or not self.is_mounted or self.decoder is None: # unreadable, reloaded
+      return
+    if not self.chunks: # (it could not be read when it was loaded again)
+      if data: # (it can now)
+        self.load()
       return
     self.file_size = size
     if size < pos: # truncated or replaced

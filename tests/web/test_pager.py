@@ -213,7 +213,7 @@ def test_followed_after_it_was_opened_at_its_top(check, core, tmp_path):
   simulate(core, scenario)
 
 
-def test_a_log_that_is_gone(check, core, small, tmp_path):
+def test_a_log_that_is_gone(check, core, small, tmp_path, monkeypatch):
   """What went wrong stands there with the number 1, not that of the part shown before: a finger could not pull it down to read the log
   again (the page takes it for a part with lines above it), and a phone shows no button for that"""
   log = a_log(tmp_path / "job.out")
@@ -232,6 +232,28 @@ def test_a_log_that_is_gone(check, core, small, tmp_path):
     p.reload()
     ok = await until(lambda: p.file_size is not None and p.first_line is not None and not p.reading)
     check("…back: its end", ok and numbers(p, len(p.lines) - 2) == (N, N), numbers(p, len(p.lines) - 2))
+    p.toggle_follow()
+    os.rename(log, f"{log}.old")
+    p.reload()
+    ok = await until(lambda: p.file_size is None and not p.reading)
+    with open(f"{log}.old", "a") as f:
+      f.write("the last line\n")
+    os.rename(f"{log}.old", log)
+    ok = ok and await until(lambda: p.lines[-2:] == ["the last line", ""])
+    check("followed, gone and back: by itself (that it cannot be read stayed there)", ok and p.following, (p.state.text, p.lines[-2:]))
+    from slurp import files
+    asked = []
+    def may_not(path, *part):
+      asked.append(path)
+      raise PermissionError(13, "Permission denied", path)
+    with monkeypatch.context() as m:
+      m.setattr(files, "fs_read", may_not)
+      open(log, "w").close()
+      p.reload()
+      ok = await until(lambda: p.file_size is None and not p.reading and asked)
+      asked.clear()
+      await asyncio.sleep(2.5)
+      check("one that may not be read, with nothing in it: it is not read again each second", ok and p.following and not asked, (p.lines[:1], asked))
   from test_pages import simulate
   simulate(core, scenario)
 

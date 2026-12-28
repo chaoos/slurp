@@ -5,6 +5,7 @@ import shutil
 
 import pytest
 
+from slurp import files
 from slurp.state import TAIL_BYTES
 from slurp.ui.app import Slurp
 from slurp.ui.screens.files import FileScreen, open_path
@@ -33,7 +34,7 @@ async def until(pilot, cond, t=10):
   return False
 
 
-def test_a_text_file_opens_at_its_top(check, home):
+def test_a_text_file_opens_at_its_top(check, home, monkeypatch):
   async def main():
     app = Slurp()
     async with app.run_test(size=(140, 40)) as pilot:
@@ -63,6 +64,27 @@ def test_a_text_file_opens_at_its_top(check, home):
       await pilot.pause(0.2)
       area = app.screen.area
       check("followed: at its end", ok and area.cursor_location[0] >= area.document.line_count - 2, area.cursor_location)
+      f = app.screen
+      (home / "running.out").rename(home / "gone.out")
+      f.action_reload()
+      ok = await until(pilot, lambda: area.text.startswith("cannot read"))
+      with open(home / "gone.out", "a") as log:
+        log.write("step 500\n")
+      (home / "gone.out").rename(home / "running.out")
+      ok = ok and f.following and await until(pilot, lambda: area.text.endswith("step 500\n"))
+      check("gone, and there again: it is followed on (that it cannot be read stayed there)", ok and "cannot read" not in area.text, area.text[:80])
+      asked = []
+      def may_not(path, *part):
+        asked.append(path)
+        raise PermissionError(13, "Permission denied", path)
+      with monkeypatch.context() as m:
+        m.setattr(files, "fs_read", may_not)
+        (home / "running.out").write_text("")
+        f.action_reload()
+        ok = await until(pilot, lambda: area.text.startswith("cannot read") and asked)
+        asked.clear()
+        await pilot.pause(2.5)
+        check("one that may not be read, with nothing in it: it is not read again each second", ok and not asked, (area.text[:80], asked))
       app.show_view(None); await pilot.pause(0.2)
       (home / "later.out").write_text("".join(f"step {i}\n" for i in range(500)))
       open_path(app, ["Local"], str(home / "later.out"))

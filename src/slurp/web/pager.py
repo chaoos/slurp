@@ -356,7 +356,11 @@ class Pager:
     self.work(read, got, "poll", f"following {path}")
 
   def append(self, pos, size, data):
-    if size is None or pos != self.file_pos or self.decoder is None or not self.chunks: # (unreadable, read again meanwhile)
+    if size is None or pos != self.file_pos or self.decoder is None: # (unreadable, read again meanwhile)
+      return
+    if not self.chunks: # (it could not be read when it was loaded again)
+      if data: # (it can now)
+        self.load()
       return
     self.file_size = size
     if size < pos: # (truncated or replaced)
