@@ -11,11 +11,12 @@ PARTIAL_DIR = ".slurp-partial"
 # Sources may be patterns (/path/to/dir/*.h5): each match is copied, as cp would. rsync does not expand them on the side
 # that sends, so the shell there does, just before rsync: a pattern goes to it marked, the snippet replaces it by its
 # matches (in order; IFS empty: no splitting at spaces, only the pattern); a pattern that matches nothing stays as it
-# is, and rsync says it is not there. One line: it goes into the scripts of channels too.
+# is, and rsync says it is not there. One line: it goes into the scripts of channels too. The list is made anew once, of its
+# own words by their numbers ("${1}" ${2#SLURP-GLOB:} …), gathered in hundreds: a step for each path or match took a
+# minute for 10,000, and words added to all before them one by one 12 s with bash.
 GLOB_MARK = "SLURP-GLOB:"
-EXPAND = ('n=$#; i=0; while [ $i -lt $n ]; do a=$1; shift; i=$((i + 1)); case $a in ' + GLOB_MARK + '*) '
-          'g=${a#' + GLOB_MARK + '}; f=0; IFS=; for m in $g; do if [ -e "$m" ] || [ -L "$m" ]; then set -- "$@" "$m"; f=1; fi; '
-          'done; unset IFS; [ $f = 1 ] || set -- "$@" "$g";; *) set -- "$@" "$a";; esac; done')
+EXPAND = ('case "$*" in *' + GLOB_MARK + '*) q=; w=; i=0; for a do i=$((i + 1)); case $a in ' + GLOB_MARK + '*) w="$w \\${$i#' + GLOB_MARK + '}";; '
+          '*) w="$w \\"\\${$i}\\"";; esac; case $i in *00) q=$q$w; w=;; esac; done; IFS=; eval "set -- $q$w"; unset IFS;; esac')
 
 # ---- brace expansion of sources, as bash's: {a,b,c}, {1..1000..20}, {001..100}, {a..e}, nested; then each a path or a
 # pattern. Done here (not by a shell: no $(…), no variables), the same on every route; a source keeps its braces

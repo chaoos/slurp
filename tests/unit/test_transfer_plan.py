@@ -2,11 +2,14 @@
 remains (a dry run), the room on the destination; the estimates, the warnings and the Globus hint"""
 import os
 import shutil
+import subprocess
+import sys
+import time
 import types
 
 import pytest
 
-from slurp.transfer import model as M, plan as P
+from slurp.transfer import model as M, plan as P, rsync as R
 from slurp.transfer.host import Host
 
 pytestmark = pytest.mark.skipif(not shutil.which("rsync"), reason="needs rsync")
@@ -113,6 +116,38 @@ def test_count(check, tmp_path):
   check("a folder: its files, folders, links, bytes", found[str(tmp_path / "a")] == {"files": 2, "dirs": 2, "links": 1, "bytes": 1500}, found)
   check("a file", found[str(tmp_path / "a" / "x")] == {"files": 1, "dirs": 0, "links": 0, "bytes": 1000})
   check("not there: None", found[str(tmp_path / "nope")] is None)
+
+
+def test_the_list_of_sources(check, tmp_path):
+  """What rsync gets: each pattern's matches in its place. A run of 10,000 files stood there half a minute or longer before rsync began,
+  whether they were named or the matches of a pattern (and 7 to 12 s with bash)"""
+  tmp_path /= "my  data"
+  tmp_path.mkdir()
+  def args(shell, paths): # (the first word is none of the paths, whatever it looks like: an option may have a pattern)
+    sh = subprocess.run([*shell, "-c", R.EXPAND + f'; exec "{sys.executable}" -c "$0" "$@"', "import os, sys; sys.stdout.buffer.write(b'\\0'.join(map(os.fsencode, sys.argv[1:])))",
+                         "*.dat", *R.marked([str(tmp_path / p) for p in paths]), "there/"],
+                        capture_output=True, cwd=tmp_path)
+    assert not sh.stderr, sh.stderr
+    return [word.removeprefix(f"{tmp_path}/") for word in os.fsdecode(sh.stdout).split("\0")]
+  odd = ["a  b.dat", "$HOME `id` $(id).dat", "c'd\"e.dat", "f\ng.dat", "h\\i.dat", "-n.dat", "*.dat", "\udcfc.dat"]
+  for name in [*odd, "e.txt"]:
+    (tmp_path / name).write_text("")
+  (tmp_path / "gone.dat").symlink_to(tmp_path / "nowhere")
+  many = [f"input_{i:05}.txt" for i in range(10_000)]
+  (tmp_path / "run7").mkdir()
+  for name in many:
+    (tmp_path / "run7" / name).touch()
+  for shell in [["sh"], *([s] for s in ("dash", "bash", "ksh") if shutil.which(s)), *([["busybox", "sh"]] if shutil.which("busybox") else [])]:
+    got = args(shell, ["e.txt", "*.dat", "x*", *odd[:4], "e.txt"])
+    n = len(odd) + 1
+    check(f"{shell[-1]} {shell[0]}: patterns, one without a match, any name", got[:2] == ["*.dat", "e.txt"] and sorted(got[2:2 + n], key=os.fsencode) == sorted([*odd, "gone.dat"], key=os.fsencode)
+          and got[2 + n:] == ["x*", *odd[:4], "e.txt", "there/"], got)
+    for what, paths, want in (("named", many, many), ("the matches of a pattern", ["run7/*.txt"], [f"run7/{name}" for name in many]),
+                              ("named, one by a pattern", ["e.t?t", *many], ["e.txt", *many])):
+      t = time.monotonic()
+      got = args(shell, paths)
+      took = time.monotonic() - t
+      check(f"…10,000 files, {what}: at once, all of them", got == ["*.dat", *want, "there/"] and took < 5, (len(got), took))
 
 
 def test_patterns(check, tmp_path):
