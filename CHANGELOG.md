@@ -90,7 +90,8 @@ version may need the helper of the same version).
   what was typed was not shown before Enter. In a narrower window they keep their ends, which are there again when it is
   wider. Columns made with tabs stay in line in a window that got wider, the bar of `apt` stays at the bottom, so does
   what a script draws again and again in one place (`tput sc`, then `tput rc`), and what was there before a full-screen
-  program is back also where one before it had never ended (a connection that broke while `less` ran).
+  program is back also where one before it had never ended (a connection that broke while `less` ran). GNU `screen` and
+  `tput init` no longer clear the lines that were there, and `tmux` no longer has `6c` typed at its prompt as it starts.
 - **Script view**: a script longer than 1 MB is no longer cut. Only its beginning is read, and **Save** and *Mute … in
   this script* wrote just that into the file (in the tab **Local**; over SSH they failed). It says now that it shows
   only the beginning, and **Edit** and **Fixed copy…** refuse; so for a script that is not all UTF-8 (Save wrote � for

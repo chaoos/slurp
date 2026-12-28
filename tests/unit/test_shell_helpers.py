@@ -341,6 +341,38 @@ def test_what_the_screen_does_not_know(check):
     check(f"{name}: what vim asks about the keys is not drawn, also when it is read in parts", vt.display[0].rstrip() == "ab", vt.display[0])
     stream.feed(b"\r\x1b[J\x1bPnever ended\x1b[31mc\x1b_nor this\x07d")
     check("…one that does not end takes no more than up to the next sequence", (vt.display[0].rstrip(), vt.buffer[0][0].fg) == ("cd", "red"), vt.display[0])
+    for data in (b"\r\x1b[Ja\x1b[0%m\x1b[", b"!", b"pb\x1b[1\"qc\x1b[<ud\x1b[=5", b"\bue\x1b[3\x1b[1mf"):
+      stream.feed(data)
+    check("a sequence with a mark in it, and one that another cuts off: nothing of them is drawn", (vt.display[0].rstrip(), vt.buffer[0][4].bold) == ("abcef", True), vt.display[0])
+    stream.feed(b"\x1b[m\r\x1b[J\x1b[4:3ma\x1b[4:0mb\x1b[38:2::255:0:0mc\x1b[>4;2md\x1b[>ue")
+    check("…a wavy line under a text, a color with colons, what a program says of its keys (>): no letter, line or place of the cursor comes of it",
+          vt.display[0].rstrip() == "abcde" and not vt.buffer[0][3].underscore, (vt.display[0], vt.buffer[0][3]))
+
+
+def test_which_terminal_it_is(check):
+  """Emacs asks that as it starts, and waited 2 s for the answer; tmux asks it too, and typed 6c, the end of the answer to another
+  question, at its prompt"""
+  for name, vt, stream, told in screens():
+    for data in (b"\x1b[>c", b"\x1b[>0c", b"\x1b[>", b"0c", b"\x1b[>1c\x1b[=c\x1b[>0q"):
+      stream.feed(data)
+    answers = [b"\x1b[>0;100;0c"] * 3 if "terminal" in name else []
+    check(name + (" answers" if answers else " says nothing"), told == answers, told)
+
+
+def test_a_full_screen_program_leaves_its_colours(check):
+  """vim with a colour scheme ends without taking its colours back, and the shell went on in them"""
+  for name, vt, stream, _ in screens():
+    stream.feed(b"\x1b[1;32m$ \x1b[mvim\r\n\x1b[?1049h\x1b[H\x1b[2J\x1b[38;5;231m\x1b[48;5;236mtext\x1b[>4;m\x1b[?1049l$ ")
+    after = vt.buffer[1][0]
+    check(f"{name}: the prompt after vim", (after.data, after.fg, after.bg, after.bold) == ("$", "default", "default", False), after)
+
+
+def test_gnu_screen(check):
+  """GNU screen (and tput init) says "no 132 columns" as it starts and as it ends: the lines of the shell were gone, for good"""
+  for name, vt, stream, _ in screens():
+    init = b"\x1b[!p\x1b[?3;4l\x1b[4l\x1b>"
+    stream.feed(b"\x1b[?3h1\r\n$ screen\r\n" + init + b"\x1b[?1049h\x1b[H$ exit\x1b[?1049l" + init + b"$ \x1b[?3h")
+    check(name, [r.rstrip() for r in vt.display] == ["1", "$ screen", "$"] and vt.columns == 12, vt.display)
 
 
 def test_a_letter_without_a_width_on_the_screen(check):

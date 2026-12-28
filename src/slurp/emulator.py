@@ -6,7 +6,7 @@ import unicodedata
 from itertools import groupby
 
 import pyte
-from pyte.control import BEL, ESC
+from pyte.control import BEL, CAN, ESC
 from pyte.modes import DECAWM
 from pyte.screens import wcwidth
 
@@ -26,6 +26,13 @@ class Screen(pyte.Screen):
     """ESC c (reset, as one types it after a program that died): the screen of a full-screen one is left too"""
     super().reset()
     self.saved, self.savepoints = None, [] # (the normal screen, while the other one is shown; the cursor that a program saved)
+
+  def set_mode(self, *modes, private=False):
+    """Not 132 columns, which GNU screen takes back as it starts and as it ends: other terminals pass over that, pyte emptied the screen"""
+    super().set_mode(*(m for m in modes if not (private and m == 3)), private=private)
+
+  def reset_mode(self, *modes, private=False):
+    super().reset_mode(*(m for m in modes if not (private and m == 3)), private=private)
 
   def draw(self, data):
     """A wide letter goes when one of its two cells is written over (a backspace, as the terminal itself echoes it, is a blank
@@ -133,15 +140,16 @@ class Screen(pyte.Screen):
 
   def put_away(self):
     """The normal screen, as a full-screen program starts, for put_back (the other one has a saved cursor of its own)"""
-    saved = {y: dict(line) for y, line in self.buffer.items()}, (self.cursor.x, self.cursor.y), (self.lines, self.columns), self.savepoints
+    saved = {y: dict(line) for y, line in self.buffer.items()}, (self.cursor.x, self.cursor.y), (self.lines, self.columns), self.savepoints, self.cursor.attrs
     self.savepoints = []
     self.erase_in_display(2)
     return saved
 
   def put_back(self, saved):
-    """The normal screen, once a full-screen program ends (self.saved, None now): it had another size then, perhaps"""
+    """The normal screen, once a full-screen program ends (self.saved, None now): it had another size then, perhaps. What is written next has
+    the colours from before it: vim leaves those of its scheme"""
     lines, columns = self.lines, self.columns
-    buffer, (self.cursor.x, self.cursor.y), (self.lines, self.columns), self.savepoints = saved
+    buffer, (self.cursor.x, self.cursor.y), (self.lines, self.columns), self.savepoints, self.cursor.attrs = saved
     self.buffer.clear()
     for row, line in buffer.items():
       self.buffer[row].update(line)
@@ -154,17 +162,38 @@ class Screen(pyte.Screen):
     return ["".join(self.buffer[y][x].data for x in range(self.columns)) for y in range(self.lines)]
 
 
+MARKS = "!\"#%&'()*+,-./:<=>" # in a sequence that begins with ESC[: pyte took them for its end, and drew what follows (but a >, which it
+                                 # left out: vim's ESC[>4;2m, which is about its keys, underlined)
+
 class Stream(pyte.ByteStream):
   csi = pyte.ByteStream.csi | {"s": "save_ansi", "u": "restore_ansi"}
   escaped = string = False # (an ESC came last; what comes is a string that is passed over)
+  sequence = 0 # (what comes is a sequence that began with ESC[: 1; one with a mark, which is passed over: 2)
+  asks = False # (it may be ESC[>c: which terminal is this?)
 
   def _send_to_parser(self, data):
     """A sequence that pyte raises at is passed over (vim 9.1 asks ESC[?4m as it starts, Midnight Commander sends ESC[?1001r):
     what was read with it, all that follows, was lost. So is a string between ESC P, X, ^ or _ and ESC \\ (vim's questions about
     keys): pyte drew it, now it takes it for a title of a kind it does not know. Any other sequence ends it too: one that never
-    ends, in a file that is no text, would take all that comes after it"""
+    ends, in a file that is no text, would take all that comes after it. And so is a sequence with a mark (ESC[!p of GNU screen), or
+    one that another cuts off"""
     escaped, self.escaped = self.escaped, data == ESC
     try:
+      if escaped:
+        self.sequence = int(data == "[")
+      elif self.sequence:
+        if data == ESC or data in MARKS and self.sequence == 1:
+          super()._send_to_parser(CAN) # (its parser is at rest again)
+          self.sequence, self.asks = 2 * (data != ESC), True
+        ends = "@" <= data <= "~"
+        if self.sequence == 2 and data >= " ":
+          self.sequence, self.asks = 2 * (not ends), self.asks and data in ">0c"
+          if ends and self.asks:
+            self.listener.write_process_input("\x1b[>0;100;0c") # (Emacs waits 2 s for one as it starts; ESC[?6c, pyte's answer to
+                                                                # ESC[c, was no answer to tmux, which typed it into the shell)
+          return ends
+        if ends:
+          self.sequence = 0
       if self.string and (escaped or data == BEL):
         self.string = False
         if escaped and data != "\\":
@@ -173,7 +202,7 @@ class Stream(pyte.ByteStream):
       if escaped and data in "PX^_":
         super()._send_to_parser("]")
         data, self.string = "9", True
-      return super()._send_to_parser(data)
+      return super()._send_to_parser(data) and self.sequence < 2
     except Exception as e:
       log.debug(f"a control sequence that pyte does not know: {type(e).__name__}")
       return self._taking_plain_text # (its parser has begun anew)
