@@ -380,6 +380,19 @@ def test_several_lines_moved_at_once(check):
     check("more of them than there are: the screen is empty", rows() == [""] * 6, rows())
 
 
+def test_a_letter_so_many_times_and_lines_as_letters(check):
+  """In a shell that is not set to UTF-8 watch said 20 for 20000000, and a box was made of the letters l, q and x"""
+  for name, vt, stream, _ in screens():
+    vt.resize(6, 12)
+    rows = lambda: [r.rstrip() for r in vt.display]
+    stream.feed(b"2\x1b[1m0\x1b[6b\x1b[m of\r\n\xed\x95\x9c\x1b[2b|\r\n\x1b(0lq\x1b[2bk\x1b(B qx\r\n\x1b(")
+    stream.feed(b"0x\x1b(Bx\x1b[4b\x1b[2b")
+    check(f"{name}: a letter so many times, a wide one too; lines as letters, also when that is cut in two",
+          rows() == ["20000000 of", "\ud55c\ud55c\ud55c|", "\u250c\u2500\u2500\u2500\u2510 qx", "\u2502xxxxxxx", "", ""] and vt.buffer[0][7].bold, rows())
+    stream.feed(b"\x1b[H\x1b[J\x1b[5bab\x1b[999999999b")
+    check("…a number that no program means: the screen is full, no more", rows()[1:5] == ["b" * 12] * 4, rows())
+
+
 def test_which_terminal_it_is(check):
   """Emacs asks that as it starts, and waited 2 s for the answer; tmux asks it too, and typed 6c, the end of the answer to another
   question, at its prompt"""

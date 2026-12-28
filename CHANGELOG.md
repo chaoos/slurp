@@ -96,7 +96,8 @@ version may need the helper of the same version).
   `tput init` no longer clear the lines that were there, and `tmux` no longer has `6c` typed at its prompt as it starts.
 - In slurp's own terminal `tmux`, `nano` and `htop` show the right lines: where several moved at once the old ones
   stayed (a script pasted into `nano` was shown with other lines than those it saved, `clear` in `tmux` cleared
-  nothing).
+  nothing). In a shell that is not set to UTF-8 `watch` shows whole numbers (20000000 was 20), and a box has lines (they
+  were the letters `l`, `q` and `x`).
 - **Several clusters** in slurp's terminal: what a view does goes to its own cluster, also once another tab is shown.
   **Save** in a script, and a click on another cluster's tab before it was written: the text went into the file of the
   same path on that cluster, without a question. The reason that one gives for a cancel was kept with the job of that

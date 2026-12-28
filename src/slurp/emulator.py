@@ -153,6 +153,12 @@ class Screen(pyte.Screen):
       step(self)
     self.cursor.y = y
 
+  def repeat(self, count=None, *more, private=False):
+    """ESC[nb: the letter before the cursor again, so many times (no more than the screen holds: a file that is no text says anything)"""
+    line, x = self.buffer[self.cursor.y], self.cursor.x - 1
+    if x >= 0:
+      self.draw((line[x].data or line[x - 1].data) * min(count or 1, self.columns * self.lines))
+
   def take_back(self, count):
     """Up to so many lines of the history come back above those of the screen (ui/terminal.py: the holder's copy has none)"""
 
@@ -207,7 +213,8 @@ MARKS = "!\"#%&'()*+,-./:<=>" # in a sequence that begins with ESC[: pyte took t
                                  # left out: vim's ESC[>4;2m, which is about its keys, underlined)
 
 class Stream(pyte.ByteStream):
-  csi = pyte.ByteStream.csi | {"s": "save_ansi", "u": "restore_ansi", "S": "scroll_up", "T": "scroll_down"}
+  csi = pyte.ByteStream.csi | {"s": "save_ansi", "u": "restore_ansi", "S": "scroll_up", "T": "scroll_down", "b": "repeat"}
+  charset = "" # ("(" or ")": the next letter says what is drawn for the letters that follow)
   escaped = string = False # (an ESC came last; what comes is a string that is passed over)
   sequence = 0 # (what comes is a sequence that began with ESC[: 1; one with a mark, which is passed over: 2)
   asks = False # (it may be ESC[>c: which terminal is this?)
@@ -220,6 +227,9 @@ class Stream(pyte.ByteStream):
     one that another cuts off"""
     escaped, self.escaped = self.escaped, data == ESC
     try:
+      if self.charset: # (ESC ( 0: lines for the letters j to x, as programs draw them in a shell without UTF-8; pyte leaves that out)
+        self.listener.define_charset(data, mode=self.charset)
+      self.charset = data if escaped and data in "()" else ""
       if escaped:
         self.sequence = int(data == "[")
       elif self.sequence:
