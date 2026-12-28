@@ -143,9 +143,9 @@ window.slurpKeys = (() => {
   const SPARE = "\\n".repeat(8);
   // the field's text as the last change left it (with another, xterm.js has been there: it empties the field after an Enter,
   // a ^C, a paste, and puts there what is selected on the screen, for a mouse's menu); the key that is down is one for the
-  // field; xterm.js took a key press for the change; AltGr or a dead key was pressed, xterm.js lets the next key pass; that key
-  // found the caret not at the text's end
-  let ours = "", soft = false, pressed = false, dead = false, moved = false;
+  // field; xterm.js took a key press for the change; AltGr or a dead key was pressed, xterm.js lets the next key pass; the key that
+  // is down found a caret that was moved from the text's end; it found letters selected; the caret rests elsewhere than at that end
+  let ours = "", soft = false, pressed = false, dead = false, moved = false, chosen = false, away = false, resting = 0;
   let theirs = ""; // the same as the shell has it: what is typed at a caret that was moved comes at its end
   const lines = (text) => text.search(/[^\\n]|$/); // (those at its start)
   const bare = (text) => text.slice(lines(text)); // (how many of them there are only the field knows)
@@ -179,8 +179,8 @@ window.slurpKeys = (() => {
     went = went.slice(same);
     came = came.slice(same);
     // (what is behind the caret, which a finger on the space bar moved: the shell's is where it was, what is typed or erased
-    // here is there; but where a word was corrected, what is behind it is typed anew)
-    const there = moved && (went.length === behind || came.length === behind);
+    // here is there; but where a word was corrected, what is behind it is typed anew. Chosen, not composed: a suggestion for it)
+    const there = moved && (!chosen || e.inputType === "insertCompositionText") && (went.length === behind || came.length === behind);
     if (there || bare(theirs) !== bare(ours) || [...went, ...came].includes("\\n")) {
       went.length -= behind;
       came.length -= behind;
@@ -216,9 +216,16 @@ window.slurpKeys = (() => {
     if (dead && back) dead = false; // (it passes this one, not the Enter after it)
     else e.stopPropagation();
     if (field.value !== ours || few(field)) fill(field); // (now: the timers wait while the page is busy)
-    // (one letter that is selected: Firefox's way to take it for a backspace; more of them: the keyboard puts another word there)
-    moved = field.selectionEnd < field.value.length && cells(field.value.slice(field.selectionStart, field.selectionEnd)).length < 2;
+    // (Firefox selects first what the keyboard is about to change: a word further back that it puts right, the letter that a
+    // backspace takes, the word at the caret for a letter more in it. So there it counts where the caret was before)
+    const letters = cells(field.value.slice(field.selectionStart, field.selectionEnd)).length;
+    chosen = letters > 1;
+    moved = letters ? away : field.selectionEnd < field.value.length;
   });
+  document.addEventListener("selectionchange", () => { // (the keyboard's own steps follow one another faster)
+    clearTimeout(resting);
+    resting = setTimeout(() => { const f = document.activeElement; away = here(f) && f.selectionEnd < f.value.length; }, 50);
+  }, true);
   hear(["keypress"], (e) => {
     if (soft) e.stopPropagation();
     else pressed = true; // (a real key, of a keyboard at a tablet)

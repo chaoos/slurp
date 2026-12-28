@@ -188,6 +188,13 @@ class Phone:
     """…a finger on its space bar moves the caret: in the field, the shell's stays. to: it selects, from at to there"""
     self.page.evaluate("([at, to]) => document.activeElement.setSelectionRange(at, to)", [at, at if to is None else to])
 
+  def chosen(self, at, to, *steps):
+    """…in Firefox: what the keyboard is about to change is selected, then its key goes down, with no rest in between"""
+    with self.at_once():
+      self.caret(at, to)
+      for step in steps:
+        step()
+
   def sends(self, check, what, want, *steps):
     """…what the terminal sends in these steps is that"""
     n = len(self.sent())
@@ -444,6 +451,8 @@ def test_androids_keyboard_lines_and_the_caret(phone, check):
   sends("…lines with Ctrl held: they are no key", ["\x1b[200~a\rb\x1b[201~"], lambda: p.key("ctrl"), commit("a\nb"))
   check("…which is off then", p.bar.locator('[data-key="ctrl"]').get_attribute("aria-pressed") == "false")
   p.page.keyboard.press("Enter")
+  sends("…an Enter that comes as text, with nothing typed before it", ["\r"], commit("\n"))
+  p.page.keyboard.press("Enter")
   sends("…a letter at the end of the first one, which the keyboard composes: that letter alone", ["\x1b[200~foo\rbar\x1b[201~", "x"], commit("foo\nbar"),
         lambda: p.caret(11), compose("foox", back=3, end=11))
   p.page.keyboard.press("Enter")
@@ -516,9 +525,6 @@ def test_androids_keyboard_lines_and_the_caret(phone, check):
         lambda: p.caret(8, 12), lambda: p.page.evaluate("document.execCommand('insertText', false, 'make')"))
   p.page.keyboard.press("Enter")
   p.commit("foo bar")
-  sends("…one letter that is selected and goes (Firefox's way of a backspace, here with the caret in an earlier word): the shell's last one", ["\x7f"], lambda: p.caret(9, 10), erase)
-  p.page.keyboard.press("Enter")
-  p.commit("foo bar")
   sends("…one that a menu cuts, after a letter was typed at a caret that was moved, and erased", ["x", "\x7f", "\x7f" * 7 + "bar"],
         lambda: p.caret(12), commit("x"), erase, lambda: p.caret(8, 12), lambda: p.menu("Cut"))
   p.page.keyboard.press("Enter")
@@ -552,8 +558,9 @@ def test_androids_keyboard_lines_and_the_caret(phone, check):
   sends("…after one of them went with the first letters", ["a a a a", "\x7f\x7f", "\x7f" * 5 + "the a a"], commit("a a a a"), lambda: p.caret(7, 10), erase,
         compose("the", back=1, end=8))
   p.page.keyboard.press("Enter")
-  sends("…after one of them went, and an undo brought it back: that is no Enter", ["\x7f", "teh cat", "\x7f" * 6 + "he cat"], erase,
-        lambda: p.page.evaluate("document.execCommand('undo')"), commit("teh cat"), compose("the", back=3, end=11))
+  undo = lambda: p.page.evaluate("document.execCommand('undo')")
+  sends("…after one of them went, and an undo brought it back: that is no Enter", ["\x7f", "teh cat", "\x7f" * 6 + "he cat"], erase, undo, commit("teh cat"),
+        compose("the", back=3, end=11))
   p.page.keyboard.press("Enter")
   p.commit("e")
   sends("…after an accent typed before the first letter, which the shell has on it: both went with one backspace there, with two here",
@@ -573,6 +580,34 @@ def test_androids_keyboard_lines_and_the_caret(phone, check):
   p.commit("foo bar")
   p.caret(12)
   sends("a letter composed before the last word, and taken back", ["x", "\x7f"], compose("x", end=12), compose(""))
+
+
+def test_androids_keyboard_in_firefox(phone, check):
+  """Firefox selects what the keyboard is about to change before its key goes down: a word further back that it puts right, the
+  letter that a backspace takes, but also the word at the caret for a letter more in it. Where the caret was before tells them apart"""
+  p = phone()
+  sends, compose, commit, press, erase = android(p, check)
+  p.shell.tap()
+  p.write(p.shell, "$ ")
+  chosen = lambda *a: lambda: p.chosen(*a)
+  for what, typed, at, want, *steps in (
+    ("the caret at the end: a word further back gets a letter more", "goin home", None, ["\x7f" * 5 + "g home"], chosen(8, 12, compose("going"))),
+    ("…one less", "theme park", None, ["\x7f" * 6 + " park"], chosen(8, 13, compose("them"))),
+    ("…one out of it", "foo bar", None, ["\x7f" * 5 + " bar"], chosen(9, 10, erase)),
+    ("…a word of one letter", "a owl", None, ["\x7f" * 4 + "n owl"], chosen(8, 9, compose("an"))),
+    ("…two words at once", "goin hom now", None, ["\x7f" * 8 + "g hom now", "\x7f" * 4 + "e now"], chosen(8, 12, commit("going"), lambda: p.caret(14, 17), commit("home"))),
+    ("the caret was moved behind that word: a letter more in it, one more, both go: at the shell's end", "foo bar", 11, ["x", "y", "\x7f", "\x7f"],
+     chosen(8, 11, compose("foox")), compose("fooxy"), compose("foox"), compose("foo")),
+    ("…into it", "foo bar", 10, ["x", "\x7f"], chosen(8, 11, compose("foxo", caret=3)), compose("foo", caret=2)),
+    ("…into the last word, which is composed: in its place", "foo", 10, ["\x7fxo"], chosen(8, 11, compose("foxo", caret=3))),
+    ("…a backspace", "foo bar", 11, ["\x7f"], chosen(10, 11, erase)),
+    ("…a suggestion for that word, all at once: in its place", "mak all", 11, ["\x7f" * 4 + "e all"], chosen(8, 11, commit("make"))),
+  ):
+    p.commit(typed)
+    if at:
+      p.caret(at)
+    sends(what, want, *steps)
+    p.page.keyboard.press("Enter")
 
 
 def test_androids_keyboard_and_what_is_selected(phone, check):
