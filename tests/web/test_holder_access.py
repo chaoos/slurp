@@ -636,6 +636,47 @@ def test_who_does_not_read_holds_no_page_back(check):
   with_front(scenario)
 
 
+def test_a_page_that_is_loading_as_its_link_ends_gets_its_code(check):
+  """It is anyone's. A page without some of it stayed white, and did not say that its link had ended"""
+  import socket
+  import time
+  async def scenario(front):
+    from nicegui import dependencies
+    h, code = front.holder, f"/_nicegui/{front.server.version}"
+    large = next(f"{code}/esm/{key}/index.js" for key, module in dependencies.esm_modules.items() if module.name == "nicegui-plotly")
+    token = (await front.command("web_link", link="L1"))["token"]
+    async with browser() as s:
+      async with s.get(front.base + f"/?token={token}") as r:
+        check("a page of a web link", r.status == 200, r.status)
+      cookies = "; ".join(f"{c.key}={c.value}" for c in s.cookie_jar)
+    def asks():
+      reader = socket.socket()
+      reader.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096) # (more than the buffers on the way take)
+      reader.connect(("127.0.0.1", front.port))
+      reader.sendall(f"GET {large} HTTP/1.1\r\nHost: 127.0.0.1:{front.port}\r\nCookie: {cookies}\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n".encode())
+      return reader
+    reader, other = asks(), asks()
+    check("(a large file of its code is on its way, for a page: no stranger)", await until(lambda: h.web_requests) and None not in [l for l, _ in h.web_requests], h.web_requests)
+    await asyncio.sleep(0.3)
+    await front.command("web_unlink", link="L1")
+    check("(it was when the link ended)", len(h.web_requests) == 2 and "L1" not in h.web_links, h.web_requests)
+    def reads():
+      got = b""
+      while part := reader.recv(1 << 16):
+        got += part
+      return got
+    got = await asyncio.wait_for(asyncio.to_thread(reads), 20)
+    check("its link ends meanwhile: all of it comes", len(got) > 4e6 and got.endswith(b"0\r\n\r\n"), (len(got), got[-20:]))
+    check("(another one is not read)", len(h.web_requests) == 1, h.web_requests)
+    t0 = time.monotonic()
+    await front.command("web_app")
+    await front.command("web_stop")
+    check("slurp is quit: it does not wait for that", time.monotonic() - t0 < 2 and not h.web_requests, (time.monotonic() - t0, h.web_requests))
+    reader.close()
+    other.close()
+  with_front(scenario)
+
+
 def test_a_connection_that_goes_while_a_file_is_sent_over_it(check, monkeypatch, caplog):
   """Its place is given to another one (all are taken, and nobody signed in is at its end): nothing of it is left, and the next ones work, which get
   its number as an open file"""

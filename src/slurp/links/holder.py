@@ -260,6 +260,7 @@ WEB_MESSAGE_MAX = 2 << 20 # bytes of a websocket message from a browser at most 
 WEB_BODY_MAX = 1 << 30    # bytes of a request's body (an upload) at most
 WEB_CONNECTIONS = 400 # connections at the web view's port at a time (fewer where this process may open few files: web_places)
 WEB_STRANGERS = 40 # requests of strangers for the web UI's own code at a time (a page that loads asks for about 30, with its ticket)
+WEB_CODE = "code" # what such a request of a page has in place of its web link, whose end does not end it
 WEB_IDLE = 100.0 # seconds one may be silent before its (next) request: longer than the proxies keep theirs (tailscaled, cloudflared: 90)
 # the web UI's paths: its own code (the same for everyone: no ticket), what is a browser's (a ticket), uploads, the socket
 NG_CODE = re.compile(r"/_nicegui/([0-9][0-9A-Za-z.+-]*)/(?:static|libraries|components|resources|esm)/.+")
@@ -1564,6 +1565,8 @@ class Holder:
     await asyncio.gather(*(self.close_web_socket(r) for r in list(self.web_sockets)))
     if self.web_client is not None:
       await self.web_client.close()
+      for _, task in list(self.web_requests): # (one whose browser does not read it would go on)
+        task.cancel()
     self.web_ui = self.web_client = None
     if path:
       import aiohttp
@@ -1744,7 +1747,8 @@ class Holder:
         return web.Response(status=404)
       if ticket is None and sum(link is None for link, _ in self.web_requests) >= WEB_STRANGERS:
         return web.Response(status=429)
-      return await self.web_ui_pass(request, ticket.link if ticket else None)
+      # (a page that is loading as its web link ends gets all of it: without, it stayed white and did not say so)
+      return await self.web_ui_pass(request, WEB_CODE if ticket else None)
     if ticket is None:
       return web.Response(status=403, text=WEB_DENIED)
     if (request.method in ("GET", "HEAD") and NG_DATA.fullmatch(path)
@@ -1839,7 +1843,7 @@ class Holder:
   async def web_ui_pass(self, request, link, page=None, length=False):
     """Pass a request on to the web UI (its body streamed, WEB_BODY_MAX at most), its answer back (streamed as it
     comes: a download of any size): without cookies of the web UI, cached nowhere but NiceGUI's own code (privately).
-    link: its web link (None: NiceGUI's own code, for a stranger), whose end ends the request too. length: the answer's length as the
+    link: its web link, whose end ends the request too (NiceGUI's own code: WEB_CODE for a page, None for a stranger). length: the answer's length as the
     web UI says it (a download: the browser knows how much is to come, and that one cut short is not complete). An
     answer cut short (the web UI failed, or went away) cuts the browser's connection: it does not end as if complete."""
     from aiohttp import web
