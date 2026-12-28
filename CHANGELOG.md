@@ -113,9 +113,11 @@ version may need the helper of the same version).
   check P08 (*the script file was changed after submission*) no longer says that of every script longer than 1 MB.
 - **Script view** on a slow cluster: **Explain** before the checks are done leaves the text as it is in the file (it
   went back to the one before, and **Save** wrote that). **Save** pressed twice is not held for a change by something
-  else. What you type while **Reload** reads the file stays (it was gone). **Done** asks also when all of the text was
-  deleted (it showed an empty script). **Submit** says when the checks are not done yet, or what they found so far (it
-  said that they found nothing).
+  else. What you type while **Reload** reads the file stays (it was gone). What you typed and took back does not come
+  back: when a check of it ended after **Done**, it was shown as the file's text, and the next **Edit** and **Save**
+  wrote it. **Done** asks also when all of the text was deleted (it showed an empty script). **Submit** says when the
+  checks are not done yet, also when you typed while they ran, or what they found so far (it said that they found
+  nothing).
 - A file that is followed shows its end when it is loaded again, also one that was opened at its beginning (it went back
   there, and what was written then was not seen).
 - Diagnostics that fail say *not measured*, or keep what was measured before (they said *measuring …* for good), and so

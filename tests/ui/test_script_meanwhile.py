@@ -1,6 +1,7 @@
 """The script window while something is under way: its file is read, checked or saved (on a slow cluster each takes a while), or changed
 by something else"""
 import os
+import threading
 import time
 
 from textual.widgets import Input, Static
@@ -172,6 +173,77 @@ def test_typed_while_it_is_loaded_again(check, monkeypatch, tmp_path):
   in_its_window(monkeypatch, script, scenario)
 
 
+def test_typed_while_it_is_checked(check, monkeypatch, tmp_path):
+  """A check that runs while one types is of a text that is no more: it was said to run for good, or what it had found came over what was
+  found since, in lines that were others by then. So is what was found as one typed, once that is taken back: it stayed after Done"""
+  monkeypatch.setattr(scriptview, "POLL", 60)
+  script = tmp_path / "job.sh"
+  script.write_text(SCRIPT)
+  takes, probe, typed_checks, as_typed = {"paths": 0, "setup": 0}, checks.run_probe, scriptview.typed_checks, []
+  monkeypatch.setattr(checks, "run_probe", lambda wanted: (time.sleep(takes["paths"]), probe(wanted))[1])
+  monkeypatch.setattr(scriptview, "typed_checks", lambda text, *args: (as_typed.append(text), typed_checks(text, *args))[1])
+  async def scenario(pilot, screen, area, status, summary, said):
+    monkeypatch.setattr("slurp.checks.environment.replay_environment", lambda ctx: time.sleep(takes["setup"]) or {})
+    done = lambda: "checking" not in summary() and "follow" not in summary()
+    def right(): # (S03's line is that of the text in the editor)
+      line = next(f.line for f in screen.findings if f.rule.id == "S03")
+      return area().text.split("\n")[line - 1] == "#SBATCH --account=late"
+    await until(pilot, lambda: screen.first_shown and done())
+    before = summary()
+    screen.action_edit()
+    await pilot.pause(1.2)
+    check("Edit, nothing typed: what was found is there", not as_typed and summary() == before, (as_typed, summary()))
+    takes["paths"] = 1.5
+    area().insert("# one\n", (1, 0))
+    screen.action_save()
+    await until(pilot, lambda: "saved job.sh" in said)
+    await pilot.pause(0.3)
+    takes["paths"] = 0
+    area().insert("# two\n# three\n", (1, 0))
+    ok = await until(pilot, lambda: "as you type" in summary() and done())
+    await pilot.pause(1.2)
+    check("typed while the paths are checked", ok and "as you type" in summary() and done() and right(), summary())
+    takes["setup"] = 1
+    screen.check()
+    await until(pilot, lambda: screen.first_shown)
+    area().insert("# four\n", (1, 0))
+    ok = await until(pilot, lambda: "as you type" in summary() and done())
+    await pilot.pause(1.2)
+    check("…while its environment is", ok and "as you type" in summary() and done() and right(), summary())
+    takes["setup"] = 0
+    for _ in range(9):
+      if screen.unsaved():
+        area().undo()
+    screen.action_back()
+    ok = await until(pilot, lambda: not screen.editing and summary() == before)
+    check("taken back, Done: what is found in the file", ok and right() and shown(pilot) == "ScriptScreen", summary())
+    text = script.read_text()
+    for name, first in (("runs", lambda: True), ("is done", lambda: screen.first_shown and done())):
+      screen.action_edit()
+      await pilot.pause(0.1)
+      takes["paths"] = 0.5
+      area().insert("#SBATCH --array=1-9\n", (1, 0))
+      await until(pilot, screen.typed_since)
+      screen.check()
+      await until(pilot, first)
+      while screen.unsaved():
+        area().undo()
+      screen.action_back() # (in the same moment: that the editor has changed is heard after it)
+      ok = await until(pilot, lambda: screen.first_shown and done() and summary() == before)
+      await pilot.pause(0.7)
+      check(f"…and left at once, while a check of what was typed {name}: the file's text, what is found in it", ok and not screen.editing and area().text == text
+            and summary() == before and screen.ctx.opt("array") is None, (area().text, summary()))
+    takes["paths"] = 0
+    screen.action_edit()
+    area().insert("# x\n", (1, 0))
+    await until(pilot, lambda: "as you type" in summary() and done())
+    area().undo()
+    await pilot.click("#sc-edit-outside")
+    ok = await until(pilot, lambda: not screen.editing and screen.first_shown and done() and summary() == before)
+    check("Edit outside after it: as Done", ok and right(), summary())
+  in_its_window(monkeypatch, script, scenario)
+
+
 def test_an_emptied_editor(check, monkeypatch, tmp_path):
   """Everything deleted, then Check: that is a change like any other (it was held for what is in the file: Done did not ask, and showed
   an empty script)"""
@@ -198,10 +270,11 @@ def test_submit_before_the_checks_are_done(check, monkeypatch, tmp_path):
   monkeypatch.setattr(scriptview, "POLL", 0.2)
   script = tmp_path / "job.sh"
   script.write_text(SCRIPT + "#SBATCH --array=1-3\n")
-  probe = checks.run_probe
-  monkeypatch.setattr(checks, "run_probe", lambda wanted: (time.sleep(1.5), probe(wanted))[1])
+  probe, first, rest = checks.run_probe, threading.Event(), threading.Event() # (a check's first part, and the rest of it, wait for these)
+  first.set()
+  monkeypatch.setattr(checks, "run_probe", lambda wanted: (first.wait(20), probe(wanted))[1])
   async def scenario(pilot, screen, area, status, summary, said):
-    monkeypatch.setattr("slurp.checks.environment.replay_environment", lambda ctx: time.sleep(1.5) or {})
+    monkeypatch.setattr("slurp.checks.environment.replay_environment", lambda ctx: rest.wait(20) and {})
     async def submit():
       await pilot.click("#sc-submit")
       await until(pilot, lambda: shown(pilot) == "SubmitScriptScreen")
@@ -211,29 +284,39 @@ def test_submit_before_the_checks_are_done(check, monkeypatch, tmp_path):
       dialog.dismiss(None)
       await pilot.pause(0.1)
       return " | ".join(says), array
+    first.clear()
     fast = "#!/bin/bash\n#SBATCH --array=1-3\n#SBATCH --mem=8G\nsrun ./sim\n"
     script.write_text(fast)
     await until(pilot, lambda: screen.query("#script-text") and area().text == fast)
     says, array = await submit()
     check("the first ones: they are not done; the script's own array is there", not screen.first_shown and "The checks are not done yet. " in says
           and "The checks found" not in says and array == "1-3" and "every task would do the same (B03)" in says, (says, array))
+    first.set()
     await until(pilot, lambda: screen.first_shown)
     says, _ = await submit()
     check("their first part: what they found so far", "The checks found 0 errors and " in says and " so far. " in says, (says, summary()))
+    rest.set()
     await until(pilot, lambda: "follow" not in summary() and "checking" not in summary())
     says, _ = await submit()
     check("done: what they found", "The checks found 0 errors and " in says and "so far" not in says, says)
+    first.clear()
     screen.action_edit()
     area().insert("# x\n", (1, 0))
+    await until(pilot, lambda: screen.typed_on)
     area().undo()
-    await until(pilot, lambda: "as you type" in summary())
     says, _ = await submit()
-    check("typed, and taken back: those as you type are not all", not screen.unsaved() and " so far. " in says, says)
+    check("typed, and taken back: all of them run again", not screen.unsaved() and "The checks are not done yet. " in says, says)
+    first.set()
+    await until(pilot, lambda: not screen.typed_on and screen.first_shown and "follow" not in summary() and "checking" not in summary())
+    says, _ = await submit()
+    check("…by themselves", "The checks found 0 errors and " in says and "so far" not in says, says)
     screen.action_back()
+    first.clear()
     script.write_text(SCRIPT)
     await until(pilot, lambda: area().text == SCRIPT)
     says, array = await submit()
     check("those of a script that was changed: not what was found before", "The checks are not done yet. " in says and array == "" and "not an array: one job" in says, (says, array))
+    first.set()
   in_its_window(monkeypatch, script, scenario)
 
 

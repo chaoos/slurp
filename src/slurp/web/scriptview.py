@@ -61,7 +61,8 @@ class ScriptView:
     self.ctx = None         # the last check's context
     self.findings = []
     self.explaining = False
-    self.partly = False     # the findings are not of all checks: their last part follows, or they are those as you type
+    self.partly = False     # the findings are not of all checks: their last part follows
+    self.typed_on = False   # typed since the last full check began: another follows (once the text is the file's again, at Done, after Save)
     self.mtime = None       # the text's time
     self.seen = None        # the file's, when the check that runs, or ran last, is the poll's
     self.saving = False     # a Save is under way: the file may have its new time already, which is not known here yet
@@ -140,7 +141,7 @@ class ScriptView:
     if not reachable(self.panel):
       return
     self.busy("checking the script …")
-    self.first_shown, self.seen = False, None # (until the findings of this check's first part are shown)
+    self.first_shown, self.seen, self.typed_on = False, None, False # (until the findings of this check's first part are shown)
     self.stop_live()
     text = self.current_text() if self.editing else None
     path, known, sched = self.path, self.mtime, self.scheduler
@@ -370,6 +371,8 @@ class ScriptView:
     """A change in the editor: the status says modified, the checks as typed follow when the typing pauses"""
     if self.setting or not self.editing:
       return
+    self.typed_on, self.running = True, None # (a full check that runs is of a text that is no more: its words stayed for good over what is
+    self.scheduler.cancel_group("check")     # found as you type)
     self.show_status()
     self.stop_live()
     from nicegui import ui
@@ -383,9 +386,12 @@ class ScriptView:
 
   def live_check(self):
     """The checks of the script as typed (in a worker: the text itself at once, then its paths on the cluster; the
-    files' contents and the quota are checked on Save)"""
+    files' contents and the quota are checked on Save); all of them once it is the file's again"""
     self.live_timer = None
     if not self.editing or self.ctx is None or not self.connected():
+      return
+    if self.current_text() == self.saved_text:
+      self.check()
       return
     text, path, last, sched = self.current_text(), self.path, self.ctx, self.scheduler
     def deliver(fn):
@@ -399,7 +405,7 @@ class ScriptView:
     remote.start_worker(sched, body, "live", connection=self.connection(), name="live_check")
 
   def typed_found(self, found, note):
-    self.findings, self.partly = found, True
+    self.findings = found
     self.found.show_summary(findings.summary_parts(found, note))
     self.found.show(found, lines=True)
     self.mark()
@@ -497,6 +503,8 @@ class ScriptView:
       return True
     if self.current_text() == self.saved_text:
       self.stop_editing()
+      if self.typed_on: # (typed and taken back: what was found is not of this text)
+        self.check()
       return True
     if not await confirm("Unsaved changes", "Leave without saving? Your changes are lost (Save writes them).", "Discard"):
       return False
@@ -530,8 +538,8 @@ class ScriptView:
     if self.unsaved():
       tell("save or revert your changes first", "warning", self.caption())
       return
-    if self.editing:
-      self.stop_editing()
+    if not await self.leave_editing():
+      return
     await open_in(self.panel, sv.editor_args(self.path), f"Edit · {os.path.basename(self.path)}")
 
   # ---- test, submit
@@ -559,7 +567,7 @@ class ScriptView:
     if self.unsaved():
       tell("save first (Save): Submit uses the file", "warning", self.caption())
       return
-    done = self.first_shown # (else the findings are of the text before, or there are none yet)
+    done = self.first_shown and not self.typed_on # (else the findings are of the text before, or there are none yet)
     problems, script_array, uses_task_id, errors = sv.submit_question(self.findings if done else None, self.ctx if done else None, self.text,
                                                                       self.lacks, self.partly)
     args = await submit_dialog(self.path, problems, script_array, uses_task_id, errors)

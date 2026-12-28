@@ -10,6 +10,7 @@ pytest.importorskip("nicegui")
 
 from slurp import scriptview as sv  # noqa: E402
 from slurp.checks import engine as checks  # noqa: E402
+from slurp.web import shells  # noqa: E402
 from nicekit import emit  # noqa: E402
 from test_page_scriptview import SCRIPT, click, fast, local_tab, see, status, summary, the_panel, until, view_of  # noqa: E402, F401 (fast: a fixture)
 from test_pages import simulate  # noqa: E402
@@ -191,6 +192,61 @@ def test_typed_while_it_is_loaded_again(check, core, fast, monkeypatch, tmp_path
   in_its_view(core, script, scenario)
 
 
+def test_typed_while_it_is_checked(check, core, fast, monkeypatch, tmp_path):  # noqa: F811
+  """A check that runs while one types is of a text that is no more: it was said to run for good, or what it had found came over what was
+  found since, in lines that were others by then. So is what was found as one typed, once that is taken back: it stayed after Done"""
+  monkeypatch.setattr(sv, "POLL", 60)
+  script = tmp_path / "job.sh"
+  script.write_text(SCRIPT)
+  takes, probe, typed_checks, as_typed = {"paths": 0, "setup": 0}, checks.run_probe, sv.typed_checks, []
+  monkeypatch.setattr(checks, "run_probe", lambda wanted: (time.sleep(takes["paths"]), probe(wanted))[1])
+  monkeypatch.setattr(sv, "typed_checks", lambda text, *args: (as_typed.append(text), typed_checks(text, *args))[1])
+  monkeypatch.setattr("slurp.checks.environment.replay_environment", lambda ctx: time.sleep(takes["setup"]) or {})
+  async def scenario(user, v, asks):
+    done = lambda: "checking" not in summary(v) and "follow" not in summary(v)
+    def right(): # (S03's line is that of the text in the editor)
+      line = next(f.line for f in v.findings if f.rule.id == "S03")
+      return v.editor.value.split("\n")[line - 1] == "#SBATCH --account=late"
+    text = lambda *names: SCRIPT.replace("\n", "\n" + "".join(f"# {name}\n" for name in names), 1)
+    before = summary(v)
+    click(user, "Edit")
+    await asyncio.sleep(1)
+    check("Edit, nothing typed: what was found is there", not as_typed and summary(v) == before, (as_typed, summary(v)))
+    takes["paths"] = 1.5
+    v.editor.value = text("one")
+    click(user, "Save")
+    await until(lambda: "saved job.sh" in user.notify.messages)
+    await asyncio.sleep(0.3)
+    takes["paths"] = 0
+    v.editor.value = text("two", "three", "one")
+    ok = await until(lambda: "as you type" in summary(v) and done())
+    await asyncio.sleep(1.2)
+    check("typed while the paths are checked", ok and "as you type" in summary(v) and done() and right(), summary(v))
+    takes["setup"] = 1
+    click(user, "Check")
+    await until(lambda: v.first_shown)
+    v.editor.value = text("four", "two", "three", "one")
+    ok = await until(lambda: "as you type" in summary(v) and done())
+    await asyncio.sleep(1.2)
+    check("…while its environment is", ok and "as you type" in summary(v) and done() and right(), summary(v))
+    takes["setup"] = 0
+    v.editor.value = text("one")
+    click(user, "Done")
+    ok = await until(lambda: not v.editing and summary(v) == before)
+    check("taken back, Done: what is found in the file", ok and right() and not asks("Unsaved changes"), summary(v))
+    async def no_shell(*args):
+      pass
+    monkeypatch.setattr(shells, "open_in", no_shell)
+    click(user, "Edit")
+    v.editor.value = text("x", "one")
+    await until(lambda: "as you type" in summary(v) and done())
+    v.editor.value = text("one")
+    click(user, "Edit outside")
+    ok = await until(lambda: not v.editing and v.first_shown and summary(v) == before)
+    check("Edit outside after it: as Done", ok and right(), summary(v))
+  in_its_view(core, script, scenario, settled)
+
+
 def test_an_emptied_editor(check, core, fast, tmp_path):  # noqa: F811
   """Everything deleted, then Check: that is a change like any other (it was held for what is in the file: Done did not ask, and showed
   an empty script)"""
@@ -243,9 +299,11 @@ def test_submit_before_the_checks_are_done(check, core, fast, monkeypatch, tmp_p
     click(user, "Edit")
     v.editor.value = text + "# x\n"
     v.editor.value = text
-    await until(lambda: "as you type" in summary(v))
     says, _ = await submit()
-    check("typed, and taken back: those as you type are not all", not v.unsaved() and " so far. " in says, says)
+    check("typed, and taken back: all of them run again", not v.unsaved() and "The checks are not done yet. " in says, says)
+    await until(lambda: not v.typed_on and settled(v))
+    says, _ = await submit()
+    check("…by themselves", "The checks found 0 errors and " in says and "so far" not in says, says)
     click(user, "Done")
     script.write_text(SCRIPT)
     await until(lambda: v.editor.value == SCRIPT)
