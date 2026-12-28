@@ -158,8 +158,8 @@ changes to the web UI, by hand, on an iPhone (Safari) and on an Android phone (C
 7. Lock the phone for a minute, then for three; go to another app and back; go from the Wi-Fi to the mobile network:
    the same page each time, with its subtabs and its shell. Lock it for ten minutes: slurp loads anew by itself, still
    signed in.
-8. Scroll the job list fast, in both directions; open one of a job's files and go back. Read a long file upwards; select
-   some of its text, scroll, copy it. Download a file.
+8. Scroll the job list fast, in both directions; open one of a job's files and go back by the subtabs (the phone's own back
+   leaves slurp). Read a long file upwards; select some of its text, scroll, copy it. Download a file.
 9. With VoiceOver (iPhone) or TalkBack (Android): a row of the job list is read with its name and its state, a button
    with what it does. With the phone's own text size set larger: nothing is cut off or covered. On a tablet with a
    keyboard, if there is one: it types into a shell, and the key bar stays under it.
