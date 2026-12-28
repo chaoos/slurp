@@ -112,6 +112,47 @@ class Screen(pyte.Screen):
     self.cut(self.buffer[self.cursor.y]) # (first: pyte would take it in)
     super().delete_characters(count)
 
+  def set_margins(self, top=None, bottom=None):
+    """A number that is left out is the first or the last line: pyte kept the one that was there, and ESC[;r took no region back (fff ends so).
+    The cursor goes to the top; what is no region changes nothing"""
+    top, bottom = top or 1, min(bottom or self.lines, self.lines)
+    if top < bottom:
+      self.margins = None
+      if bottom - top + 1 < self.lines:
+        super().set_margins(top, bottom)
+      self.cursor_position()
+
+  def cursor_up(self, count=None):
+    """The region that a program scrolls in holds the cursor only once it is in it: pyte moved one above it down into it (one below it up,
+    with the next line)"""
+    top = self.margins.top if self.margins and self.cursor.y >= self.margins.top else 0
+    self.cursor.y = max(self.cursor.y - (count or 1), top)
+
+  def cursor_down(self, count=None):
+    bottom = self.margins.bottom if self.margins and self.cursor.y <= self.margins.bottom else self.lines - 1
+    self.cursor.y = min(self.cursor.y + (count or 1), bottom)
+
+  def delete_lines(self, count=None):
+    for y in range(self.lines):
+      self.buffer[y] # (a blank line is there now: pyte left the old one where one came up that nothing was written in yet)
+    super().delete_lines(count)
+
+  def scroll_up(self, count=None, *more, private=False):
+    """ESC[nS: the lines of the region that a program scrolls in go up, none of them into the history; the cursor stays (tmux and htop move
+    several lines so)"""
+    if not private:
+      self.scroll(pyte.Screen.index, count, -1)
+
+  def scroll_down(self, count=None, *more, private=False):
+    if not private and not more: # (with more numbers it is about the mouse)
+      self.scroll(pyte.Screen.reverse_index, count, 0)
+
+  def scroll(self, step, count, edge):
+    y, self.cursor.y = self.cursor.y, (self.margins or (0, self.lines - 1))[edge]
+    for _ in range(min(count or 1, self.lines)):
+      step(self)
+    self.cursor.y = y
+
   def take_back(self, count):
     """Up to so many lines of the history come back above those of the screen (ui/terminal.py: the holder's copy has none)"""
 
@@ -166,7 +207,7 @@ MARKS = "!\"#%&'()*+,-./:<=>" # in a sequence that begins with ESC[: pyte took t
                                  # left out: vim's ESC[>4;2m, which is about its keys, underlined)
 
 class Stream(pyte.ByteStream):
-  csi = pyte.ByteStream.csi | {"s": "save_ansi", "u": "restore_ansi"}
+  csi = pyte.ByteStream.csi | {"s": "save_ansi", "u": "restore_ansi", "S": "scroll_up", "T": "scroll_down"}
   escaped = string = False # (an ESC came last; what comes is a string that is passed over)
   sequence = 0 # (what comes is a sequence that began with ESC[: 1; one with a mark, which is passed over: 2)
   asks = False # (it may be ESC[>c: which terminal is this?)

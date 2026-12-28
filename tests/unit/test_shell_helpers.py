@@ -349,6 +349,37 @@ def test_what_the_screen_does_not_know(check):
           vt.display[0].rstrip() == "abcde" and not vt.buffer[0][3].underscore, (vt.display[0], vt.buffer[0][3]))
 
 
+def test_several_lines_moved_at_once(check):
+  """tmux and htop showed wrong rows (ESC[nS and ESC[nT were passed over), and lines that were deleted twice in one place left the old
+  one there: nano showed a pasted script with other lines than it saved, clear cleared nothing in tmux"""
+  for name, vt, stream, _ in screens():
+    vt.resize(6, 12)
+    rows = lambda: [r.rstrip() for r in vt.display]
+    stream.feed(b"1\r\n2\r\n3\r\n4\r\n5\r\n6\x1b[2;5r\x1b[3;2H\x1b[2S")
+    check(f"{name}: lines go up in a region, the cursor stays", (rows(), vt.cursor.y, vt.cursor.x) == (["1", "4", "5", "", "", "6"], 2, 1), (rows(), vt.cursor.y, vt.cursor.x))
+    stream.feed(b"\x1b[T\x1b[?1;1;0S\x1b[1;1;1;1;1T")
+    check("…down; what is about pictures and the mouse moves none", (rows(), vt.cursor.y, vt.cursor.x) == (["1", "", "4", "5", "", "6"], 2, 1), (rows(), vt.cursor.y, vt.cursor.x))
+    at = []
+    for data in (b"\x1b[3;4r\x1b[2;1H\x1bM", b"\x1b[A", b"\x1b[5;1H\n", b"\x1b[3B", b"\x1b[3A", b"\x1b[r"):
+      stream.feed(data)
+      at.append(vt.cursor.y)
+    check("the cursor above and below the region is not drawn into it; the region goes: it is at the top", at == [0, 0, 5, 5, 2, 0], at)
+    regions = []
+    for data in (b"\x1b[;r", b"\x1b[1;r", b"\x1b[0;0r", b"\x1b[r", b"\x1b[3r", b"\x1b[;3r", b"\x1b[4;4r", b"\x1b[5;2r", b"\x1b[7;9r"):
+      for before in (b"\x1b[2;4r", b"\x1b[r"):
+        stream.feed(before + b"\x1b[3;3H" + data)
+        top, bottom = vt.margins or (0, 5)
+        regions.append((top + 1, bottom + 1, vt.cursor.y + 1, vt.cursor.x + 1))
+    check("a region that is taken back, or given in part; what is none changes nothing",
+          regions == [(1, 6, 1, 1)] * 8 + [(3, 6, 1, 1)] * 2 + [(1, 3, 1, 1)] * 2 + [(2, 4, 3, 3), (1, 6, 3, 3)] * 3, regions)
+    stream.feed(b"\x1b[r\x1b[S")
+    check("lines go up on the whole screen, none into the history", rows() == ["", "4", "5", "", "6", ""] and not getattr(vt, "history", None), rows())
+    stream.feed(b"\x1b[H\x1b[J1\r\n2\r\n3\r\n4\r\n5\r\n6\x1b[2H\x1b[M\x1b[3M")
+    check("lines are deleted twice: blank ones come up", rows() == ["1", "6", "", "", "", ""], rows())
+    stream.feed(b"\x1b[99999S")
+    check("more of them than there are: the screen is empty", rows() == [""] * 6, rows())
+
+
 def test_which_terminal_it_is(check):
   """Emacs asks that as it starts, and waited 2 s for the answer; tmux asks it too, and typed 6c, the end of the answer to another
   question, at its prompt"""
