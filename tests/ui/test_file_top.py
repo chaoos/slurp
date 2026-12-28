@@ -59,6 +59,17 @@ def test_a_text_file_opens_at_its_top(check, home):
       area = app.screen.area
       check("followed: at its end", ok and area.cursor_location[0] >= area.document.line_count - 2, area.cursor_location)
       app.show_view(None); await pilot.pause(0.2)
+      (home / "later.out").write_text("".join(f"step {i}\n" for i in range(500)))
+      open_path(app, ["Local"], str(home / "later.out"))
+      await until(pilot, lambda: loaded() and app.screen.path.endswith("later.out")); await pilot.pause(0.2)
+      f = app.screen
+      reads = []
+      f.jump = lambda where, jump=f.jump, **more: reads.append(where) or jump(where, **more)
+      f.action_reload()
+      f.action_follow()
+      f.action_reload()
+      check("one opened at its top and then followed: Reload goes to its end (it went to the top, and still said it was followed)", reads == ["top", "end"], reads)
+      app.show_view(None); await pilot.pause(0.2)
       (home / "ended.out").write_text("".join(f"step {i}\n" for i in range(500)))
       open_path(app, ["Jobs", "2"], str(home / "ended.out"), at_end=True) # (an ended job's log: at its end, not followed)
       ok = await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.path.endswith("ended.out") and app.screen.file_size is not None)

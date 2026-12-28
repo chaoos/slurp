@@ -190,6 +190,28 @@ def test_following_a_growing_log(check, core, small, tmp_path):
   simulate(core, scenario)
 
 
+def test_followed_after_it_was_opened_at_its_top(check, core, tmp_path):
+  """Loaded again (on a phone: pulled) it shows its end, as it is followed: it went to its top, and what was written then was not seen"""
+  log = a_log(tmp_path / "job.out", n=300)
+  local_tab(core)
+  async def scenario(user, server):
+    panel, p = await opened(user, log)
+    done = lambda: p.file_size is not None and not p.reading
+    ok = await until(done)
+    where = []
+    send_all = p.send_all
+    p.send_all = lambda shown: where.append(shown) or send_all(shown)
+    p.reload()
+    ok = ok and await until(lambda: where and done())
+    check("a file: at its top, also once it is loaded again", ok and where == ["top"], where)
+    p.toggle_follow()
+    p.reload()
+    ok = await until(lambda: len(where) == 2 and done())
+    check("…followed: at its end", ok and where[1:] == ["end"] and p.state.text == "following", (where, p.state.text))
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_a_path_in_it_and_the_browser_asking(check, core, tmp_path):
   (tmp_path / "run").mkdir()
   (tmp_path / "run" / "result.txt").write_text("42\n")

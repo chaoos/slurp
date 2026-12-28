@@ -176,7 +176,7 @@ class Pager:
       self.send_all("keep" if rerun else "top")
       self.update_status()
       return
-    self.jump("top" if self.from_top else "end")
+    self.jump("top" if self.from_top and not self.following else "end")
 
   def jump(self, where, value=None, select=""):
     """Show the part of the file at: "top", "end", "offset" (a byte), "line" (a number), "percent"; the line there
