@@ -180,8 +180,13 @@ def test_submit_question_and_the_array(check, tmp_path):
   asked = scriptview.submit_question([], None, SCRIPT, "it is longer than 1 MB, only its beginning is shown and checked")
   check("a script that is not shown whole: said; whether it uses the task id is not known, so not that it does not", asked[0::2]
         == ("The checks found no errors or warnings, but it is longer than 1 MB, only its beginning is shown and checked. ", True), asked)
+  check("…found so far (their last part runs)", [scriptview.submit_question(f, None, SCRIPT, partly=True)[0] for f in ([], found)]
+        == ["The checks found no errors or warnings so far. ", problems.replace(" warnings. ", " warnings so far. ")], problems)
   asked = scriptview.submit_question([], None, SCRIPT, scriptview.NOT_ALL_UTF8)
   check("…all of it is shown, only not as it is in the file: that it does not use it is known", asked[2] is False, asked)
+  asked = scriptview.submit_question(None, None, "", "reading it failed (x)")
+  check("one that could not be read: whether it is an array is not known", asked[:3] == ("The checks are not done yet. ", None, True)
+        and scriptview.submit_array(None, path, "", None, True) == (["sbatch", path], [("one job, or the array the script asks for itself", "dim")]), asked)
   check("where it is submitted", scriptview.submit_intro(path, "P.") == f"P. It is submitted in {tmp_path}.")
   args, parts = scriptview.submit_array(["sbatch", path], path, "1-4%2", "", False)
   check("a range: --array in the command, how many tasks, the task id not used", args == ["sbatch", "--array=1-4%2", path]

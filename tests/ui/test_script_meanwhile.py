@@ -3,6 +3,8 @@ by something else"""
 import os
 import time
 
+from textual.widgets import Input, Static
+
 from slurp import scriptview
 from slurp.checks import engine as checks
 from test_script_long import SCRIPT, in_its_window, until
@@ -188,6 +190,50 @@ def test_an_emptied_editor(check, monkeypatch, tmp_path):
     if ok:
       pilot.app.screen.dismiss(True)
       check("Discard: the script", await until(pilot, lambda: area().text == SCRIPT and screen.first_shown), area().text)
+  in_its_window(monkeypatch, script, scenario)
+
+
+def test_submit_before_the_checks_are_done(check, monkeypatch, tmp_path):
+  """Submit's dialog said that the checks found nothing when they had not looked yet, or what they had found in the text before"""
+  monkeypatch.setattr(scriptview, "POLL", 0.2)
+  script = tmp_path / "job.sh"
+  script.write_text(SCRIPT + "#SBATCH --array=1-3\n")
+  probe = checks.run_probe
+  monkeypatch.setattr(checks, "run_probe", lambda wanted: (time.sleep(1.5), probe(wanted))[1])
+  async def scenario(pilot, screen, area, status, summary, said):
+    monkeypatch.setattr("slurp.checks.environment.replay_environment", lambda ctx: time.sleep(1.5) or {})
+    async def submit():
+      await pilot.click("#sc-submit")
+      await until(pilot, lambda: shown(pilot) == "SubmitScriptScreen")
+      dialog = pilot.app.screen
+      says = [str(s.render()) for s in dialog.query(Static)]
+      array = dialog.query_one("#submit-array", Input).value
+      dialog.dismiss(None)
+      await pilot.pause(0.1)
+      return " | ".join(says), array
+    fast = "#!/bin/bash\n#SBATCH --array=1-3\n#SBATCH --mem=8G\nsrun ./sim\n"
+    script.write_text(fast)
+    await until(pilot, lambda: screen.query("#script-text") and area().text == fast)
+    says, array = await submit()
+    check("the first ones: they are not done; the script's own array is there", not screen.first_shown and "The checks are not done yet. " in says
+          and "The checks found" not in says and array == "1-3" and "every task would do the same (B03)" in says, (says, array))
+    await until(pilot, lambda: screen.first_shown)
+    says, _ = await submit()
+    check("their first part: what they found so far", "The checks found 0 errors and " in says and " so far. " in says, (says, summary()))
+    await until(pilot, lambda: "follow" not in summary() and "checking" not in summary())
+    says, _ = await submit()
+    check("done: what they found", "The checks found 0 errors and " in says and "so far" not in says, says)
+    screen.action_edit()
+    area().insert("# x\n", (1, 0))
+    area().undo()
+    await until(pilot, lambda: "as you type" in summary())
+    says, _ = await submit()
+    check("typed, and taken back: those as you type are not all", not screen.unsaved() and " so far. " in says, says)
+    screen.action_back()
+    script.write_text(SCRIPT)
+    await until(pilot, lambda: area().text == SCRIPT)
+    says, array = await submit()
+    check("those of a script that was changed: not what was found before", "The checks are not done yet. " in says and array == "" and "not an array: one job" in says, (says, array))
   in_its_window(monkeypatch, script, scenario)
 
 

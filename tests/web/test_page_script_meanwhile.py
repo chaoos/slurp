@@ -211,6 +211,49 @@ def test_an_emptied_editor(check, core, fast, tmp_path):  # noqa: F811
   in_its_view(core, script, scenario)
 
 
+def test_submit_before_the_checks_are_done(check, core, fast, monkeypatch, tmp_path):  # noqa: F811
+  """Submit's dialog said that the checks found nothing when they had not looked yet, or what they had found in the text before"""
+  script = tmp_path / "job.sh"
+  first = "#!/bin/bash\n#SBATCH --array=1-3\n#SBATCH --mem=8G\nsrun ./sim\n"
+  script.write_text(first)
+  probe = checks.run_probe
+  monkeypatch.setattr(checks, "run_probe", lambda wanted: (time.sleep(1.5), probe(wanted))[1])
+  monkeypatch.setattr("slurp.checks.environment.replay_environment", lambda ctx: time.sleep(1.5) or {})
+  async def scenario(user, v, asks):
+    from nicegui import ui
+    async def submit():
+      click(user, "Submit…")
+      await until(lambda: asks("Submit job.sh"))
+      parts = list(asks("Submit job.sh")[0].descendants())
+      says = " | ".join(e.text for e in parts if isinstance(e, ui.label))
+      array = next(e.value for e in parts if isinstance(e, ui.input))
+      asks("Submit job.sh", answer="Cancel")
+      await until(lambda: not asks("Submit job.sh"))
+      return says, array
+    says, array = await submit()
+    check("the first ones: they are not done; the script's own array is there", not v.first_shown and "The checks are not done yet. " in says
+          and "The checks found" not in says and array == "1-3" and "every task would do the same (B03)" in says, (says, array))
+    await until(lambda: v.first_shown)
+    says, _ = await submit()
+    check("their first part: what they found so far", "The checks found 0 errors and " in says and " so far. " in says, (says, summary(v)))
+    await until(lambda: settled(v))
+    says, _ = await submit()
+    check("done: what they found", "The checks found 0 errors and " in says and "so far" not in says, says)
+    text = v.editor.value
+    click(user, "Edit")
+    v.editor.value = text + "# x\n"
+    v.editor.value = text
+    await until(lambda: "as you type" in summary(v))
+    says, _ = await submit()
+    check("typed, and taken back: those as you type are not all", not v.unsaved() and " so far. " in says, says)
+    click(user, "Done")
+    script.write_text(SCRIPT)
+    await until(lambda: v.editor.value == SCRIPT)
+    says, array = await submit()
+    check("those of a script that was changed: not what was found before", "The checks are not done yet. " in says and not array and "not an array: one job" in says, (says, array))
+  in_its_view(core, script, scenario, first=lambda v: v.editor.value == first)
+
+
 def test_save_over_a_slow_line(check, core, fast, monkeypatch, tmp_path):  # noqa: F811
   """Save clicked twice, and the poll while Save runs: the file has its new time before that is known here, which was held for a change
   by something else (said, and asked before the second). The button is busy until the file is written"""

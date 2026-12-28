@@ -61,6 +61,7 @@ class ScriptScreen(SplitScreen):
     self.ctx = None
     self.findings = []
     self.explaining = False
+    self.partly = False    # the findings are not of all checks: their last part follows, or they are those as you type
     self.mtime = None      # the text's time
     self.seen = None       # the file's, when the check that runs, or ran last, is the poll's
     self.editing = False
@@ -158,7 +159,7 @@ class ScriptScreen(SplitScreen):
   def environment_checked(self, findings, ctx):
     if ctx is not self.ctx or (self.editing and self.current_text() != ctx.script.text):
       return # (a newer check, or typed on meanwhile)
-    self.findings = findings
+    self.findings, self.partly = findings, False
     self.show_findings("(checks of the edited, unsaved version)" if self.unsaved() else "")
     self.show_status()
 
@@ -177,7 +178,7 @@ class ScriptScreen(SplitScreen):
       else:
         self.show_text()
     unsaved = " of the edited, unsaved version" if self.unsaved() else ""
-    self.first_shown = True
+    self.first_shown, self.partly = True, environment_follows
     self.show_findings(f"(checks{unsaved}; the quota and the environment on the login node follow …)" if environment_follows
                        else f"(checks{unsaved})" if unsaved else "")
     self.show_status()
@@ -306,6 +307,7 @@ class ScriptScreen(SplitScreen):
       return
     text = self.current_text()
     self.findings, ctx = scriptview.typed_checks(text, self.path, self.ctx)
+    self.partly = True
     self.query_one("#sc-findings", FindingsView).show(self.findings, "(as you type; checking the paths on the cluster …)")
     self.show_status()
     self.probe_worker(text, ctx)
@@ -494,7 +496,9 @@ class ScriptScreen(SplitScreen):
     if self.unsaved():
       self.notify("save first (Ctrl+S): Submit uses the file", severity="warning")
       return
-    problems, script_array, uses_task_id, errors = scriptview.submit_question(self.findings, self.ctx, self.text, self.lacks)
+    done = self.first_shown # (else the findings are of the text before, or there are none yet)
+    problems, script_array, uses_task_id, errors = scriptview.submit_question(self.findings if done else None, self.ctx if done else None, self.text,
+                                                                              self.lacks, self.partly)
     from .dialogs import SubmitScriptScreen
     self.app.push_screen(SubmitScriptScreen(self.path, problems, script_array, uses_task_id, errors=errors),
                          lambda args: self.submit(args) if args else None)

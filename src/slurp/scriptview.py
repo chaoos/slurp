@@ -171,13 +171,18 @@ def not_reloaded(path):
   """What one typed while Reload read the file is not lost (the next one asks before that)"""
   return f"{os.path.basename(path)} is not reloaded: it was edited meanwhile"
 
-def submit_question(findings, ctx, text, lacks=""):
-  """What Submit's dialog starts with: (what the checks found, the script's own --array, whether the script uses the
-  task id (also where that is not known), whether errors were found). lacks: why text is not all of the script"""
-  c = checks.counts(findings)
-  problems = (f"The checks found {c[checks.ERROR]} errors and {c[checks.WARNING]} warnings"
-              if c[checks.ERROR] or c[checks.WARNING] else "The checks found no errors or warnings") + (f", but {lacks}. " if lacks else ". ")
-  script_array = (ctx.opt("array") or "") if ctx is not None else ""
+def submit_question(findings, ctx, text, lacks="", partly=False):
+  """What Submit's dialog starts with: (what the checks found, the script's own --array (None: not known), whether the script
+  uses the task id (also where that is not known), whether errors were found). findings, ctx: the checks of this text, None
+  while they are not done; partly: that is not all of them yet. lacks: why text is not all of the script"""
+  c = checks.counts(findings or [])
+  if findings is None:
+    problems = "The checks are not done yet. "
+  else:
+    problems = f"The checks found {c[checks.ERROR]} errors and {c[checks.WARNING]} warnings" if c[checks.ERROR] or c[checks.WARNING] \
+               else "The checks found no errors or warnings"
+    problems += (" so far" if partly else "") + (f", but {lacks}. " if lacks else ". ")
+  script_array = (ctx or checks.make_context(text)).opt("array") or ("" if text else None)
   whole = text and lacks in ("", NOT_ALL_UTF8)
   return problems, script_array, bool(not whole or re.search(r"SLURM_ARRAY_TASK_ID|%a", text)), bool(c[checks.ERROR])
 
@@ -195,7 +200,7 @@ def submit_array(args, path, spec, script_array, uses_task_id):
   if spec and spec != script_array: # (the script's own --array needs no option)
     args = with_array_spec(args, spec)
   if not spec:
-    return args, [("not an array: one job" if not script_array else
+    return args, [("one job, or the array the script asks for itself" if script_array is None else "not an array: one job" if not script_array else
                    f"the script asks for --array={script_array} itself (sbatch cannot take it back)", "dim")]
   limit = spec.split("%")[1] if "%" in spec else ""
   ids, off = array_ids_text(spec)

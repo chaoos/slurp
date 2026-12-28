@@ -61,6 +61,7 @@ class ScriptView:
     self.ctx = None         # the last check's context
     self.findings = []
     self.explaining = False
+    self.partly = False     # the findings are not of all checks: their last part follows, or they are those as you type
     self.mtime = None       # the text's time
     self.seen = None        # the file's, when the check that runs, or ran last, is the poll's
     self.saving = False     # a Save is under way: the file may have its new time already, which is not known here yet
@@ -198,14 +199,14 @@ class ScriptView:
       else:
         self.show_text()
     unsaved = " of the edited, unsaved version" if self.unsaved() else ""
-    self.first_shown = True
+    self.first_shown, self.partly = True, environment_follows
     self.show_findings(f"(checks{unsaved}; the quota and the environment on the login node follow …)" if environment_follows
                        else f"(checks{unsaved})" if unsaved else "")
 
   def environment_checked(self, found, ctx):
     if ctx is not self.ctx or (self.editing and self.current_text() != ctx.script.text):
       return # (a newer check, or typed on meanwhile)
-    self.findings = found
+    self.findings, self.partly = found, False
     self.show_findings("(checks of the edited, unsaved version)" if self.unsaved() else "", self.said) # (seconds after the others)
 
   def show_findings(self, note, said=None):
@@ -398,7 +399,7 @@ class ScriptView:
     remote.start_worker(sched, body, "live", connection=self.connection(), name="live_check")
 
   def typed_found(self, found, note):
-    self.findings = found
+    self.findings, self.partly = found, True
     self.found.show_summary(findings.summary_parts(found, note))
     self.found.show(found, lines=True)
     self.mark()
@@ -558,7 +559,9 @@ class ScriptView:
     if self.unsaved():
       tell("save first (Save): Submit uses the file", "warning", self.caption())
       return
-    problems, script_array, uses_task_id, errors = sv.submit_question(self.findings, self.ctx, self.text, self.lacks)
+    done = self.first_shown # (else the findings are of the text before, or there are none yet)
+    problems, script_array, uses_task_id, errors = sv.submit_question(self.findings if done else None, self.ctx if done else None, self.text,
+                                                                      self.lacks, self.partly)
     args = await submit_dialog(self.path, problems, script_array, uses_task_id, errors)
     if not args or not reachable(self.panel):
       return
@@ -631,7 +634,7 @@ async def submit_dialog(path, problems, script_array="", uses_task_id=True, erro
     help_corner("SubmitScriptScreen")
     ui.label(f"Submit {os.path.basename(path)}").classes("text-weight-bold")
     ui.label(sv.submit_intro(path, problems))
-    array = ui.input(sv.ARRAY_LABEL, value=script_array, placeholder=sv.ARRAY_PLACEHOLDER).props("dense").classes("w-72") \
+    array = ui.input(sv.ARRAY_LABEL, value=script_array or "", placeholder=sv.ARRAY_PLACEHOLDER).props("dense").classes("w-72") \
       .tooltip(sv.ARRAY_TIP)
     note = ui.element("div").classes("w-full")
     command = command_editor(shlex.join(["sbatch", path]))
