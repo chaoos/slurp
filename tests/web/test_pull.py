@@ -252,6 +252,42 @@ def test_the_guides_while_they_ask_the_cluster(check, core, told, monkeypatch):
   simulate(core, scenario)
 
 
+def test_old_files_in_scratch(check, core, told):
+  """The view has no Reload: the arrow came and went, and nothing was searched (the terminal's r searches again)"""
+  import test_scratch_page as T
+  T.with_categories(core)
+  core.scratch_snap[11] = T.snap(res=T.result())
+  async def search(uid, directory, by): # (as slurp's: the pages hear that it runs before this is answered)
+    core.calls.append(("scratch_search", uid, directory, by))
+    T.push(core, uid, state="searching", running=True, res=core.scratch_snap[uid]["result"], seq=2)
+    await asyncio.sleep(0.05)
+    return True
+  core.scratch_search = search
+  async def scenario(user, server):
+    window, _view = await T.open_scratch(user, server, core)
+    asked = lambda: [c for c in core.calls if c[0] in ("scratch_search", "scratch_abort")]
+    down = next(e for e in window.box.descendants() if "slurp-pulls" in e.classes)
+    pull(down, 1)
+    await until(lambda: asked() and window.search.text == "Abort")
+    pull(down, 2)
+    await asyncio.sleep(0.5)
+    check("pulled down: searched again, once, where it was; a pull while it runs does not abort it", asked() == [("scratch_search", 11, T.DIR, "atime")], asked())
+    check("…the arrow turns until the search is over", told == [], told)
+    T.push(core, 11, res=T.result(), seq=3)
+    check("…over with it", await until(lambda: sorted(told) == [1, 2]) and window.search.text == "Search", (told, window.search.text))
+    T.push(core, 11, res=T.result(), seq=4, touching=True)
+    await until(lambda: window.busy())
+    pull(down, 3)
+    await asyncio.sleep(0.5)
+    check("while files are touched: no search beside it (the one that follows the touch was refused then, and the list was the old one)", len(asked()) == 1 and 3 not in told, (told, asked()))
+    T.push(core, 11, res=T.result(), seq=5)
+    check("…over with that", await until(lambda: 3 in told), told)
+    window.directory.value = ""
+    pull(down, 4)
+    check("without a directory: nothing to search", await until(lambda: 4 in told) and len(asked()) == 1, (told, asked()))
+  simulate(core, scenario)
+
+
 def test_a_job_without_a_connection(check, core, told, monkeypatch):
   """A job of the list kept from last time, its tab not connected yet: a pull ended as if it had been loaded, as Reload said nothing"""
   from test_diagnostics import a_job, a_tab, forget, open_job, stand_in_details

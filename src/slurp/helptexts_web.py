@@ -730,7 +730,8 @@ below them) leaves paths out.
 - A click on a row selects it (again: not), **Select all** selects all listed (again: none); **Touch selected / Touch
   all listed / Touch all my files there** set their access time to now (after asking). Many sites do not allow keeping
   files this way: move what you keep to permanent storage.
-- **Search** searches again (**Abort** stops it; the tab has one search, shown by every view of it).
+- **Search** (on a phone also: pull the view down) searches again (**Abort** stops it; the tab has one search, shown by
+  every view of it).
 """),
   "H5Screen": ("HDF5 file", """
 An HDF5 file, read in place (only the parts you look at are fetched).

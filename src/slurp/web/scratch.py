@@ -8,10 +8,11 @@ ran (core.scratch_view: one starts, with $SCRATCH looked up, when none is there)
 "scratch"); Search starts it again for every view, Abort stops it for every view (the find on the cluster too; the
 others say who did it), a touch is the tab's (logged with who did it, said to every view: the app's "tab-notice").
 The view leaving (its subtab closed, its tab closed, its page gone: core.scratch_unview) stops nothing another view
-shows; the last one gone, the find stops. What a page typed, marked and chose is its own."""
+shows; the last one gone, the find stops. What a page typed, marked and chose is its own. On a phone a pull searches
+again, as the terminal's r (web/pull.py: a search or a touch that runs is waited for, never aborted)."""
 
 from .. import storageview as SV
-from . import theme
+from . import pull, theme
 from .help import help_button
 
 NAME = "scratch" # (its subtab's name: one per tab)
@@ -65,6 +66,7 @@ class ScratchView:
     with box:
       self.box = ui.column().classes("w-full gap-2").props('data-testid="scratch-view"')
     with self.box:
+      pull.without_button(self.search_again, self.busy) # (Search stays: it is the way to another directory)
       with ui.row().classes("w-full items-center no-wrap gap-2 slurp-bar"): # (its groups are lines on a phone, nothing when wide)
         with ui.element("div").classes("slurp-group"):
           ui.label("directory")
@@ -179,6 +181,10 @@ class ScratchView:
 
   def running(self):
     return self.snap is not None and self.snap["running"]
+
+  def busy(self):
+    """What a pull waits for: the search that runs, or a touch, which searches again itself when it is done"""
+    return self.snap is not None and bool(self.snap["running"] or self.snap["touching"])
 
   def days(self):
     return SV.days(self.days_field.value)

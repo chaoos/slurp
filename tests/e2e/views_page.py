@@ -79,6 +79,7 @@ def fake_core(work):
   import test_connwindow
   import test_diagnostics
   import test_page_arrayview
+  import test_scratch_page
   from categorykit import with_categories
   from nicekit import TABS, FakeCore
   from slurp.cluster import details, jobs
@@ -104,6 +105,7 @@ def fake_core(work):
     core.calls.append(("array_overview", array_id))
     return {"tasks": tasks, "limit": 30}
   arrayview.array_overview = array_overview
+  core.scratch_snap[10] = test_scratch_page.snap(10, res=test_scratch_page.result())
   log, script = os.path.join(work, LOG), os.path.join(work, SCRIPT)
   running = test_diagnostics.a_job("7001", workdir=work, stdout=log)
   running.rec["JobName"], running.command = "train_the_large_model", "srun ./train --input data.h5 --epochs 100 --learning-rate 0.0003"
@@ -198,7 +200,7 @@ def asked(view, work):
 
 def views(work, transfers):
   """name -> what opens it: fn(view, the rest of the line)"""
-  from slurp.web import catalogue, categories, guides
+  from slurp.web import catalogue, categories, guides, scratch
   from slurp.web.files import open_text
   local = lambda view: view.show_cluster(10)
   step = "".join(f"Field{k:02} the value of field {k}\n" for k in range(60))
@@ -210,7 +212,7 @@ def views(work, transfers):
           "categories": lambda view, path: categories.open_categories(view.show_cluster(11), path), "daint": lambda view, _: view.show_cluster(11),
           "transfers": lambda view, name: view.show_transfers(name or "list"), "transfer": lambda view, name: view.show_transfers(transfers[name]),
           "wizard": lambda view, _: wizard(view), "connection": connection, "list": job_list, "overview": overview, "held": held, "fails": fails,
-          "runs": lambda view, _: runs(view, transfers[""]),
+          "runs": lambda view, _: runs(view, transfers[""]), "scratch": lambda view, _: scratch.open_scratch(local(view)),
           "asked": lambda view, _: asked(view, work)}
 
 

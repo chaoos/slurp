@@ -28,7 +28,7 @@ VIEWS = {"overview": "overview_reload", "jobs": "reload", "job 7001": "load_deta
          "file notes.md": ("notes.md", "\n## Written meanwhile\n", "Written meanwhile"), f"file {SCRIPT}": (SCRIPT, "echo written-meanwhile\n", "written-meanwhile"),
          "file data.h5": "h5_reload", "file old.h5": None, "guides": "tab_facts", "catalogue": "tab_facts", "categories": "categories_reload",
          "transfers": "transfers_reload", "transfers endpoints": "transfers_reload", "transfer": "transfers_reload", "transfer waits": "transfers_reload", "step": None,
-         "runs": "transfers_reload", "file core.4242": ("core.4242", "x" * 100_000, "104.1 kB")}
+         "runs": "transfers_reload", "file core.4242": ("core.4242", "x" * 100_000, "104.1 kB"), "scratch": "scratch_search"}
 
 
 @pytest.mark.parametrize("names", [list(VIEWS)[k::3] for k in range(3)], ids=["a", "b", "c"]) # (to run beside each other)
@@ -44,7 +44,7 @@ def test_every_view_loads_again(views, check, names): # noqa: F811
     page.evaluate("window.scrollTo(0, 0)")
     page.wait_for_timeout(300)
     check(f"{name}: no button for it in sight", not p.in_sight(), p.in_sight())
-    if name not in ("guides", "catalogue", "step", "runs", "file core.4242"):
+    if name not in ("guides", "catalogue", "step", "runs", "file core.4242", "scratch"):
       check("…but there for a screen reader, which cannot pull", page.get_by_role("button", name=BUTTONS).count() > 0)
     what = VIEWS[name]
     if isinstance(what, tuple):
