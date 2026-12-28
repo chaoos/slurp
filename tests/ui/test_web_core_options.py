@@ -129,7 +129,11 @@ def test_the_terminals_open_options_follow_a_browsers_forget(check):
       op = app.screen
       forgets = lambda: {str(b.name): (str(b.label), b.disabled) for b in op.query(".op-forget")}
       check("what slurp remembers: two drives, progress files", set(forgets()) == {"drive:a", "drive:b", "progress_files"}, forgets())
-      next(b for b in op.query(".op-forget") if b.name == "drive:b").press() # (below the dialog's fold)
+      forget = next(b for b in op.query(".op-forget") if b.name == "drive:b")
+      in_sight = lambda: op.query_one("#op-body").region.contains_region(forget.region)
+      await until(pilot, lambda: in_sight() or forget.scroll_visible(animate=False), 5) # (below the dialog's fold)
+      check("…each beside its button, in sight", in_sight(), (op.query_one("#op-body").region, forget.region))
+      await pilot.click(forget)
       await pilot.pause(0.1)
       v = (await core.options())["values"]
       answer = await core.options_save(v, v, forget=["drive:a", "progress_files"], by="w1", page="p1")

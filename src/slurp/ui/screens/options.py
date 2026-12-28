@@ -29,11 +29,12 @@ class OptionsScreen(ModalScreen):
   .op-section { text-style: bold underline; margin-top: 1; }
   .op-row { height: auto; margin-top: 1; }
   .op-row Label { width: 24; padding: 1 1 0 0; }
-  .op-row Input, .op-row Select { width: 1fr; }
+  .op-row Input, .op-row Select, .op-text { width: 1fr; }
   .op-note { color: $text-muted; height: auto; padding-left: 24; }
   #op-muted { height: 14; }
   .op-forget { margin-left: 1; }
   #op-remembered { height: auto; }
+  #op-remembered Label { padding: 0 1 0 0; }
   #op-path { color: $text-muted; height: auto; margin-top: 1; }
   #op-changed { color: $warning; height: auto; margin-top: 1; display: none; }
   #op-buttons { height: auto; align-horizontal: right; margin: 1 0; }
@@ -120,10 +121,10 @@ class OptionsScreen(ModalScreen):
     entries, (tabs_label, tabs) = OV.remembered(config)
     for entry in entries:
       forgotten = entry["id"] in self.forget
-      yield Horizontal(Label((icons.label(entry["icon"], entry["label"]) if entry["icon"] else entry["label"])[:23]), Static(entry["text"]),
+      yield Horizontal(Label(icons.label(entry["icon"], entry["label"]) if entry["icon"] else entry["label"]), Static(entry["text"], classes="op-text"),
                        *([Button(OV.FORGOTTEN if forgotten else entry["button"], classes="op-forget", name=entry["id"], disabled=forgotten,
                                  compact=True)] if entry["button"] else []), classes="op-row")
-    yield Horizontal(Label(tabs_label), Static(tabs), classes="op-row")
+    yield Horizontal(Label(tabs_label), Static(tabs, classes="op-text"), classes="op-row")
 
   def on_mount(self):
     self.progress_warning()
