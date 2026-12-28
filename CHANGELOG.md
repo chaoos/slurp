@@ -76,6 +76,11 @@ version may need the helper of the same version).
   a passphrase), on the cluster too: in the shells and logins of slurp's terminal and of the web UI, in a shared shell, and
   in the editor of **Edit outside**. It took a part of the letter, and what was typed came out broken. (In a shell on a
   job's node it still does: Slurm makes that terminal.)
+- In slurp's own terminal a wide letter (한, 漢, 😀) goes from the screen with the backspace that takes it; it stayed
+  there, and **Copy the screen** could end slurp then. One for which a single column is left at the end of a line stands
+  on the next line; it was not shown at all.
+- In slurp's own terminal a line goes on behind ⚠️ or ❤️, behind a vowel sign in Thai or Hindi, and in Korean names of files
+  from a Mac: the rest of it was missing.
 - **Long job lists** (thousands of jobs, big arrays) load much faster and ask far less of Slurm:
     - The batch scripts are no longer loaded with the list (one `scontrol` for each queued job). Those of your own jobs
       are fetched when their row is in sight, once per array, and kept. Until then a queued job shows its `sbatch` line

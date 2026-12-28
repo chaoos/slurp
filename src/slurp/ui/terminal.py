@@ -64,12 +64,14 @@ def vt_style(fg, bg, bold, italics, underscore, strikethrough, reverse):
 from ..shells import SCROLLBACK, scrollback_lines # noqa: E402,F401 (the lines kept above the screen: also the web UI's)
 
 def make_vt_screen(cols, rows, reply):
-  """pyte screen that answers terminal queries through reply, supports the alternate screen of vim, less, htop, and
-  keeps the lines that scroll off its top (the history; not those of the alternate screen)"""
+  """-> a screen (pyte) that answers terminal queries through reply, supports the alternate screen of vim, less, htop, and
+  keeps the lines that scroll off its top (the history; not those of the alternate screen), and the stream that feeds it"""
   import collections
   import pyte
 
-  class VTScreen(pyte.Screen):
+  from ..emulator import Screen
+
+  class VTScreen(Screen):
     saved = None
     history = None
     added = 0 # lines ever added to the history (the history keeps the last ones)
@@ -117,7 +119,7 @@ def make_vt_screen(cols, rows, reply):
 
   screen = VTScreen(cols, rows)
   screen.history = collections.deque(maxlen=scrollback_lines())
-  return screen, pyte
+  return screen, pyte.ByteStream(screen)
 
 SWITCH_KEY = "ctrl+right_square_bracket" # Ctrl-]: the one key that does not go to the shell
 
@@ -180,12 +182,11 @@ class TerminalSession:
   def start(self, cols, rows):
     self.size = (cols, rows)
     try:
-      self.vt, pyte = make_vt_screen(cols, rows, self.write)
+      self.vt, self.stream = make_vt_screen(cols, rows, self.write)
     except ImportError:
       self.done, self.code, self.error = True, -1, "the shell needs the python package pyte: pip install pyte"
       self.app.shell_changed()
       return
-    self.stream = pyte.ByteStream(self.vt)
     self.started = time.monotonic()
     master, slave = openpty()
     self.fd = master

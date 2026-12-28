@@ -471,7 +471,9 @@ def make_shadow(cols, rows):
   screen and the private modes the app set (for a view that becomes active)"""
   import pyte
 
-  class Shadow(pyte.Screen):
+  from ..emulator import Screen
+
+  class Shadow(Screen):
     def __init__(self, columns, lines):
       super().__init__(columns, lines)
       self.private = {}   # mode -> on

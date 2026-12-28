@@ -2,17 +2,19 @@
 the kinds of terminals, the scrollback and how long a browser's shell outlives its page (the settings), and Pty: a
 command in a pseudo terminal of its own on an asyncio loop (its size from a browser, bounded; its input in order; its end
 and exit code without waiting on the loop; one that ignores its hangup killed); a backspace over a letter of several bytes,
-in every terminal that is typed in"""
+in every terminal that is typed in, and over a wide one on the screen of slurp's own"""
 import asyncio
 import os
 import time
 import types
 
+from slurp import emulator
 from slurp.config import update_config, web_shell_seconds
 from slurp.links import holder, share
 from slurp.shells import Pty, node_shell, numbered, scrollback_lines, shell_argv, shell_kind, shell_place, tab_shell
 from slurp.state import ClusterState
-from slurp.ui.terminal import TerminalSession
+from slurp.ui.screens.shell import screen_text
+from slurp.ui.terminal import TerminalSession, make_vt_screen
 
 
 class Connection:
@@ -157,3 +159,50 @@ def test_a_backspace_takes_a_letter(check, monkeypatch):
     await asyncio.sleep(0.1)
     os.close(held.master)
   asyncio.run(main())
+
+
+def screens():
+  """slurp's own terminal, and the copy that the session holder keeps of the user's: 12 columns, 3 rows -> (name, screen, stream, its answers)"""
+  told = []
+  return (("slurp's terminal", *make_vt_screen(12, 3, told.append), told), ("the holder's copy", *holder.make_shadow(12, 3), []))
+
+
+def test_a_wide_letter_on_the_screen(check, monkeypatch):
+  """A backspace that the terminal itself echoes is a blank over the second half of a wide letter: the letter stayed there, and
+  "Copy the screen" ended slurp once another one stood on that half"""
+  for name, vt, stream, _ in screens():
+    for what, typed, want in (
+      ("a backspace takes it", "ab\ud55c\b \b", ("ab", 3)),
+      ("…and what is typed then stands beside it", "ab\ud55c\b \b\uae00", ("ab \uae00", 5)),
+      ("a letter over its first half", "\ud55c\uae00\rx", ("x \uae00", 1)),
+      ("a wide one over the halves of two", "\ud55c\uae00c\r\x1b[C\u65e5", (" \u65e5 c", 3)),
+      ("a line of them, not touched", "\ud55c\uae00\U0001f600 e\u0301", ("\ud55c\uae00\U0001f600 \u00e9", 8)),
+      ("one that is cut in two by a program", "\ud55ca\r\x1b[P", ("a", 0)),
+      ("…the letter before it stays", "a\ud55c\uae00b\r\x1b[C\x1b[Pz", ("az\uae00b", 2)),
+      ("at the end of a line: the next one goes on in the next line", "0123456789\ud55c\uae00", ("0123456789\ud55c\n\uae00", 2)),
+      ("…also with one column left, where another letter stood", "\x1b[12Gz\r0123456789a\ud55cb", ("0123456789a\n\ud55cb", 3)),
+    ):
+      stream.feed(b"\x1b[H\x1b[J" + typed.encode())
+      got = screen_text(types.SimpleNamespace(vt=vt)), vt.cursor.x
+      check(f"{name}: {what}", got == want, got)
+    with monkeypatch.context() as m:
+      m.setattr(emulator, "wcwidth", lambda c, width=emulator.wcwidth: width(c) if c else 1/0)
+      stream.feed("\x1b[H\x1b[J\ud55c\uae00\r\x1b[2C\x1b[Px".encode())
+    check(f"{name}: a program that deletes one half of it: no width is asked of no letter (an older wcwidth raises)", vt.display[0].rstrip() == "\ud55cx", vt.display[0])
+
+
+def test_a_letter_without_a_width_on_the_screen(check):
+  """All that stood behind it was not drawn, up to the next color or the end of the line"""
+  for name, vt, stream, _ in screens():
+    for what, typed, want in (
+      ("a sign that is asked for as a picture", "\u26a0\ufe0f low", "\u26a0 low"),
+      ("smileys with joiners", "\U0001f468\u200d\U0001f469\u200d\U0001f467 a", "\U0001f468\U0001f469\U0001f467 a"),
+      ("a control character", "a\x01b", "ab"),
+      ("a mark goes on its letter", "e\u0301a", "\u00e9a"),
+      ("…also on a wide one, which goes with a backspace", "\u304b\u3099\u304b\u3099\b \ba", "\u304c a"),
+      ("…and at the end of a line", "0123456789ae\u0301", "0123456789a\u00e9"),
+      ("vowel signs", "\u0e17\u0e35\u0e48 \u0915\u093f a", "\u0e17\u0e35\u0e48 \u0915\u093f a"),
+      ("syllables in parts, as a Mac names its files", "\u1112\u1161\u11ab\u1100\u1173\u11af.txt", "\ud55c\uae00.txt"),
+    ):
+      stream.feed(b"\r\x1b[J" + typed.encode())
+      check(f"{name}: {what}", vt.display[0].rstrip() == want, vt.display[0])
