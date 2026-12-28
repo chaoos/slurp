@@ -110,11 +110,12 @@ version may need the helper of the same version).
   rule once, and where slurp reads it, also in a comment with words after its rules. Over SSH a text of any length is
   saved (from about 96 KB on it was "Argument list too long"), and so is the script of a job that is started again with
   the one Slurm kept, byte by byte (what is not UTF-8 in it became �, a form feed a line break).
-- **Script view**: **Save** writes all of the text or, where the disk is full, a quota is reached or the connection ends,
-  leaves the file as it was (it was empty then, or had the beginning). It asks before it writes over a change of the file
-  that slurp was just reading when **Edit** was pressed. In slurp's terminal **Edit** refuses a script with a form feed or
-  another character of which its editor makes a line break: Save wrote it so, and the rest of a comment was a command. The
-  check P08 (*the script file was changed after submission*) no longer says that of every script longer than 1 MB.
+- **Script view**: **Save** writes all of the text or, where the disk is full, a quota is reached or the connection
+  ends, leaves the file as it was (it was empty then, or had the beginning), or says that it could not. It asks before
+  it writes over a change of the file that slurp was just reading when **Edit** was pressed. In slurp's terminal
+  **Edit** refuses a script with a form feed or another character of which its editor makes a line break: Save wrote it
+  so, and the rest of a comment was a command. The check P08 (*the script file was changed after submission*) no longer
+  says that of every script longer than 1 MB.
 - **Script view** on a slow cluster: **Explain** before the checks are done leaves the text as it is in the file (it
   went back to the one before, and **Save** wrote that). **Save** pressed twice is not held for a change by something
   else, and it writes nothing while the cluster does not say whether something else has changed the file. What you type

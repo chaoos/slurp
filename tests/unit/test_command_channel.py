@@ -465,6 +465,25 @@ def test_no_room_for_a_text(check, channel, tmp_path, where):
     check("a file one may not write to: why, once", said and said.count("denied") == 1 and path.read_text() == old + "# more\n", said)
 
 
+@pytest.mark.parametrize("where", ["over SSH", "here"])
+def test_the_old_text_cannot_be_put_back(check, channel, tmp_path, monkeypatch, where):
+  """…on a file system that needs room for each write, also over what is there: it is said"""
+  path = tmp_path / "job.sh"
+  path.write_text("#!/bin/bash\necho old\n")
+  if where == "here":
+    def no_room_at_all(fd, write=os.pwrite):
+      write(fd, b"?", 0)
+      raise OSError(28, "No space left on device")
+    monkeypatch.setattr(remote.os, "fsync", no_room_at_all)
+    said = write(None, path, "#!/bin/bash\necho new\n")
+  else:
+    dd = tmp_path / "bin" / "dd"
+    dd.write_text(f'#!/bin/sh\nprintf ? | {shutil.which("dd")} "$1" conv=notrunc status=none\necho "dd: No space left on device" >&2\nexit 1\n')
+    dd.chmod(0o755)
+    said = write(channel, path, "#!/bin/bash\necho new\n")
+  check("why, and what became of the file", said and "No space left on device" in said and f"{path}: {remote.MIXED}" in said and path.read_text().startswith("?"), (said, path.read_text()))
+
+
 def test_why_a_text_is_not_written(check, channel, tmp_path):
   """The login brings a language that the node has not: every shell says so as it starts, and of a long text one was told nothing else"""
   shell = tmp_path / "bin" / "sh"

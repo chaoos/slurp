@@ -979,7 +979,8 @@ def write_text(connection, path, text, exclusive=False, mode=None):
 
 def write_over(path, data, exclusive=False, mode=None):
   """The bytes over what is in the file, which gives none of its room back before they are in it: where there is none for
-  what is longer (a full disk, a quota) the old ones are put back, and need none"""
+  what is longer (a full disk, a quota) the old ones are put back, and need none (but on a file system that writes nothing in
+  its old place, as ZFS and btrfs: it is said if they are not there)"""
   there = os.path.exists(path)
   with open(os.open(path, os.O_RDWR | os.O_CREAT | (os.O_EXCL if exclusive else 0), 0o666 if mode is None else mode), "r+b", buffering=0) as f:
     was = os.fstat(f.fileno())
@@ -995,20 +996,28 @@ def write_over(path, data, exclusive=False, mode=None):
       os.fsync(f.fileno()) # (a network's file system says only now that a quota is reached)
     try:
       put(data)
-    except OSError:
-      if there:
-        put(old)
-        with contextlib.suppress(OSError): # (with its time: nobody changed it; the file of another user keeps the new one)
-          os.utime(path, ns=(was.st_atime_ns, was.st_mtime_ns))
-      else:
+    except OSError as e:
+      if not there:
         os.unlink(path)
+        raise
+      with contextlib.suppress(OSError):
+        put(old)
+      f.seek(0)
+      if f.read() != old:
+        raise OSError(f"{e}\n{path}: {MIXED}") from e
+      with contextlib.suppress(OSError): # (with its time: nobody changed it; the file of another user keeps the new one)
+        os.utime(path, ns=(was.st_atime_ns, was.st_mtime_ns))
       raise
+
+MIXED = "what was in it could not be put back, it has parts of both texts now"
 
 # The same on the cluster (write_over): $1: the file, $2: its new size, $3: it has to be a new one, $4: its mode, $5: the name of the
 # parts of a long text in the session's folder. The text is the command's input, else those, as base64: a connection that ends in the
 # middle ends the input too, so first all of it. From there on nothing stops it half way (abandon: the script view was closed).
 # (unset: a variable that the login exports stays exported, and a long text in one is too much for every command)
-WRITE_OVER = """unset text old
+WRITE_OVER = f"""unset text old
+mixed={shlex.quote(MIXED)}
+""" + """\
 f=$1 there= was= when=$d/$$.when
 if [ "$5" ]; then text=$(cat "$d/$5".* 2>/dev/null); rm -f "$d/$5".*; else text=$(cat); fi
 [ "$(printf %s "$text" | base64 -d | wc -c)" -eq "$2" ] || { echo "not all of the text arrived" >&2; exit 1; }
@@ -1021,7 +1030,10 @@ if [ "$3" ]; then set -C; : > "$f"; else : >> "$f"; fi || exit 1
 [ "$there" ] && touch -r "$f" "$when" 2>/dev/null
 [ "$there" ] && old=$(base64 < "$f") && was=$(wc -c < "$f")
 put "$text" "$2" && { rm -f "$when"; exit 0; }
-if [ "$was" ]; then put "$old" $was; touch -r "$when" "$f" 2>/dev/null; elif [ ! "$there" ]; then rm -f -- "$f"; fi
+if [ "$was" ]; then
+  put "$old" $was
+  if [ "$(base64 < "$f")" = "$old" ]; then touch -r "$when" "$f" 2>/dev/null; else echo "$f: $mixed" >&2; fi
+elif [ ! "$there" ]; then rm -f -- "$f"; fi
 rm -f "$when"
 exit 1"""
 
