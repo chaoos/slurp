@@ -26,6 +26,10 @@ async def main(check, copied):
     app.push_screen(L.LinkScreen(link)); await pilot.pause(1.4)
     scr = app.screen
     check("the helper section is there", bool(scr.query("#lv-helper")))
+    body = scr.query_one("#lv-body")
+    ends = max(w.region.bottom for w in scr.query(".lv-command")) - body.region.y + body.scroll_offset.y
+    check("the window scrolls as far as its commands go (those that had no room were cut off)", len(scr.query(".lv-command")) > 3 and body.virtual_size.height >= ends > body.size.height,
+          (body.virtual_size.height, ends, body.size.height))
     await pilot.click("#lv-helper-open"); await pilot.pause(0.3)
     check("Open on my computer in a terminal: copies the link instead (Win+R)", copied and copied[-1][0] == winhelper.link_url(link)
           and "Win+R" in copied[-1][1], copied[-1:])

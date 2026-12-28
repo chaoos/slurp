@@ -461,7 +461,7 @@ class LinkScreen(ModalScreen):
   #lv-body { height: 1fr; }
   #lv-state { height: auto; margin: 1 0; }
   #lv-warning { height: auto; padding: 0 1; border: round $warning; margin-bottom: 1; }
-  .lv-commands { height: auto; }
+  #lv-commands, .lv-commands { height: auto; }
   .lv-command { height: auto; margin-bottom: 1; }
   .lv-command-title { text-style: bold; }
   .lv-command-text { background: $boost; padding: 0 1; width: 1fr; }
