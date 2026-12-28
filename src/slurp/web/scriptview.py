@@ -313,7 +313,7 @@ class ScriptView:
     self.explaining = not self.explaining
     self.show_text()
     if self.ctx:
-      self.checked(self.findings, self.ctx, self.mtime)
+      self.show_status()
 
   def catalogue(self, rule_id=""):
     """The rule catalogue of the tab (at a rule): its subtab (web/catalogue.py)"""

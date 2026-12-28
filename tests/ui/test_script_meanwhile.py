@@ -93,3 +93,23 @@ def test_a_change_that_takes_long_to_read(check, monkeypatch, tmp_path):
     await until(pilot, lambda: "saved job.sh" in said or shown(pilot) == "ConfirmScreen")
     check("saved: nobody changed it since", ok and "saved job.sh" in said, (said, shown(pilot)))
   in_its_window(monkeypatch, script, scenario)
+
+
+def test_explain_before_the_checks(check, monkeypatch, tmp_path):
+  """The file was changed by something else and is shown, its checks are not done, Explain: the text went back to the one before,
+  with the time of the new one: Edit and Save wrote it over the change, without a question"""
+  monkeypatch.setattr(scriptview, "POLL", 0.2)
+  script = tmp_path / "job.sh"
+  script.write_text(SCRIPT)
+  async def scenario(pilot, screen, area, status, summary, said):
+    await until(pilot, lambda: screen.first_shown)
+    probe = checks.run_probe
+    monkeypatch.setattr(checks, "run_probe", lambda wanted: (time.sleep(1.5), probe(wanted))[1])
+    changed = SCRIPT + "srun ./added_elsewhere\n"
+    script.write_text(changed)
+    ok = await until(pilot, lambda: area().text == changed)
+    screen.action_explain()
+    check("explained", ok and "⟵" in area().text and "Explain on" in status() and not screen.first_shown, (status(), area().text))
+    screen.action_edit()
+    check("Edit: the text as it is in the file", area().text == changed and not screen.unsaved(), area().text)
+  in_its_window(monkeypatch, script, scenario)

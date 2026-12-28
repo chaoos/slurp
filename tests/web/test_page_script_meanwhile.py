@@ -114,3 +114,21 @@ def test_a_change_that_takes_long_to_read(check, core, fast, monkeypatch, tmp_pa
     await until(lambda: "saved job.sh" in user.notify.messages or asks("The file changed on disk"))
     check("saved: nobody changed it since", ok and "saved job.sh" in user.notify.messages, user.notify.messages)
   in_its_view(core, script, scenario, settled)
+
+
+def test_explain_before_the_checks(check, core, fast, monkeypatch, tmp_path):  # noqa: F811
+  """The file was changed by something else and is shown, its checks are not done, Explain: the text went back to the one before,
+  with the time of the new one: Edit and Save wrote it over the change, without a question"""
+  script = tmp_path / "job.sh"
+  script.write_text(SCRIPT)
+  async def scenario(user, v, asks):
+    probe = checks.run_probe
+    monkeypatch.setattr(checks, "run_probe", lambda wanted: (time.sleep(1.5), probe(wanted))[1])
+    changed = SCRIPT + "srun ./added_elsewhere\n"
+    script.write_text(changed)
+    ok = await until(lambda: v.editor.value == changed)
+    click(user, "Explain")
+    check("explained", ok and "⟵" in v.editor.value and "Explain on" in status(v) and not v.first_shown, (status(v), v.editor.value))
+    click(user, "Edit")
+    check("Edit: the text as it is in the file", v.editor.value == changed and not v.unsaved(), v.editor.value)
+  in_its_view(core, script, scenario)

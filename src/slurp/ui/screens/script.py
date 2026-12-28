@@ -248,7 +248,7 @@ class ScriptScreen(SplitScreen):
     self.explaining = not self.explaining
     self.show_text()
     if self.ctx:
-      self.checked(self.findings, self.ctx, self.mtime)
+      self.show_status()
 
   @on(Button.Pressed, "#sc-catalogue")
   def catalogue_pressed(self, event):

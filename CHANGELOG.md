@@ -106,6 +106,8 @@ version may need the helper of the same version).
   that slurp was just reading when **Edit** was pressed. In slurp's terminal **Edit** refuses a script with a form feed or
   another character of which its editor makes a line break: Save wrote it so, and the rest of a comment was a command. The
   check P08 (*the script file was changed after submission*) no longer says that of every script longer than 1 MB.
+- **Script view** on a slow cluster: **Explain** before the checks are done leaves the text as it is in the file (it
+  went back to the one before, and **Save** wrote that).
 - Diagnostics that fail say *not measured*, or keep what was measured before (they said *measuring …* for good), and so
   does a Markdown file in the web UI that cannot be read again.
 - **Transfers** that run on a cluster: a run of thousands of files starts (its list of files was too long for one
