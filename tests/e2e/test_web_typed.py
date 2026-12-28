@@ -73,6 +73,8 @@ class Editing:
 
   async def at_end_of(self, line):
     await self.w.browser.run(lambda: self.lines.nth(line).click())
+    # (a tap moves the browser's caret, the editor hears of it a moment later: End would go from the line where it was)
+    await self.w.until(f"(({{state: s}}) => s.doc.lineAt(s.selection.main.head).number)(getElement({self.view.editor.id}).editor) === {line + 1}", 5)
     for _ in range(3): # (on a phone the lines wrap: first to the end of what is in one row)
       await self.w.browser.run(lambda: self.keys.press("End"))
 
