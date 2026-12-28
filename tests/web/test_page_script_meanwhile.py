@@ -1,0 +1,116 @@
+"""The web UI's script view while something is under way: its file is read, checked or saved (on a slow cluster each takes a while), or
+changed by something else"""
+import os
+import time
+
+import pytest
+
+pytest.importorskip("nicegui")
+
+from slurp import scriptview as sv  # noqa: E402
+from slurp.checks import engine as checks  # noqa: E402
+from nicekit import emit  # noqa: E402
+from test_page_scriptview import SCRIPT, click, fast, local_tab, see, status, summary, the_panel, until, view_of  # noqa: E402, F401 (fast: a fixture)
+from test_pages import simulate  # noqa: E402
+
+
+def in_its_view(core, script, scenario, first=lambda v: v.first_shown):
+  """scenario(user, v, asks) in the script's view, once first(v): what the user does, the view, whether a dialog asks (its title;
+  answer: the button of it that is clicked)"""
+  local_tab(core)
+  async def opened(user, server):
+    from nicegui import ui
+    await user.open("/")
+    await see(user, "Jobs")
+    panel = the_panel()
+    panel.open_path(str(script))
+    await until(lambda: view_of(panel, script) is not None and first(view_of(panel, script)))
+    def asks(title, answer=None):
+      open_ones = [d for d in user.client.elements.values() if isinstance(d, ui.dialog) and d.value
+                   and any(isinstance(e, ui.label) and e.text == title for e in d.descendants())]
+      if open_ones and answer:
+        emit(next(b for b in open_ones[0].descendants() if isinstance(b, ui.button) and b.text == answer), "click", {})
+      return open_ones
+    await scenario(user, view_of(panel, script), asks)
+  simulate(core, opened)
+
+
+def settled(v):
+  return v.first_shown and "checking" not in summary(v) and "follow" not in summary(v)
+
+
+def slowly(monkeypatch, *names, seconds):
+  """These of scriptview's take a while: half of it on the way there, half on the way back -> what they were asked"""
+  asked = []
+  for name in names:
+    def slow(*args, real=getattr(sv, name)):
+      asked.append(args)
+      time.sleep(seconds / 2)
+      result = real(*args)
+      time.sleep(seconds / 2)
+      return result
+    monkeypatch.setattr(sv, name, slow)
+  return asked
+
+
+def test_a_file_whose_time_was_there_before(check, core, fast, monkeypatch, tmp_path):  # noqa: F811
+  """The script as it is in the file is shown by itself also when its time is one that was seen before (it was not: cp -p, rsync -t,
+  moved away and back), or when Edit was pressed while it was read"""
+  script, kept, away = tmp_path / "job.sh", tmp_path / "job.sh.bak", tmp_path / "away.sh"
+  script.write_text(SCRIPT)
+  one = SCRIPT + "# one\n"
+  async def scenario(user, v, asks):
+    script.write_text(one)
+    ok = await until(lambda: v.editor.value == one and settled(v))
+    kept.write_text(one)
+    os.utime(kept, ns=(script.stat().st_mtime_ns,) * 2)
+    click(user, "Edit")
+    v.editor.value = SCRIPT + "# mine\n"
+    click(user, "Save")
+    await until(lambda: "saved job.sh" in user.notify.messages and settled(v))
+    click(user, "Done")
+    os.replace(kept, script)
+    check("a copy with its time moved over what was saved here", await until(lambda: v.editor.value == one and settled(v)) and ok, v.editor.value)
+    script.rename(away)
+    click(user, "Check")
+    ok = await until(lambda: "reading it failed" in status(v) and settled(v))
+    away.rename(script)
+    check("moved away and back", ok and await until(lambda: v.editor.value == one and settled(v)), status(v))
+    reads = slowly(monkeypatch, "read_shown", seconds=1)
+    changed = SCRIPT + "# changed\n"
+    script.write_text(changed)
+    ok = await until(lambda: reads)
+    click(user, "Edit")
+    ok = ok and v.editor.value == one and await until(lambda: settled(v))
+    check("Edit while it is read: the text there was, its checks (it said for good that they run)", ok and v.editor.value == one, summary(v))
+    click(user, "Done")
+    check("…Done: the text as it is now", await until(lambda: v.editor.value == changed), v.editor.value)
+    script.write_text(one)
+    reads.clear()
+    ok = await until(lambda: reads)
+    click(user, "Edit")
+    click(user, "Check")
+    ok = ok and v.editor.value == changed and await until(lambda: settled(v))
+    click(user, "Done")
+    check("Edit and Check while it is read, then Done", ok and await until(lambda: v.editor.value == one and settled(v)), v.editor.value)
+  in_its_view(core, script, scenario, settled)
+
+
+def test_a_change_that_takes_long_to_read(check, core, fast, monkeypatch, tmp_path):  # noqa: F811
+  """…longer than the time between two looks at the file: each look began anew to read it, and it was never shown. Edit and Save right
+  after it is shown, its checks still run: no question"""
+  script = tmp_path / "job.sh"
+  script.write_text(SCRIPT)
+  async def scenario(user, v, asks):
+    reads, changed, probe = slowly(monkeypatch, "read_shown", seconds=1), SCRIPT + "srun ./added_elsewhere\n", checks.run_probe
+    monkeypatch.setattr(checks, "run_probe", lambda wanted: (time.sleep(1.5), probe(wanted))[1])
+    script.write_text(changed)
+    ok = await until(lambda: v.editor.value == changed, 5)
+    check("shown, read once", ok and len(reads) == 1, (len(reads), v.editor.value))
+    ok = not v.first_shown
+    click(user, "Edit")
+    v.editor.value = changed + "# mine\n"
+    click(user, "Save")
+    await until(lambda: "saved job.sh" in user.notify.messages or asks("The file changed on disk"))
+    check("saved: nobody changed it since", ok and "saved job.sh" in user.notify.messages, user.notify.messages)
+  in_its_view(core, script, scenario, settled)

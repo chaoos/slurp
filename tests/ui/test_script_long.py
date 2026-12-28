@@ -1,6 +1,7 @@
 """The script window with a script that is not shown whole (longer than 1 MB: only its beginning is read): it says so, does
 not edit it nor write a fixed copy, and mutes a rule in the file itself (Edit and Save, and Mute in this script, wrote
-what is shown: the rest of the file was gone)."""
+what is shown: the rest of the file was gone). And one more way in which Save wrote what one had not seen: over a change
+of the file that was being read when Edit was pressed"""
 import asyncio
 import time
 from types import SimpleNamespace
@@ -8,6 +9,7 @@ from types import SimpleNamespace
 from textual.widgets import Static, TextArea
 
 from slurp.checks import engine as checks
+from slurp import scriptview
 from slurp.ui.app import Slurp
 from slurp.ui.screens.job import JobScreen
 from slurp.ui.screens.script import ScriptScreen
@@ -94,6 +96,63 @@ def test_a_long_script(check, monkeypatch, tmp_path):
     check("it is back: shown, by itself, and what is checked, no more that it could not be read", ok and "reading" not in summary(), (status(), summary()))
     ok = await until(pilot, lambda: screen.first_shown)
     check("…then its problems", ok and status().startswith(f"{script} · ✖") and "reading" not in status(), status())
+  in_its_window(monkeypatch, script, scenario)
+
+
+def test_edit_while_a_changed_file_is_read(check, monkeypatch, tmp_path):
+  """The file is changed by something else, slurp sees it and reads it (a slow cluster), Edit is pressed: the editor has the old
+  text, and Save asks (it held the change for its own and wrote over it)"""
+  script = tmp_path / "job.sh"
+  script.write_text(SCRIPT)
+  real, slow = scriptview.read_shown, []
+  monkeypatch.setattr(scriptview, "read_shown", lambda path: (slow.append(1), time.sleep(1.5), real(path))[2] if slow else real(path))
+  monkeypatch.setattr(scriptview, "POLL", 0.3)
+  async def scenario(pilot, screen, area, status, summary, said):
+    await until(pilot, lambda: screen.first_shown)
+    slow.append(1)
+    changed = SCRIPT + "srun ./added_elsewhere\n"
+    script.write_text(changed)
+    ok = await until(pilot, lambda: len(slow) > 1)
+    screen.action_edit()
+    check("the file is being read, Edit: the text as it was", ok and screen.editing and area().text == SCRIPT)
+    ok = await until(pilot, lambda: said)
+    check("…that it was changed is said", ok and said[0].startswith("the file was changed on disk while you edit it"), said)
+    area().insert("# mine\n", (1, 0))
+    screen.action_save()
+    ok = await until(pilot, lambda: type(pilot.app.screen).__name__ == "ConfirmScreen")
+    check("…Save asks before it writes over it", ok and script.read_text() == changed, script.read_text())
+  in_its_window(monkeypatch, script, scenario)
+
+
+def test_right_after_a_reload(check, monkeypatch, tmp_path):
+  """The check that follows a Reload reads the file once more, on a slow cluster for seconds. What Reload read counts meanwhile: that it
+  is not all of the file (Edit took it for all, and Save cut the file there), and its time (Save asked about a change that was none)"""
+  script = tmp_path / "job.sh"
+  script.write_text(LONG)
+  real, reads = scriptview.read_shown, []
+  monkeypatch.setattr(scriptview, "read_shown", lambda path: (reads.append(1), time.sleep(1.5 if len(reads) == 2 else 0), real(path))[2])
+  monkeypatch.setattr(scriptview, "POLL", 60) # (it would have the file read once more)
+  async def scenario(pilot, screen, area, status, summary, said):
+    await until(pilot, lambda: screen.first_shown)
+    async def reload():
+      reads.clear()
+      said.clear()
+      await pilot.click("#sc-reload")
+      return await until(pilot, lambda: "reloaded job.sh" in said) and not screen.first_shown
+    ok = await reload()
+    screen.action_edit()
+    check("a script that is not shown whole: Edit is refused, as before", ok and not screen.editing
+          and said[-1] == f"job.sh cannot be edited here: {LACKS}. Edit outside opens the file itself", said)
+    script.write_text(SCRIPT)
+    await reload()
+    await until(pilot, lambda: area().text == SCRIPT and screen.first_shown)
+    ok = await reload()
+    screen.action_edit()
+    area().insert("# mine\n", (1, 0))
+    screen.action_save()
+    done = await until(pilot, lambda: "saved job.sh" in said)
+    mine = SCRIPT.replace("#!/bin/bash\n", "#!/bin/bash\n# mine\n")
+    check("one that nobody changed: Save writes it, without a question", ok and done and script.read_text() == mine, (said, script.read_text()))
   in_its_window(monkeypatch, script, scenario)
 
 

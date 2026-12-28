@@ -100,7 +100,8 @@ version may need the helper of the same version).
   that is started again with the one Slurm kept, byte by byte (what is not UTF-8 in it became �, a form feed a line
   break).
 - **Script view**: **Save** writes all of the text or, where the disk is full, a quota is reached or the connection ends,
-  leaves the file as it was (it was empty then, or had the beginning).
+  leaves the file as it was (it was empty then, or had the beginning). It asks before it writes over a change of the file
+  that slurp was just reading when **Edit** was pressed.
 - Diagnostics that fail say *not measured*, or keep what was measured before (they said *measuring …* for good), and so
   does a Markdown file in the web UI that cannot be read again.
 - **Over a slow connection** a long answer (a file that the web UI downloads, a very long job list) is waited for as

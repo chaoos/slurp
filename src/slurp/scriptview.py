@@ -31,8 +31,8 @@ def mtime(path):
 
 def check_steps(path, text=None, known_mtime=None, progress=None):
   """(a generator, in a worker bound to the script's tab) All checks of a script, each result as it comes: ("text",
-  the file's text: shown at once, why that is not all of the file or "": then it is not changed from what is shown),
-  ("checked", findings, ctx, mtime, environment_follows) (the script, its paths and
+  the file's text: shown at once, its time, why that is not all of the file or "": then it is not changed from what is
+  shown), ("checked", findings, ctx, mtime, environment_follows) (the script, its paths and
   programs), ("environment", findings, ctx) (the quota where it writes and its environment replayed on the login node:
   seconds). text: the edited version (checked as it is, the file is not read; its time stays known_mtime).
   progress(what): the step that runs now. A consumer that stops (the check was replaced) stops the work"""
@@ -44,7 +44,7 @@ def check_steps(path, text=None, known_mtime=None, progress=None):
       text, lacks = read_shown(path)
     except OSError as e:
       text, lacks = "", f"reading it failed ({e.strerror or e})"
-    yield "text", text, lacks
+    yield "text", text, stamp, lacks
   findings, ctx = checks.check_file(path, text=text, quota=False, progress=progress)
   yield "checked", findings, ctx, stamp, ctx.script is not None
   if ctx.script is None:

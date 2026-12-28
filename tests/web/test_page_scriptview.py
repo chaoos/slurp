@@ -276,7 +276,7 @@ def test_on_a_remote_tab_the_tabs_connection(check, core, fast, monkeypatch, tmp
   def check_steps(p, text=None, known_mtime=None, progress=None):
     checked.append((p, remote.tab_name()))
     ctx = checks.make_context(SCRIPT, p)
-    yield "text", SCRIPT
+    yield "text", SCRIPT, 1.0, ""
     yield "checked", checks.run_rules(ctx), ctx, 1.0, False
   monkeypatch.setattr(sv, "check_steps", check_steps)
   monkeypatch.setattr(sv, "mtime", lambda p: 1.0)
@@ -388,6 +388,36 @@ def test_a_script_that_is_not_shown_whole(check, core, fast, monkeypatch, tmp_pa
   simulate(core, scenario)
 
 
+def test_edit_while_a_changed_file_is_read(check, core, fast, monkeypatch, tmp_path):
+  """The file is changed by something else, slurp sees it and reads it (a slow cluster), Edit is pressed: the editor has the old
+  text, and Save asks (it held the change for its own and wrote over it)"""
+  local_tab(core)
+  path = tmp_path / "job.sh"
+  path.write_text(SCRIPT)
+  real, slow = sv.read_shown, []
+  monkeypatch.setattr(sv, "read_shown", lambda p: (slow.append(1), time.sleep(1.5), real(p))[2] if slow else real(p))
+  changed = SCRIPT + "srun ./added_elsewhere\n"
+  async def scenario(user, server):
+    await user.open("/")
+    await see(user, "Jobs")
+    panel = the_panel()
+    panel.open_path(str(path))
+    await until(lambda: view_of(panel, path) is not None and view_of(panel, path).first_shown)
+    v = view_of(panel, path)
+    slow.append(1)
+    path.write_text(changed)
+    ok = await until(lambda: len(slow) > 1)
+    click(user, "Edit")
+    check("the file is being read, Edit: the text as it was", ok and v.editing and v.editor.value == SCRIPT)
+    await see(user, "the file was changed on disk while you edit it")
+    v.editor.value = SCRIPT + "# mine\n"
+    click(user, "Save")
+    await see(user, "The file changed on disk")
+    check("…Save asks before it writes over it", path.read_text() == changed, path.read_text())
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_submit_of_a_script_that_is_not_shown_whole(check, core, fast, tmp_path):
   """Submit's dialog says that the checks have not seen all of it, and not what they cannot know: that it never uses the task id"""
   local_tab(core)
@@ -458,3 +488,41 @@ def test_no_poll_while_the_tab_does_not_answer(check, core):
   core.clusters[22] = ClusterState("Local")
   check("none, reconnecting or closed: no; ready: yes; this machine: yes", states == [False, False, True]
         and files.ready(NS(view=NS(core=core), uid=22)), states)
+
+
+def test_right_after_a_reload(check, core, fast, monkeypatch, tmp_path):
+  """The check that follows a Reload reads the file once more, on a slow cluster for seconds. What Reload read counts meanwhile: that it
+  is not all of the file (Edit took it for all, and Save cut the file there), and its time (Save asked about a change that was none)"""
+  local_tab(core)
+  path = tmp_path / "job.sh"
+  path.write_text(SCRIPT + "# filler filler filler filler filler filler\n" * 30_000)
+  real, reads = sv.read_shown, []
+  monkeypatch.setattr(sv, "read_shown", lambda p: (reads.append(1), time.sleep(1.5 if len(reads) == 2 else 0), real(p))[2])
+  monkeypatch.setattr(sv, "POLL", 60) # (it would have the file read once more)
+  async def scenario(user, server):
+    await user.open("/")
+    await see(user, "Jobs")
+    panel = the_panel()
+    panel.open_path(str(path))
+    await until(lambda: view_of(panel, path) is not None and view_of(panel, path).first_shown)
+    v = view_of(panel, path)
+    async def reload():
+      reads.clear()
+      user.notify.messages.clear()
+      click(user, "Reload")
+      return await until(lambda: "reloaded job.sh" in user.notify.messages) and not v.first_shown
+    ok = await reload()
+    click(user, "Edit")
+    check("a script that is not shown whole: Edit is refused, as before", ok and not v.editing
+          and user.notify.messages[-1].startswith("job.sh cannot be edited here: it is longer than 1 MB"), user.notify.messages)
+    path.write_text(SCRIPT)
+    await reload()
+    await until(lambda: v.editor.value == SCRIPT and v.first_shown)
+    ok = await reload()
+    click(user, "Edit")
+    v.editor.value = SCRIPT + "# mine\n"
+    click(user, "Save")
+    done = await until(lambda: "saved job.sh" in user.notify.messages)
+    check("one that nobody changed: Save writes it, without a question", ok and done and path.read_text() == SCRIPT + "# mine\n", (user.notify.messages, path.read_text()))
+  from test_pages import simulate
+  simulate(core, scenario)

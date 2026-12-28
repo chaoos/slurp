@@ -1,6 +1,7 @@
 """The script view as data (slurp/scriptview.py, both frontends): its checks in steps (the text, the script and its
 paths, then the environment), the checks as typed, a rule muted in the script, Test's and Submit's commands and what
 they say, the array range of Submit's dialog"""
+import os
 import threading
 import time
 from types import SimpleNamespace
@@ -19,7 +20,7 @@ def test_the_steps_of_a_check(check, monkeypatch, tmp_path):
   said = []
   steps = list(scriptview.check_steps(str(path), progress=said.append))
   check("the file: its text first, then the script's findings (its time; the environment follows), then the environment",
-        [s[0] for s in steps] == ["text", "checked", "environment"] and steps[0][1] == SCRIPT
+        [s[0] for s in steps] == ["text", "checked", "environment"] and steps[0][1:3] == (SCRIPT, path.stat().st_mtime)
         and steps[1][3] == path.stat().st_mtime and steps[1][4] is True, [s[0] for s in steps])
   check("…R01 for --mem=64", "R01" in [f.rule.id for f in steps[1][1]] and "R01" in [f.rule.id for f in steps[2][1]])
   check("…each step said", said[0] == "reading it" and "the quota where it writes" in said
@@ -44,9 +45,9 @@ def test_what_is_shown_is_not_all_of_the_file(check, monkeypatch, tmp_path):
   monkeypatch.setattr("slurp.checks.environment.replay_environment", lambda ctx: {})
   path = tmp_path / "job.sh"
   def read():
-    _, text, lacks = next(scriptview.check_steps(str(path)))
+    _, text, stamp, lacks = next(scriptview.check_steps(str(path)))
     again = scriptview.read_script(str(path)) # (Reload)
-    assert again == (text, path.stat().st_mtime, lacks)
+    assert again == (text, stamp, lacks) and stamp == path.stat().st_mtime
     return text, lacks
   path.write_text(SCRIPT)
   check("a script: its text, nothing lacks", read() == (SCRIPT, ""), read())
@@ -70,7 +71,7 @@ def test_what_is_shown_is_not_all_of_the_file(check, monkeypatch, tmp_path):
   path.unlink()
   steps = list(scriptview.check_steps(str(path)))
   check("not there: no text, why (an empty editor's Save would have been the whole script)",
-        steps[0] == ("text", "", "reading it failed (No such file or directory)"), steps[0])
+        steps[0] == ("text", "", None, "reading it failed (No such file or directory)"), steps[0])
   summary = lambda text, lacks: "".join(part[0] for part in scriptview.findings_summary([], "(checks)", text, lacks))
   said = [summary("", "reading it failed (why)"), summary("x", "it is too long"), summary("x", "")]
   check("…nor has it no problems; what was not seen of one that is too long, in the summary too",
@@ -181,6 +182,29 @@ def test_submit_question_and_the_array(check, tmp_path):
   check("not a range: the command stays, said in red", args is None and parts[0][1] == "red", parts)
   args, parts = scriptview.submit_array(None, path, "", "0-9", True)
   check("the script's own: no option, said", args == ["sbatch", path] and "asks for --array=0-9 itself" in parts[0][0], parts)
+
+
+def test_a_change_of_the_file_meanwhile(check, monkeypatch, tmp_path):
+  """The time of what is shown is that of before it was read: what changes the file meanwhile is seen as a change. And one change by
+  slurp at a time: Save waits for a Mute that is under way"""
+  path = tmp_path / "job.sh"
+  path.write_text(SCRIPT)
+  before, real = path.stat().st_mtime, scriptview.read_shown
+  def read_shown(name):
+    shown = real(name)
+    path.write_text(SCRIPT + "# changed\n")
+    os.utime(path, (before + 5, before + 5))
+    return shown
+  with monkeypatch.context() as m:
+    m.setattr(scriptview, "read_shown", read_shown)
+    check("changed while it is read: the time it had", scriptview.read_script(str(path))[:2] == (SCRIPT, before))
+  with scriptview.changing(str(path)):
+    saving = threading.Thread(target=lambda: scriptview.write_script(str(path), "#!/bin/bash\n"), daemon=True)
+    saving.start()
+    saving.join(0.5)
+    check("Save waits for another change", saving.is_alive() and path.read_text() == SCRIPT + "# changed\n", path.read_text())
+  saving.join(5)
+  check("…then it writes", not saving.is_alive() and path.read_text() == "#!/bin/bash\n", path.read_text())
 
 
 def test_the_script_of_a_job_that_is_only_on_disk(check, monkeypatch, tmp_path):

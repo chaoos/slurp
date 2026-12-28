@@ -59,7 +59,8 @@ class ScriptScreen(SplitScreen):
     self.ctx = None
     self.findings = []
     self.explaining = False
-    self.mtime = None
+    self.mtime = None      # the text's time
+    self.seen = None       # the file's, when the check that runs, or ran last, is the poll's
     self.editing = False
     self.saved_text = ""   # the text as it is in the file (while editing)
     self.live_timer = None
@@ -99,7 +100,7 @@ class ScriptScreen(SplitScreen):
     """All checks: first those of the script, its paths and the quota (shown at once), then its environment (the setup
     replayed on the login node after a fresh login: seconds), added when done"""
     self.query_one("#sc-findings", FindingsView).busy(Text("checking the script …", style="dim"))
-    self.first_shown = False # (until the findings of this check's first phase are shown)
+    self.first_shown, self.seen = False, None # (until the findings of this check's first phase are shown)
     if self.live_timer is not None: # (this check covers what the as-you-type one would)
       self.live_timer.stop()
       self.live_timer = None
@@ -122,13 +123,15 @@ class ScriptScreen(SplitScreen):
         return
       self.app.call_from_thread(shows[kind], *result)
 
-  def text_read(self, text, lacks=""):
+  def text_read(self, text, mtime, lacks):
     """The file's text, read: shown at once (the checks follow); lacks: why that is not all of the file"""
-    if self.editing:
-      return # (the editor has the user's text; the check takes the file's when it is done)
+    if self.editing: # (the editor has the user's text; the check takes the file's when it is done)
+      if text != self.saved_text: # (it is another one since before Edit: then that check is of a text nobody sees)
+        self.check()
+      return
     if self.lacks and not self.text: # (it could not be read until now: the status says what is checked, as at first, no more why)
       self.ctx = None
-    self.text, self.lacks = text, lacks
+    self.text, self.mtime, self.lacks = text, mtime, lacks
     if not self.explaining or self.ctx is None:
       self.show_text()
 
@@ -223,8 +226,9 @@ class ScriptScreen(SplitScreen):
             self.notify("the file was changed on disk while you edit it: Save asks before it overwrites, Reload loads it",
                         severity="warning", timeout=8)
           return
-        self.mtime = mtime
-        self.check()
+        if mtime != self.seen: # (it is not being read already)
+          self.check()
+          self.seen = mtime # (the text's time once its text is there: an edit that begins before that is of the old one)
     in_background(self, stat, compare, group="poll")
 
   def action_recheck(self):
@@ -371,7 +375,7 @@ class ScriptScreen(SplitScreen):
           pass
         area.focus()
       else: # (shown at once: the checks follow)
-        self.text_read(text, lacks)
+        self.text_read(text, mtime, lacks)
       self.check()
       self.notify(f"reloaded {os.path.basename(self.path)}", timeout=3)
     in_background(self, read, loaded, group="reload", name=f"reading {self.path}")
