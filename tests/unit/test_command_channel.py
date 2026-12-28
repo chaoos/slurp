@@ -5,6 +5,7 @@ import os
 import pty
 import resource
 import shutil
+import signal
 import sys
 import threading
 import time
@@ -134,6 +135,23 @@ def test_a_session_that_ends_while_a_command_runs(check, channel):
   while channel.ready and time.monotonic() < end:
     time.sleep(0.05)
   check("it is done: nothing is left there", not channel.ready, channel.state)
+
+
+def test_a_session_that_is_killed(check, channel, tmp_path):
+  """…and one that cannot remove its folder (killed, or no process can be started any more): what waits for its turn there ends too"""
+  shell, runs = tmp_path / "shell", tmp_path / "runs"
+  channel.send(f'echo $$ >"{shell}"; echo "$d" >>"{shell}"\n')
+  threading.Thread(target=lambda: channel.run(["sh", "-c", 'echo $$ > "$0"; sleep 1.5', str(runs)], quiet=True, retry=False), daemon=True).start()
+  end = time.monotonic() + 20
+  while not (runs.exists() and runs.read_text().strip()) and time.monotonic() < end:
+    time.sleep(0.02)
+  pid, folder = shell.read_text().split()
+  os.rename(f"{folder}/turn", f"{folder}/0.l") # (it is the turn of one that has ended as well)
+  os.kill(int(pid), signal.SIGKILL)
+  while channel.ready and time.monotonic() < end:
+    time.sleep(0.05)
+  check("nothing goes on there", not channel.ready and os.path.isdir(folder), channel.state)
+  shutil.rmtree(folder)
 
 
 def test_an_answer_that_is_not_all_utf8(check, channel):

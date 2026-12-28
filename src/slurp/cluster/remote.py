@@ -279,11 +279,12 @@ NO_PROCESS = "the login node could start no more processes"
 # it printed: many a program (squeue) ends as if it were all there. From where the command wrote it: a copy was cut short where that
 # disk was almost full, and the results after it were read as its rest. No more of it than counted: what the command left running may
 # write there still. Nothing of one that nobody waits for any more (abandon). Whoever gets the file "turn" is the one: a file that is
-# renamed needs no room and no inode, which a full disk has not. It is a new one each time if it can be (what cleans /tmp takes old ones)
+# renamed needs no room and no inode, which a full disk has not. It is a new one each time if it can be (what cleans /tmp takes old ones).
+# None comes any more once the session's shell has ended, also if it could not remove the folder
 OUT = f"""out() {{
 n=$(wc -c 2>/dev/null <"$d/$1.o") m=$(wc -c 2>/dev/null <"$d/$1.e") r=$2 s=$3
 [ "$n" ] && [ "$m" ] || [ "$s" ] || r=255 s='{NO_PROCESS}'
-""" + """until mv "$d/turn" "$d/$1.l" 2>/dev/null; do [ -d "$d" ] || exit 1; sleep 0.01; done
+""" + """until mv "$d/turn" "$d/$1.l" 2>/dev/null; do [ -d "$d" ] && kill -0 $$ 2>/dev/null || exit 1; sleep 0.01; done
 if [ -e "$d/$1.no" ]; then n=0 m=0 s=; elif [ "$s" ]; then n=0 m=${#s}; fi
 printf '%s %s %s %s %s\\n%s' TOKEN "$1" $r $n $m "$s"
 [ $n = 0 ] || head -c $n "$d/$1.o"
