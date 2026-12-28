@@ -1353,7 +1353,7 @@ def check_job(job, full=True, replay=None, live=None):
   """Findings of a job (worker). full: also its log tails and the quota; the script as submitted (queued) or as the
   accounting stored it (finished), else the file it was submitted with."""
   from ..cluster.jobs import batch_script
-  from ..cluster.paths import NOT_ALL_UTF8, existing_files, read_shown
+  from ..cluster.paths import NOT_ALL_UTF8, ONLY_ITS_BEGINNING, existing_files, read_shown
   facts = gather_facts()
   submitted = getattr(job, "script", None) or (batch_script(job.jid) if job.queued else "")
   if not submitted and full and not job.queued:
@@ -1365,6 +1365,8 @@ def check_job(job, full=True, replay=None, live=None):
     for path in existing_files([script_arg], job.rec.get("WorkDir") or ""):
       try:
         on_disk, lacks = read_shown(path)
+        if submitted and lacks == ONLY_ITS_BEGINNING and submitted.startswith(on_disk.rstrip("\N{REPLACEMENT CHARACTER}")):
+          on_disk = submitted # (as far as it is read it is what was submitted)
       except OSError:
         on_disk = ""
       break

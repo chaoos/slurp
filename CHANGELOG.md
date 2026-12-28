@@ -102,7 +102,8 @@ version may need the helper of the same version).
 - **Script view**: **Save** writes all of the text or, where the disk is full, a quota is reached or the connection ends,
   leaves the file as it was (it was empty then, or had the beginning). It asks before it writes over a change of the file
   that slurp was just reading when **Edit** was pressed. In slurp's terminal **Edit** refuses a script with a form feed or
-  another character of which its editor makes a line break: Save wrote it so, and the rest of a comment was a command.
+  another character of which its editor makes a line break: Save wrote it so, and the rest of a comment was a command. The
+  check P08 (*the script file was changed after submission*) no longer says that of every script longer than 1 MB.
 - Diagnostics that fail say *not measured*, or keep what was measured before (they said *measuring …* for good), and so
   does a Markdown file in the web UI that cannot be read again.
 - **Over a slow connection** a long answer (a file that the web UI downloads, a very long job list) is waited for as

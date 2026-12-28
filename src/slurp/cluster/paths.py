@@ -139,6 +139,7 @@ def read_text(path, limit=SCRIPT_LIMIT):
   except OSError:
     return ""
 
+ONLY_ITS_BEGINNING = "it is longer than 1 MB, only its beginning is shown and checked" # (SCRIPT_LIMIT)
 NOT_ALL_UTF8 = "some of it is not UTF-8 text and shown as \N{REPLACEMENT CHARACTER}"
 
 def read_shown(path):
@@ -147,7 +148,7 @@ def read_shown(path):
   data = fs_read(path, size=SCRIPT_LIMIT + 1)
   text = data[:SCRIPT_LIMIT].decode("utf-8", errors="replace")
   if len(data) > SCRIPT_LIMIT:
-    return text, "it is longer than 1 MB, only its beginning is shown and checked"
+    return text, ONLY_ITS_BEGINNING
   if text.encode() != data:
     return text, NOT_ALL_UTF8
   return text, ""

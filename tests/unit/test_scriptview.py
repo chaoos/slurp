@@ -245,3 +245,25 @@ def test_the_script_of_the_accounting(check, monkeypatch):
     jid = "8.batch"
   check("as it was submitted", checks.finished_script(Seven) == script, checks.finished_script(Seven))
   check("none kept", checks.finished_script(Eight) == "")
+
+
+def test_a_long_script_changed_after_submission(check, monkeypatch, tmp_path):
+  """P08 (a queued job's script was changed after it was submitted) for a script longer than what is read of the file: it
+  was said of each of them, as what is read of it is never what Slurm has"""
+  from slurp.cluster.jobs import SACCT_FIELDS, Job
+  for name, answer in (("gather_facts", None), ("submit_environment", None), ("run_probe", {}), ("tail_logs", {}), ("cached_quota", None)):
+    monkeypatch.setattr(checks, name, lambda *a, answer=answer, **kw: answer)
+  rec = dict.fromkeys(SACCT_FIELDS, "")
+  rec.update(JobID="7", JobIDRaw="7", JobName="sim", WorkDir=str(tmp_path), State="PENDING", SubmitLine="sbatch job.sh")
+  job = Job(rec)
+  job.queued = True
+  path = tmp_path / "job.sh"
+  def says(submitted, on_disk):
+    job.script = submitted
+    path.write_text(on_disk)
+    return "P08" in [f.rule.id for f in checks.check_job(job)[0]]
+  long = SCRIPT + "# é" * 400_000 + "\nsrun ./last\n"
+  check("as it was submitted: not said", not says(long, long) and not says(SCRIPT, SCRIPT))
+  cut = next(text for text in (SCRIPT + "#" * k + "# é" * 400_000 for k in range(4)) if "\N{REPLACEMENT CHARACTER}" in text.encode()[:1024 * 1024].decode(errors="replace"))
+  check("…also where it is cut in the middle of a letter", not says(cut, cut))
+  check("another one: said", says(long, long.replace("--mem=64", "--mem=65")) and says(SCRIPT, SCRIPT + "srun ./b\n") and says(SCRIPT, long))
