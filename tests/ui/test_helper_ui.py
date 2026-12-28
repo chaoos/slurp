@@ -1,5 +1,7 @@
 """The link window's helper section and the setup window (Textual run_test, no lab)"""
 import asyncio
+from types import SimpleNamespace
+
 from textual.app import App
 from slurp.links import share as sh
 from slurp.links import linux as linhelper
@@ -41,6 +43,11 @@ async def main(check, copied):
     check("Copy the Linux setup command", copied[-1][0] == linhelper.setup_command() and "terminal" in copied[-1][1], copied[-1][1])
     await pilot.press("escape"); await pilot.pause(0.2)
     check("Escape closes it", type(app.screen).__name__ == "LinkScreen")
+    app.link_manager = SimpleNamespace(new_password=lambda link: setattr(link, "password", "another-one"))
+    await pilot.click("#lv-password"); await pilot.pause(0.5)
+    shown = [str(w.render()) for w in scr.query(".lv-command-text")]
+    check("New password: the commands with that one, and the helper's box as before (slurp ended: two boxes of that name)",
+          len(scr.query("#lv-helper")) == 1 and "another-one" in shown and scr.query_one("#lv-helper").region.height > 3, shown)
     key = sh.Link("shell", "k", "t", lambda: [], auth="key", public_key="ssh-ed25519 AAAA"); key.relay_state = "ready"
     await pilot.press("escape"); await pilot.pause(0.2)
     app.push_screen(L.LinkScreen(key)); await pilot.pause(1.4)
