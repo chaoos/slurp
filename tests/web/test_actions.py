@@ -77,7 +77,8 @@ async def open_job(user, jid):
   from slurp.web.jobview import JobView
   emit(the_list(user), "rowClick", [{}, {"key": jid, "kind": "job"}, 0])
   await user.should_see(f"{jid}  ")
-  views = [o for o in gc.get_objects() if isinstance(o, JobView) and o.client is user.client and o.jid == jid]
+  # (a stand-in that an earlier test has made, test_options_page.py's, has no client)
+  views = [o for o in gc.get_objects() if isinstance(o, JobView) and getattr(o, "client", None) is user.client and o.jid == jid]
   return views[-1] if views else None
 
 
