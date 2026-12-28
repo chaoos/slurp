@@ -552,6 +552,9 @@ def test_androids_keyboard_lines_and_the_caret(phone, check):
   sends("…after one of them went with the first letters", ["a a a a", "\x7f\x7f", "\x7f" * 5 + "the a a"], commit("a a a a"), lambda: p.caret(7, 10), erase,
         compose("the", back=1, end=8))
   p.page.keyboard.press("Enter")
+  sends("…after one of them went, and an undo brought it back: that is no Enter", ["\x7f", "teh cat", "\x7f" * 6 + "he cat"], erase,
+        lambda: p.page.evaluate("document.execCommand('undo')"), commit("teh cat"), compose("the", back=3, end=11))
+  p.page.keyboard.press("Enter")
   p.commit("e")
   sends("…after an accent typed before the first letter, which the shell has on it: both went with one backspace there, with two here",
         ["\u0301", "\x7f\x7f", "teh cat", "\x7f" * 6 + "he cat"], lambda: p.caret(8), commit("\u0301"), lambda: p.caret(8, 10), erase, commit("teh cat"),
