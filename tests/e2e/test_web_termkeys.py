@@ -608,6 +608,13 @@ def test_androids_keyboard_in_firefox(phone, check):
       p.caret(at)
     sends(what, want, *steps)
     p.page.keyboard.press("Enter")
+  # a key with Ctrl is no word: the field is left, and as the word ends by that Firefox says the change once more
+  p.commit("foo bar")
+  p.caret(11)
+  p.page.evaluate("""() => { const f = document.activeElement; f.blur = () => { delete f.blur;
+    for (const kind of ['beforeinput', 'input']) f.dispatchEvent(new InputEvent(kind, {inputType: 'insertCompositionText', data: 'c', bubbles: true}));
+    f.blur(); }; }""")
+  sends("Ctrl, then c at a caret that was moved: ^C, nothing of what is behind it", ["\x03"], lambda: p.key("ctrl"), compose("c"))
 
 
 def test_androids_keyboard_and_what_is_selected(phone, check):

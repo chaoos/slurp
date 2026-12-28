@@ -195,7 +195,9 @@ window.slurpKeys = (() => {
     if (pasted) arm(id, false);
     const [from, to] = pasted && t.modes.bracketedPasteMode ? ["\\x1b[200~", "\\x1b[201~"] : ["", ""];
     t.input("\\x7f".repeat(gone) + from + text.replaceAll("\\n", "\\r") + to);
-    if (key) anew(t); // (a key with Ctrl is no letter of a word)
+    if (!key) return;
+    ours = now; // (Firefox says so once more)
+    anew(t); // (a key with Ctrl is no letter of a word)
   }
   const hear = (kinds, what) => {
     for (const kind of kinds) document.addEventListener(kind, (e) => {
