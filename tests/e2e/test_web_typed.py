@@ -355,8 +355,17 @@ def test_a_minute_without_slurp_while_one_edits(way, check, script):
     check("a notice, with the edits", await w.shows("stay on this page until you reload it", 12) and "a.h5 --an-hour-of-work\n" in await w.browser.run(text.input_value),
           await w.js("document.body.innerText.slice(0, 200)"))
     await w.picture("a-minute-with-edits")
+    asked = []
+    async def stay(dialog):
+      asked.append(dialog.type)
+      await dialog.dismiss()
+    await w.browser.on(e.page, "dialog", lambda dialog: asyncio.ensure_future(stay(dialog)))
+    button = lambda name: e.page.locator("#slurp-gone").get_by_role("button", name=name)
+    await w.browser.run(button("Reload").click)
+    await asyncio.sleep(1)
+    check("Reload: the browser asks, one stays (what follows is as if one had not pressed it)", asked == ["beforeunload"] and await w.same(), asked)
     await w.js(COPIES)
-    await w.browser.run(e.page.locator("#slurp-gone").get_by_role("button", name="Copy").click)
+    await w.browser.run(button("Copy").click)
     check("…to copy", await w.shows("Copied") and "a.h5 --an-hour-of-work\n" in (await w.js("window.copied") or ""), await w.js("window.copied"))
     w.road.set("open")
     check("slurp answers again: the notice goes, the same page", await w.until("window.socket.connected && !document.getElementById('slurp-gone')", 12) and await w.same())
