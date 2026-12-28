@@ -117,6 +117,16 @@ def test_a_view_comes_back_where_it_was(views, check, phone):
   and a tab of the header, which stays in sight, leave it where it is)"""
   page = views.page(phone)
   y = lambda: page.evaluate("Math.round(window.scrollY)")
+  def gets(there):
+    """Whether the page gets there, and stays (a view is shown a moment after it was asked for, on a busy machine a second)"""
+    for _ in range(50):
+      if there(y()):
+        page.wait_for_timeout(100)
+        if there(y()):
+          return True
+      page.wait_for_timeout(100)
+    return False
+  at = lambda place: gets(lambda now: now == place)
   def scroll(to):
     page.wait_for_function("y => document.documentElement.scrollHeight >= innerHeight + y", arg=to)
     page.evaluate("""y => new Promise((done) => { // (a browser tells of a scroll later, WebKit without a screen after 200 ms)
@@ -126,36 +136,39 @@ def test_a_view_comes_back_where_it_was(views, check, phone):
   views.open("job 7001")
   scroll(450)
   views.open("job 7002")
-  check("a job opened from another's middle: at its top", y() == 0, y())
+  check("a job opened from another's middle: at its top", at(0), y())
   scroll(200)
   views.open("job 7001")
-  check("back to the first: where it was", y() == 450, y())
+  check("back to the first: where it was", at(450), y())
   views.tab("daint")
-  check("another tab: its list, at the top", y() == 0, y())
+  check("another tab: its list, at the top", at(0), y())
   views.tab("Local")
-  check("…and back: the job, where it was", y() == 450, y())
+  check("…and back: the job, where it was", at(450), y())
   views.open("job 7002")
-  check("…and the second", y() == 200, y())
+  check("…and the second", at(200), y())
   views.tab("jureca")
-  check("a tab that is not connected: from its top", y() == 0, y())
+  check("a tab that is not connected: from its top", at(0), y())
   views.tab("Local")
-  check("…and back", y() == 200, y())
+  check("…and back", at(200), y())
   views.open("job 7001")
   page.get_by_text("submit_the_training.sh").filter(visible=True).last.click()
   page.locator(".cm-content:visible").wait_for()
-  check("a file of the job: at its top", y() == 0, y())
+  check("a file of the job: at its top", at(0), y())
   views.tab("job 7001")
-  check("back to the job after one of its files: not at its top, where the file was tapped", y() > 100, y())
+  check("back to the job after one of its files: not at its top, where the file was tapped", gets(lambda now: now > 100), y())
   # a view opened from a dialog: Quasar holds the page while the dialog shows
   scroll(450)
-  page.get_by_role("button", name="Placement").filter(visible=True).click()
+  button = page.get_by_role("button", name="Placement").filter(visible=True)
+  button.scroll_into_view_if_needed() # (as a click does; and while the dialog shows, the page is held at its top)
+  page.wait_for_timeout(500)
   before = y()
+  button.click()
   page.get_by_test_id("numa-guide").click()
   page.wait_for_function("document.qScrollPrevented !== true")
   page.wait_for_timeout(300)
-  check("a guide opened from a dialog in the middle of the job: its top", y() < 60, y())
+  check("a guide opened from a dialog in the middle of the job: its top", gets(lambda now: now < 60), y())
   views.open("job 7001")
-  check("…the job stayed where it was", y() == before, (y(), before))
+  check("…the job stayed where it was", at(before), (y(), before))
 
 
 # (a tab's row stands still: Quasar moves it a while after a tab was closed, for a third of a second and longer, and a click whose ✕ moves is none)
@@ -520,8 +533,12 @@ def test_a_directory_has_the_end_of_its_path(views, check, phone):
       cdp = page.context.new_cdp_session(page)
       for kind, *x in (("Start", left + 40), *(("Move", left + 40 + 20 * k) for k in range(1, 11)), ("End",)):
         cdp.send("Input.dispatchTouchEvent", {"type": f"touch{kind}", "touchPoints": [{"x": at, "y": (top + bottom) / 2} for at in x]})
-      page.wait_for_timeout(500) # (it glides)
-      moved = hidden()
+      moved = None
+      for _ in range(20): # (it glides, on a busy machine for more than half a second)
+        page.wait_for_timeout(500)
+        before, moved = moved, hidden()
+        if moved == before:
+          break
       page.wait_for_timeout(700)
       check("a finger moves the path to its start: it stays where it was put", moved[1] > 20 and hidden() == moved, (moved, hidden()))
     field.tap()

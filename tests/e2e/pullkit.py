@@ -44,6 +44,14 @@ class Pulls:
   def told(self):
     return len(self.page.evaluate("window.told"))
 
+  def there(self):
+    """Whether one of these is there for a screen reader, in sight or not (once the view is)"""
+    try:
+      self.page.get_by_role("button", name=BUTTONS).first.wait_for(state="attached", timeout=5000)
+      return True
+    except Exception:
+      return False
+
   def in_sight(self):
     """The words of the buttons, and the entries of menus, that load again, in sight"""
     return self.page.evaluate("""(words) => [...document.querySelectorAll("button, .q-item")].filter((e) => e.getBoundingClientRect().width > 1

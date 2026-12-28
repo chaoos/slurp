@@ -11,7 +11,7 @@ pytest.importorskip("nicegui")
 pytest.importorskip("playwright")
 
 from browserkit import PULL  # noqa: E402
-from pullkit import BUTTONS, DONE, LOADED, Pulls  # noqa: E402
+from pullkit import DONE, LOADED, Pulls  # noqa: E402
 from test_web_views import DURING_A_TAP, served, views  # noqa: E402, F401 (fixtures)
 from views_page import LOG, SCRIPT  # noqa: E402
 
@@ -45,7 +45,7 @@ def test_every_view_loads_again(views, check, names): # noqa: F811
     page.wait_for_timeout(300)
     check(f"{name}: no button for it in sight", not p.in_sight(), p.in_sight())
     if name not in ("guides", "catalogue", "step", "runs", "file core.4242", "scratch"):
-      check("…but there for a screen reader, which cannot pull", page.get_by_role("button", name=BUTTONS).count() > 0)
+      check("…but there for a screen reader, which cannot pull", p.there())
     what = VIEWS[name]
     if isinstance(what, tuple):
       views.write(*what[:2])

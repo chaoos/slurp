@@ -344,6 +344,7 @@ def test_a_duplicate_of_a_tab_that_stayed(way, check):
     page = await w.open(pointer("fine"))
     await w.js("window.addEventListener('beforeunload', (e) => { e.preventDefault(); e.returnValue = ''; })")
     await w.browser.run(lambda: page.locator("body").click(position={"x": 5, "y": 5})) # (a browser asks only on a page that was used)
+    await w.until("!navigator.userActivation || navigator.userActivation.hasBeenActive", 5)
     asked = []
     async def stay(dialog):
       asked.append(dialog.type)
