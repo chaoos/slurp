@@ -250,3 +250,20 @@ def test_the_guides_while_they_ask_the_cluster(check, core, told, monkeypatch):
     pull(next(e for e in T.view_of(panel, "guides").box.descendants() if "slurp-pulls" in e.classes), 3)
     check("…a pull after that asks again", await until(lambda: 3 in told) and len(T.asks(core)) == 3, (told, T.asks(core)))
   simulate(core, scenario)
+
+
+def test_a_job_without_a_connection(check, core, told, monkeypatch):
+  """A job of the list kept from last time, its tab not connected yet: a pull ended as if it had been loaded, as Reload said nothing"""
+  from test_diagnostics import a_job, a_tab, forget, open_job, stand_in_details
+  forget("9001")
+  stand_in_details(monkeypatch)
+  core.rows[0] = dict(core.rows[0], in_tui=True)
+  core.clusters[10] = cluster = a_tab(a_job("9001"))
+  cluster.destination, cluster.connection = "daint", None
+  async def scenario(user, server):
+    from slurp.web.jobview import JobView
+    from nicekit import of_page
+    await open_job(user, "9001")
+    pull(of_page(JobView).reload_button, 1)
+    check("said", await until(lambda: told == [1]) and "not connected to daint" in user.notify.messages, (told, user.notify.messages))
+  simulate(core, scenario)

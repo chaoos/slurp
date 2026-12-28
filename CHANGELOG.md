@@ -50,7 +50,7 @@ version may need the helper of the same version).
     - The click after a tab was dragged counts, and the chosen tab stays in view. The connection has one dot, in its
       colour.
     - The countdown to the next automatic reload says *off* once it is switched off, and that it waits (it stood at the last
-      time it had counted to).
+      time it had counted to). **Reload** of a job whose tab is not connected says so (it did nothing).
     - A shell no longer stands still after the network changed, and has the size of its terminal then.
     - A tab's login stays in sight while slurp logs in again with the command before the login (now and then it was gone
       for a second).

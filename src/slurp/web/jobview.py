@@ -96,9 +96,9 @@ class JobView:
     from .job_progress import ProgressSection
     with self.box: # (the TUI's job window, in its order)
       with ui.row().classes("items-center gap-2 w-full slurp-job-bar"):
-        self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=lambda: self.load(refresh_job=True)).props("no-caps dense").classes("slurp-reload") \
+        self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense").classes("slurp-reload") \
           .tooltip("the job's state, times, files and progress again")
-        pull.reloads(self.reload_button, lambda: self.load(refresh_job=True), lambda: self.scheduler.running("details"))
+        pull.reloads(self.reload_button, self.reload, lambda: self.scheduler.running("details"))
         self.actions = ActionsBar(self) # (Cancel job, Restart job, Run array, Array, Shell…, Notes…, Categorize…)
         ui.space()
         self.countdown = ui.button("", icon=theme.icon("reload"), on_click=self.panel.jobs.toggle_auto_refresh).props("flat dense no-caps").classes("slurp-countdown") \
@@ -146,6 +146,13 @@ class JobView:
     return cluster.connection if cluster is not None and cluster.destination else None
 
   # ---- loading (the TUI's load: the job asked again, then its details)
+  def reload(self):
+    from .job_diagnostics import not_connected, work_connection
+    if self.job is not None and not work_connection(self)[0]:
+      not_connected(self)
+    else:
+      self.load(refresh_job=True)
+
   def load(self, refresh_job=False):
     """The job again (refresh_job: also its state, times, …) and its details; a load that runs is replaced (it may
     have started before a change, e.g. a cancel, that this one is to show)"""
