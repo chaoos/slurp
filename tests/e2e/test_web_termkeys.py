@@ -507,6 +507,21 @@ def test_androids_keyboard_lines_and_the_caret(phone, check):
   p.commit("teh cat")
   sends("an earlier word is corrected: what is behind it is typed anew", ["\x7f" * 6 + "he cat"], compose("the", back=3, end=11))
   p.page.keyboard.press("Enter")
+  p.commit("goin home")
+  sends("…one that gets a letter more, then one less: the caret was at the end, that was not typed there", ["\x7f" * 5 + "g home", "\x7f" * 6 + " home"],
+        compose("going", back=4, end=12), lambda: p.caret(18), compose("goin", back=5, end=13))
+  p.page.keyboard.press("Enter")
+  p.commit("mak all")
+  sends("…one that the keyboard selects, to put another in its place; then the same once more, by no key: nothing", ["\x7f" * 4 + "e all"], lambda: p.caret(8, 11), commit("make"),
+        lambda: p.caret(8, 12), lambda: p.page.evaluate("document.execCommand('insertText', false, 'make')"))
+  p.page.keyboard.press("Enter")
+  p.commit("foo bar")
+  sends("…one letter that is selected and goes (Firefox's way of a backspace, here with the caret in an earlier word): the shell's last one", ["\x7f"], lambda: p.caret(9, 10), erase)
+  p.page.keyboard.press("Enter")
+  p.commit("foo bar")
+  sends("…one that a menu cuts, after a letter was typed at a caret that was moved, and erased", ["x", "\x7f", "\x7f" * 7 + "bar"],
+        lambda: p.caret(12), commit("x"), erase, lambda: p.caret(8, 12), lambda: p.menu("Cut"))
+  p.page.keyboard.press("Enter")
   p.commit("teh\ncat")
   sends("…but no line that is over", ["\x7f\x7fhe"], compose("the", back=3, end=11))
   p.page.keyboard.press("Enter")

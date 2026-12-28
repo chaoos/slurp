@@ -143,8 +143,9 @@ window.slurpKeys = (() => {
   const SPARE = "\\n".repeat(8);
   // the field's text as the last change left it (with another, xterm.js has been there: it empties the field after an Enter,
   // a ^C, a paste, and puts there what is selected on the screen, for a mouse's menu); the key that is down is one for the
-  // field; xterm.js took a key press for the change; AltGr or a dead key was pressed, xterm.js lets the next key pass
-  let ours = "", soft = false, pressed = false, dead = false;
+  // field; xterm.js took a key press for the change; AltGr or a dead key was pressed, xterm.js lets the next key pass; that key
+  // found the caret not at the text's end
+  let ours = "", soft = false, pressed = false, dead = false, moved = false;
   let theirs = ""; // the same as the shell has it: what is typed at a caret that was moved comes at its end
   const lines = (text) => text.search(/[^\\n]|$/); // (those at its start)
   const bare = (text) => text.slice(lines(text)); // (how many of them there are only the field knows)
@@ -169,6 +170,7 @@ window.slurpKeys = (() => {
   const cells = (text) => text.match(/\\n|[^][\\p{Mn}\\p{Me}\\u1160-\\u11FF\\u200B-\\u200F\\u2060\\uFEFF\\u{E0020}-\\u{E007F}]*/gu) ?? [];
   function changed(t, id, e) {
     const now = t.textarea.value;
+    if (now === ours) return; // (Firefox says so once more as a composed word is over)
     const word = e.data && now.endsWith(e.data) && ours.startsWith(now.slice(0, -e.data.length)); // (the last one, still composed)
     let went = cells(ours), came = cells(now), same = 0, behind = 0;
     const least = Math.min(went.length, came.length), most = word ? 0 : Math.min(least, cells(now.slice(t.textarea.selectionEnd)).length);
@@ -178,7 +180,7 @@ window.slurpKeys = (() => {
     came = came.slice(same);
     // (what is behind the caret, which a finger on the space bar moved: the shell's is where it was, what is typed or erased
     // here is there; but where a word was corrected, what is behind it is typed anew)
-    const there = went.length === behind || came.length === behind;
+    const there = moved && (went.length === behind || came.length === behind);
     if (there || bare(theirs) !== bare(ours) || [...went, ...came].includes("\\n")) {
       went.length -= behind;
       came.length -= behind;
@@ -213,6 +215,8 @@ window.slurpKeys = (() => {
     if (dead && back) dead = false; // (it passes this one, not the Enter after it)
     else e.stopPropagation();
     if (field.value !== ours || few(field)) fill(field); // (now: the timers wait while the page is busy)
+    // (one letter that is selected: Firefox's way to take it for a backspace; more of them: the keyboard puts another word there)
+    moved = field.selectionEnd < field.value.length && cells(field.value.slice(field.selectionStart, field.selectionEnd)).length < 2;
   });
   hear(["keypress"], (e) => {
     if (soft) e.stopPropagation();
@@ -225,7 +229,7 @@ window.slurpKeys = (() => {
     e.stopPropagation();
     if (!pressed && e.inputType !== "insertFromPaste") changed(t, id, e);
     else if (bare(theirs) === bare(ours)) theirs = field.value; // (xterm.js sent it)
-    pressed = false;
+    pressed = moved = false;
     ours = field.value;
     setTimeout(() => spare(field));
   });
