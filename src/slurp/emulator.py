@@ -53,7 +53,7 @@ class Screen(pyte.Screen):
         line[x - 1] = line[x - 1]._replace(data=" ")
       super().draw(part)
       line, x = self.buffer[self.cursor.y], self.cursor.x
-      if x < self.columns and line[x].data == "":
+      if line[x].data == "":
         line[x] = line[x]._replace(data=" ")
 
   def resize(self, lines=None, columns=None):

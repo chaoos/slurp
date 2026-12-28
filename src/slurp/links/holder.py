@@ -542,7 +542,8 @@ def sgr(ch):
 
 def render(screen, cols, rows, top=0):
   """The screen as terminal output, clipped to cols × rows, drawn from row top"""
-  out = []
+  from pyte.screens import wcwidth
+  out, edge = [], min(cols, screen.columns) - 1
   for y in range(min(rows - top, screen.lines)):
     line = screen.buffer[y]
     out.append(f"\x1b[{y + 1 + top};1H\x1b[0m\x1b[2K")
@@ -551,6 +552,8 @@ def render(screen, cols, rows, top=0):
       ch = line[x]
       if ch.data == "":
         continue
+      if x == edge and wcwidth(ch.data[0]) == 2: # (half of it is beyond the edge: it would go to the next line, and all up by one)
+        ch = ch._replace(data=" ")
       s = sgr(ch)
       if s != last:
         out.append(f"\x1b[{s}m")

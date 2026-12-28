@@ -271,6 +271,11 @@ def test_a_window_that_was_narrower(check):
     stream.feed(b"!")
     vt.resize(6, 12)
     check(f"{name}: a cursor that was beyond the edge: nothing is behind what is written there", text()[0] == "loading!", text())
+    stream.feed("\x1b[2J\x1b[Habcdefgh\ud55cjk\r\n".encode())
+    vt.resize(6, 9)
+    stream.feed(b"\x1b[1;9HX\x1b[3;1H")
+    vt.resize(6, 12)
+    check("…over a wide letter at the edge: a blank for its other half", text()[0] == "abcdefghX jk", text())
 
 
 def test_tabs_in_a_window_of_another_size(check):
@@ -401,6 +406,24 @@ def test_which_terminal_it_is(check):
       stream.feed(data)
     answers = [b"\x1b[>0;100;0c"] * 3 if "terminal" in name else []
     check(name + (" answers" if answers else " says nothing"), told == answers, told)
+
+
+def test_a_picture_with_a_wide_letter_at_the_edge(check):
+  """The holder draws what a view shows that is narrower than the app: half a letter, which the terminal takes to the next line, and in the
+  last row the whole picture went up by one"""
+  vt, stream = holder.make_shadow(12, 3)
+  stream.feed("first\r\nab\r\n0123456789\ud55c".encode())
+  view, seen = make_vt_screen(11, 3, None)
+  seen.feed(holder.render(vt, 11, 3).encode())
+  check("a blank stands there", [r.rstrip() for r in view.display] == ["first", "ab", "0123456789"], view.display)
+  view, seen = make_vt_screen(12, 3, None)
+  seen.feed(holder.render(vt, 12, 3).encode())
+  check("…as wide as the app: the letter", view.display[2].rstrip() == "0123456789\ud55c", view.display)
+  vt.resize(3, 11)
+  stream.feed(b"\x1b[3;11Hx\x1b[H")
+  vt.resize(3, 14)
+  stream.feed(b"\x1b[3;13Hz")
+  check("a letter over its first half, while the second one is beyond the edge: nothing is left of it", [vt.buffer[2][x].data for x in (10, 11, 12)] == ["x", " ", "z"], vt.display[2])
 
 
 def test_a_full_screen_program_leaves_its_colours(check):
