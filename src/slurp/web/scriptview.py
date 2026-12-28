@@ -184,14 +184,15 @@ class ScriptView:
       self.show_status_parts([(self.path, "bold"), (f" · checking: {what} …", "dim")])
 
   def checked(self, found, ctx, mtime, environment_follows=False):
-    if self.editing and ctx.script is not None and ctx.script.text != self.saved_text:
+    text = ctx.script.text if ctx.script else "" # (none: an empty one)
+    if self.editing and text != self.saved_text:
       # the edited text was checked: the file (its text, time) stays as it is
-      if ctx.script.text != self.current_text():
+      if text != self.current_text():
         return # (typed on meanwhile: the as-you-type check follows)
       self.findings, self.ctx = found, ctx
     else:
       self.findings, self.ctx, self.mtime = found, ctx, mtime
-      self.text = ctx.script.text if ctx.script else ""
+      self.text = text
       if self.editing:
         self.saved_text = self.text
       else:

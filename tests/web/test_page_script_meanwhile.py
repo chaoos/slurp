@@ -191,6 +191,26 @@ def test_typed_while_it_is_loaded_again(check, core, fast, monkeypatch, tmp_path
   in_its_view(core, script, scenario)
 
 
+def test_an_emptied_editor(check, core, fast, tmp_path):  # noqa: F811
+  """Everything deleted, then Check: that is a change like any other (it was held for what is in the file: Done did not ask, and showed
+  an empty script)"""
+  script = tmp_path / "job.sh"
+  script.write_text(SCRIPT)
+  async def scenario(user, v, asks):
+    click(user, "Edit")
+    v.editor.value = ""
+    click(user, "Check")
+    await until(lambda: v.first_shown)
+    check("checked: still modified", v.unsaved() and "editing · modified" in status(v), status(v))
+    click(user, "Done")
+    ok = await until(lambda: asks("Unsaved changes"))
+    check("Done asks", ok)
+    if ok:
+      asks("Unsaved changes", answer="Discard")
+      check("Discard: the script", await until(lambda: v.editor.value == SCRIPT and v.first_shown), v.editor.value)
+  in_its_view(core, script, scenario)
+
+
 def test_save_over_a_slow_line(check, core, fast, monkeypatch, tmp_path):  # noqa: F811
   """Save clicked twice, and the poll while Save runs: the file has its new time before that is known here, which was held for a change
   by something else (said, and asked before the second). The button is busy until the file is written"""

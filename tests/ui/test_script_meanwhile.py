@@ -170,6 +170,27 @@ def test_typed_while_it_is_loaded_again(check, monkeypatch, tmp_path):
   in_its_window(monkeypatch, script, scenario)
 
 
+def test_an_emptied_editor(check, monkeypatch, tmp_path):
+  """Everything deleted, then Check: that is a change like any other (it was held for what is in the file: Done did not ask, and showed
+  an empty script)"""
+  script = tmp_path / "job.sh"
+  script.write_text(SCRIPT)
+  async def scenario(pilot, screen, area, status, summary, said):
+    await until(pilot, lambda: screen.first_shown)
+    screen.action_edit()
+    area().clear()
+    screen.check()
+    await until(pilot, lambda: screen.first_shown)
+    check("checked: still modified", screen.unsaved() and "editing · modified" in status(), status())
+    screen.action_back()
+    ok = await until(pilot, lambda: shown(pilot) == "ConfirmScreen")
+    check("Done asks", ok)
+    if ok:
+      pilot.app.screen.dismiss(True)
+      check("Discard: the script", await until(pilot, lambda: area().text == SCRIPT and screen.first_shown), area().text)
+  in_its_window(monkeypatch, script, scenario)
+
+
 def test_save_over_a_slow_line(check, monkeypatch, tmp_path):
   """Save pressed twice, and the poll while Save runs: the file has its new time before that is known here, which was held for a change
   by something else (said, and asked before the second)"""
