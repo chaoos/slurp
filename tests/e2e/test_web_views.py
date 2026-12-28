@@ -158,6 +158,10 @@ def test_a_view_comes_back_where_it_was(views, check, phone):
   check("…the job stayed where it was", y() == before, (y(), before))
 
 
+# (a tab's row stands still: Quasar moves it a while after a tab was closed, for a third of a second and longer, and a click whose ✕ moves is none)
+STILL = """(tab) => new Promise((done) => { let timer; const again = () => { clearTimeout(timer); timer = setTimeout(done, 400); };
+  tab.parentElement.addEventListener("scroll", again); again(); })"""
+
 @both_sizes
 def test_the_chosen_tab_is_closed(views, check, phone):
   """…again and again, by its ✕: the tab chosen next is whole in its row, its ✕ too (what brings it there meets the closed
@@ -172,7 +176,7 @@ def test_the_chosen_tab_is_closed(views, check, phone):
     was, close = chosen.get_attribute("id"), chosen.locator(".q-btn")
     close.tap() if phone else close.click()
     page.wait_for_function("(id) => !document.getElementById(id)", arg=was)
-    page.wait_for_timeout(300)
+    chosen.evaluate(STILL)
     at = chosen.evaluate("(e) => { const t = e.getBoundingClientRect(), r = e.parentElement.getBoundingClientRect(); return [t.left - r.left, r.right - t.right].map(Math.round); }")
     check(f"without {name}: the next one is whole in its row", min(at) >= -1, at)
   check("only the first file is left", LOG[:12] in chosen.inner_text(), chosen.inner_text())
