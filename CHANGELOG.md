@@ -97,7 +97,8 @@ version may need the helper of the same version).
 - **Several clusters** in slurp's terminal: what a view does goes to its own cluster, also once another tab is shown.
   **Save** in a script, and a click on another cluster's tab before it was written: the text went into the file of the
   same path on that cluster, without a question. The reason that one gives for a cancel was kept with the job of that
-  number there.
+  number there. And while a tab with a script or a followed file open waits for its login, the other tabs go on (after a
+  minute or two nothing loaded in any of them).
 - **Script view**: a script longer than 1 MB is no longer cut. Only its beginning is read, and **Save** and *Mute … in
   this script* wrote just that into the file (in the tab **Local**; over SSH they failed). It says now that it shows
   only the beginning, and **Edit** and **Fixed copy…** refuse; so for a script that is not all UTF-8 (Save wrote � for

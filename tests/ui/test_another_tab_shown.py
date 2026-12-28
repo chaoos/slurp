@@ -1,5 +1,6 @@
 """What the views of one tab do while another cluster's tab is shown: they ask, and write to, their own cluster"""
 import asyncio
+import os
 import subprocess
 import threading
 import time
@@ -149,4 +150,34 @@ def test_a_job_and_the_other_tab(check, two, monkeypatch):
     answers.set()
     ok = await until(pilot, lambda: kept)
     check("the reason is kept with the job of its own cluster", ok and kept == [("a", "cancel_reason", "77", {"reason": "other", "text": "wrong input"})], kept)
+  two(scenario)
+
+
+def test_a_tab_that_waits_for_its_login(check, two, monkeypatch, tmp_path):
+  """A script is open in a tab that logs in again (it asks for a password, say): each look at the file waited for that, in one of the
+  threads that all tabs share; after a minute there was none left, and nothing worked in any tab"""
+  monkeypatch.setattr(scriptview, "POLL", 0.05)
+  here = tmp_path / "here.sh"
+  here.write_text(SCRIPT)
+  async def scenario(app, pilot, a, b, said, opened):
+    screen = await opened(ScriptScreen(["Jobs"], "/work/job.sh"))
+    await until(pilot, lambda: screen.first_shown)
+    looks = lambda: [w for w in app.workers if w.node is screen and not w.is_finished]
+    a.seconds = 1
+    await pilot.pause(0.8)
+    check("a slow cluster: one look at the file at a time", len(looks()) == 1, len(looks()))
+    a.seconds = 0
+    while looks():
+      await asyncio.sleep(0)
+    a.state = "connecting"
+    await pilot.pause(3)
+    check("no look at the file waits for the login", not looks(), len(looks()))
+    app.select_cluster(0)
+    await pilot.pause(0.2)
+    other = await opened(ScriptScreen(["Jobs"], str(here)))
+    check("a script in another tab is read and checked", await until(pilot, lambda: other.first_shown, 10))
+    a.state = "ready"
+    (tmp_path / "a" / "job.sh").write_text(SCRIPT + "# new\n")
+    os.utime(tmp_path / "a" / "job.sh", (1.8e9, 1.8e9))
+    check("…and that one is looked at again once it is there", await until(pilot, lambda: "# new" in screen.text, 10), screen.text)
   two(scenario)

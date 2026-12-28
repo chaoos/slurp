@@ -30,6 +30,7 @@ from ...cluster.details import (
 from ...cluster.paths import job_vars
 from ...resources import icons
 from ..widgets import ClickTable, state_text, TimePlot
+from ..workers import look
 from .dialogs import RestartScreen, RunArrayScreen
 from .base import SplitScreen
 from .files import FilePickScreen, FileScreen, open_path
@@ -183,7 +184,7 @@ class JobScreen(SplitScreen):
     self.query_one("#files").focus()
     self.load()
     self.run_checks()
-    self.set_interval(self.PROGRESS_EVERY, self.refresh_progress)
+    self.set_interval(self.PROGRESS_EVERY, look(self, self.refresh_progress))
     self.show_last_memory()
     self.query_one("#memory-every", Select).value = self.every_known = self.memory["every"]
     self.set_interval(1, self.show_memory_watch)

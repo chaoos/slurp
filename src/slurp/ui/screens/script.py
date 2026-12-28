@@ -22,6 +22,7 @@ from .dialogs import ConfirmScreen
 from .files import register_file_view
 from ...files import is_job_script # noqa: F401 (also the TUI's name)
 from .checks import FindingsView
+from ..workers import look
 
 def open_job_script(app, crumbs, path, bases=(), env=None):
   """(runs in a worker)"""
@@ -98,7 +99,7 @@ class ScriptScreen(SplitScreen):
   def on_mount(self):
     self.sub_title = crumb_title(self.crumbs)
     self.check()
-    self.set_interval(scriptview.POLL, self.poll)
+    self.set_interval(scriptview.POLL, look(self, self.poll))
 
   # ---- checking
   def check(self):
@@ -218,14 +219,18 @@ class ScriptScreen(SplitScreen):
     area.scroll_cursor_visible(center=True)
     area.focus()
 
+  polling = False
+
   def poll(self):
-    """Check again when the file changed (e.g. saved in an editor)"""
-    if self.ctx is None:
+    """Check again when the file changed (e.g. saved in an editor). One look at a time: on a tab that logs in again each waited for that, in
+    a thread of its own, until all threads of slurp's did"""
+    if self.ctx is None or self.polling:
       return
     was = self.mtime
     def stat():
       return scriptview.mtime(self.path)
     def compare(mtime):
+      self.polling = False
       if self.mtime != was or self.saving(): # (it was read or saved since this was asked: the next look)
         return
       if mtime is not None and mtime != was:
@@ -238,6 +243,7 @@ class ScriptScreen(SplitScreen):
         if mtime != self.seen: # (it is not being read already)
           self.check()
           self.seen = mtime # (the text's time once its text is there: an edit that begins before that is of the old one)
+    self.polling = True
     in_background(self, stat, compare, group="poll")
 
   def action_recheck(self):

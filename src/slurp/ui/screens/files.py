@@ -32,6 +32,7 @@ from ...files import ( # noqa: F401 (also the TUI's names: neutral, the web UI's
   shell_in, shown_entries, shown_results, size_text, sorted_entries
 )
 from ..widgets import clean, ClickTable, crumb_title, PathArea
+from ..workers import look
 from .base import SplitScreen
 
 @dataclass
@@ -490,7 +491,7 @@ class DirScreen(SplitScreen):
     table = self.query_one("#dir", ClickTable)
     for key, label in DIR_COLUMNS:
       table.add_column(label, key=key)
-    self.timer = self.set_interval(2.0, self.action_reload, pause=True)
+    self.timer = self.set_interval(2.0, look(self, self.action_reload), pause=True)
     if self.initial_search:
       self.query_one("#dsearch").add_class("visible")
       self.query_one("#dfilter", Input).value = self.initial_search
@@ -815,8 +816,8 @@ class FileScreen(SplitScreen):
   def on_mount(self):
     self.sub_title = crumb_title(self.crumbs)
     self.load()
-    self.timer = self.set_interval(1.0, self.poll, pause=not self.following)
-    self.rerun_timer = self.set_interval(5.0, self.rerun, pause=True)
+    self.timer = self.set_interval(1.0, look(self, self.poll), pause=not self.following)
+    self.rerun_timer = self.set_interval(5.0, look(self, self.rerun), pause=True)
     self.watch(self.area, "scroll_y", lambda _: self.read_on(), init=False)
     self.query_one("#text").focus()
 

@@ -7,6 +7,7 @@ import threading
 
 from textual.dom import DOMNode
 
+from ..cluster import remote
 from ..cluster.remote import register_scheduler
 from ..cluster.workers import Scheduler
 
@@ -93,3 +94,13 @@ class TextualScheduler(Scheduler):
 
 
 register_scheduler(DOMNode, TextualScheduler)
+
+
+def look(node, fn):
+  """What a timer of a view calls: fn(), while the view's tab can be asked. One that waits for a session (up to 5 minutes) keeps one of the
+  few threads that all tabs share"""
+  def due():
+    connection = remote.scheduler_of(node).connection(remote.ssh_connection)
+    if connection is None or connection.ready:
+      fn()
+  return due
