@@ -692,6 +692,7 @@ class Context:
   quota: dict | None = None      # storage.quota_info()
   logs: dict = field(default_factory=dict)   # "stdout"/"stderr" -> tail text
   on_disk: str | None = None     # the script file as it is now (a queued job)
+  lacks: str = ""                # why the script's text is not all that is in its file (cluster/paths.py: read_shown)
   submitted: str | None = None   # the script as Slurm stored it
   replay: dict | None = None     # result of the environment replay (ldd)
   live: dict | None = None       # placement of a running job
@@ -1352,21 +1353,26 @@ def check_job(job, full=True, replay=None, live=None):
   """Findings of a job (worker). full: also its log tails and the quota; the script as submitted (queued) or as the
   accounting stored it (finished), else the file it was submitted with."""
   from ..cluster.jobs import batch_script
-  from ..cluster.paths import existing_files, read_text
+  from ..cluster.paths import NOT_ALL_UTF8, existing_files, read_shown
   facts = gather_facts()
   submitted = getattr(job, "script", None) or (batch_script(job.jid) if job.queued else "")
   if not submitted and full and not job.queued:
     submitted = finished_script(job)
-  on_disk = None
+  on_disk, lacks = None, ""
   submit_line = job.rec.get("SubmitLine") or ""
   _, script_arg = submit_options(submit_line)
   if script_arg:
     for path in existing_files([script_arg], job.rec.get("WorkDir") or ""):
-      on_disk = read_text(path)
+      try:
+        on_disk, lacks = read_shown(path)
+      except OSError:
+        on_disk = ""
       break
   text = submitted or on_disk or ""
+  if submitted: # (what Slurm has, as it is decoded)
+    lacks = NOT_ALL_UTF8 if "\N{REPLACEMENT CHARACTER}" in submitted else ""
   ctx = make_context(text or None, "", job=job, facts=facts, on_disk=on_disk, submitted=submitted or None,
-                     replay=replay, live=live)
+                     lacks=lacks, replay=replay, live=live)
   if script_arg:
     workdir = job.rec.get("WorkDir") or ""
     ctx.script_dir = os.path.dirname(os.path.normpath(script_arg if os.path.isabs(script_arg) else os.path.join(workdir, script_arg)))

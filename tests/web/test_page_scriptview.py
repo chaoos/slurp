@@ -5,6 +5,7 @@ Fixed copy (written, opened); Test and Submit (sbatch as the TUI runs it: stand-
 tests/e2e/test_web_script.py), the job list loaded again; a change of the file checked again by itself; on a remote tab
 all of it with the tab's connection."""
 import asyncio
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -323,6 +324,87 @@ def test_a_save_that_fails(check, core, fast, monkeypatch, tmp_path):
     await asyncio.sleep(0.3)
     check("not written: said, not \"saved\"; the edits still unsaved", ok and v.unsaved() and "modified" in status(v)
           and not any(m.startswith("saved") for m in user.notify.messages), (user.notify.messages, status(v)))
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
+def test_a_script_that_is_not_shown_whole(check, core, fast, monkeypatch, tmp_path):
+  """A script longer than 1 MB: only its beginning is read and shown; Edit and Save, and Mute in this script, wrote just
+  that into the file. Now it says so, is not edited here nor copied, and is muted in the file itself"""
+  from nicegui import ui
+  from nicekit import emit
+  local_tab(core)
+  path = tmp_path / "job.sh"
+  long = SCRIPT + "# filler filler filler filler filler filler\n" * 30_000 + "srun ./last\n"
+  path.write_text(long)
+  lacks = "it is longer than 1 MB, only its beginning is shown and checked"
+  def settled(v):
+    return "follow" not in summary(v) and "checking" not in summary(v)
+  async def scenario(user, server):
+    await user.open("/")
+    await see(user, "Jobs")
+    panel = the_panel()
+    panel.open_path(str(path))
+    ok = await until(lambda: view_of(panel, path) is not None and "S03" in ids(view_of(panel, path)) and settled(view_of(panel, path)))
+    v = view_of(panel, path)
+    check("its beginning, checked; the status says that it is only that", ok and long.startswith(v.editor.value)
+          and "srun ./last" not in v.editor.value and status(v).endswith(f" · {lacks}") and " · ✖2" in status(v), status(v))
+    click(user, "Edit")
+    await see(user, f"job.sh cannot be edited here: {lacks}. Edit outside opens the file itself")
+    check("Edit: refused, why", not v.editing and not v.editor.enabled and v.edit_button.visible)
+    click(user, "Fixed copy…")
+    await see(user, f"no copy of job.sh: {lacks}")
+    check("Fixed copy: refused too", not (tmp_path / "job.fixed.sh").exists())
+    entry = next(e for k, e in v.found.entries if k[0] == "S03")
+    emit(next(b for b in entry.descendants() if isinstance(b, ui.button) and b.text == "Mute S03 in this script"), "click", {})
+    ok = await until(lambda: "S03" not in ids(v) and settled(v))
+    check("Mute S03 in this script: into the file, all the rest of it as it was", ok
+          and path.read_text() == long.replace("#!/bin/bash\n", "#!/bin/bash\n# slurp: ignore S03\n"), (path.stat().st_size, len(long)))
+    path.write_text(SCRIPT)
+    ok = await until(lambda: v.editor.value == SCRIPT and settled(v))
+    click(user, "Edit")
+    check("shorter now: the status no longer says it, Edit works", ok and lacks not in status(v) and v.editing, status(v))
+    path.write_text(long) # (it grows while it is edited)
+    click(user, "Reload")
+    ok = await until(lambda: not v.editing and settled(v))
+    check("Reload while editing a file that is too long now: not edited any more, why", ok and lacks in status(v)
+          and user.notify.messages.count(f"job.sh cannot be edited here: {lacks}. Edit outside opens the file itself") == 2
+          and long.startswith(v.editor.value) and not v.editor.enabled and v.edit_button.visible, (status(v), user.notify.messages))
+    path.unlink()
+    click(user, "Check")
+    ok = await until(lambda: "reading it failed" in status(v) and settled(v))
+    check("a script that is gone: that it could not be read, not that it has no problems", ok
+          and status(v) == f"{path} · reading it failed (No such file or directory)" and summary(v) == "reading it failed (No such file or directory)", (status(v), summary(v)))
+    click(user, "Edit")
+    check("…and no empty editor for it", not v.editing)
+    probe = checks.run_probe
+    monkeypatch.setattr(checks, "run_probe", lambda wanted: (time.sleep(1), probe(wanted))[1]) # (a slow cluster)
+    path.write_text(SCRIPT)
+    ok = await until(lambda: v.editor.value == SCRIPT and "checking: its paths" in status(v))
+    check("it is back: shown, by itself, and what is checked, no more that it could not be read", ok and "reading" not in summary(v), (status(v), summary(v)))
+    ok = await until(lambda: settled(v))
+    check("…then its problems", ok and status(v).startswith(f"{path} · ✖") and "reading" not in status(v), status(v))
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
+def test_submit_of_a_script_that_is_not_shown_whole(check, core, fast, tmp_path):
+  """Submit's dialog says that the checks have not seen all of it, and not what they cannot know: that it never uses the task id"""
+  local_tab(core)
+  path = tmp_path / "job.sh"
+  path.write_text("#!/bin/bash\n#SBATCH --time=01:00:00\n#SBATCH --array=1-3\n" + "# filler filler filler\n" * 50_000 + "srun ./app $SLURM_ARRAY_TASK_ID\n")
+  async def scenario(user, server):
+    from nicegui import ui
+    await user.open("/")
+    await see(user, "Jobs")
+    panel = the_panel()
+    panel.open_path(str(path))
+    await until(lambda: view_of(panel, path) is not None and view_of(panel, path).first_shown)
+    click(user, "Submit…")
+    await see(user, "The checks found")
+    texts = [e.text for e in user.find(ui.label).elements]
+    check("it says so", any("but it is longer than 1 MB, only its beginning is shown and checked. It is" in t.replace("  ", " ") for t in texts)
+          and not any("never uses" in t for t in texts), [t for t in texts if "checks" in t or "uses" in t])
   from test_pages import simulate
   simulate(core, scenario)
 

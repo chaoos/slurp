@@ -229,6 +229,10 @@ def test_findings_and_the_script(check, core, monkeypatch, tmp_path):
     ok = await until(lambda: summary(s).endswith("(the script as submitted)"))
     check("…then its results (both parts)", ok and len(lab.checks) == 3, summary(s))
     # Fixed copy
+    s.shown.ctx.lacks = "it is longer than 1 MB, only its beginning is shown and checked" # (a script on disk, not read whole)
+    user.find("Fixed copy…").click()
+    await user.should_see("no copy of job5.sh: it is longer than 1 MB, only its beginning is shown and checked")
+    s.shown.ctx.lacks = ""
     user.find("Fixed copy…").click()
     await user.should_see(f"Fixed copy of {tmp_path}/job5.sh")
     await user.should_see("• S03: 1 #SBATCH lines moved before the first command")

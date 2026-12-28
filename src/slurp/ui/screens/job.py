@@ -468,13 +468,17 @@ class JobScreen(SplitScreen):
       self.notify("no batch script known for this job", severity="warning")
       return
     from ...checks.fixes import apply_fixes, fixed_copy_paths
+    from ...scriptview import cannot_copy
     from .checks import FixPreviewScreen
     from .script import write_fixed_copy
+    base, target = fixed_copy_paths(self.job)
+    if ctx.lacks: # (the file on disk, not read whole)
+      self.notify(cannot_copy(base, ctx.lacks), severity="warning", timeout=10)
+      return
     new, done = apply_fixes(ctx.script.text, self.job.checks or [])
     if not done:
       self.notify("none of the findings can be fixed automatically: see How to fix in each", timeout=6)
       return
-    base, target = fixed_copy_paths(self.job)
     self.app.push_screen(FixPreviewScreen(base, target, ctx.script.text, new, done),
                          lambda ok: write_fixed_copy(self, target, new) if ok else None)
 

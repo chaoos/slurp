@@ -155,7 +155,8 @@ A batch script with the findings of the checks below it.
   paths and programs on the cluster), Go to line jumps into it, `Ctrl+S` saves, `Ctrl+Z` undoes, **Reload**
   (`Ctrl+R`) reads the file into the editor again (asking about unsaved changes), `Esc` or **Done** stops editing (asking about unsaved changes, as do closing the subtab and quitting).
   Save asks before it overwrites a file that something else changed meanwhile. Bash is highlighted when Textual's
-  syntax extra is installed (`pip install "textual[syntax]"`). **Edit outside** opens your own `$VISUAL`/`$EDITOR`.
+  syntax extra is installed (`pip install "textual[syntax]"`). **Edit outside** opens your own `$VISUAL`/`$EDITOR`: also
+  for a script that is longer than 1 MB or not all UTF-8, which is not edited here (the status says so).
 - **Reload** (`Ctrl+R`) reads the script from the file again and checks it, also while you edit (the editor gets the
   file, and you go on editing).
 - **Test** asks Slurm whether it accepts it and when it would start (`sbatch --test-only`). **Fixed copy…** writes a copy with the safe fixes.

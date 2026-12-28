@@ -204,16 +204,20 @@ class ChecksSection:
     """Fixed copy…: the fixes that are safe to make, as a diff of the script and its copy next to it; Write writes the
     copy (with the tab's connection)"""
     from ..checks import fixes
+    from ..scriptview import cannot_copy
     checked = self.shown
     ctx = checked.ctx if checked is not None else None
     if ctx is None or ctx.script is None:
       toast("no batch script known for this job", type="warning", caption=self.caption())
       return
+    base, target = fixes.fixed_copy_paths(self.view.job)
+    if ctx.lacks: # (the file on disk, not read whole)
+      toast(cannot_copy(base, ctx.lacks), type="warning", timeout=10000, caption=self.caption())
+      return
     new, done = fixes.apply_fixes(ctx.script.text, checked.findings)
     if not done:
       toast("none of the findings can be fixed automatically: see How to fix in each", timeout=6000, caption=self.caption())
       return
-    base, target = fixes.fixed_copy_paths(self.view.job)
     write = await fix_preview(base, target, ctx.script.text, new, done)
     if write and self.reachable():
       self.write_copy(target, new)

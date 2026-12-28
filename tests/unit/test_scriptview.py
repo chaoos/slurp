@@ -1,6 +1,8 @@
 """The script view as data (slurp/scriptview.py, both frontends): its checks in steps (the text, the script and its
 paths, then the environment), the checks as typed, a rule muted in the script, Test's and Submit's commands and what
 they say, the array range of Submit's dialog"""
+import threading
+import time
 from types import SimpleNamespace
 
 from slurp import scriptview
@@ -33,6 +35,85 @@ def test_the_steps_of_a_check(check, monkeypatch, tmp_path):
   next(stopped) # (its text)
   stopped.close()
   check("a consumer that stops after the text: the checks do not run (a generator)", checked == [], checked)
+
+
+def test_what_is_shown_is_not_all_of_the_file(check, monkeypatch, tmp_path):
+  """A script that is not shown as it is in its file (longer than what is read, not all UTF-8, not readable) says so:
+  it must not be written from what is shown (Save cut it at 1 MB)"""
+  monkeypatch.setattr(checks, "cached_quota", lambda ttl=300: None)
+  monkeypatch.setattr("slurp.checks.environment.replay_environment", lambda ctx: {})
+  path = tmp_path / "job.sh"
+  def read():
+    _, text, lacks = next(scriptview.check_steps(str(path)))
+    again = scriptview.read_script(str(path)) # (Reload)
+    assert again == (text, path.stat().st_mtime, lacks)
+    return text, lacks
+  path.write_text(SCRIPT)
+  check("a script: its text, nothing lacks", read() == (SCRIPT, ""), read())
+  path.write_text("")
+  check("…an empty one too", read() == ("", ""), read())
+  line = "# " + "é" * 48 + "\n"
+  long = SCRIPT + line * (1024 * 1024 // len(line.encode()) + 1) + "srun ./last\n"
+  path.write_text(long)
+  shown = read()
+  check("longer than 1 MB: its beginning, and that it is only that", long.startswith(shown[0].rstrip("\N{REPLACEMENT CHARACTER}"))
+        and "srun ./last" not in shown[0] and shown[1] == "it is longer than 1 MB, only its beginning is shown and checked", (len(shown[0]), shown[1]))
+  check("…why it is not edited, nor copied", scriptview.cannot_change(str(path), shown[1]) == "job.sh cannot be edited here: it is longer "
+        "than 1 MB, only its beginning is shown and checked. Edit outside opens the file itself"
+        and scriptview.cannot_copy(str(path), shown[1]).startswith("no copy of job.sh: it is longer than 1 MB"))
+  exact = (SCRIPT + "#" * 1024 * 1024)[:1024 * 1024 - 1] + "\n"
+  path.write_text(exact)
+  check("1 MB to the byte: all of it is there", read() == (exact, ""), read()[1])
+  path.write_bytes(SCRIPT.encode() + "# Zürich\n".encode("latin-1"))
+  check("not all UTF-8: said (Save wrote \N{REPLACEMENT CHARACTER} for what is not)", read()
+        == (SCRIPT + "# Z\N{REPLACEMENT CHARACTER}rich\n", "some of it is not UTF-8 text and shown as \N{REPLACEMENT CHARACTER}"), read())
+  path.unlink()
+  steps = list(scriptview.check_steps(str(path)))
+  check("not there: no text, why (an empty editor's Save would have been the whole script)",
+        steps[0] == ("text", "", "reading it failed (No such file or directory)"), steps[0])
+  summary = lambda text, lacks: "".join(part[0] for part in scriptview.findings_summary([], "(checks)", text, lacks))
+  said = [summary("", "reading it failed (why)"), summary("x", "it is too long"), summary("x", "")]
+  check("…nor has it no problems; what was not seen of one that is too long, in the summary too",
+        said == ["reading it failed (why)", "✓ no problems found  (checks) (it is too long)", "✓ no problems found  (checks)"], said)
+
+
+def test_mute_in_the_file(check, tmp_path):
+  """Mute … in this script: into what is in the file now, all of it and byte by byte"""
+  path = tmp_path / "job.sh"
+  rest = b"srun ./app\n" + b"# Z\xfcrich\r\n" + b"# filler\n" * 200_000 + b"srun ./last" # (Latin-1, a DOS line, 1.8 MB, no line break at the end)
+  path.write_bytes(b"#!/bin/bash\n" + rest)
+  path.chmod(0o750)
+  scriptview.mute_in_file(str(path), "R01")
+  check("only the comment is new", path.read_bytes() == b"#!/bin/bash\n# slurp: ignore R01\n" + rest and path.stat().st_mode & 0o777 == 0o750,
+        (path.stat().st_size, len(rest)))
+  scriptview.mute_in_file(str(path), "S03")
+  check("…another rule: added to it", path.read_bytes() == b"#!/bin/bash\n# slurp: ignore R01 S03\n" + rest)
+
+
+def test_two_changes_of_a_script_at_once(check, monkeypatch, tmp_path):
+  """Two rules muted one right after the other (each in a worker of its own), a Save meanwhile: one waits for the other (the
+  second read the file as the first had just emptied it: one line was left of the script; or it wrote it without the first rule)"""
+  path = tmp_path / "job.sh"
+  path.write_text(SCRIPT)
+  real = scriptview.fs_write
+  def slow_write(p, text):
+    path.write_text("")
+    time.sleep(0.3)
+    real(p, text)
+  monkeypatch.setattr(scriptview, "fs_write", slow_write)
+  def one_after_the_other(*changes):
+    threads = [threading.Thread(target=fn, args=(str(path), what)) for fn, what in changes]
+    for t in threads:
+      t.start()
+      time.sleep(0.1)
+    for t in threads:
+      t.join()
+    return path.read_text()
+  text = one_after_the_other(*[(scriptview.mute_in_file, rule) for rule in ("R01", "S03", "B03")])
+  bash, ignored, rest = text.split("\n", 2)
+  check("all three rules, all of the script", sorted(ignored.split()[3:]) == ["B03", "R01", "S03"] and f"{bash}\n{rest}" == SCRIPT, text)
+  text = one_after_the_other((scriptview.mute_in_file, "P01"), (scriptview.write_script, "#!/bin/bash\nsrun ./edited\n"))
+  check("…a Save waits too: it is the last", text == "#!/bin/bash\nsrun ./edited\n", text)
 
 
 def test_typed_checks(check, monkeypatch, tmp_path):
@@ -84,6 +165,11 @@ def test_submit_question_and_the_array(check, tmp_path):
   check("what the checks found, no --array of its own, the task id not used, errors", problems.startswith("The checks found 1 errors")
         and own == "" and not uses and errors, (problems, own, uses, errors))
   check("…none found", scriptview.submit_question([], None, "echo $SLURM_ARRAY_TASK_ID")[0::2] == ("The checks found no errors or warnings. ", True))
+  asked = scriptview.submit_question([], None, SCRIPT, "it is longer than 1 MB, only its beginning is shown and checked")
+  check("a script that is not shown whole: said; whether it uses the task id is not known, so not that it does not", asked[0::2]
+        == ("The checks found no errors or warnings, but it is longer than 1 MB, only its beginning is shown and checked. ", True), asked)
+  asked = scriptview.submit_question([], None, SCRIPT, scriptview.NOT_ALL_UTF8)
+  check("…all of it is shown, only not as it is in the file: that it does not use it is known", asked[2] is False, asked)
   check("where it is submitted", scriptview.submit_intro(path, "P.") == f"P. It is submitted in {tmp_path}.")
   args, parts = scriptview.submit_array(["sbatch", path], path, "1-4%2", "", False)
   check("a range: --array in the command, how many tasks, the task id not used", args == ["sbatch", "--array=1-4%2", path]
@@ -95,3 +181,28 @@ def test_submit_question_and_the_array(check, tmp_path):
   check("not a range: the command stays, said in red", args is None and parts[0][1] == "red", parts)
   args, parts = scriptview.submit_array(None, path, "", "0-9", True)
   check("the script's own: no option, said", args == ["sbatch", path] and "asks for --array=0-9 itself" in parts[0][0], parts)
+
+
+def test_the_script_of_a_job_that_is_only_on_disk(check, monkeypatch, tmp_path):
+  """A job whose script neither Slurm nor the accounting has: the file it was submitted with; longer than what is read,
+  its context says so (Fixed copy wrote a copy of the beginning)"""
+  from slurp.cluster.jobs import SACCT_FIELDS, Job
+  for name, answer in (("gather_facts", None), ("finished_script", ""), ("submit_environment", None), ("run_probe", {}), ("tail_logs", {}), ("cached_quota", None)):
+    monkeypatch.setattr(checks, name, lambda *a, answer=answer, **kw: answer)
+  rec = dict.fromkeys(SACCT_FIELDS, "")
+  rec.update(JobID="7", JobIDRaw="7", JobName="sim", WorkDir=str(tmp_path), State="COMPLETED", SubmitLine="sbatch job.sh")
+  job = Job(rec)
+  job.queued = False
+  path = tmp_path / "job.sh"
+  path.write_text(SCRIPT)
+  _, ctx = checks.check_job(job)
+  check("read whole: nothing lacks", ctx.script.text == SCRIPT and ctx.lacks == "", ctx.lacks)
+  path.write_text(SCRIPT + "# filler\n" * 150_000)
+  _, ctx = checks.check_job(job)
+  check("longer than 1 MB: said", ctx.lacks == "it is longer than 1 MB, only its beginning is shown and checked", ctx.lacks)
+  monkeypatch.setattr(checks, "finished_script", lambda job: SCRIPT)
+  _, ctx = checks.check_job(job)
+  check("…the accounting has it: that one, whole", ctx.script.text == SCRIPT and ctx.lacks == "", ctx.lacks)
+  monkeypatch.setattr(checks, "finished_script", lambda job: SCRIPT + "cp in.dat /data/Z\N{REPLACEMENT CHARACTER}rich/\n")
+  _, ctx = checks.check_job(job)
+  check("…not all of that is UTF-8: said (its copy had the sign that stands for it)", ctx.lacks == "some of it is not UTF-8 text and shown as \N{REPLACEMENT CHARACTER}", ctx.lacks)

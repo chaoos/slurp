@@ -55,6 +55,7 @@ class ScriptScreen(SplitScreen):
     super().__init__()
     self.crumbs, self.path = crumbs, path
     self.text = ""
+    self.lacks = ""        # why that is not all that is in the file (it is not edited then, nor copied)
     self.ctx = None
     self.findings = []
     self.explaining = False
@@ -121,22 +122,29 @@ class ScriptScreen(SplitScreen):
         return
       self.app.call_from_thread(shows[kind], *result)
 
-  def text_read(self, text):
-    """The file's text, read: shown at once (the checks follow)"""
+  def text_read(self, text, lacks=""):
+    """The file's text, read: shown at once (the checks follow); lacks: why that is not all of the file"""
     if self.editing:
       return # (the editor has the user's text; the check takes the file's when it is done)
-    self.text = text
+    if self.lacks and not self.text: # (it could not be read until now: the status says what is checked, as at first, no more why)
+      self.ctx = None
+    self.text, self.lacks = text, lacks
     if not self.explaining or self.ctx is None:
       self.show_text()
 
+  def show_findings(self, note):
+    view = self.query_one("#sc-findings", FindingsView)
+    view.show(self.findings, scriptview.findings_note(note, self.lacks))
+    if self.lacks and not self.text: # (it could not be read: it has no problems, nor none)
+      view.busy(Text(self.lacks, style="bold yellow"))
+
   def checking(self, what):
     """The step of the check that runs now (said under the findings, and in the status until the first findings)"""
-    view = self.query_one("#sc-findings", FindingsView)
     if not self.first_shown:
-      view.busy(Text(f"checking the script: {what} …", style="dim"))
+      self.query_one("#sc-findings", FindingsView).busy(Text(f"checking the script: {what} …", style="dim"))
     else: # (the findings of the script and its paths are there: the step after them, in their note)
       unsaved = " of the edited, unsaved version" if self.unsaved() else ""
-      view.show(self.findings, f"(checks{unsaved}; checking {what} …)")
+      self.show_findings(f"(checks{unsaved}; checking {what} …)")
     if self.ctx is None:
       self.query_one("#script-status", Static).update(Text.assemble((self.path, "bold"), (f" · checking: {what} …", "dim")))
 
@@ -144,7 +152,7 @@ class ScriptScreen(SplitScreen):
     if ctx is not self.ctx or (self.editing and self.current_text() != ctx.script.text):
       return # (a newer check, or typed on meanwhile)
     self.findings = findings
-    self.query_one("#sc-findings", FindingsView).show(findings, "(checks of the edited, unsaved version)" if self.unsaved() else "")
+    self.show_findings("(checks of the edited, unsaved version)" if self.unsaved() else "")
     self.show_status()
 
   def checked(self, findings, ctx, mtime, environment_follows=False):
@@ -160,17 +168,19 @@ class ScriptScreen(SplitScreen):
         self.saved_text = self.text
       else:
         self.show_text()
-    view = self.query_one("#sc-findings", FindingsView)
     unsaved = " of the edited, unsaved version" if self.unsaved() else ""
     self.first_shown = True
-    view.show(findings, (f"(checks{unsaved}; the quota and the environment on the login node follow …)" if environment_follows
-                         else f"(checks{unsaved})" if unsaved else ""))
+    self.show_findings(f"(checks{unsaved}; the quota and the environment on the login node follow …)" if environment_follows
+                       else f"(checks{unsaved})" if unsaved else "")
     self.show_status()
 
   def show_status(self):
     findings = self.findings
     status = Text(self.path, style="bold")
-    status.append(f" · {scriptview.status_summary(findings)}" + (" · Explain on" if self.explaining else ""))
+    if self.text or not self.lacks: # (a script that could not be read has no problems that were found, nor none)
+      status.append(f" · {scriptview.status_summary(findings)}" + (" · Explain on" if self.explaining else ""))
+    if self.lacks:
+      status.append(f" · {self.lacks}", style="bold yellow")
     if self.editing:
       dirty = self.current_text() != self.saved_text
       status.append(" · editing" + (" · modified" if dirty else ""), style="bold yellow" if dirty else "bold")
@@ -201,7 +211,7 @@ class ScriptScreen(SplitScreen):
 
   def poll(self):
     """Check again when the file changed (e.g. saved in an editor)"""
-    if self.mtime is None:
+    if self.ctx is None:
       return
     def stat():
       return scriptview.mtime(self.path)
@@ -243,6 +253,9 @@ class ScriptScreen(SplitScreen):
   @on(Button.Pressed, "#sc-edit")
   def action_edit(self, event=None):
     if self.editing or self.ctx is None:
+      return
+    if self.lacks: # (Save would write what is shown, the rest of the file was gone)
+      self.notify(scriptview.cannot_change(self.path, self.lacks), severity="warning", timeout=10)
       return
     self.editing, self.explaining = True, False
     self.saved_text = self.text
@@ -342,8 +355,11 @@ class ScriptScreen(SplitScreen):
     def loaded(result):
       if result is None: # (it cannot be read: the error is shown)
         return
-      text, mtime = result
+      text, mtime, lacks = result
       self.mtime, self.told_changed = mtime, False
+      if self.editing and lacks: # (it is no longer one that is edited here)
+        self.stop_editing()
+        self.notify(scriptview.cannot_change(self.path, lacks), severity="warning", timeout=10)
       if self.editing:
         self.saved_text = self.text = text
         area = self.query_one("#script-text", TextArea)
@@ -355,7 +371,7 @@ class ScriptScreen(SplitScreen):
           pass
         area.focus()
       else: # (shown at once: the checks follow)
-        self.text_read(text)
+        self.text_read(text, lacks)
       self.check()
       self.notify(f"reloaded {os.path.basename(self.path)}", timeout=3)
     in_background(self, read, loaded, group="reload", name=f"reading {self.path}")
@@ -437,7 +453,7 @@ class ScriptScreen(SplitScreen):
     if self.unsaved():
       self.notify("save first (Ctrl+S): Submit uses the file", severity="warning")
       return
-    problems, script_array, uses_task_id, errors = scriptview.submit_question(self.findings, self.ctx, self.text)
+    problems, script_array, uses_task_id, errors = scriptview.submit_question(self.findings, self.ctx, self.text, self.lacks)
     from .dialogs import SubmitScriptScreen
     self.app.push_screen(SubmitScriptScreen(self.path, problems, script_array, uses_task_id, errors=errors),
                          lambda args: self.submit(args) if args else None)
@@ -462,9 +478,10 @@ class ScriptScreen(SplitScreen):
     self.check()
 
   def mute_in_script(self, rule_id):
-    """# slurp: ignore <id> after the #! line (or added to an existing ignore comment); while editing, in the editor"""
-    text = scriptview.muted_text(self.current_text(), rule_id)
+    """# slurp: ignore <id> after the #! line (or added to an existing ignore comment), in the file; while editing, in
+    the editor"""
     if self.editing:
+      text = scriptview.muted_text(self.current_text(), rule_id)
       area = self.query_one("#script-text", TextArea)
       pos = area.cursor_location
       area.load_text(text)
@@ -474,7 +491,7 @@ class ScriptScreen(SplitScreen):
         pass
       return
     def write():
-      scriptview.write_script(self.path, text)
+      scriptview.mute_in_file(self.path, rule_id)
       return True
     in_background(self, write, lambda ok: self.check() if ok else None, group="write")
 
@@ -482,6 +499,9 @@ class ScriptScreen(SplitScreen):
   def fix_pressed(self, event):
     event.stop()
     if self.ctx is None or self.ctx.script is None:
+      return
+    if self.lacks:
+      self.notify(scriptview.cannot_copy(self.path, self.lacks), severity="warning", timeout=10)
       return
     from ...checks.fixes import apply_fixes, fixed_name
     from .checks import FixPreviewScreen

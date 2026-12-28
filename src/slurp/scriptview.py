@@ -6,12 +6,16 @@ with style names (Rich's). What runs on the cluster runs in a worker bound to th
 
 Where a text names a key of the TUI, each frontend has its own words."""
 
+import contextlib
 import os
 import re
+import threading
 
 from .checks import engine as checks
 from .cluster.jobs import with_array_spec
-from .cluster.remote import fs_read, fs_stat, fs_write, run_cmd
+from .cluster.paths import NOT_ALL_UTF8, read_shown
+from .cluster.remote import check_cancelled, conn, fs_read, fs_stat, fs_write, run_cmd
+from .findings import summary_parts
 from .jobactions import array_ids_text, array_task_count, command_args, without_array
 
 LIVE_DELAY = 0.6 # seconds after the last change until the script is checked as typed
@@ -27,7 +31,8 @@ def mtime(path):
 
 def check_steps(path, text=None, known_mtime=None, progress=None):
   """(a generator, in a worker bound to the script's tab) All checks of a script, each result as it comes: ("text",
-  the file's text: shown at once), ("checked", findings, ctx, mtime, environment_follows) (the script, its paths and
+  the file's text: shown at once, why that is not all of the file or "": then it is not changed from what is shown),
+  ("checked", findings, ctx, mtime, environment_follows) (the script, its paths and
   programs), ("environment", findings, ctx) (the quota where it writes and its environment replayed on the login node:
   seconds). text: the edited version (checked as it is, the file is not read; its time stays known_mtime).
   progress(what): the step that runs now. A consumer that stops (the check was replaced) stops the work"""
@@ -35,9 +40,11 @@ def check_steps(path, text=None, known_mtime=None, progress=None):
   stamp = mtime(path) if text is None else known_mtime
   if text is None:
     say("reading it")
-    from .cluster.paths import read_text
-    text = read_text(path)
-    yield "text", text
+    try:
+      text, lacks = read_shown(path)
+    except OSError as e:
+      text, lacks = "", f"reading it failed ({e.strerror or e})"
+    yield "text", text, lacks
   findings, ctx = checks.check_file(path, text=text, quota=False, progress=progress)
   yield "checked", findings, ctx, stamp, ctx.script is not None
   if ctx.script is None:
@@ -68,17 +75,56 @@ def status_summary(findings):
   """The status line's word on the findings ("✖1 ⚠2", or no problems)"""
   return checks.summary(findings) or "no problems"
 
+def findings_note(note, lacks):
+  """What the summary of the findings says of the checks (note), and why they have not seen all of the file (lacks)"""
+  return " ".join(part for part in (note, lacks and f"({lacks})") if part)
+
+def findings_summary(found, note, text, lacks):
+  """The summary of the findings, as parts; of a script that could not be read: why (it has no problems, nor none)"""
+  return summary_parts(found, findings_note(note, lacks)) if text or not lacks else [(lacks, "bold yellow")]
+
 
 # ---- the file
 def read_script(path):
-  """(in a worker) The file's text and time -> (text, mtime)"""
-  text = fs_read(path).decode("utf-8", errors="replace")
-  return text, mtime(path)
+  """(in a worker) The file as it is shown -> (its text, its time, why that is not all of it, or ""). Raises OSError"""
+  stamp = mtime(path) # (before it is read: a change meanwhile is seen as one)
+  text, lacks = read_shown(path)
+  return text, stamp, lacks
+
+_changing = {} # a script (its machine and path) -> its lock
+
+@contextlib.contextmanager
+def changing(path):
+  """(with it) One change of a script at a time: another one (a second tap on Mute) would read what is half written, or
+  write the file without the change before it"""
+  lock = _changing.setdefault((getattr(conn(), "destination", None), path), threading.Lock())
+  while not lock.acquire(timeout=0.2): # (an aborted worker stops waiting)
+    check_cancelled()
+  try:
+    yield
+  finally:
+    lock.release()
 
 def write_script(path, text):
   """(in a worker) The text into the file -> its time now"""
-  fs_write(path, text)
-  return mtime(path)
+  with changing(path):
+    fs_write(path, text)
+    return mtime(path)
+
+def cannot_change(path, lacks):
+  """Why a script is not edited here: what is shown is not all that is in the file, and Save would write just that"""
+  return f"{os.path.basename(path)} cannot be edited here: {lacks}. Edit outside opens the file itself"
+
+def cannot_copy(path, lacks):
+  """Why there is no fixed copy of a script: it would have only what is shown"""
+  return f"no copy of {os.path.basename(path)}: {lacks}"
+
+def mute_in_file(path, rule_id):
+  """(in a worker) # slurp: ignore <id> into the file (muted_text): into what is there now, whole and byte by byte,
+  not into what the view shows of it (the file may be longer, changed since, not all UTF-8)"""
+  with changing(path):
+    text = fs_read(path).decode("utf-8", errors="surrogateescape")
+    fs_write(path, muted_text(text, rule_id))
 
 def muted_text(text, rule_id):
   """The script with # slurp: ignore <id> after the #! line (or added to an existing ignore comment)"""
@@ -118,14 +164,15 @@ ARRAY_LABEL = "Array (task ids)"
 ARRAY_PLACEHOLDER = "e.g. 1-100, 0-9:2, 1,5,7, 1-1000%50"
 ARRAY_TIP = "an array job: its task ids (sbatch --array); empty: not an array (or as the script says)"
 
-def submit_question(findings, ctx, text):
+def submit_question(findings, ctx, text, lacks=""):
   """What Submit's dialog starts with: (what the checks found, the script's own --array, whether the script uses the
-  task id, whether errors were found)"""
+  task id (also where that is not known), whether errors were found). lacks: why text is not all of the script"""
   c = checks.counts(findings)
-  problems = (f"The checks found {c[checks.ERROR]} errors and {c[checks.WARNING]} warnings. "
-              if c[checks.ERROR] or c[checks.WARNING] else "The checks found no errors or warnings. ")
+  problems = (f"The checks found {c[checks.ERROR]} errors and {c[checks.WARNING]} warnings"
+              if c[checks.ERROR] or c[checks.WARNING] else "The checks found no errors or warnings") + (f", but {lacks}. " if lacks else ". ")
   script_array = (ctx.opt("array") or "") if ctx is not None else ""
-  return problems, script_array, bool(re.search(r"SLURM_ARRAY_TASK_ID|%a", text)), bool(c[checks.ERROR])
+  whole = text and lacks in ("", NOT_ALL_UTF8)
+  return problems, script_array, bool(not whole or re.search(r"SLURM_ARRAY_TASK_ID|%a", text)), bool(c[checks.ERROR])
 
 def submit_intro(path, problems):
   return problems + f" It is submitted in {os.path.dirname(path)}."

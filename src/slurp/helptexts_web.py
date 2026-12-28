@@ -228,7 +228,8 @@ A batch script with the findings of the checks below it.
   on the cluster), Go to line jumps into it, **Save** saves, **Reload** reads the file into the editor again (asking
   about unsaved changes), **Done** stops editing (asking about unsaved changes, as does closing the subtab; leaving
   the page, the browser asks, but not an iPhone's: save first). Save asks before it overwrites a file that something
-  else changed meanwhile. **Edit outside** opens your own `$VISUAL`/`$EDITOR`, in a shell subtab.
+  else changed meanwhile. **Edit outside** opens your own `$VISUAL`/`$EDITOR`, in a shell subtab: also for a script
+  that is longer than 1 MB or not all UTF-8, which is not edited here (the status says so).
 - **Reload** reads the script from the file again and checks it, also while you edit (the editor gets the file, and
   you go on editing).
 - **Test** asks Slurm whether it accepts it and when it would start (`sbatch --test-only`). **Fixed copy…** writes a

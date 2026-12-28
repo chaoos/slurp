@@ -88,6 +88,13 @@ version may need the helper of the same version).
   history, come back when it gets higher, and the prompt is in sight. They were gone, also with room below them, and
   what was typed was not shown before Enter. In a narrower window they keep their ends, which are there again when it is
   wider.
+- **Script view**: a script longer than 1 MB is no longer cut. Only its beginning is read, and **Save** and *Mute … in
+  this script* wrote just that into the file (in the tab **Local**; over SSH they failed). It says now that it shows
+  only the beginning, and **Edit** and **Fixed copy…** refuse; so for a script that is not all UTF-8 (Save wrote � for
+  the rest) and one that could not be read (an empty editor). *Mute … in this script* works for the first two. Over SSH
+  a text of any length is saved (from about 96 KB on it was "Argument list too long").
+- **Script view**: **Save** writes all of the text or, where the disk is full, a quota is reached or the connection ends,
+  leaves the file as it was (it was empty then, or had the beginning).
 - **Over a slow connection** a long answer (a file that the web UI downloads, a very long job list) is waited for as
   long as it comes. After a minute slurp took the connection for dead, in the middle of it and each time again, and
   every shell of that cluster ended with it.

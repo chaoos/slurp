@@ -57,6 +57,7 @@ class ScriptView:
     self.panel, self.path, self.uid = panel, path, panel.uid
     self.core, self.client = panel.view.core, panel.view.client
     self.text = ""          # the file's text, as last read
+    self.lacks = ""         # why that is not all that is in the file (it is not edited then, nor copied)
     self.ctx = None         # the last check's context
     self.findings = []
     self.explaining = False
@@ -155,11 +156,13 @@ class ScriptView:
       self.found.clear()
     self.found.show_summary([(text, "dim")])
 
-  def text_read(self, text):
-    """The file's text, read: shown at once (the checks follow)"""
+  def text_read(self, text, lacks=""):
+    """The file's text, read: shown at once (the checks follow); lacks: why that is not all of the file"""
     if self.editing:
       return # (the editor has the user's text; the check takes the file's when it is done)
-    self.text = text
+    if self.lacks and not self.text: # (it could not be read until now: the status says what is checked, as at first, no more why)
+      self.ctx = None
+    self.text, self.lacks = text, lacks
     if not self.explaining or self.ctx is None:
       self.show_text()
 
@@ -169,7 +172,7 @@ class ScriptView:
       self.busy(f"checking the script: {what} …")
     else: # (the findings of the script and its paths are there: the step after them, in their note)
       unsaved = " of the edited, unsaved version" if self.unsaved() else ""
-      self.found.show_summary(findings.summary_parts(self.findings, f"(checks{unsaved}; checking {what} …)"))
+      self.found.show_summary(sv.findings_summary(self.findings, f"(checks{unsaved}; checking {what} …)", self.text, self.lacks))
     if self.ctx is None:
       self.show_status_parts([(self.path, "bold"), (f" · checking: {what} …", "dim")])
 
@@ -198,7 +201,7 @@ class ScriptView:
     self.show_findings("(checks of the edited, unsaved version)" if self.unsaved() else "", self.said) # (seconds after the others)
 
   def show_findings(self, note, said=None):
-    self.found.show_summary(findings.summary_parts(self.findings, note))
+    self.found.show_summary(sv.findings_summary(self.findings, note, self.text, self.lacks))
     self.found.show(self.findings, lines=True)
     self.mark()
     self.show_status(said)
@@ -219,7 +222,10 @@ class ScriptView:
     if said is not None:
       parts.append(said)
     else:
-      parts.append((f" · {sv.status_summary(self.findings)}" + (" · Explain on" if self.explaining else ""), ""))
+      if self.text or not self.lacks: # (a script that could not be read has no problems that were found, nor none)
+        parts.append((f" · {sv.status_summary(self.findings)}" + (" · Explain on" if self.explaining else ""), ""))
+      if self.lacks:
+        parts.append((f" · {self.lacks}", "bold yellow"))
       if self.editing:
         dirty = self.current_text() != self.saved_text
         parts.append((" · editing" + (" · modified" if dirty else ""), "bold yellow" if dirty else "bold"))
@@ -264,7 +270,7 @@ class ScriptView:
   def poll(self):
     """Check again when the file changed (e.g. saved in an editor); while editing, said once. One at a time, only while
     the tab answers"""
-    if self.mtime is None or self.polling or not (self.outer.visible and self.panel.box.visible):
+    if self.ctx is None or self.polling or not (self.outer.visible and self.panel.box.visible):
       return
     if away(self.client) or not ready(self.panel):
       return
@@ -320,24 +326,26 @@ class ScriptView:
     self.check()
 
   def mute_in_script(self, f):
-    """Mute … in this script: # slurp: ignore <id> in the script; while editing, in the editor (checked as typed)"""
-    text = sv.muted_text(self.current_text(), f.rule.id)
+    """Mute … in this script: # slurp: ignore <id> in the file; while editing, in the editor (checked as typed)"""
     if self.editing:
-      self.set_editor(text)
+      self.set_editor(sv.muted_text(self.current_text(), f.rule.id))
       self.typed(None)
       return
     if not reachable(self.panel):
       return
-    path = self.path
+    path, rule_id = self.path, f.rule.id
     def written(ok):
       if ok:
         self.check()
-    remote.in_background(self.scheduler, lambda: sv.write_script(path, text) or True, written, group="write",
+    remote.in_background(self.scheduler, lambda: sv.mute_in_file(path, rule_id) or True, written, group="write",
                          connection=self.connection())
 
   # ---- edit: in place, checked as you type
   def edit(self):
     if self.editing or self.ctx is None:
+      return
+    if self.lacks: # (Save would write what is shown, the rest of the file was gone)
+      tell(sv.cannot_change(self.path, self.lacks), "warning", self.caption(), 10)
       return
     self.editing, self.explaining = True, False
     self.saved_text = self.text
@@ -445,14 +453,17 @@ class ScriptView:
     def loaded(result):
       if result is None: # (it cannot be read: the error is shown)
         return
-      text, mtime = result
+      text, mtime, lacks = result
       self.mtime, self.told_changed = mtime, False
+      if self.editing and lacks: # (it is no longer one that is edited here)
+        self.stop_editing()
+        tell(sv.cannot_change(path, lacks), "warning", self.caption(), 10)
       if self.editing:
         self.saved_text = self.text = text
         self.set_editor(text)
         self.show_status()
       else: # (shown at once: the checks follow)
-        self.text_read(text)
+        self.text_read(text, lacks)
       self.check()
       tell(f"reloaded {os.path.basename(path)}", caption=self.caption(), timeout=3)
     remote.in_background(self.scheduler, lambda: sv.read_script(path), loaded, group="reload", name=f"reading {path}",
@@ -530,7 +541,7 @@ class ScriptView:
     if self.unsaved():
       tell("save first (Save): Submit uses the file", "warning", self.caption())
       return
-    problems, script_array, uses_task_id, errors = sv.submit_question(self.findings, self.ctx, self.text)
+    problems, script_array, uses_task_id, errors = sv.submit_question(self.findings, self.ctx, self.text, self.lacks)
     args = await submit_dialog(self.path, problems, script_array, uses_task_id, errors)
     if not args or not reachable(self.panel):
       return
@@ -551,6 +562,9 @@ class ScriptView:
     """Fixed copy…: the fixes that are safe to make, as a diff; Write writes the copy next to the script and opens it"""
     from ..checks import fixes
     if self.ctx is None or self.ctx.script is None:
+      return
+    if self.lacks:
+      tell(sv.cannot_copy(self.path, self.lacks), "warning", self.caption(), 10)
       return
     text = self.current_text()
     new, done = fixes.apply_fixes(text, self.findings)
