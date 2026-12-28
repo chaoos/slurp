@@ -118,7 +118,9 @@ version may need the helper of the same version).
   one, the password or token of a WebDAV one) is no longer in the login node's list of processes. It was there for a
   moment (in 0.9.0 and 0.10.0), in a form that anybody can turn back, in the command that wrote it into the run's
   folder: other users of that node could have read it, unless the cluster hides the processes of others. Whoever ran
-  such a transfer on a cluster with other users should take new keys, or a new password.
+  such a transfer on a cluster with other users should take new keys, or a new password. That file is removed from the
+  folder in any case, once the cluster's tab is connected again (it stayed when a run could not be started or its
+  connection was lost, also after **Delete**).
 - **Over a slow connection** a long answer (a file that the web UI downloads, a very long job list) is waited for as
   long as it comes. After a minute slurp took the connection for dead, in the middle of it and each time again, and
   every shell of that cluster ended with it.

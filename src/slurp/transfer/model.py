@@ -169,6 +169,8 @@ class Store:
     self.path = path or store_path()
     self.lock = threading.Lock()
     self.transfers = []
+    self.keys = []         # where the keys are that a run on a cluster was sent, until they are gone for certain: {"transfer": its id, and
+                           # the cluster's end of it: "endpoint", "tab"} (Manager.remove_keys)
     self.saved_at = 0.0
     self.load()
 
@@ -187,6 +189,7 @@ class Store:
         self.transfers.append(Transfer.from_json(item))
       except (TypeError, ValueError) as e:
         log.warning(f"a transfer in {self.path} cannot be read: {e}")
+    self.keys = list(data.get("keys") or []) if isinstance(data, dict) else []
 
   def get(self, tid):
     return next((t for t in self.transfers if t.id == tid), None)
@@ -207,7 +210,7 @@ class Store:
       return
     self.saved_at = now
     with self.lock:
-      data = {"transfers": [t.to_json() for t in self.transfers]}
+      data = {"transfers": [t.to_json() for t in self.transfers], **({"keys": self.keys} if self.keys else {})}
       try:
         make_dirs(os.path.dirname(self.path)) # (slurp's state directory: only for the user)
         fd, tmp = tempfile.mkstemp(dir=os.path.dirname(self.path), prefix=".transfers.")
