@@ -1,11 +1,12 @@
 """The script window with a script that is not shown whole (longer than 1 MB: only its beginning is read): it says so, does
 not edit it nor write a fixed copy, and mutes a rule in the file itself (Edit and Save, and Mute in this script, wrote
-what is shown: the rest of the file was gone). And one more way in which Save wrote what one had not seen: over a change
-of the file that was being read when Edit was pressed"""
+what is shown: the rest of the file was gone). And two more ways in which Save wrote what one had not seen: line breaks that
+the editor makes of other characters, and over a change of the file that was being read when Edit was pressed"""
 import asyncio
 import time
 from types import SimpleNamespace
 
+from textual.document._document import Document
 from textual.widgets import Static, TextArea
 
 from slurp.checks import engine as checks
@@ -96,6 +97,30 @@ def test_a_long_script(check, monkeypatch, tmp_path):
     check("it is back: shown, by itself, and what is checked, no more that it could not be read", ok and "reading" not in summary(), (status(), summary()))
     ok = await until(pilot, lambda: screen.first_shown)
     check("…then its problems", ok and status().startswith(f"{script} · ✖") and "reading" not in status(), status())
+  in_its_window(monkeypatch, script, scenario)
+
+
+def test_line_breaks_that_are_none(check, monkeypatch, tmp_path):
+  """A form feed, U+2028: the editor makes line breaks of them, and Save wrote those: what followed in a comment was a command"""
+  script = tmp_path / "job.sh"
+  text = "#!/bin/bash\n#SBATCH --time=01:00:00\n# see the page:\u2028rm -rf ./out\n# two\x0c\nsrun ./a\n"
+  script.write_text(text)
+  async def scenario(pilot, screen, area, status, summary, said):
+    await until(pilot, lambda: screen.first_shown)
+    screen.action_edit()
+    why = "job.sh cannot be edited here: it has characters that the editor here would make line breaks of (a form feed, U+2028 …). Edit outside opens the file itself"
+    check("not edited, why", not screen.editing and area().read_only and said == [why], said)
+    breaks = [c for c in map(chr, range(0x3000)) if c not in "\r\n" and Document(f"a{c}b").line_count > 1]
+    check("…with each of those the editor breaks a line at, and no other", breaks == [c for c in map(chr, range(0x3000)) if screen.not_editable(f"a{c}b", "")] != [], breaks)
+    script.write_text(SCRIPT)
+    await pilot.click("#sc-reload")
+    await until(pilot, lambda: area().text == SCRIPT)
+    screen.action_edit()
+    check("without them it is", screen.editing)
+    script.write_text(text)
+    await pilot.click("#sc-reload")
+    ok = await until(pilot, lambda: not screen.editing)
+    check("Reload while editing, they are in it now: not edited any more", ok and said.count(why) == 2 and script.read_text() == text, said)
   in_its_window(monkeypatch, script, scenario)
 
 

@@ -27,6 +27,8 @@ def open_job_script(app, crumbs, path, bases=(), env=None):
   """(runs in a worker)"""
   return lambda: app.open_window(ScriptScreen([*crumbs, os.path.basename(path)], path))
 
+BREAKS = "\v\f\x1c\x1d\x1e\x85\u2028\u2029" # what the editor (Textual's TextArea) makes line breaks of
+
 class ScriptScreen(SplitScreen):
   icon_name = "script" # (of its subtab)
   SHOW_BACK = True
@@ -254,12 +256,18 @@ class ScriptScreen(SplitScreen):
     self.app.action_rule_catalogue("")
 
   # ---- edit: in place, checked as you type
+  def not_editable(self, text, lacks):
+    """Why a script is not edited here ("": it is): Save would write only what is shown of it, or line breaks in the middle of
+    a line (the rest of a comment was a command then)"""
+    lacks = lacks or ("it has characters that the editor here would make line breaks of (a form feed, U+2028 …)" if any(c in text for c in BREAKS) else "")
+    return lacks and scriptview.cannot_change(self.path, lacks)
+
   @on(Button.Pressed, "#sc-edit")
   def action_edit(self, event=None):
     if self.editing or self.ctx is None:
       return
-    if self.lacks: # (Save would write what is shown, the rest of the file was gone)
-      self.notify(scriptview.cannot_change(self.path, self.lacks), severity="warning", timeout=10)
+    if why := self.not_editable(self.text, self.lacks):
+      self.notify(why, severity="warning", timeout=10)
       return
     self.editing, self.explaining = True, False
     self.saved_text = self.text
@@ -361,9 +369,9 @@ class ScriptScreen(SplitScreen):
         return
       text, mtime, lacks = result
       self.mtime, self.told_changed = mtime, False
-      if self.editing and lacks: # (it is no longer one that is edited here)
+      if self.editing and (why := self.not_editable(text, lacks)): # (it is no longer one that is edited here)
         self.stop_editing()
-        self.notify(scriptview.cannot_change(self.path, lacks), severity="warning", timeout=10)
+        self.notify(why, severity="warning", timeout=10)
       if self.editing:
         self.saved_text = self.text = text
         area = self.query_one("#script-text", TextArea)
