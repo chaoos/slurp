@@ -473,10 +473,9 @@ def make_shadow(cols, rows):
   from ..emulator import Screen, Stream
 
   class Shadow(Screen):
-    def __init__(self, columns, lines):
-      super().__init__(columns, lines)
+    def reset(self):
+      super().reset()
       self.private = {}   # mode -> on
-      self.saved = None   # the normal screen while the alternate one is shown
       self.kitty = []     # the stack of kitty keyboard flags
 
     def write_process_input(self, data):
@@ -488,6 +487,8 @@ def make_shadow(cols, rows):
           self.private[m] = True
         if any(m in ALT_MODES for m in modes) and self.saved is None:
           self.saved = self.put_away()
+        elif 1049 in modes:
+          self.erase_in_display(2)
         modes = tuple(m for m in modes if m not in ALT_MODES)
         if not modes:
           return

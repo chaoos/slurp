@@ -22,6 +22,11 @@ def pieces(text):
 
 class Screen(pyte.Screen):
 
+  def reset(self):
+    """ESC c (reset, as one types it after a program that died): the screen of a full-screen one is left too"""
+    super().reset()
+    self.saved, self.savepoints = None, [] # (the normal screen, while the other one is shown; the cursor that a program saved)
+
   def draw(self, data):
     """A wide letter goes when one of its two cells is written over (a backspace, as the terminal itself echoes it, is a blank
     over the second one); with one column left it goes to the next line. A character without a width goes on the letter before

@@ -314,6 +314,19 @@ def test_a_cursor_that_is_saved(check):
     check("…and the shell's is as it was", [r.rstrip() for r in vt.display] == ["$ run", "done", "", ""], vt.display)
 
 
+def test_a_full_screen_program_that_did_not_end(check):
+  """An ssh that broke off under vim, then less, which takes the screen for empty: once that one ends the lines before are back (slurp's
+  terminal had vim's text there). And reset, which one types then: it leaves vim's screen"""
+  for name, vt, stream, _ in screens():
+    text = lambda: [r.rstrip() for r in vt.display]
+    stream.feed(b"1\r\n$ ssh\r\n\x1b[?1049h\x1b[Hvim: a line\r\n~\r\n~\x1b[?1049h\x1b[Hless")
+    check(f"{name}: nothing of vim is behind the text of less", text() == ["less", "", ""], text())
+    stream.feed(b"\x1b[?1049l$")
+    check("…it has ended", text() == ["1", "$ ssh", "$"], text())
+    stream.feed(b"\x1b[?1049h\x1b[Hvim\x1bc$ make\r\n$ \x1b[?1049h\x1b[Hless\x1b[?1049l")
+    check("…after a reset: what was done since then", text() == ["$ make", "$", ""] and vt.saved is None, text())
+
+
 def test_what_the_screen_does_not_know(check):
   """What was read with a sequence that pyte raises at was lost: vim 9.1 asks ESC[?4m as it starts, and the end of its first screen
   was neither on slurp's terminal nor, with the session holder, on the user's own"""

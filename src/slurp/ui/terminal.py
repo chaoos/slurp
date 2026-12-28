@@ -70,7 +70,6 @@ def make_vt_screen(cols, rows, reply):
   from ..emulator import Screen, Stream
 
   class VTScreen(Screen):
-    saved = None
     history = None
     added = 0 # lines ever added to the history (the history keeps the last ones)
 
@@ -103,7 +102,10 @@ def make_vt_screen(cols, rows, reply):
 
     def set_mode(self, *modes, **kwargs):
       if kwargs.get("private") and any(m in ALT_SCREEN_MODES for m in modes):
-        self.saved = self.put_away()
+        if self.saved is None: # (else a program that never left it, as one whose connection broke: what was there before it stays)
+          self.saved = self.put_away()
+        elif 1049 in modes: # (less takes it for empty)
+          self.erase_in_display(2)
         modes = tuple(m for m in modes if m not in ALT_SCREEN_MODES)
         if not modes:
           return
