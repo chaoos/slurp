@@ -1,7 +1,9 @@
 """The command channel of a connection (cluster/remote.py's RemoteSSH) against a local sh in place of ssh: big results are
-read in one go"""
+read in one go, a text of any length is written, whole or not at all"""
 import os
 import pty
+import sys
+import threading
 import time
 
 import pytest
@@ -9,12 +11,39 @@ import pytest
 from slurp.cluster import remote
 
 
+FAKE_SSH = """import os, queue, subprocess, sys, threading, time
+line = {line}
+shell = subprocess.Popen(["/bin/sh", "-c", sys.argv[-1]], stdin=subprocess.PIPE if line else None, start_new_session=True)
+if line:
+  taken, came = queue.Queue(line.get("takes", 2 << 20) // 8192 + 1), 0
+  def take():
+    while data := os.read(0, 8192):
+      taken.put(data)
+    taken.put(b"")
+  threading.Thread(target=take, daemon=True).start()
+  while data := taken.get():
+    came += len(data)
+    if came > line.get("ends", came):
+      break
+    while came > line.get("dies", came):
+      time.sleep(1)
+    time.sleep(len(data) / line.get("rate", 1e12))
+    shell.stdin.write(data)
+    shell.stdin.flush()
+  shell.stdin.close()
+sys.exit(shell.wait())
+"""
+
+
 @pytest.fixture
-def channel(tmp_path, monkeypatch):
-  """A connection whose ssh is a script that runs its last argument here (no sshd, no network)"""
+def channel(tmp_path, monkeypatch, request):
+  """A connection whose ssh is a script that runs its last argument here (no sshd, no network), without a terminal as on a login
+  node. Its parameter is the line to it: after how many bytes that "ends" or "dies" (nothing comes through any more), its "rate" a second,
+  how much ssh "takes" in before it has sent it (as the real one: 2 MB)"""
   fake = tmp_path / "bin"
   fake.mkdir()
-  (fake / "ssh").write_text("#!/bin/sh\nfor last; do :; done\neval \"$last\"\n")
+  (fake / "ssh.py").write_text(FAKE_SSH.format(line=getattr(request, "param", {})))
+  (fake / "ssh").write_text(f'#!/bin/sh\nexec "{sys.executable}" "{fake}/ssh.py" "$@"\n')
   (fake / "ssh").chmod(0o755)
   monkeypatch.setenv("PATH", f"{fake}:{os.environ['PATH']}")
   monkeypatch.setattr(remote, "ui_thread_remote_calls", []) # (the commands of the test run on the main thread)
@@ -72,3 +101,20 @@ def test_a_slow_command_does_not_cost_the_others(check, channel):
 def test_a_command_in_a_message(check):
   check("short: as it is", remote.brief(["sacct", "-j", "12", "-P"]) == "sacct -j 12")
   check("with thousands of ids: cut (the warning becomes a notification)", len(remote.brief(["sacct", "-j", ",".join(map(str, range(9999)))])) == 201)
+
+
+def test_a_session_that_ends_while_a_command_runs(check, channel):
+  """The shell on the login node removes its folder as it ends. What waits there for a command ends with that command: it tried to
+  write the result into that folder, 100 times a second, for good (and held the session's output open: its end was not seen)"""
+  runs = os.path.join(channel.socket_dir, "runs")
+  threading.Thread(target=lambda: channel.run(["sh", "-c", 'echo $$ > "$0"; sleep 1.5', runs], quiet=True, retry=False), daemon=True).start()
+  end = time.monotonic() + 20
+  while not (os.path.exists(runs) and open(runs).read().strip()) and time.monotonic() < end:
+    time.sleep(0.02)
+  channel.proc.stdin.close() # (the connection is gone)
+  time.sleep(0.5)
+  check("the command goes on", channel.ready)
+  end = time.monotonic() + 20
+  while channel.ready and time.monotonic() < end:
+    time.sleep(0.05)
+  check("it is done: nothing is left there", not channel.ready, channel.state)

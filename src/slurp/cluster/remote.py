@@ -376,11 +376,12 @@ class RemoteSSH:
     proc = subprocess.Popen([*launcher, *argv], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=tty, start_new_session=True, env=os.environ | {"TERM": "xterm-256color"})
     self.proc = proc
-    # the shell keeps the results in a temporary directory, out() writes one result at a time (mkdir is the lock)
+    # the shell keeps the results in a temporary directory, out() writes one result at a time (mkdir is the lock; without
+    # the directory the shell has ended: so does what still waited for a command)
     setup = ('d=$(mktemp -d "${TMPDIR:-/tmp}/slurp.XXXXXX") || exit 1\n'
              "trap 'rm -rf \"$d\"' EXIT\n"
              "trap 'exit 1' HUP INT TERM PIPE\n"
-             'out() { until mkdir "$d/l" 2>/dev/null; do sleep 0.01; done; cat "$1"; rm -f "$1"; rmdir "$d/l"; }\n'
+             'out() { until mkdir "$d/l" 2>/dev/null; do [ -d "$d" ] || exit 1; sleep 0.01; done; cat "$1"; rm -f "$1"; rmdir "$d/l"; }\n'
              f"printf '\\n%s ready\\n%s\\n%s\\n%s\\n%s\\n' {self.token} \"$(id -un)\" \"$(id -Gn)\" \"$HOME\" \"$(hostname)\"\n")
     try:
       proc.stdin.write(setup.encode())

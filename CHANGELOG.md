@@ -88,6 +88,10 @@ version may need the helper of the same version).
   history, come back when it gets higher, and the prompt is in sight. They were gone, also with room below them, and
   what was typed was not shown before Enter. In a narrower window they keep their ends, which are there again when it is
   wider.
+- **A connection that ends** while slurp has a command run on the login node leaves nothing there once that command has
+  ended. A shell of slurp's went on for good then, looking 100 times a second for a folder that was gone (in all
+  versions before). On the login node `ps -u $USER -o pid,ppid,etime,args | grep '/bin/sh$'` shows those that are left,
+  with the parent 1; `kill` ends them.
 - **Edit outside** with vim 9.1 shows all of vim's first screen; the end of it was missing (the lines after the text, the
   line at the bottom, the cursor's place). slurp opened again while vim runs shows the first line of the text, not what vim
   asks the terminal (`+q436f+q6b75…`).
