@@ -2096,12 +2096,13 @@ async def t_subtabs(app, pilot):
   check("a job opens as a subtab", ok and app.current_mode != "_default" and vtabs(app) == ["Jobs", "job 9001"], vtabs(app))
   js = app.screen
   before = js.details
-  await pilot.click("#reload-job"); await pilot.pause(0.05)
-  button = js.query_one("#reload-job")
-  busy = button.disabled and "Reloading" in str(button.label)
+  button, said = js.query_one("#reload-job"), []
+  js.watch(button, "disabled", lambda off: said.append((off, str(button.label))), init=False) # (a quick reload is over before one could look)
+  await pilot.click("#reload-job")
   ok = await until(pilot, lambda: js.details is not before and not button.disabled, 15)
+  busy = said and said[0][0] and "Reloading" in said[0][1]
   check("Reload: the job and its files from the cluster again; the button says so meanwhile, then is back",
-        ok and busy and "Reloading" not in str(button.label) and js.job.jid == "9001", (busy, str(button.label)))
+        ok and busy and "Reloading" not in str(button.label) and js.job.jid == "9001", (said, str(button.label)))
   out = next(e for e in js.details["files"] if e.kind == "stdout"); js.open_entry(out)
   ok = await until(pilot, lambda: isinstance(app.screen, FileScreen) and len(vtabs(app)) == 3, 10)
   file_view = app.cluster.view.views[-1]
