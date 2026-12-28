@@ -264,6 +264,9 @@ TABLES = """
 .slurp-controls > .slurp-fold { order: 3; }
 .slurp-controls:not(.slurp-open) > .slurp-fold:not(.q-chip--selected) { display: none; }
 .slurp-controls > [data-testid^="help-"] { margin-left: auto; }
+.slurp-controls > .slurp-loads { order: 0; flex: 1 1 0; min-width: 0; width: auto; height: auto; font-size: 12.5px; line-height: 17px;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.slurp-controls > .slurp-loads:empty, .slurp-controls:has(> .slurp-loads:not(:empty)) > .slurp-countdown { display: none; } /* (either is in the other's place) */
 .slurp-controls + .nicegui-row > :empty { display: none; }
 
 /* a directory's listing: a long name wraps (at any letter, else its icon has a line of its own), what a file has at its end

@@ -133,6 +133,14 @@ def connection(view, words):
   view.update(view.core.tabs())
   view.links.refresh()
 
+def job_list(view, state):
+  """The job list of the tab Local while it loads ("loading"), once the list is there and the jobs' files are read ("files"), as it is
+  else ("")"""
+  local = view.core.cluster(10)
+  local.loader, local.listed = object() if state else None, state == "files"
+  local.load_started = time.monotonic()
+  view.core.server.push(10, "jobs", None)
+
 def views(work, transfers):
   """name -> what opens it: fn(view, the rest of the line)"""
   from slurp.web import catalogue, categories, guides
@@ -146,7 +154,7 @@ def views(work, transfers):
           "catalogue": lambda view, rule: catalogue.open_catalogue(local(view), *[rule] * bool(rule)),
           "categories": lambda view, path: categories.open_categories(view.show_cluster(11), path), "daint": lambda view, _: view.show_cluster(11),
           "transfers": lambda view, name: view.show_transfers(name or "list"), "transfer": lambda view, name: view.show_transfers(transfers[name]),
-          "wizard": lambda view, _: wizard(view), "connection": connection}
+          "wizard": lambda view, _: wizard(view), "connection": connection, "list": job_list}
 
 
 async def serve(core, port):

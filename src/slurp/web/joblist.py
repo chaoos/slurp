@@ -185,14 +185,15 @@ class JobList:
             .tooltip("a commented job script with the cluster's numbers, written to a file and opened in the script view")
           self.countdown = ui.button("", icon=theme.icon("reload"), on_click=self.toggle_auto_refresh).props("flat dense no-caps").classes("slurp-countdown") \
             .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
+          self.loads = ui.label("").classes("text-amber-9 slurp-narrow slurp-loads") # (a phone's self.load, beside Abort: under the status it moved the list down)
           help_button("MainScreen")
         with ui.row().classes("items-center gap-2 w-full"):
           self.stale = ui.label("").classes("text-amber-9 text-weight-bold")
           self.status = ui.label("").props('data-testid="status"')
           ui.space()
-          self.load_spin = ui.spinner(size="1em").props('data-testid="load-spin"') # (while the list loads)
+          self.load_spin = ui.spinner(size="1em").props('data-testid="load-spin"').classes("slurp-wide") # (while the list loads)
           self.load_spin.visible = False
-          self.load = ui.label("").classes("text-amber-9")
+          self.load = ui.label("").classes("text-amber-9 slurp-wide")
       # (an empty state, as the page's without tabs: an icon, what it is, Reload)
       with ui.column().classes("w-full items-center q-pa-xl gap-2 text-center").props('data-testid="no-slurm"') as self.no_slurm_box:
         ui.icon(theme.icon("cluster"), size="48px").classes("text-grey-6")
@@ -324,6 +325,7 @@ class JobList:
     stale = joblist.stale_text(cluster, HINTS)
     self.stale.text = stale or ""
     self.load.text = joblist.load_text(cluster, "", HINTS)
+    self.loads.text = joblist.load_text(cluster, "", HINTS | {"abort": ""})
     loading = cluster.loader is not None
     first = loading and cluster.updated is None and not cluster.jobs and not cluster.no_slurm
     if self.skeleton.visible != first: # (nothing loaded yet: grey rows where the jobs will be)

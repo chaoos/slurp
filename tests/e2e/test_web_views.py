@@ -371,6 +371,20 @@ def test_the_header_says_how_the_connection_is(views, check):
     check("wide: the terminal's words, in one line", got == line, got)
 
 
+def test_the_job_list_stands_still(views, check):
+  """While it loads on a phone: what it says of the load moves no row under a finger"""
+  page = views.page()
+  views.open("jobs")
+  row = page.locator(".q-table tbody tr").filter(visible=True).nth(1)
+  top = lambda: round(row.bounding_box()["y"])
+  before = top()
+  for state, words in (("loading", "loading jobs"), ("files", "reading the files of the jobs")):
+    views.open(f"list {state}")
+    page.get_by_text(re.compile(f"^{words}")).filter(visible=True).wait_for()
+    check(f"it says \"{words} …\", nothing moved", top() == before, (before, top()))
+  views.open("list")
+
+
 def test_a_job_on_a_phone(views, check):
   page = views.page()
   views.open("job 7001")
