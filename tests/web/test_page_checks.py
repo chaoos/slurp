@@ -238,9 +238,9 @@ def test_findings_and_the_script(check, core, monkeypatch, tmp_path):
           diff and f"+++ {tmp_path}/job5.fixed.sh" in diff[0] and "+#SBATCH --output=nologs/out_%j.txt" in diff[0], diff)
     (tmp_path / "job5.fixed.sh").write_text("taken\n")
     user.find("Write job5.fixed.sh").click()
-    ok = await until(lambda: (tmp_path / "job5.fixed2.sh").exists())
+    ok = await until(lambda: f"wrote {tmp_path}/job5.fixed2.sh" in user.notify.messages) # (the file is there before all of its text is)
     check("Write: the copy written (job5.fixed.sh is taken: job5.fixed2.sh), said so",
-          ok and "module purge" in (tmp_path / "job5.fixed2.sh").read_text() and f"wrote {tmp_path}/job5.fixed2.sh" in user.notify.messages,
+          ok and "module purge" in (tmp_path / "job5.fixed2.sh").read_text(),
           user.notify.messages[-2:])
     panel = s.view.panel
     ok = await until(lambda: f"path {tmp_path}/job5.fixed2.sh" in panel.views)

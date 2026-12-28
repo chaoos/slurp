@@ -1,6 +1,7 @@
 """Running commands and reading files: locally or on the cluster of a tab, over its SSH session, in workers"""
 
 import collections
+import contextlib
 import functools
 import os
 import shlex
@@ -269,7 +270,7 @@ PRE_LOGIN = (
   "os.execvpe(sys.argv[2], sys.argv[2:], env)\n")
 PING_INTERVAL = 15 # seconds without an answer from the cluster before a heartbeat is sent
 PING_SLOW = 5      # seconds without an answer to the heartbeat: shown as not responding
-PING_DEAD = 60     # seconds without an answer to the heartbeat: the session is given up and reconnected
+PING_DEAD = 60     # seconds without an answer to the heartbeat, nor any other: the session is given up and reconnected
 
 class RemoteSSH:
   """The SSH session of a tab. One ssh process is the login (its prompts appear in the terminal pane) and then the
@@ -336,9 +337,9 @@ class RemoteSSH:
     return self.ready
 
   def responding(self):
-    """Seconds the heartbeat waits for its answer (None: it is not waiting)"""
+    """Seconds the heartbeat waits for its answer, or for any after it (what was sent before it may be long); None: it is not waiting"""
     sent = self.ping_sent
-    return None if sent is None else time.monotonic() - sent
+    return None if sent is None else time.monotonic() - max(sent, self.last_answer)
 
   # ---- the session
   def spawn(self, tty):
@@ -484,27 +485,36 @@ class RemoteSSH:
 
   def send(self, text):
     data = text.encode()
-    with self.write_lock:
+    if not self.write_lock.acquire(timeout=PING_DEAD): # (what is written before it waits for a line that is dead)
+      raise TimeoutError(f"nothing can be sent to {self.destination}")
+    try:
       self.proc.stdin.write(data)
       self.proc.stdin.flush()
       self.bytes_sent += len(data)
+    finally:
+      self.write_lock.release()
 
-  def wrap(self, cid, argv, env=None, cwd=None):
-    """Shell code that runs a command in the background and writes its result as one frame"""
-    f = f'"$d/{cid}'
+  def wrap(self, cid, argv, env=None, cwd=None, stdin=None):
+    """Shell code that runs a command in the background and writes its result as one frame. stdin: its input, a text (it has
+    none else), as a here-document: when the connection ends in the middle of it the command gets what has arrived, so it
+    has to see that it is not all; such a command knows the session's folder ($d), for one that is longer (write_text)"""
+    f, end = f'"$d/{cid}', f"{self.token}.{cid}"
     parts = [f"cd {shlex.quote(cwd)} || exit 125"] if cwd else []
+    parts += ["export d"] if stdin is not None else []
     parts += [f"export {k}={shlex.quote(str(v))}" for k, v in (env or {}).items()]
     parts.append(f"exec sh -c 'echo $$ >\"$0\"; exec \"$@\"' {f}.pid\" " + shlex.join(map(str, argv)))
-    return (f"{{ ( {'; '.join(parts)} ) >{f}.o\" 2>{f}.e\" </dev/null; r=$?; "
+    given = "/dev/null" if stdin is None else f"<'{end}'"
+    return (f"{{ ( {'; '.join(parts)} ) >{f}.o\" 2>{f}.e\" <{given}; r=$?; "
             f"{{ printf '%s %s %s %s %s\\n' {self.token} {cid} \"$r\" $(wc -c <{f}.o\") $(wc -c <{f}.e\"); "
-            f"cat {f}.o\" {f}.e\"; }} >{f}.f\"; rm -f {f}.o\" {f}.e\" {f}.pid\"; out {f}.f\"; }} &\n")
+            f"cat {f}.o\" {f}.e\"; }} >{f}.f\"; rm -f {f}.o\" {f}.e\" {f}.pid\"; out {f}.f\"; }} &\n"
+            + ("" if stdin is None else f"{stdin}\n{end}\n"))
 
   def request(self, requests, timeout=60, retry=True, partial=False):
-    """[(argv, env, cwd)] -> [(exit code, stdout bytes, stderr bytes)], sent in one go; of many, at most AT_ONCE run at
-    a time (the next ones are sent as those end). Waits for the session while it (re)connects; with retry, commands
-    lost with a broken session are sent again after the reconnect (only for commands that may run twice). Raises
-    TimeoutError (partial: None instead for each command that did not answer in time), EOFError (session lost) or
-    Cancelled (worker aborted)."""
+    """[(argv, env, cwd)], or with its input as the fourth (wrap) -> [(exit code, stdout bytes, stderr bytes)], sent in one
+    go; of many, at most AT_ONCE run at a time (the next ones are sent as those end). Waits for the session while it
+    (re)connects; with retry, commands lost with a broken session are sent again after the reconnect (only for commands
+    that may run twice). Raises TimeoutError (partial: None instead for each command that did not answer in time),
+    EOFError (session lost) or Cancelled (worker aborted)."""
     if threading.current_thread() is threading.main_thread() or threading.get_ident() in ui_threads:
       ui_thread_remote_calls.append(requests[0][0])
       log.warning(f"remote command on the UI thread (blocks it): {shlex.join(map(str, requests[0][0][:4]))}")
@@ -519,7 +529,7 @@ class RemoteSSH:
     deadline = time.monotonic() + timeout
     entries = []
     with self.lock:
-      for argv, env, cwd in requests:
+      for _ in requests:
         cid, self.next_id = self.next_id, self.next_id + 1
         entries.append((cid, {"event": threading.Event()}))
         self.pending[cid] = entries[-1][1]
@@ -536,8 +546,10 @@ class RemoteSSH:
           script = "".join(self.wrap(cid, *r) for (cid, _), r in zip(entries[sent:sent + n], requests[sent:sent + n]))
           try:
             self.send(script)
+          except TimeoutError: # (an OSError too)
+            raise
           except (OSError, ValueError): # the session broke before: nothing of these ran, wait for the reconnect and send again
-            if sent and not retry:
+            if not retry and (sent or any(r[3:] for r in requests)): # (or it broke while an input was sent: some of it may have been)
               raise EOFError(f"connection to {self.destination} lost")
             self.abandon([cid for cid, _ in entries])
             time.sleep(0.1)
@@ -593,7 +605,7 @@ class RemoteSSH:
         self.latency = time.monotonic() - sent
         self.latencies.append(self.latency)
       except TimeoutError:
-        if generation == self.generation and self.ready:
+        if generation == self.generation and self.ready and time.monotonic() - self.last_answer >= PING_DEAD: # (else it answers)
           log.warning(f"session {self.destination}: no answer for {PING_DEAD} s, reconnecting", extra={"tab": self.destination})
           self.event(f"session {generation}: no answer to the heartbeat for {PING_DEAD} s, giving it up")
           self.error = f"no answer for {PING_DEAD} s"
@@ -731,11 +743,14 @@ class RemoteSSH:
       entry["event"].set()
     proc = self.proc
     if proc is not None and proc.poll() is None:
-      try:
-        proc.stdin.close()
-        proc.wait(timeout=1)
-      except (OSError, ValueError, subprocess.TimeoutExpired):
-        pass
+      if self.write_lock.acquire(timeout=1): # (else something waits there for a line that is dead, and closing would wait for it)
+        try:
+          proc.stdin.close()
+          proc.wait(timeout=1)
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+          pass
+        finally:
+          self.write_lock.release()
       if proc.poll() is None:
         proc.terminate()
     shutil.rmtree(self.socket_dir, ignore_errors=True)
@@ -878,17 +893,81 @@ def fs_read(path, offset=0, size=None):
 
 def fs_realpath(path): return conn().realpath(path) if conn() else os.path.realpath(path)
 
+PART = 64 << 10 # characters of a long text that are sent as one command: each is answered, so a line that is slow is seen to live (the
+                # heartbeat's own answer comes after what was sent before it); and what is under way (AT_ONCE of them) is less than ssh
+                # takes in even if the line is dead: nothing waits to be sent, and the heartbeat sees that it is
+
 def fs_write(path, text, exclusive=False):
-  """Write a (small) text file; exclusive: fail if it exists. Raises OSError."""
+  """Write a text file (what fs_read gave, decoded with surrogateescape, byte by byte); exclusive: fail if it exists. All
+  of the text or, when it does not arrive or there is no room for it, the file as it was. Raises OSError"""
+  data = text.encode(errors="surrogateescape") # (before the file is opened: one that cannot be encoded does not touch it)
   if conn() is None:
-    with open(path, "x" if exclusive else "w") as f:
-      f.write(text)
+    write_over(path, data, exclusive)
     return
   import base64
-  script = ('set -C; ' if exclusive else '') + 'printf "%s" "$2" | base64 -d > "$1"'
-  res = conn().run(["sh", "-c", script, "sh", path, base64.b64encode(text.encode()).decode()], quiet=True, retry=False)
-  if res.returncode:
-    raise OSError((res.stderr or "").strip() or f"cannot write {path}")
+  encoded = base64.b64encode(data).decode()
+  def answer(*requests):
+    """The first that says why not, else the last"""
+    answers = conn().request(requests, timeout=300 + len(encoded) // 10_000, retry=False)
+    return next((a for a in answers if a[0]), answers[-1])
+  argv = ["sh", "-c", WRITE_OVER, "sh", path, str(len(data)), "new" if exclusive else ""]
+  try:
+    if len(encoded) <= PART:
+      code, _, error = answer((argv, None, None, encoded))
+    else: # (its parts into the session's folder; from there they are taken, and removed, also when one of them failed)
+      name = f"text.{os.urandom(8).hex()}"
+      parts = [encoded[i:i + PART] for i in range(0, len(encoded), PART)]
+      failed, _, why = answer(*((["sh", "-c", 'cat > "$d/$1"', "sh", f"{name}.{n:06d}"], None, None, part) for n, part in enumerate(parts)))
+      code, _, error = answer(([*argv, name], None, None, ""))
+      error = why if failed else error # (a shell may say something about the login's language each time it starts)
+  except EOFError as e: # (the connection is lost: a reason as any other)
+    raise OSError(f"{path}: {e}") from e
+  if code:
+    raise OSError(error.decode(errors="replace").strip() or f"cannot write {path}")
+
+def write_over(path, data, exclusive=False):
+  """The bytes over what is in the file, which gives none of its room back before they are in it: where there is none for
+  what is longer (a full disk, a quota) the old ones are put back, and need none"""
+  there = os.path.exists(path)
+  with open(os.open(path, os.O_RDWR | os.O_CREAT | (os.O_EXCL if exclusive else 0), 0o666), "r+b", buffering=0) as f:
+    was = os.fstat(f.fileno())
+    old = f.read()
+    def put(data):
+      f.seek(0)
+      rest = memoryview(data)
+      while rest:
+        rest = rest[f.write(rest):]
+      f.truncate()
+      os.fsync(f.fileno()) # (a network's file system says only now that a quota is reached)
+    try:
+      put(data)
+    except OSError:
+      if there:
+        put(old)
+        with contextlib.suppress(OSError): # (with its time: nobody changed it; the file of another user keeps the new one)
+          os.utime(path, ns=(was.st_atime_ns, was.st_mtime_ns))
+      else:
+        os.unlink(path)
+      raise
+
+# The same on the cluster (write_over): $1: the file, $2: its new size, $3: it has to be a new one, $4: the name of the parts of a
+# long text in the session's folder. The text is the command's input, else those, as base64: a connection that ends in the
+# middle ends the input too, so first all of it. From there on nothing stops it half way (abandon: the script view was closed).
+# (unset: a variable that the login exports stays exported, and a long text in one is too much for every command)
+WRITE_OVER = """unset text old
+f=$1 there= was= when=$d/$$.when
+if [ "$4" ]; then text=$(cat "$d/$4".* 2>/dev/null); rm -f "$d/$4".*; else text=$(cat); fi
+[ "$(printf %s "$text" | base64 -d | wc -c)" -eq "$2" ] || { echo "not all of the text arrived" >&2; exit 1; }
+trap '' HUP INT TERM
+put() { printf %s "$1" | base64 -d | dd of="$f" bs=64k conv=notrunc status=none && dd of="$f" bs=1 count=0 seek=$2 status=none; }
+[ -e "$f" ] && there=1
+if [ "$3" ]; then set -C; : > "$f"; else : >> "$f"; fi || exit 1
+[ "$there" ] && touch -r "$f" "$when" 2>/dev/null
+[ "$there" ] && old=$(base64 < "$f") && was=$(wc -c < "$f")
+put "$text" "$2" && { rm -f "$when"; exit 0; }
+if [ "$was" ]; then put "$old" $was; touch -r "$when" "$f" 2>/dev/null; elif [ ! "$there" ]; then rm -f -- "$f"; fi
+rm -f "$when"
+exit 1"""
 
 def fs_expanduser(path):
   if conn() and str(path).startswith("~"):

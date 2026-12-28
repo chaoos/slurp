@@ -1,7 +1,10 @@
 """The command channel of a connection (cluster/remote.py's RemoteSSH) against a local sh in place of ssh: big results are
 read in one go, a text of any length is written, whole or not at all"""
+import contextlib
 import os
 import pty
+import resource
+import shutil
 import sys
 import threading
 import time
@@ -55,6 +58,8 @@ def channel(tmp_path, monkeypatch, request):
     time.sleep(0.02)
   assert c.ready, (c.state, c.error) # (else every command would wait minutes for the login)
   yield c
+  if hasattr(request, "param"):
+    c.kill_session() # (a line that is dead: a test that fails does not wait for it)
   c.close()
   os.close(master)
   os.close(tty)
@@ -118,3 +123,204 @@ def test_a_session_that_ends_while_a_command_runs(check, channel):
   while channel.ready and time.monotonic() < end:
     time.sleep(0.05)
   check("it is done: nothing is left there", not channel.ready, channel.state)
+
+
+def write(channel, path, text, **how):
+  """The text into the file, over the connection (None: here) -> why not"""
+  try:
+    remote.run_with(channel, lambda: remote.fs_write(str(path), text, **how))
+  except OSError as e:
+    return str(e) or type(e).__name__
+
+
+def test_a_long_text_written(check, channel, tmp_path):
+  """A text longer than one argument of a command may be (128 KiB, as base64: from 96 KB on Save failed, "Argument list
+  too long"): written whole, into the file that is there; what fails leaves the file as it was, and nothing behind"""
+  temp = tmp_path / "tmp"
+  temp.mkdir()
+  path, link, new = tmp_path / "job.sh", tmp_path / "link.sh", tmp_path / "new.sh"
+  channel.send(f"export TMPDIR={temp} text=1 old=1\n") # (a login may export any name: the text was handed to each command as that one)
+  path.write_text("old\n")
+  path.chmod(0o750)
+  link.symlink_to(path)
+  for size in (0, 1, 70_000, 98304, 3 << 20, 5):
+    text = ("srun ./app é → \\ ' \" $HOME `x` %s\n" * (size // 30 + 1)).encode()[:size].decode(errors="ignore")
+    said = write(channel, link, text)
+    check(f"{size} bytes: as they are", said is None and path.read_bytes() == text.encode(), (said, path.stat().st_size, len(text.encode())))
+  check("…through the link, with the rights it had, nothing left behind", link.is_symlink() and path.stat().st_mode & 0o777 == 0o750
+        and not list(temp.iterdir()), list(temp.iterdir()))
+  long = "x" * 200_000
+  check("a new file (exclusive)", write(channel, new, long, exclusive=True) is None and new.read_text() == long)
+  for text in ("y" * 200_000, "y"):
+    said = write(channel, new, text, exclusive=True)
+    check("…that exists: it fails, the file as it was", said and new.read_text() == long, said)
+  channel.send(f'ls "$d" > "{temp}/session"\n')
+  channel.run(["true"])
+  left = [name for name in (temp / "session").read_text().split() if name.startswith("text.") or name.endswith(".when")]
+  check("…nor in the session's folder (parts of the texts, the file's time)", not left, left)
+  check("no directory for it: why", "none" in (write(channel, tmp_path / "none" / "a.sh", "x") or ""))
+  check("a text that cannot be encoded: the file is not touched", isinstance(_raises(lambda: write(channel, new, "\ud83d")), UnicodeEncodeError)
+        and new.read_text() == long)
+
+
+@pytest.mark.parametrize("channel, size", [({"ends": 30_000}, 45_000), ({"ends": 80_000}, 900_000), ({"ends": 800_000}, 900_000)], indirect=["channel"])
+def test_a_connection_that_ends_in_the_middle_of_a_text(check, channel, size, tmp_path):
+  """The shell gets the text's beginning, then the end of its input: nothing of it is written, and it is said at once (it
+  was written after the reconnect, minutes later, over what the file had become meanwhile)"""
+  path = tmp_path / "job.sh"
+  path.write_text("old\n")
+  said = []
+  saving = threading.Thread(target=lambda: said.append(write(channel, path, "x" * size)), daemon=True)
+  saving.start()
+  saving.join(20)
+  check("said at once", said and "lost" in said[0], said)
+  end = time.monotonic() + 5
+  while channel.ready and time.monotonic() < end:
+    time.sleep(0.05)
+  time.sleep(0.3)
+  check("the file as it was", not channel.ready and path.read_text() == "old\n", (channel.state, path.stat().st_size))
+
+
+@pytest.mark.parametrize("channel", [{"rate": 400_000}], indirect=True)
+def test_a_long_text_over_a_slow_line(check, channel, monkeypatch, tmp_path):
+  """The heartbeat's answer comes after all that was sent before it: a line that takes long for a text is not dead (it was given up in
+  the middle of it, each time, and with it every shell of the tab)"""
+  monkeypatch.setattr(remote, "PING_INTERVAL", 0.01)
+  monkeypatch.setattr(remote, "PING_DEAD", 1.5) # (what is under way before the heartbeat's own takes 2 to 3 s)
+  path, waited = tmp_path / "job.sh", []
+  saving = threading.Thread(target=lambda: waited.append(write(channel, path, "x" * (3 << 19))), daemon=True)
+  t = time.monotonic()
+  saving.start()
+  while saving.is_alive() and time.monotonic() - t < 40:
+    waited.append(channel.responding() or 0)
+    time.sleep(0.02)
+  took = time.monotonic() - t
+  check("written", waited[-1] is None and path.stat().st_size == 3 << 19, (waited[-1], channel.error))
+  check("…over the connection there was; it is not said to be without an answer", took > 3 and channel.ready and channel.generation == 1
+        and max(waited[:-1]) < 1, (took, channel.state, channel.generation, max(waited[:-1])))
+
+
+@pytest.mark.parametrize("channel", [{"dies": 300_000}, {"dies": 300_000, "takes": 0}], indirect=True)
+def test_a_line_that_dies_in_the_middle_of_a_text(check, channel, monkeypatch, tmp_path):
+  """Nothing comes through any more, and nobody says so: it is given up as when nothing is sent (the heartbeat waited for good until the
+  text was sent), whether ssh still takes in what is sent or not"""
+  monkeypatch.setattr(remote, "PING_INTERVAL", 0.5)
+  monkeypatch.setattr(remote, "PING_DEAD", 1)
+  path, said = tmp_path / "job.sh", []
+  path.write_text("old\n")
+  saving = threading.Thread(target=lambda: said.append(write(channel, path, "x" * (3 << 20))), daemon=True)
+  t = time.monotonic()
+  saving.start()
+  saving.join(20)
+  check("said, soon, the file as it was", said and "lost" in said[0] and time.monotonic() - t < 10 and path.read_text() == "old\n", (said, time.monotonic() - t))
+
+
+@pytest.mark.parametrize("channel", [{"dies": 300_000, "takes": 0}], indirect=True)
+def test_disconnect_on_a_line_that_died(check, channel, tmp_path):
+  """…while a text is being sent: it ends (it waited until that was sent: slurp hung)"""
+  said = []
+  saving = threading.Thread(target=lambda: said.append(write(channel, tmp_path / "job.sh", "x" * (3 << 20))), daemon=True)
+  saving.start()
+  end = time.monotonic() + 20
+  while not channel.write_lock.locked() and time.monotonic() < end:
+    time.sleep(0.01)
+  time.sleep(0.5)
+  closing = threading.Thread(target=channel.close, daemon=True)
+  closing.start()
+  closing.join(10)
+  saving.join(10)
+  check("closed; the text was not sent", not closing.is_alive() and said and said[0], (closing.is_alive(), said))
+
+
+def test_a_save_that_nobody_waits_for_any_more(check, channel, tmp_path):
+  """The script view was closed while Save was on its way: the file has the new text, or the old one (it had the new one with the rest
+  of the old one behind it: the shell was stopped between the two)"""
+  path, writes = tmp_path / "job.sh", tmp_path / "writes"
+  old = "#!/bin/bash\nsrun ./prepare\n" * 40 + "rm -rf ./old_results\n"
+  path.write_text(old)
+  slow = tmp_path / "bin" / "dd"
+  slow.write_text(f'#!/bin/sh\ncase "$*" in *bs=64k*) : > "{writes}"; sleep 1;; esac\nexec {shutil.which("dd")} "$@"\n')
+  slow.chmod(0o755)
+  abort = threading.Event()
+  def save():
+    with contextlib.suppress(remote.Cancelled):
+      remote.run_with(channel, lambda: remote.fs_write(str(path), "#!/bin/bash\nsrun ./main\n"), abort)
+  saving = threading.Thread(target=save, daemon=True)
+  saving.start()
+  end = time.monotonic() + 20
+  while not writes.exists() and time.monotonic() < end:
+    time.sleep(0.02)
+  abort.set()
+  saving.join(10)
+  stopped = path.read_text() == old
+  while path.read_text() == old and time.monotonic() < end:
+    time.sleep(0.05)
+  time.sleep(0.5)
+  check("stopped while it was written: all of it, and no more", stopped and path.read_text() == "#!/bin/bash\nsrun ./main\n", (stopped, path.read_text()))
+
+
+@contextlib.contextmanager
+def no_room(channel, n):
+  """Files get no longer than n bytes, as where a disk is full or a quota reached"""
+  soft, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+  if channel is not None:
+    channel.send(f"trap '' XFSZ; ulimit -S -f {n // 1024}\n") # (512 or 1024 bytes each, by the shell)
+  else:
+    resource.setrlimit(resource.RLIMIT_FSIZE, (n, hard))
+  try:
+    yield
+  finally:
+    if channel is not None:
+      channel.send("ulimit -S -f unlimited\n")
+    else:
+      resource.setrlimit(resource.RLIMIT_FSIZE, (soft, hard))
+
+
+@pytest.mark.parametrize("where", ["over SSH", "here"])
+def test_no_room_for_a_text(check, channel, tmp_path, where):
+  """A full disk or a quota that is reached: the file has its old text (it had the beginning of the new one, or nothing)"""
+  path, new = tmp_path / "job.sh", tmp_path / "new.sh"
+  over = channel if where == "over SSH" else None
+  old = "#!/bin/bash\n" + "srun ./a é\n" * 900 + "echo the end\n"
+  path.write_text(old)
+  os.utime(path, ns=(1_700_000_000_123_456_789,) * 2)
+  with no_room(over, 30_720):
+    for size in (32_000, 60_000): # (the longer one goes in parts: there is no room for those either)
+      said = write(over, path, "new " * (size // 4))
+      check(f"{size} bytes: said why, the file as it was", said and "too large" in said and path.read_text() == old, (said, path.stat().st_size))
+      check("…with its time: slurp says of one with a new time that something else changed it", path.stat().st_mtime_ns == 1_700_000_000_123_456_789, path.stat().st_mtime_ns)
+    said = write(over, new, "new " * 8_000, exclusive=True)
+    check("a new file: nothing is left of it", said and not new.exists(), said)
+    check("a text there is room for", write(over, path, old + "# more\n") is None and path.read_text() == old + "# more\n")
+  if os.geteuid():
+    path.chmod(0o500)
+    said = write(over, path, "new")
+    check("a file one may not write to: why, once", said and said.count("denied") == 1 and path.read_text() == old + "# more\n", said)
+
+
+def test_why_a_text_is_not_written(check, channel, tmp_path):
+  """The login brings a language that the node has not: every shell says so as it starts, and of a long text one was told nothing else"""
+  shell = tmp_path / "bin" / "sh"
+  shell.write_text('#!/bin/sh\necho "sh: warning: setlocale: LC_ALL: cannot change locale" >&2\nexec /bin/sh "$@"\n')
+  shell.chmod(0o755)
+  for size in (20, 100_000):
+    said = write(channel, tmp_path / "gone" / "job.sh", "x" * size)
+    check(f"{size} bytes: why", said and "No such file" in said or "nonexistent" in str(said), said)
+
+
+def _raises(fn):
+  try:
+    fn()
+  except Exception as e:
+    return e
+
+
+def test_a_text_written_here(check, tmp_path):
+  """On this machine: all or nothing of a text that cannot be encoded, in UTF-8 whatever the locale is"""
+  path = tmp_path / "job.sh"
+  remote.run_with(None, lambda: remote.fs_write(str(path), "srun ./a → é\n"))
+  check("UTF-8", path.read_bytes() == "srun ./a → é\n".encode())
+  check("…not one of its surrogates: refused, the file stays", isinstance(_raises(
+    lambda: remote.run_with(None, lambda: remote.fs_write(str(path), "\ud83d"))), UnicodeEncodeError) and path.read_bytes() == "srun ./a → é\n".encode())
+  check("exclusive: not over a file", isinstance(_raises(
+    lambda: remote.run_with(None, lambda: remote.fs_write(str(path), "x", exclusive=True))), FileExistsError))
