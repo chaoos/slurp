@@ -4,7 +4,9 @@ networks). An editor of NiceGUI's says only what changes, by its place in the te
 put over what is just being typed, and Save writes a garbled script. And what does something (a tap, a command in a shell)
 while slurp is not reachable is not done later. In a real browser, over roadkit.py's road."""
 import asyncio
+import json
 import os
+from dataclasses import replace
 
 import pytest
 
@@ -175,6 +177,30 @@ def test_a_script_typed_in_a_tunnel(way, check, script, monkeypatch):
     await asyncio.sleep(1.5)
     await e.same(check, "typed in a tunnel", SCRIPT.replace("a.h5", "a.h5 --epochs 10 --lr 0.1 --amp\necho done").replace("b.h5", "b.h5 --plot"))
   way(tunnel, {"SILENT = 20000": "SILENT = 3000"})
+
+
+def test_a_tap_in_a_script_as_its_findings_are_marked(way, check, script, monkeypatch):
+  """They are marked about a second after one stops typing, which is when one taps elsewhere. On a touch screen the editor hears of a
+  tap by an event after it; the marks that came before that put the caret back to its old line, and what was typed then stood there"""
+  from slurp.web import findings_list
+  async def tapped_meanwhile(w):
+    e = await Editing(w, script).open()
+    editor = e.view.editor
+    def marking(line): # (what slurp sends the page to mark that line)
+      sent, found = [], e.view.findings[0]
+      with monkeypatch.context() as m:
+        m.setattr(type(editor.client), "run_javascript", lambda self, code, **_: sent.append(code))
+        findings_list.mark_lines(editor, [replace(found, line=line)])
+      return sent
+    caret = f"getElement({editor.id}).editor.state.selection.main.head"
+    for line, marked in ((APP, 3), (1, 4), (POST, 2), (2, 5)):
+      sent = await on_web(lambda marked=marked: marking(marked))
+      await w.js(f"document.addEventListener('click', () => {json.dumps(sent)}.forEach(code => new Function(code)()), {{capture: true, once: true}})")
+      await w.browser.run(lambda line=line: e.lines.nth(line).click())
+      there = await w.until(f"getElement({editor.id}).editor.state.doc.lineAt({caret}).number === {line + 1}", 2)
+      check(f"line {line + 1} tapped as the findings are marked: the caret is there", there, await w.js(caret))
+      check("…they are marked", await w.until(f"document.querySelectorAll('.slurp-script-text .cm-line')[{marked - 1}].matches('[class*=bg-]')", 2))
+  way(tapped_meanwhile)
 
 
 def test_a_script_typed_as_the_network_went(way, check, script):

@@ -37,6 +37,8 @@ version may need the helper of the same version).
     - A script edited over a slow connection stays as you typed it: letters were lost or went to the wrong place while its
       lines were marked, and **Save** wrote it so. What you type into it, or into a field, as the connection goes is there
       when it is back (the last seconds were lost). Undo stops at the text of the file (once more, and the editor was empty).
+      On a touch screen a tap into it counts also in the moment its findings are marked (now and then the caret stayed where
+      it was, and what you typed next stood there).
     - What is selected in a file's text (up to 2000 lines) stays selected while you scroll and while lines come, and is
       copied whole. A click, and one with `Shift` further on, select all between them.
     - **Copy the screen** copies what is seen of a shell, also scrolled back (it copied the end of the output), and a line

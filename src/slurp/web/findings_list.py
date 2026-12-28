@@ -3,6 +3,8 @@
 how to fix it with Copy, the rule in the catalogue, Go to line, Mute), the lines of a script marked by its findings,
 and the dialog of a Fixed copy. slurp/findings.py says what they say."""
 
+import json
+
 from .. import findings
 from ..codetext import code_pieces
 from ..checks import engine as checks
@@ -113,6 +115,12 @@ class FindingsList:
             .tooltip(MUTE_SCRIPT_TIP)
 
 
+# (a tap on a touch screen moves the browser's caret, and the editor hears of it by an event after it: when its lines change before
+# that, it puts the caret back to where it was. So it looks first)
+MARKS = """((id, marks, tips) => { getElement(id)?.editor?.observer.flush();
+  runMethod(id, "setDecorations", marks); runMethod(id, "setLineTooltips", tips); })(%d, %s, %s)"""
+
+
 def mark_lines(editor, found, at_line=None):
   """The lines of a script (in a codemirror) with findings marked (by the most severe; their findings as the line's
   tooltip), the line a finding went to outlined"""
@@ -131,8 +139,7 @@ def mark_lines(editor, found, at_line=None):
   # typed would go from the editor; the props are for one that is drawn again)
   with editor.props.suspend_updates():
     editor.decorations, editor.line_tooltips = marks, tooltips
-  editor.run_method("setDecorations", marks)
-  editor.run_method("setLineTooltips", tooltips)
+  editor.client.run_javascript(MARKS % (editor.id, json.dumps([marks]), json.dumps([tooltips])))
 
 
 async def fix_preview(path, target, old, new, done):
