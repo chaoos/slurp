@@ -371,7 +371,8 @@ class WebServer:
     told = [c for c in clients if c.has_socket_connection] if message is not None else []
     script = f"({END_PAGE})({json.dumps(message)})"
     async def tell(client): # (NiceGUI's answer must be awaited right where it is made)
-      return await client.run_javascript(script, timeout=3) # (a slow machine's WebKit took more than 1.5 s)
+      if client.has_socket_connection: # (one that closed since: NiceGUI would wait for it to come back, whatever the timeout)
+        return await client.run_javascript(script, timeout=3) # (a slow machine's WebKit took more than 1.5 s)
     if told: # (the answer: the browser has the message; its socket closes after it)
       got = await asyncio.gather(*(tell(c) for c in told), return_exceptions=True)
       self.told = (len(told), sum(1 for g in got if g is True))

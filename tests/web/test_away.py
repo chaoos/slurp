@@ -319,6 +319,35 @@ def test_a_links_end_ends_its_pages_that_are_away(check):
   with_front(scenario)
 
 
+def test_a_page_that_closes_as_its_link_ends_does_not_hold_the_others(check, monkeypatch):
+  """Between slurp's look at which pages are open and its word to each: NiceGUI waits until the one that closed is back; the
+  link's shells would go on as long, and slurp would keep its other pages (that one is given up after minutes)"""
+  async def scenario(front):
+    from nicegui import Client
+    server, base = front.server, front.base
+    token, ended = (await front.command("web_link", link="L1"))["token"], []
+    monkeypatch.setattr(server.shells, "end", ended.append)
+    async with browser() as s:
+      ids, sockets = [], []
+      for tab in ("tab-1", "tab-2"):
+        async with s.get(base + f"/?token={token}") as r:
+          ids.append(client_id(await r.text()))
+        _, ws, answer = await open_socket(s, base, ids[-1], tab=tab)
+        assert connected(answer), answer
+        sockets.append(ws)
+      await sockets[1].close() # (the second one is away: nothing to wait for)
+      await until(lambda: away.away(Client.instances[ids[1]]))
+      async def ends():
+        job = asyncio.ensure_future(server._end_pages("L1", "Session ended.", delete=True))
+        await asyncio.sleep(0) # (it has looked …)
+        disconnect(Client.instances[ids[0]]) # (… and that one closes)
+        return bool((await asyncio.wait([job], timeout=2))[0])
+      check("a page closes just when slurp ends the pages of its link: that does not wait for it", await asyncio.to_thread(server.call, ends(), 5))
+      check("…both pages are gone from the web UI, and the link's shells end", [i in Client.instances for i in ids] == [False, False]
+            and ended == ["L1"], (list(server.pages), ended))
+  with_front(scenario)
+
+
 def test_a_reload_leaves_no_page_behind_for_minutes(check, monkeypatch):
   monkeypatch.setattr(away, "RECONNECT", 0.6)
   async def scenario(front):
