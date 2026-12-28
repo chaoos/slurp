@@ -82,5 +82,8 @@ class TextualScheduler(Scheduler):
       if w.node is self.node and w.group == group and hasattr(w, "abort"):
         w.abort.set()
 
+  def running(self, group=None):
+    return [w for w in list(self.app.workers) if w.node is self.node and group in (None, w.group) and not w.is_finished]
+
 
 register_scheduler(DOMNode, TextualScheduler)

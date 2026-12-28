@@ -113,3 +113,37 @@ def test_explain_before_the_checks(check, monkeypatch, tmp_path):
     screen.action_edit()
     check("Edit: the text as it is in the file", area().text == changed and not screen.unsaved(), area().text)
   in_its_window(monkeypatch, script, scenario)
+
+
+def test_save_over_a_slow_line(check, monkeypatch, tmp_path):
+  """Save pressed twice, and the poll while Save runs: the file has its new time before that is known here, which was held for a change
+  by something else (said, and asked before the second)"""
+  monkeypatch.setattr(scriptview, "POLL", 0.05)
+  monkeypatch.setattr(scriptview, "LIVE_DELAY", 30)
+  script = tmp_path / "job.sh"
+  script.write_text(SCRIPT)
+  async def scenario(pilot, screen, area, status, summary, said):
+    await until(pilot, lambda: screen.first_shown)
+    slowly(monkeypatch, "mtime", "fs_write", seconds=0.4)
+    screen.action_edit()
+    for n, wait in enumerate((0.1, 0.5, 0.9, 1.3)):
+      said.clear()
+      area().insert(f"# {n}a\n", (1, 0))
+      screen.action_save()
+      await pilot.pause(wait)
+      area().insert(f"# {n}b\n", (1, 0))
+      last = area().text
+      screen.action_save()
+      ok = await until(pilot, lambda: script.read_text() == last and not screen.unsaved() or shown(pilot) == "ConfirmScreen")
+      check(f"twice, {wait} s apart: both, nothing asked nor said", ok and shown(pilot) != "ConfirmScreen" and script.read_text() == last
+            and not [s for s in said if "changed on disk" in s], (said, shown(pilot)))
+      if shown(pilot) == "ConfirmScreen":
+        pilot.app.screen.dismiss(True)
+        await pilot.pause(2)
+    script.write_text(SCRIPT)
+    ok = await until(pilot, lambda: any("changed on disk" in s for s in said))
+    check("a change by something else: said", ok, said)
+    area().insert("# x\n", (1, 0))
+    screen.action_save()
+    check("…and asked", await until(pilot, lambda: shown(pilot) == "ConfirmScreen"))
+  in_its_window(monkeypatch, script, scenario)

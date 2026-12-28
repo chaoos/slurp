@@ -15,7 +15,7 @@ from textual.worker import get_current_worker
 
 from ... import scriptview
 from ...checks import engine as checks
-from ...cluster.remote import cluster_work, conn, in_background
+from ...cluster.remote import cluster_work, conn, in_background, scheduler_of
 from .base import SplitScreen
 from ..widgets import crumb_title
 from .dialogs import ConfirmScreen
@@ -67,6 +67,7 @@ class ScriptScreen(SplitScreen):
     self.saved_text = ""   # the text as it is in the file (while editing)
     self.live_timer = None
     self.first_shown = False
+    self.save_again = False # Save was pressed once more while it ran
 
   def compose_left(self):
     with Horizontal(id="script-bar"):
@@ -218,10 +219,13 @@ class ScriptScreen(SplitScreen):
     """Check again when the file changed (e.g. saved in an editor)"""
     if self.ctx is None:
       return
+    was = self.mtime
     def stat():
       return scriptview.mtime(self.path)
     def compare(mtime):
-      if mtime is not None and mtime != self.mtime:
+      if self.mtime != was or self.saving(): # (it was read or saved since this was asked: the next look)
+        return
+      if mtime is not None and mtime != was:
         if self.editing: # (not under the user's edits: Save asks before it overwrites)
           if not getattr(self, "told_changed", False):
             self.told_changed = True
@@ -320,8 +324,19 @@ class ScriptScreen(SplitScreen):
 
   @on(Button.Pressed, "#sc-save")
   def action_save(self, event=None):
+    """One at a time: pressed again meanwhile, what was typed since is saved after it"""
     if not self.editing:
       return
+    self.save_again = self.saving()
+    if not self.save_again:
+      self.save()
+
+  def saving(self):
+    """A Save is under way: the file may have its new time already, which is not known here yet (another Save, and the poll, held
+    that for a change by something else)"""
+    return bool(scheduler_of(self).running("save"))
+
+  def save(self):
     text = self.current_text()
     expected = self.mtime
     def stat():
@@ -347,6 +362,9 @@ class ScriptScreen(SplitScreen):
       self.notify(f"saved {os.path.basename(self.path)}", timeout=3)
       self.show_status()
       self.check() # (the full check: files on the cluster, quota)
+      if self.save_again and self.unsaved():
+        self.save_again = False
+        self.save()
     in_background(self, work, written, group="save")
 
   @on(Button.Pressed, "#sc-reload")

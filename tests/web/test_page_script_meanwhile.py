@@ -1,5 +1,6 @@
 """The web UI's script view while something is under way: its file is read, checked or saved (on a slow cluster each takes a while), or
 changed by something else"""
+import asyncio
 import os
 import time
 
@@ -131,4 +132,36 @@ def test_explain_before_the_checks(check, core, fast, monkeypatch, tmp_path):  #
     check("explained", ok and "⟵" in v.editor.value and "Explain on" in status(v) and not v.first_shown, (status(v), v.editor.value))
     click(user, "Edit")
     check("Edit: the text as it is in the file", v.editor.value == changed and not v.unsaved(), v.editor.value)
+  in_its_view(core, script, scenario)
+
+
+def test_save_over_a_slow_line(check, core, fast, monkeypatch, tmp_path):  # noqa: F811
+  """Save clicked twice, and the poll while Save runs: the file has its new time before that is known here, which was held for a change
+  by something else (said, and asked before the second). The button is busy until the file is written"""
+  monkeypatch.setattr(sv, "POLL", 0.05)
+  monkeypatch.setattr(sv, "LIVE_DELAY", 30)
+  script = tmp_path / "job.sh"
+  script.write_text(SCRIPT)
+  async def scenario(user, v, asks):
+    said = user.notify.messages
+    slowly(monkeypatch, "mtime", "fs_write", seconds=0.4)
+    click(user, "Edit")
+    for n, wait in enumerate((0.1, 0.5, 0.9, 1.3)):
+      said.clear()
+      v.editor.value = mine = f"# {n}\n" + SCRIPT
+      click(user, "Save")
+      await asyncio.sleep(wait)
+      click(user, "Save")
+      ok = await until(lambda: script.read_text() == mine and not v.unsaved() or asks("The file changed on disk"))
+      await asyncio.sleep(1.5)
+      check(f"twice, {wait} s apart: written, nothing asked nor said", ok and not asks("The file changed on disk") and script.read_text() == mine
+            and not v.unsaved() and not [s for s in said if "changed on disk" in s], said)
+      if asks("The file changed on disk"):
+        asks("The file changed on disk", answer="Overwrite")
+        await asyncio.sleep(2)
+    script.write_text(SCRIPT)
+    check("a change by something else: said", await until(lambda: any("changed on disk" in s for s in said)), said)
+    v.editor.value = "# x\n" + SCRIPT
+    click(user, "Save")
+    check("…and asked", await until(lambda: asks("The file changed on disk")))
   in_its_view(core, script, scenario)

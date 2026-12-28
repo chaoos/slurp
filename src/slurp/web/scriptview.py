@@ -63,6 +63,7 @@ class ScriptView:
     self.explaining = False
     self.mtime = None       # the text's time
     self.seen = None        # the file's, when the check that runs, or ran last, is the poll's
+    self.saving = False     # a Save is under way: the file may have its new time already, which is not known here yet
     self.editing = False
     self.saved_text = ""    # the text as it is in the file (while editing)
     self.first_shown = False
@@ -279,7 +280,7 @@ class ScriptView:
       return
     if away(self.client) or not ready(self.panel):
       return
-    path = self.path
+    path, was = self.path, self.mtime
     def stat():
       try:
         return sv.mtime(path)
@@ -287,7 +288,7 @@ class ScriptView:
         return None
     def compare(mtime):
       self.polling = False
-      if mtime is None or mtime == self.mtime:
+      if mtime is None or mtime == was or self.mtime != was or self.saving: # (it was read or saved since this was asked: the next look)
         return
       if self.editing: # (not under the user's edits: Save asks before it overwrites)
         if not self.told_changed:
@@ -414,30 +415,32 @@ class ScriptView:
       self.editor.client.run_javascript(f"window.slurpEdited?.({self.editor.id}, {json.dumps(path)}, {json.dumps(self.unsaved())})")
 
   async def save(self):
-    """Save: the edited text into the file (asking first if something else changed it meanwhile), then the full check"""
+    """Save: the edited text into the file (asking first if something else changed it meanwhile), then the full check. The
+    button is busy until it is written: one click after another, and the poll, held a Save for a change by something else"""
     if not self.editing or not reachable(self.panel):
       return
+    self.saving = True
+    try:
+      await self.write()
+    finally:
+      self.saving = False
+
+  async def write(self):
     text, expected, path = self.current_text(), self.mtime, self.path
     mtime = await self.work(lambda: sv.mtime(path), "save", "saving")
     if expected is not None and mtime is not None and mtime != expected:
       if not await confirm("The file changed on disk", f"{path} was changed by something else since you opened it. "
                            "Overwrite it with your version?", "Overwrite"):
         return
-    self.write(text)
-
-  def write(self, text):
-    path = self.path
-    def written(result):
-      if result is None: # (it failed: said on the page; the edits stay unsaved)
-        return
-      self.saved_text = self.text = text
-      self.mtime = result[0]
-      self.told_changed = False
-      tell(f"saved {os.path.basename(path)}", caption=self.caption(), timeout=3)
-      self.show_status()
-      self.check() # (the full check: files on the cluster, quota)
-    remote.in_background(self.scheduler, lambda: (sv.write_script(path, text),), written, group="save",
-                         connection=self.connection())
+    result = await self.work(lambda: (sv.write_script(path, text),), "save", "save")
+    if result is None or self.box.is_deleted: # (it failed: said on the page; the edits stay unsaved)
+      return
+    self.saved_text = self.text = text
+    self.mtime = result[0]
+    self.told_changed = False
+    tell(f"saved {os.path.basename(path)}", caption=self.caption(), timeout=3)
+    self.show_status()
+    self.check() # (the full check: files on the cluster, quota)
 
   def work(self, work, group, name):
     """work() in a worker bound to the tab -> an awaitable of its result (None: it failed, said on the page)"""
