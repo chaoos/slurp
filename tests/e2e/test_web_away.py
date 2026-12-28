@@ -13,7 +13,7 @@ pytest.importorskip("nicegui")
 pytest.importorskip("playwright")
 
 from browserkit import PHONE # noqa: E402
-from roadkit import pointer, silent # noqa: E402
+from roadkit import HIDE, pointer, silent # noqa: E402
 
 NOTICE = "slurp is not reachable from here"
 
@@ -179,6 +179,53 @@ def test_a_page_whose_way_in_outlives_slurp(way, check):
   way(started_again)
 
 
+def test_a_page_whose_code_does_not_come(way, check, tmp_path):
+  """The network went, or slurp was quit, while it was loading: NiceGUI does not begin. It stayed white, or said that it needs
+  JavaScript (without Vue); the window of an iPhone's icon has no reload of its own"""
+  async def half_loaded(w):
+    async def page(ctx, url, answers, until):
+      page = await ctx.new_page()
+      await page.add_init_script(HIDE)
+      for code, answer in answers.items():
+        await page.route(f"**/static/{code}", answer)
+      await page.goto(url, wait_until=until)
+      return page
+    async def opened(answers=None, url=w.url, until="load"):
+      ctx = await w.browser.context()
+      return await w.browser.run(lambda: page(ctx, url, answers or {}, until))
+    whole = await w.open()
+    (tmp_path / "saved.html").write_text(await w.browser.run(whole.content), encoding="utf-8")
+    copy = await opened(url=(tmp_path / "saved.html").as_uri())
+    fails = lambda route: route.abort()
+    halves = {"one file of it did not come": await opened({"quasar.umd.prod.js": fails}), "nor Vue": await opened({"vue.esm-browser.prod.js": fails})}
+    w.road.hangs = lambda line: b".js" in line
+    halves["its scripts hang, in a network that swallows everything"] = await opened(until="commit")
+    for name, w.page in halves.items():
+      check(f"{name}: it says that slurp is not reachable", await w.shows(NOTICE, 15), await w.js("document.body.innerText"))
+      look = await w.js("""["#slurp-gone", "#slurp-gone button"].map(e => getComputedStyle(document.querySelector(e))).map(s => [s.backgroundColor, s.borderTopStyle])""")
+      check("…on a ground of its own (NiceGUI's words are under it), Reload has the frame of a button", look[0][0] == "rgb(255, 255, 255)" and look[1][1] == "solid", look)
+      await w.js("hide(true)")
+      await asyncio.sleep(1.5)
+      await w.js("hide(false)")
+      check("…also when one left it and is back", await w.shows(NOTICE, 0.3), await w.js("document.body.innerText"))
+    w.page = copy
+    check("a copy of a page that was saved says nothing of the kind", await w.shows("daint") and not await w.shows(NOTICE, 0.3))
+    w.road.hangs = lambda line: False # (what hung stays dead)
+    for name in ("nor Vue", "its scripts hang, in a network that swallows everything"):
+      w.page = halves[name]
+      await w.browser.run(w.page.unroute_all)
+      await w.browser.run(lambda: w.page.get_by_role("button", name="Reload").click())
+      check(f"{name}: Reload, and all of it comes: it is there", await w.until("window.socket && window.socket.connected", 12) and await w.shows("daint")
+            and not await w.shows(NOTICE, 1))
+    w.page = halves["one file of it did not come"]
+    await w.browser.run(w.page.reload)
+    await asyncio.to_thread(w.front.server.end_link, "L1")
+    await w.front.command("web_unlink", link="L1")
+    check("its link ended meanwhile: it says that", await w.shows("Session ended.", 10), await w.js("document.body.innerText"))
+    w.browser.errors.clear() # (those of NiceGUI's scripts without the others)
+  way(half_loaded, {"all ? 10000 : 60000": "all ? 10000 : 12000"})
+
+
 def test_its_link_ended_while_it_was_away(way, check):
   """A link of an hour, a phone in a pocket: it said "slurp: this needs the link's URL, with its token" on a white page, with
   that URL in its address"""
@@ -212,6 +259,22 @@ def test_a_reload(way, check, kind):
       ok = await w.until("window.mark === undefined && window.socket && window.socket.connected && window.did_handshake")
       check(f"{reload}: the same browser tab", ok and await w.js("sessionStorage.__nicegui_tab_id") == tab, (tab, await w.js("sessionStorage.__nicegui_tab_id")))
   way(loaded_anew)
+
+
+def test_a_reload_that_did_not_come_whole(way, check):
+  """…and one more, by the button of what it says then: still the same browser tab, also on an iPhone (no beforeunload)"""
+  async def half_loaded(w):
+    page = await w.open(pointer("coarse"), silent("beforeunload"))
+    tab = await w.js("sessionStorage.__nicegui_tab_id")
+    await w.browser.run(lambda: page.route("**/static/socket.io.min.js", lambda route: route.abort()))
+    await w.js("void setTimeout(() => location.reload(), 50)")
+    check("it says that slurp is not reachable", await w.until("window.mark === undefined") and await w.shows(NOTICE, 8))
+    await w.browser.run(page.unroute_all)
+    await w.browser.run(lambda: page.locator("#slurp-gone button").click()) # (slurp's own Reload is under it)
+    ok = await w.until("window.socket && window.socket.connected && window.did_handshake", 12)
+    check("Reload: it is there, the same browser tab's", ok and await w.js("sessionStorage.__nicegui_tab_id") == tab, (ok, tab, await w.js("sessionStorage.__nicegui_tab_id")))
+    w.browser.errors.clear() # (NiceGUI's, without that file)
+  way(half_loaded, {"all ? 10000 : 60000": "all ? 3000 : 60000"})
 
 
 def test_a_reload_that_was_not_announced(way, check):

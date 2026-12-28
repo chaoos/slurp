@@ -24,7 +24,8 @@ KEEPS = "Your edits are not saved, and stay on this page until you reload it: co
 
 # A page that loses slurp without being told (its link's address went away, e.g. a Cloudflare tunnel replaced, or its
 # connection is down for long) says so after a minute, instead of staying under NiceGUI's "Connection lost. Trying to
-# reconnect..." for good; it goes away when the page reconnects. A browser that keeps no cookies is told at once.
+# reconnect..." for good; it goes away when the page reconnects. A browser that keeps no cookies is told at once. One that loses
+# it while it is still loading says so sooner, if its style sheets had come (no script of a page runs before them).
 #
 # Only time in view counts: a phone stops a page that is not shown, so the first thing the page would see on its return is
 # that minutes passed. Back in view (or when the computer woke, or there is a network again) it connects at once, if its
@@ -49,7 +50,7 @@ KEEPS = "Your edits are not saved, and stay on this page until you reload it: co
 #   saved is shown instead, to copy (another subtab, where it may be, cannot be opened without slurp). Which edits those are the
 #   page knows better than slurp, which may not have heard of the last ones: it compares each editor's text with what is saved;
 # - an open dialog of Quasar's takes the focus back from whatever is beside it (focusin on the body), so from the text to copy;
-# - sessionStorage.__nicegui_tab_closed: whether the page of this browser tab was closed: then the next one is its
+# - sessionStorage.__nicegui_tab_closed (TAB_ID: it was read): whether the page of this browser tab was closed: then the next one is its
 #   reload, and has its shells (web/shells.py). NiceGUI says so in beforeunload, which iOS does not always send, and no
 #   phone when it throws away a page that is not shown: there it is noted as soon as the page is hidden. Not on a computer:
 #   a duplicated tab gets a copy of it, and would pass for the reload of the one in the background (server.py gives up a
@@ -74,11 +75,16 @@ GONE_SCRIPT = """<script>
       part(box, "button", "Reload", reload);
       box.addEventListener("focusin", function (e) { e.stopPropagation(); }); // (a dialog that is open would take it back)
       document.body.appendChild(box);
+      if (HTMLScriptElement.supports && HTMLScriptElement.supports("importmap")) // (NiceGUI's words for a browser that is too old hide all else until its code is there)
+        ["esm-fallback", "esm-fallback-style"].forEach(function (id) { var e = document.getElementById(id); if (e) e.remove(); });
     }
     document.getElementById("slurp-gone-text").textContent = text;
     return box;
   }
-  function reload() { location.replace(location.pathname + location.search); } // (location.reload() does nothing in Firefox once one said "stay")
+  function reload() { // (location.reload() does nothing in Firefox once one said "stay")
+    window.stop(); // (Chromium waits until one of its six connections is free: what still loads may hang on dead ones)
+    location.replace(location.pathname + location.search);
+  }
   if (!navigator.cookieEnabled) {
     notice("This page needs cookies for its address (a ticket of this browser): allow them, then reload.");
     return;
@@ -90,7 +96,7 @@ GONE_SCRIPT = """<script>
   function socket() { // (NiceGUI makes it after this script)
     var s = window.socket;
     if (s && s !== known) {
-      known = s; seen = tried = Date.now();
+      known = s; seen = tried = Date.now(); since = null;
       s.io.timeout(false);
       s.io.on("ping", function () { seen = Date.now(); before = said; said = new Map(); });
       s.io.on("reconnect_attempt", function () { tried = Date.now(); });
@@ -226,7 +232,7 @@ GONE_SCRIPT = """<script>
   var phone = matchMedia("(pointer: coarse)").matches;
   if (document.wasDiscarded) try { sessionStorage.__nicegui_tab_closed = "true"; } catch (e) {}
   function closed(yes) {
-    if (window.socket) try { sessionStorage.__nicegui_tab_closed = yes ? "true" : "false"; } catch (e) {} // (before: NiceGUI has not read it yet)
+    try { if (typeof TAB_ID !== "undefined") sessionStorage.__nicegui_tab_closed = yes ? "true" : "false"; } catch (e) {} // (before: NiceGUI has not read it yet)
   }
   document.addEventListener("visibilitychange", function () { if (phone || !hidden()) closed(hidden()); come(); }); // (as a page goes: after pagehide)
   window.addEventListener("pagehide", function () { closed(true); });
@@ -239,6 +245,14 @@ GONE_SCRIPT = """<script>
     var s = socket(), now = ticked = Date.now(), box = document.getElementById("slurp-gone"), body = document.body;
     if (window.slurpEnded) { body.classList.remove("slurp-down"); return; } // (it was told: "Session ended.")
     if (stays) return;
+    if (!s && /^http/.test(location.protocol)) { // (NiceGUI has not begun; in a copy that was saved it never does)
+      var all = document.readyState === "complete"; // (all that comes is here: some of its code is missing)
+      if (hidden()) { since = null; return; }
+      if (since === null) since = now;
+      if (all && now - since > 3000 && now - looked > LOOK) look();
+      if (now - since > (all ? 10000 : 60000) && !box) notice(window.slurpGone || AWAY);
+      return;
+    }
     if (!s || s.connected) {
       if (body.classList.contains("slurp-down") && !hidden() && !(back && since !== null && now - since < 5000) && window.Quasar) {
         Quasar.Notify.create({message: BACK, position: "bottom-right", icon: "check_circle", timeout: 4000,

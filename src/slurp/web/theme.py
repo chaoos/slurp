@@ -236,12 +236,12 @@ body.slurp-down:not(.slurp-keyboard) :is(.q-dialog__inner > *, .q-menu) { filter
   show through it; a terminal over the keyboard would move: a filter makes a dialog the place that position: fixed goes by) */
 body.slurp-down :is(#app, [id^="q-portal--"], [id^="q-portal--"] *) { pointer-events: none !important; } /* (a dialog, a menu are beside the page) */
 body.slurp-down #popup { display: none; } /* (NiceGUI's own "Connection lost": the pill says it) */
-/* …for a minute: said over the whole page */
-#slurp-gone { position: fixed; inset: 0; z-index: 10000; background: var(--s-bg); color: var(--s-fg); padding: 24px;
+/* …for a minute: said over the whole page (one that did not begin has none of these colours: the browser's) */
+#slurp-gone { position: fixed; inset: 0; z-index: 10000; background: var(--s-bg, Canvas); color: var(--s-fg, CanvasText); padding: 24px;
   font: 18px system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 12px; text-align: center; }
-#slurp-gone button { font: inherit; padding: 8px 20px; cursor: pointer; color: inherit; background: var(--s-panel);
-  border: 1px solid var(--s-muted); border-radius: 6px; }
+#slurp-gone button { font: inherit; padding: 8px 20px; cursor: pointer; color: inherit; background: var(--s-panel, transparent);
+  border: 1px solid var(--s-muted, currentColor); border-radius: 6px; }
 /* …for good, with edits that are not saved: each script's text, to copy */
 #slurp-gone:has(textarea) { justify-content: flex-start; overflow-y: auto; }
 #slurp-gone:has(textarea) p { margin: 0; flex: none; max-width: 100%; overflow-wrap: anywhere; }

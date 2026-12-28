@@ -40,11 +40,13 @@ def pointer(kind):
 class Road:
   """The way from the browser to the holder: "open"; "closed" (every connection ends at once); "sockets closed" (the
   page's address answers, its socket does not come through); "swallows" (connections are taken, and nothing comes
-  through, also of those there were: they stay dead when it is open again). delay: seconds that all takes, each way"""
+  through, also of those there were: they stay dead when it is open again). delay: seconds that all takes, each way; hangs(line):
+  whether a request, by its first line, is one whose connection swallows all from then on"""
   def __init__(self, target):
     self.target, self.mode = target, "open"
     self.open, self.dead, self.sockets = set(), set(), 0 # (sockets: how many were tried)
     self.delay = 0.0
+    self.hangs = lambda line: False
 
   async def start(self):
     self.server = await asyncio.start_server(self.passed_on, "127.0.0.1", 0)
@@ -68,7 +70,7 @@ class Road:
       self.sockets += is_socket
       if self.mode == "closed" or (self.mode == "sockets closed" and is_socket):
         return
-      if self.mode == "swallows":
+      if self.mode == "swallows" or self.hangs(first.split(b"\r\n", 1)[0]):
         self.dead.add(writer)
       up_reader, up = await asyncio.open_connection("127.0.0.1", self.target)
       if writer not in self.dead:
@@ -81,6 +83,8 @@ class Road:
       async def pipe(source, sink):
         try:
           while data := await source.read(65536):
+            if source is reader and self.hangs(data.split(b"\r\n", 1)[0]):
+              self.dead.add(writer)
             if writer not in self.dead:
               then(sink.write, data)
               await sink.drain()

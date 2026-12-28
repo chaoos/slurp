@@ -64,7 +64,7 @@ without those edits. Save them before you leave it.)
 While slurp does not answer, the page is dimmed and says so (*slurp not reachable · reconnecting…*). It takes no taps
 and no clicks then, and what is typed into a shell is not done later either. Looked at again it connects at once: what
 you tap in the first second or two is done if slurp answers by then, but nothing that you tap once the page is dimmed.
-After a minute in view it says what may be wrong, with
+After a minute in view, or sooner if it was still loading, it says what may be wrong, with
 **Reload**, and shows edits of a script that are not saved: they stay in the page until it is loaded anew. When slurp
 answers again but has not kept the page, the page is loaded anew by itself: it was away for longer, or it is on
 [a phone that is signed in](phone.md) and slurp was started again. One whose web link ended says *Session ended.*, also

@@ -34,6 +34,7 @@ version may need the helper of the same version).
   [A page that was away](remote/web-ui.md#a-page-that-was-away).
 - **The web UI**, for every browser:
     - A view opens at its top and comes back where it was left (a job was opened where the view before it was scrolled to).
+    - A page that loses its connection while it is still loading says so, with **Reload** (it stayed white).
     - A script edited over a slow connection stays as you typed it: letters were lost or went to the wrong place while its
       lines were marked, and **Save** wrote it so. What you type into it, or into a field, as the connection goes is there
       when it is back (the last seconds were lost). Undo stops at the text of the file (once more, and the editor was empty).
