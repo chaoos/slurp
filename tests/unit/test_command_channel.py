@@ -8,6 +8,7 @@ import shutil
 import sys
 import threading
 import time
+import types
 
 import pytest
 
@@ -386,3 +387,30 @@ def test_a_text_written_here(check, tmp_path):
     lambda: remote.run_with(None, lambda: remote.fs_write(str(path), "\ud83d"))), UnicodeEncodeError) and path.read_bytes() == "srun ./a → é\n".encode())
   check("exclusive: not over a file", isinstance(_raises(
     lambda: remote.run_with(None, lambda: remote.fs_write(str(path), "x", exclusive=True))), FileExistsError))
+
+
+def test_the_files_of_a_transfers_run(check, channel, tmp_path, monkeypatch):
+  """…in its folder on the cluster (transfer/host.py): the keys of an endpoint were in the arguments of the command that wrote them, so
+  in the login node's list of processes, and a command that names thousands of files was too long for one"""
+  import base64
+  from slurp.transfer.host import Host, NotConnected
+  asked, request = [], channel.request
+  monkeypatch.setattr(channel, "request", lambda requests, *how, **more: asked.extend(requests) or request(requests, *how, **more))
+  monkeypatch.setattr(remote, "run_local", lambda *how: pytest.fail(f"a command here: {how}"))
+  keys, command = "KEY='se/cret+1234567890=='\n", "rsync " + " ".join(f"'/scratch/run {i}'" for i in range(20_000)) + "\n"
+  for name, connection in (("far", channel), ("here", None)):
+    host = Host(types.SimpleNamespace(name=name, destination=name if connection else None, connection=connection))
+    path = tmp_path / name
+    path.write_text("those of the run before, which were longer than these\n")
+    path.chmod(0o644)
+    host.write(str(path), keys)
+    check(f"{name}: the keys, for nobody else", path.read_text() == keys and path.stat().st_mode & 0o777 == 0o600, (path.read_text(), oct(path.stat().st_mode)))
+    host.write(f"{path}.command", command, 0o700)
+    new = tmp_path / f"{name}.command"
+    check("…a command of any length, to be run", new.read_text() == command and new.stat().st_mode & 0o777 == 0o700, (new.stat().st_size, oct(new.stat().st_mode)))
+    with pytest.raises(OSError):
+      host.write(str(tmp_path / "none" / "keys"), keys)
+  words = " ".join(str(a) for argv, *_ in asked for a in argv)
+  check("…in no argument of a command", len(asked) > 3 and "cret" not in words and base64.b64encode(keys.encode()).decode() not in words, words[:600])
+  with pytest.raises(NotConnected):
+    Host(types.SimpleNamespace(name="far", destination="far", connection=None)).write("/x", keys)

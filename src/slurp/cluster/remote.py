@@ -907,24 +907,29 @@ def fs_read(path, offset=0, size=None):
 
 def fs_realpath(path): return conn().realpath(path) if conn() else os.path.realpath(path)
 
+def fs_write(path, text, exclusive=False):
+  """Write a text file (what fs_read gave, decoded with surrogateescape, byte by byte); exclusive: fail if it exists. All
+  of the text or, when it does not arrive or there is no room for it, the file as it was. Raises OSError"""
+  write_text(conn(), path, text, exclusive)
+
 PART = 64 << 10 # characters of a long text that are sent as one command: each is answered, so a line that is slow is seen to live (the
                 # heartbeat's own answer comes after what was sent before it); and what is under way (AT_ONCE of them) is less than ssh
                 # takes in even if the line is dead: nothing waits to be sent, and the heartbeat sees that it is
 
-def fs_write(path, text, exclusive=False):
-  """Write a text file (what fs_read gave, decoded with surrogateescape, byte by byte); exclusive: fail if it exists. All
-  of the text or, when it does not arrive or there is no room for it, the file as it was. Raises OSError"""
+def write_text(connection, path, text, exclusive=False, mode=None):
+  """fs_write over a connection (None: here); mode: the file's, before the text is in it. The text is no argument of a command: it
+  may be longer than Linux takes there, or a secret, which the list of processes would show"""
   data = text.encode(errors="surrogateescape") # (before the file is opened: one that cannot be encoded does not touch it)
-  if conn() is None:
-    write_over(path, data, exclusive)
+  if connection is None:
+    write_over(path, data, exclusive, mode)
     return
   import base64
   encoded = base64.b64encode(data).decode()
   def answer(*requests):
     """The first that says why not, else the last"""
-    answers = conn().request(requests, timeout=300 + len(encoded) // 10_000, retry=False)
+    answers = connection.request(requests, timeout=300 + len(encoded) // 10_000, retry=False)
     return next((a for a in answers if a[0]), answers[-1])
-  argv = ["sh", "-c", WRITE_OVER, "sh", path, str(len(data)), "new" if exclusive else ""]
+  argv = ["sh", "-c", WRITE_OVER, "sh", path, str(len(data)), "new" if exclusive else "", "" if mode is None else f"{mode:o}"]
   try:
     if len(encoded) <= PART:
       code, _, error = answer((argv, None, None, encoded))
@@ -939,12 +944,14 @@ def fs_write(path, text, exclusive=False):
   if code:
     raise OSError(error.decode(errors="replace").strip() or f"cannot write {path}")
 
-def write_over(path, data, exclusive=False):
+def write_over(path, data, exclusive=False, mode=None):
   """The bytes over what is in the file, which gives none of its room back before they are in it: where there is none for
   what is longer (a full disk, a quota) the old ones are put back, and need none"""
   there = os.path.exists(path)
-  with open(os.open(path, os.O_RDWR | os.O_CREAT | (os.O_EXCL if exclusive else 0), 0o666), "r+b", buffering=0) as f:
+  with open(os.open(path, os.O_RDWR | os.O_CREAT | (os.O_EXCL if exclusive else 0), 0o666 if mode is None else mode), "r+b", buffering=0) as f:
     was = os.fstat(f.fileno())
+    if mode is not None:
+      os.fchmod(f.fileno(), mode)
     old = f.read()
     def put(data):
       f.seek(0)
@@ -964,18 +971,20 @@ def write_over(path, data, exclusive=False):
         os.unlink(path)
       raise
 
-# The same on the cluster (write_over): $1: the file, $2: its new size, $3: it has to be a new one, $4: the name of the parts of a
-# long text in the session's folder. The text is the command's input, else those, as base64: a connection that ends in the
+# The same on the cluster (write_over): $1: the file, $2: its new size, $3: it has to be a new one, $4: its mode, $5: the name of the
+# parts of a long text in the session's folder. The text is the command's input, else those, as base64: a connection that ends in the
 # middle ends the input too, so first all of it. From there on nothing stops it half way (abandon: the script view was closed).
 # (unset: a variable that the login exports stays exported, and a long text in one is too much for every command)
 WRITE_OVER = """unset text old
 f=$1 there= was= when=$d/$$.when
-if [ "$4" ]; then text=$(cat "$d/$4".* 2>/dev/null); rm -f "$d/$4".*; else text=$(cat); fi
+if [ "$5" ]; then text=$(cat "$d/$5".* 2>/dev/null); rm -f "$d/$5".*; else text=$(cat); fi
 [ "$(printf %s "$text" | base64 -d | wc -c)" -eq "$2" ] || { echo "not all of the text arrived" >&2; exit 1; }
 trap '' HUP INT TERM
 put() { printf %s "$1" | base64 -d | dd of="$f" bs=64k conv=notrunc status=none && dd of="$f" bs=1 count=0 seek=$2 status=none; }
 [ -e "$f" ] && there=1
+[ "$4" ] && umask 077
 if [ "$3" ]; then set -C; : > "$f"; else : >> "$f"; fi || exit 1
+[ ! "$4" ] || chmod "$4" "$f" || exit 1
 [ "$there" ] && touch -r "$f" "$when" 2>/dev/null
 [ "$there" ] && old=$(base64 < "$f") && was=$(wc -c < "$f")
 put "$text" "$2" && { rm -f "$when"; exit 0; }

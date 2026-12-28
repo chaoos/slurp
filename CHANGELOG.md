@@ -108,6 +108,12 @@ version may need the helper of the same version).
   check P08 (*the script file was changed after submission*) no longer says that of every script longer than 1 MB.
 - Diagnostics that fail say *not measured*, or keep what was measured before (they said *measuring …* for good), and so
   does a Markdown file in the web UI that cannot be read again.
+- **Transfers** that run on a cluster: a run of thousands of files starts (its list of files was too long for one
+  command, "Argument list too long"), and what `rclone` logs in with (the keys of an S3 endpoint, the password of an SMB
+  one, the password or token of a WebDAV one) is no longer in the login node's list of processes. It was there for a
+  moment (in 0.9.0 and 0.10.0), in a form that anybody can turn back, in the command that wrote it into the run's
+  folder: other users of that node could have read it, unless the cluster hides the processes of others. Whoever ran
+  such a transfer on a cluster with other users should take new keys, or a new password.
 - **Over a slow connection** a long answer (a file that the web UI downloads, a very long job list) is waited for as
   long as it comes. After a minute slurp took the connection for dead, in the middle of it and each time again, and
   every shell of that cluster ended with it.
