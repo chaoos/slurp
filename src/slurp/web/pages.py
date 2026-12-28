@@ -83,6 +83,7 @@ GONE_SCRIPT = """<script>
   }
   function reload() { // (location.reload() does nothing in Firefox once one said "stay")
     window.stop(); // (Chromium waits until one of its six connections is free: what still loads may hang on dead ones)
+    tried = 0; // (Firefox has ended a try to connect by that, and says so to nobody: if one stays, the next follows at once)
     location.replace(location.pathname + location.search);
   }
   if (!navigator.cookieEnabled) {

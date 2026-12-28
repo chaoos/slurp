@@ -68,6 +68,15 @@ class Editing:
   def button(self, name):
     return self.page.get_by_role("button", name=name, exact=True)
 
+  async def stays(self):
+    """Asked by the browser whether to leave the page, one stays -> what it asked"""
+    asked = []
+    async def stay(dialog):
+      asked.append(dialog.type)
+      await dialog.dismiss()
+    await self.w.browser.on(self.page, "dialog", lambda dialog: asyncio.ensure_future(stay(dialog)))
+    return asked
+
   async def press(self, name):
     await self.w.browser.run(lambda: self.button(name).click())
 
@@ -261,11 +270,7 @@ def test_a_page_that_slurp_gave_up_shows_what_was_not_saved(way, check, script, 
   whether to leave it, and again with each try, on a page that was dimmed for good; an iPhone's does not even ask"""
   async def given_up(w):
     e = await Editing(w, script).open()
-    asked = []
-    async def stay(dialog):
-      asked.append(dialog.type)
-      await dialog.dismiss()
-    await w.browser.on(e.page, "dialog", lambda dialog: asyncio.ensure_future(stay(dialog)))
+    asked = await e.stays()
     await e.at_end_of(APP)
     await e.type(" --an-hour-of-work")
     await w.until("window.slurpUnsaved().length")
@@ -355,11 +360,7 @@ def test_a_minute_without_slurp_while_one_edits(way, check, script):
     check("a notice, with the edits", await w.shows("stay on this page until you reload it", 12) and "a.h5 --an-hour-of-work\n" in await w.browser.run(text.input_value),
           await w.js("document.body.innerText.slice(0, 200)"))
     await w.picture("a-minute-with-edits")
-    asked = []
-    async def stay(dialog):
-      asked.append(dialog.type)
-      await dialog.dismiss()
-    await w.browser.on(e.page, "dialog", lambda dialog: asyncio.ensure_future(stay(dialog)))
+    asked = await e.stays()
     button = lambda name: e.page.locator("#slurp-gone").get_by_role("button", name=name)
     await w.browser.run(button("Reload").click)
     await asyncio.sleep(1)
@@ -383,6 +384,26 @@ def test_a_minute_without_slurp_while_one_edits(way, check, script):
     w.front.server.push(None, "tabs", core.tabs())
     check("…nor of a tab that was closed", await w.until("!window.slurpUnsaved().length", 5))
   way(minute, {"now - since > 60000": "now - since > 3000"})
+
+
+def test_reload_while_it_connects_and_one_stays(way, check, script):
+  """Reload stops all that loads: in Firefox the try to connect too, and nobody is told. The page came back after 25 seconds"""
+  async def connecting(w):
+    e = await Editing(w, script).open()
+    asked = await e.stays()
+    await e.at_end_of(APP)
+    await e.type(" --an-hour-of-work")
+    await w.until("window.slurpUnsaved().length")
+    w.road.set("closed")
+    check("a notice, with the edits", await w.shows("stay on this page until you reload it", 12), await w.js("document.body.innerText.slice(0, 200)"))
+    w.road.delay = 1.5 # (each way)
+    w.road.set("open")
+    ok = await w.until("window.socket.io.engine && window.socket.io.engine.readyState === 'opening'", 12)
+    await w.browser.run(e.page.locator("#slurp-gone").get_by_role("button", name="Reload").click)
+    await asyncio.sleep(1)
+    w.road.delay = 0
+    check("Reload while it connects, one stays: it is back soon, the same page", ok and asked == ["beforeunload"] and await w.until("window.socket.connected", 10) and await w.same(), (ok, asked))
+  way(connecting, {"now - since > 60000": "now - since > 3000"})
 
 
 def test_undo_goes_back_to_the_file(way, check, script):
