@@ -203,6 +203,9 @@ def test_a_page_whose_code_does_not_come(way, check, tmp_path):
     halves["its scripts hang, in a network that swallows everything"] = await opened(until="commit")
     for name, w.page in halves.items():
       check(f"{name}: it says that slurp is not reachable", await w.shows(NOTICE, 15), await w.js("document.body.innerText"))
+      drawn = await w.js("""new Promise((done) => { let n = 0; const frame = () => { n++; requestAnimationFrame(frame); };
+        requestAnimationFrame(frame); setTimeout(() => done(n), 500); })""")
+      check("…and it is drawn (WebKit draws a page that is still loading once it has enough words)", drawn > 1, drawn)
       look = await w.js("""["#slurp-gone", "#slurp-gone button"].map(e => getComputedStyle(document.querySelector(e))).map(s => [s.backgroundColor, s.borderTopStyle])""")
       check("…on a ground of its own (NiceGUI's words are under it), Reload has the frame of a button", look[0][0] == "rgb(255, 255, 255)" and look[1][1] == "solid", look)
       await w.js("hide(true)")
@@ -373,7 +376,8 @@ def test_a_page_that_stays_while_it_loads(way, check, browser_name, kind):
     is_open = "sessionStorage.__nicegui_tab_closed === 'false'"
     await anew()
     await w.js("window.addEventListener('beforeunload', (e) => { if (!window.stopped) { e.preventDefault(); e.returnValue = ''; } })")
-    await w.browser.run(lambda: page.locator("body").click(position={"x": 5, "y": 5})) # (a browser asks only on a page that was used)
+    await w.browser.run(lambda: page.mouse.click(5, 5)) # (a browser asks only on a page that was used. A Locator's click waits until the page is drawn,
+    # which WebKit does not do while its fonts hang, if it has less than some 200 characters)
     async def stay(dialog):
       asked.append(dialog.type)
       await dialog.dismiss()
