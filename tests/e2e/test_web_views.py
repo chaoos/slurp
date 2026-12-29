@@ -1128,6 +1128,27 @@ def test_the_catalogue_when_the_facts_come(views, check, phone):
     check("at the contents", page.locator(".slurp-two-list:visible").count() == 1 and doc.count() == 0)
 
 
+@both_sizes
+def test_the_catalogue_over_a_slow_connection(views, check, phone):
+  """Opened at a rule the catalogue is there once its text is, which comes later while a style sheet of NiceGUI's is on its way (it
+  was at its top then)"""
+  page = views.page(phone)
+  held = []
+  page.route("**/*codehilite*", lambda route: held.append(route))
+  page.reload(wait_until="domcontentloaded")
+  page.locator(".slurp-subnav:visible").wait_for()
+  page.wait_for_function("window.did_handshake === undefined || window.did_handshake")
+  views.open("catalogue P09")
+  doc = page.locator(".slurp-two-doc:visible")
+  check("(the style sheet is on its way)", len(held) == 1, len(held))
+  for route in held:
+    route.continue_()
+  heading = doc.locator("h1, h2, h3, h4, h5").filter(has_text="P09").first
+  heading.wait_for()
+  page.wait_for_timeout(300)
+  check("at the rule", abs(heading.evaluate(BOX)[1] - doc.evaluate(BOX)[1]) < 12, (heading.evaluate(BOX), doc.evaluate(BOX)))
+
+
 def test_the_categories_on_a_phone(views, check):
   """What a tap in the tree changes is under it: in sight, so the tree is lower than a third of the screen"""
   page = views.page()

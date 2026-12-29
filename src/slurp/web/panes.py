@@ -52,10 +52,10 @@ class Panes:
     self.go(doc, f'd?.querySelectorAll("{HEADINGS}")[{i}]')
 
   def to_element(self, e, back=False):
-    """The document at a part of it (back: at the one of before, as it was drawn anew; not where one has scrolled since, or
-    has gone back to the list on a phone)"""
+    """The document at a part of it, once that has its text (the first Markdown of a page waits for a style sheet); back: at
+    the one of before, as it was drawn anew; not where one has scrolled since, or has gone back to the list on a phone"""
     if not back or self.shows == "doc":
-      self.go(e, "d", back)
+      self.go(e, "d?.firstElementChild && d", back)
 
   def go(self, e, place, back=False):
     from nicegui import ui
