@@ -543,6 +543,65 @@ def test_a_match_far_right_in_a_long_line(views, check, phone):
     check(f"the match at column {col} is in sight" + ("" if col > 20 else ", its line from the start"), got and got[:2] == [101 * k, True] and (col > 20 or got[2] == 0), got)
 
 
+@both_sizes
+def test_from_a_match_far_right_to_elsewhere(views, check, phone):
+  """…the lines there are in sight: they end before where the match stood, and only their numbers were seen, as if the file were empty"""
+  page = views.page(phone=phone)
+  name = f"from_{views.name}_{phone}.log"
+  views.write(name, "".join(f"line {k}\n" if k != 200 else "argument=value " * 40 + "needle\n" for k in range(1, 401)))
+  views.open(f"file {name}")
+  button = lambda name: page.get_by_role("button", name=name, exact=True).filter(visible=True)
+  field = page.get_by_placeholder("search", exact=True).filter(visible=True)
+  field.fill("needle")
+  text = page.locator(".slurp-pager:visible").element_handle()
+  SEEN = """(e) => { const b = e.getBoundingClientRect(), all = [...e.querySelectorAll('[data-r]')].filter((r) => { const x = r.getBoundingClientRect(); return x.top >= b.top - 1 && x.bottom <= b.bottom + 1 && r.querySelector('.t').textContent; });
+    return [all.length, all.filter((r) => r.querySelector('.t').getBoundingClientRect().right > r.querySelector('.n').getBoundingClientRect().right).length, e.scrollLeft]; }"""
+  def gone(what, there, panned=0):
+    button("Next").click()
+    page.wait_for_timeout(300)
+    far = text.evaluate(SEEN)[2]
+    if panned:
+      text.evaluate("(e, x) => { e.scrollLeft += x; }", panned)
+      page.wait_for_timeout(100)
+    what()
+    try:
+      page.wait_for_function(LINE_IN_SIGHT, arg=there, timeout=5000)
+    except Exception:
+      pass
+    page.wait_for_timeout(300)
+    got = text.evaluate(SEEN)
+    return far > 1000 and got[0] > 10 and got[1] == got[0], (far, *got)
+  def go_to():
+    page.get_by_placeholder("a line (12000)", exact=False).filter(visible=True).fill("300")
+    button("Go to").click()
+  for what, does, there, *panned in (("Top", button("Top").click, "line 1"), ("Bottom", button("Bottom").click, "line 400"), ("Go to", go_to, "line 300"),
+                                     ("Top, after a finger moved it a little sideways", button("Top").click, "line 1", -20),
+                                     ("scrolled on by hand", lambda: text.evaluate("e => e.scrollBy(0, 1500)"), "line 290"),
+                                     *([] if phone else [("read again", button("Reload").click, "line 1")])):
+    ok, got = gone(does, there, *panned)
+    check(f"{what}: the lines are in sight", ok, got)
+  button("Next").click()
+  page.wait_for_timeout(300)
+  far = text.evaluate("e => e.scrollLeft")
+  views.open(f"file {name}")
+  page.wait_for_timeout(700)
+  got = page.locator(".slurp-pager:visible").evaluate(SEEN)
+  check("opened again it is where it was", got[1] == 1 and got[2] == far, (far, *got))
+  text = page.locator(".slurp-pager:visible").element_handle()
+  button("Top").click()
+  page.wait_for_timeout(300)
+  button("Next").click()
+  page.wait_for_timeout(300)
+  far = text.evaluate("e => e.scrollLeft")
+  text.evaluate("e => e.scrollBy(0, 36)")
+  page.wait_for_timeout(300)
+  check("…not as long as its line is in sight", text.evaluate("e => e.scrollLeft") == far > 1000, (far, text.evaluate("e => e.scrollLeft")))
+  text.evaluate("e => { e.scrollLeft = 30; }")
+  button("Top").click()
+  page.wait_for_timeout(300)
+  check("…nor from where one has scrolled sideways since", text.evaluate("e => e.scrollLeft") == 30, text.evaluate("e => e.scrollLeft"))
+
+
 def test_a_match_after_emoji(views, check):
   """A browser counts an emoji as two letters, slurp as one: the letters before a match were marked, one for each of them"""
   page = views.page()

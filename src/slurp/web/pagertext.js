@@ -49,7 +49,8 @@ export default {
   methods: {
     // ---- the text (each piece as the server's copy changes, in the same order)
     load(text, first, gen, where) {
-      const box = this.$refs.box, across = box.scrollLeft;
+      const box = this.$refs.box, left = box.scrollLeft, elsewhere = where && where !== "keep";
+      const keep = !elsewhere || (!where.len && left !== this.across);
       this.lines = text.split("\n");
       this.first = first;
       this.base = first ?? 0;
@@ -59,7 +60,10 @@ export default {
       this.end = null; // (kept where it was: as it comes out, settle)
       this.measure(this.lines);
       this.show(where || "keep");
-      if (!where?.len) box.scrollLeft = across; // (sideways too: how wide its lines are is known once they are drawn)
+      if (keep) {
+        box.scrollLeft = left; // (sideways too: how wide its lines are is known once they are drawn)
+        this.straight(elsewhere);
+      }
     },
     append(text, gen, follow, anew) {
       // (follow: what was written to a followed file; the view at the end stays at the end. anew: the last line is written anew)
@@ -178,6 +182,7 @@ export default {
       }
       this.draw();
       if (this.led && this.mark?.len && !this.want && (asked || box.scrollLeft === this.across)) this.sideways();
+      else if (!this.want) this.straight(asked);
     },
     middle(row, high) {
       return Math.max(0, row - high / this.lineHeight / 2 + 0.5);
@@ -199,6 +204,21 @@ export default {
         else if (x < from || x + m.width > to) box.scrollLeft = start - Math.max(from, (to - m.width) / 2);
       }
       this.across = box.scrollLeft;
+    },
+    straight(elsewhere) {
+      // (back to where the lines start, once one leaves a match that was far right: they may all end before it, and nothing but
+      // their numbers be in sight. Not from where one has scrolled sideways, unless one goes elsewhere and nothing is there)
+      const box = this.$refs.box, x = box.scrollLeft;
+      if (!x) return;
+      const mark = Math.abs(x - Math.min(this.across, box.scrollWidth - box.clientWidth)) <= 1; // (it is where a match was: less far right, when the lines are shorter now)
+      if (elsewhere ? mark || this.blank() : mark && this.blank()) box.scrollLeft = this.across = 0;
+    },
+    blank() {
+      const box = this.$refs.box.getBoundingClientRect();
+      return ![...this.$refs.rows.children].some((e) => {
+        const r = e.getBoundingClientRect(), left = e.querySelector(".n")?.getBoundingClientRect().right ?? box.left;
+        return r.bottom > box.top && r.top < box.bottom && e.querySelector(".t").getBoundingClientRect().right > left;
+      });
     },
     look() {
       // where one has scrolled to. Not how the browser rounds, nor its own move: up to the end, when where one was is not there
@@ -296,6 +316,7 @@ export default {
         this.look();
         if (this.$refs.box.clientHeight === this.high) this.draw();
         else this.settle();
+        this.straight();
       });
     },
     // ---- a click on a word (not one that selects: a double click, a drag)
