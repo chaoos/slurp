@@ -54,6 +54,7 @@ export default {
     load(text, first, gen, where) {
       const box = this.$refs.box, left = box.scrollLeft, there = this.there(), elsewhere = where && where !== "keep";
       const keep = !elsewhere || (!where.len && (!there || this.own));
+      if (!elsewhere) this.top = this.from(this.high); // (where a match was held in sight: none is marked any more)
       this.lines = text.split("\n");
       this.first = first;
       this.base = first ?? 0;

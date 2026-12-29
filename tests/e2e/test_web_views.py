@@ -521,6 +521,29 @@ def test_a_match_stays_as_the_keyboard_comes(views, check):
   check("who has gone to the start since is there", first() == "line 1", first())
 
 
+def test_run_again_while_a_match_is_held_in_sight(views, check):
+  """Next brings a match to the middle, then a phone's keyboard comes, or the phone is turned: the match is held in sight. The command runs
+  again (Watch) and says the same: that line is in sight still. Those from before the keyboard were"""
+  page = views.page()
+  name = f"watched_{views.name}.txt"
+  views.write(name, "".join(f"line {k}{' needle' * (k == 160)}\n" for k in range(1, 401)))
+  views.open(f"output {name}")
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
+  for what, width, height in (("the keyboard is there", 390, 480), ("the phone is turned", 844, 390)):
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.get_by_role("button", name="Top", exact=True).filter(visible=True).click()
+    page.wait_for_timeout(300)
+    page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
+    page.wait_for_timeout(300)
+    page.set_viewport_size({"width": width, "height": height})
+    page.wait_for_timeout(400)
+    held = page.evaluate(LINE_IN_SIGHT, "line 160 needle")
+    page.get_by_role("button", name="Run again", exact=True).first.evaluate("e => e.click()") # (on a phone it is there for a screen reader)
+    page.wait_for_function("() => ![...document.querySelectorAll('.slurp-pager mark')].some((e) => e.offsetParent)") # (its text has come: nothing is marked in it)
+    page.wait_for_timeout(300)
+    check(f"{what}: the line is in sight still", held and page.evaluate(LINE_IN_SIGHT, "line 160 needle"), (held, page.locator(".slurp-pager:visible").inner_text()[:30]))
+
+
 # (the match shown: its row, whether it is in sight, and how far the text is scrolled sideways)
 MATCH = """() => { const e = [...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent), mark = e.querySelector('mark'); if (!mark) return null;
   const b = e.getBoundingClientRect(), m = mark.getBoundingClientRect(), row = mark.closest('[data-r]');
