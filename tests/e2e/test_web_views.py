@@ -909,6 +909,7 @@ def test_contents_on_a_phone(views, check):
   entry = lambda text: listed.get_by_text(text, exact=True)
   views.open("file notes.md")
   doc.get_by_text("Part 11").wait_for()
+  page.wait_for_function("() => document.documentElement.style.getPropertyValue('--slurp-fill-top')") # (the room it has is measured with the next frame)
   check("a Markdown file: its text, as wide as the screen, down to its end", fits(page) and listed.count() == 0 and doc.evaluate("e => e.clientWidth") > 360
         and 820 < doc.evaluate(BOX)[3] <= 844, doc.evaluate(BOX))
   # (how high each of its columns' names is, in lines, and how many words it has: Firefox may also break after a slash)
