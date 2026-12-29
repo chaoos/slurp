@@ -311,7 +311,6 @@ class Pager:
 
   def read_after(self):
     start, path, size = self.file_pos, self.path, self.file_size
-    partial = self.lines[-1] != "" # (the last line is not whole)
     def got(result):
       self.reading = False
       if result is None or start != self.file_pos:
@@ -327,8 +326,8 @@ class Pager:
       self.trim(keep="bottom")
       self.update_status()
     self.reading = True
-    self.work(lambda: files.read_part(path, start, min(size, start + files.CHUNK), size, align=not partial), got, "read-on",
-              "reading on")
+    # (from where the text shown ends, also within a line)
+    self.work(lambda: files.read_part(path, start, min(size, start + files.CHUNK), size, align=False), got, "read-on", "reading on")
     self.update_status()
 
   def append_text(self, data, follow=False):
@@ -421,7 +420,9 @@ class Pager:
     if not data:
       self.update_status()
       return
-    whole = self.lines[-1] == "" # (the text shown ends with a whole line)
+    if pos + len(data) < self.file_size: # (more than one read brings: up to a line's end, as each part that another one follows)
+      data = data[:data.rfind(b"\n") + 1] or data
+    whole = self.decoder.whole # (the text shown ends with a whole line)
     anew, part = self.append_text(data, follow=True), self.chunks[-1]
     if whole and part[1] - part[0] >= files.CHUNK: # (a new part: the parts before can go when it all gets too long)
       self.chunks.append([pos, pos + len(data), data.count(b"\n"), anew])

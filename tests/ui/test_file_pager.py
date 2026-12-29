@@ -3,10 +3,12 @@ g / G its start and end, : a line or a percentage, / searches the whole file; th
 import asyncio
 import shutil
 import threading
+from itertools import zip_longest
 
 import pytest
 
 import slurp.files
+from slurp.jobnodes import clean
 from slurp.ui.app import Slurp
 from slurp.ui.screens import files
 from slurp.ui.screens.files import FileScreen, open_path
@@ -264,6 +266,64 @@ def test_a_followed_log_written_in_blocks(check, home, monkeypatch):
             (f.chunks, least))
       ok = await until(pilot, lambda: a.scroll_y >= a.max_scroll_y - 1, 3) # (Textual scrolls with the next refresh)
       check("…its end in sight", ok and a.document.get_line(a.document.line_count - 2).startswith("line 001120"), (a.scroll_y, a.max_scroll_y))
+      await pilot.press("q")
+  asyncio.run(main())
+
+
+def test_a_read_that_ends_within_a_line(check, home, monkeypatch):
+  """A followed log is read up to where the program has written: within a line, now and then in the colour that it begins with. Nothing of
+  that line is seen yet, and it was taken for one that has not begun: a part of the file began there, and once one had gone up until that
+  part went, and down again, the line was lost and all after it had the number of the line before. So it was, without a colour, where the
+  first of more than one read ended"""
+  small(monkeypatch)
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      await until(pilot, lambda: app.main is not None and app.cluster.loader is None)
+      async def lines_after(name, begin, *steps):
+        """A log of 1500 lines is followed, and more is written to it (steps: up to where; until when; whether one has gone up a bit
+        before). Then one goes up until what was read first of it is the most that is shown, and down again -> what is not right then"""
+        line = lambda i: f"{begin} line {i:06d} " + "." * (85 - len(begin)) + "\n"
+        log = home / name
+        log.write_text("".join(line(i) for i in range(1, 1501)))
+        open_path(app, ["Jobs", "1"], str(log), follow=True)
+        await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.path == str(log) and app.screen.file_size is not None
+                    and app.screen.first_line is not None and not app.screen.reading and not app.screen.settling)
+        f = app.screen; a = f.area
+        async def go(row):
+          a.move_cursor((row, 0)); a.scroll_to(y=row, animate=False)
+          await pilot.pause()
+          await until(pilot, lambda: not f.reading and not f.settling)
+        text = "".join(line(i) for i in range(1501, 2001))
+        cut = None
+        for end, there, gone_up in steps:
+          await go(100 if gone_up else a.document.line_count - 1)
+          with open(log, "a") as out:
+            out.write(text[:end])
+          text = text[end:]
+          if not await until(pilot, lambda: there(f, log.stat().st_size)):
+            return "not read"
+          cut = cut or f.file_pos
+        for _ in range(20):
+          if f.head_only:
+            await go(a.document.line_count - 1)
+        for _ in range(20):
+          if f.file_pos > cut:
+            await go(5); await go(0)
+        for _ in range(20):
+          if f.head_only:
+            await go(a.document.line_count - 1)
+        right = clean(log.read_text()).split("\n")[f.first_line - 1:]
+        got = [(f.first_line + row, shown[:20]) for row, (shown, text) in enumerate(zip_longest(a.document.lines, right, fillvalue="")) if shown != text]
+        await pilot.press("escape")
+        await until(pilot, lambda: app.screen is not f)
+        return got
+      all_of_it = lambda f, size: f.file_pos == size
+      wrong = await lines_after("colours.out", "\x1b[32mINFO\x1b[0m", (103, all_of_it, False), (None, all_of_it, False))
+      check("cut in a line's first colour: each line is there, with its number", not wrong, wrong[:3])
+      monkeypatch.setattr(files, "TAIL_BYTES", 5030)
+      wrong = await lines_after("plain.out", "INFO", (None, lambda f, size: f.head_only, True))
+      check("the first of more than one read, cut in a line: the same", not wrong, wrong[:3])
       await pilot.press("q")
   asyncio.run(main())
 

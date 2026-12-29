@@ -979,7 +979,6 @@ class FileScreen(SplitScreen):
 
   def read_after(self):
     start, path, size = self.file_pos, self.path, self.file_size
-    partial = self.area.document.get_line(self.area.document.line_count - 1) != "" # (the last line is not whole)
     def got(result):
       try:
         shown(result)
@@ -997,8 +996,8 @@ class FileScreen(SplitScreen):
       self.chunks.append([start, end, data.count(b"\n"), anew])
       self.trim(keep="bottom")
     self.reading = True
-    in_background(self, lambda: read_part(path, start, min(size, start + CHUNK), size, align=not partial), got,
-                  group="read-on")
+    # (from where the text shown ends, also within a line)
+    in_background(self, lambda: read_part(path, start, min(size, start + CHUNK), size, align=False), got, group="read-on")
     self.update_status()
 
   def append_text(self, data):
@@ -1071,7 +1070,9 @@ class FileScreen(SplitScreen):
     if size > pos + TAIL_BYTES and not self.reading and (at_end or area.cursor_location[0] >= area.document.line_count - 1):
       self.jump("end") # (more than one read brings: its end at once, as it opens; not while one is on the way elsewhere)
       return
-    whole = area.document.get_line(area.document.line_count - 1) == "" # (the text shown ends with a whole line)
+    if pos + len(data) < self.file_size: # (more than one read brings: up to a line's end, as each part that another one follows)
+      data = data[:data.rfind(b"\n") + 1] or data
+    whole = self.decoder.whole # (the text shown ends with a whole line)
     anew, last = self.append_text(data), self.chunks[-1]
     if whole and last[1] - last[0] >= CHUNK: # (a new part: the parts before can go when it all gets too long)
       self.chunks.append([pos, pos + len(data), data.count(b"\n"), anew])

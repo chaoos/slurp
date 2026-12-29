@@ -217,8 +217,10 @@ class Decoder:
 
   def __init__(self):
     self.utf8, self.rest = codecs.getincrementaldecoder("utf-8")(errors="replace"), ""
+    self.whole = True # (it ends with a whole line: the text looks so too when a line has begun with half a colour, or a character)
 
   def decode(self, data):
+    self.whole = data.endswith(b"\n") if data else self.whole
     text = self.rest + self.utf8.decode(data)
     found = UNFINISHED.search(text, max(0, len(text) - 500)) # (no such sequence is longer)
     whole = text[:found.start()] if found else text

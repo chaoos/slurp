@@ -6,6 +6,7 @@ a path in it."""
 import asyncio
 import os
 import threading
+from itertools import zip_longest
 
 import pytest
 
@@ -13,6 +14,7 @@ from nicekit import back, disconnect, emit, of_page
 
 pytest.importorskip("nicegui")
 
+from slurp.jobnodes import clean  # noqa: E402
 from slurp.state import ClusterState  # noqa: E402
 
 N = 3000 # lines of the log: "line 000001 ……" (100 bytes each); parts of 200 lines, a window of 4 parts
@@ -542,6 +544,57 @@ def test_a_followed_log_written_in_blocks(check, core, small, tmp_path):
       n += 100
     check("…the long part goes once enough follows it", ok and p.file_pos - p.start_pos < files.WINDOW and p.start_pos > 0
           and numbers(p, len(p.lines) - 2) == (n, n), (p.chunks, numbers(p, len(p.lines) - 2)))
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
+def test_a_read_that_ends_within_a_line(check, core, small, tmp_path, monkeypatch):
+  """A followed log is read up to where the program has written: within a line, now and then in the colour that it begins with. Nothing of
+  that line is seen yet, and it was taken for one that has not begun: a part of the file began there, and once one had gone up until that
+  part went, and down again, the line was lost and all after it had the number of the line before. So it was, without a colour, where the
+  first of more than one read ended"""
+  from slurp.web import pager
+  local_tab(core)
+  async def scenario(user, server):
+    async def lines_after(name, begin, *steps):
+      """A log of 1500 lines is followed, and more is written to it (steps: up to where; until when; whether one has gone up a bit before).
+      Then one goes up until what was read first of it is the most that is shown, and down again -> what is not right then"""
+      line = lambda i: f"{begin} line {i:06d} " + "." * (85 - len(begin)) + "\n"
+      log = tmp_path / name
+      log.write_text("".join(line(i) for i in range(1, 1501)))
+      panel, p = await opened(user, str(log), follow=True, at_end=True)
+      await until(lambda: p.file_size is not None and p.first_line is not None and not p.reading)
+      async def up(done):
+        while not done():
+          before = p.start_pos
+          view(p, 0, 30, at_top=True)
+          await until(lambda: p.start_pos < before and not p.reading)
+      async def down():
+        while p.head_only:
+          before = p.file_pos
+          view(p, len(p.lines) - 30, len(p.lines) - 1, at_end=True)
+          await until(lambda: p.file_pos > before and not p.reading)
+      text = "".join(line(i) for i in range(1501, 2001))
+      cut = None
+      for end, there, gone_up in steps:
+        view(p, 10 if gone_up else len(p.lines) - 30, 40 if gone_up else len(p.lines) - 1, at_end=not gone_up)
+        with open(log, "a") as out:
+          out.write(text[:end])
+        text = text[end:]
+        if not await until(lambda: there(p, log.stat().st_size)):
+          return "not read"
+        cut = cut or p.file_pos
+      await down()
+      await up(lambda: p.file_pos <= cut)
+      await down()
+      right = clean(log.read_text()).split("\n")[p.first_line - 1:]
+      return [(p.first_line + row, shown[:20]) for row, (shown, text) in enumerate(zip_longest(p.lines, right, fillvalue="")) if shown != text]
+    all_of_it = lambda p, size: p.file_pos == size
+    wrong = await lines_after("colours.out", "\x1b[32mINFO\x1b[0m", (103, all_of_it, False), (None, all_of_it, False))
+    check("cut in a line's first colour: each line is there, with its number", not wrong, wrong[:3])
+    monkeypatch.setattr(pager, "TAIL_BYTES", 5030)
+    wrong = await lines_after("plain.out", "INFO", (None, lambda p, size: p.head_only, True))
+    check("the first of more than one read, cut in a line: the same", not wrong, wrong[:3])
   from test_pages import simulate
   simulate(core, scenario)
 

@@ -47,6 +47,11 @@ def test_a_file_read_bit_by_bit(check):
   got = [decoder.decode(part) for part in (b"\x1b[32mINFO\x1b[", b"0m 1\nERROR \x1b", b"[31mred\r\x1b[0m", b"\r\n\x1b]0;tit", b"le\x07end")]
   check("a colour that is split comes whole, also after a \\r", [clean(text) for text in got] == ["INFO", " 1\nERROR ", "red", "\n", "end"]
         and not any(files.rewrites(text) for text in got), got)
+  decoder, got = files.Decoder(), []
+  for part in (b"one\n", b"\x1b[3", b"2mtwo\n", b"\xe6\xbc", b"", b"\xa2\n"):
+    got.append((decoder.decode(part), decoder.whole))
+  check("whether what was read ends with a line's end: not within the colour, or the character, that a line begins with", [whole for _, whole in got]
+        == [True, False, True, False, False, True] and [text for text, _ in got] == ["one\n", "", "\x1b[32mtwo\n", "", "", "漢\n"], got)
 
 
 def test_in_pieces_as_a_whole(check):
