@@ -1366,9 +1366,85 @@ def test_the_catalogue_over_a_slow_connection(views, check, phone):
   for route in held:
     route.continue_()
   heading = doc.locator("h1, h2, h3, h4, h5").filter(has_text="P09").first
-  heading.wait_for()
+  def at_the_rule():
+    heading.wait_for()
+    page.wait_for_timeout(500)
+    return abs(heading.evaluate(BOX)[1] - doc.evaluate(BOX)[1]) < 12, heading.evaluate(BOX), doc.evaluate(BOX)
+  ok, *got = at_the_rule()
+  check("at the rule", ok, got)
+
+
+@both_sizes
+def test_the_catalogue_drawn_anew_over_a_slow_connection(views, check, phone):
+  """…and drawn anew once the cluster has said what it has, while that style sheet is still on its way: the text goes for a moment, and
+  the catalogue was at its top from then on (that is not where one has scrolled)"""
+  page = views.page(phone)
+  held = []
+  page.route("**/*codehilite*", lambda route: held.append(route))
+  page.reload(wait_until="domcontentloaded")
+  page.locator(".slurp-subnav:visible").wait_for()
+  page.wait_for_function("window.did_handshake === undefined || window.did_handshake")
+  doc = page.locator(".slurp-two-doc:visible")
+  heading = doc.locator("h1, h2, h3, h4, h5").filter(has_text="P09").first
+  there = lambda: abs(heading.evaluate(BOX)[1] - doc.evaluate(BOX)[1]) < 12
+  views.open("held")
+  try:
+    views.open("catalogue P09")
+    views.tab("Jobs") # (a change of the page draws the text without the style sheet)
+    views.tab("Rule catalogue")
+    heading.wait_for()
+    page.wait_for_timeout(500)
+    check("(at the rule, the style sheet is on its way)", len(held) == 1 and there(), (len(held), heading.evaluate(BOX), doc.evaluate(BOX)))
+  finally:
+    views.open("held no")
+  page.wait_for_function("() => ![...document.querySelectorAll('.slurp-two-doc')].some((e) => e.textContent.includes('P09'))")
   page.wait_for_timeout(300)
-  check("at the rule", abs(heading.evaluate(BOX)[1] - doc.evaluate(BOX)[1]) < 12, (heading.evaluate(BOX), doc.evaluate(BOX)))
+  for route in held:
+    route.continue_()
+  heading.wait_for()
+  page.wait_for_timeout(500)
+  check("drawn anew, at the rule", "Not active on" in doc.inner_text() and there(), (heading.evaluate(BOX), doc.evaluate(BOX)))
+
+
+@both_sizes
+def test_a_place_as_what_is_over_it_gets_lower(views, check, phone):
+  """The style sheet comes after the text: what is over the rule gets lower, and the rule was out of sight then, in Firefox each time, in
+  Safari now and then. The same as a phone is turned. Who has scrolled stays where one is"""
+  page = views.page(phone)
+  held = []
+  page.route("**/*codehilite*", lambda route: held.append(route))
+  page.reload(wait_until="domcontentloaded")
+  page.locator(".slurp-subnav:visible").wait_for()
+  page.wait_for_function("window.did_handshake === undefined || window.did_handshake")
+  doc = page.locator(".slurp-two-doc:visible")
+  heading = doc.locator("h1, h2, h3, h4, h5").filter(has_text="P09").first
+  off = lambda: heading.evaluate(BOX)[1] - doc.evaluate(BOX)[1]
+  high = lambda: doc.evaluate("(e) => e.scrollHeight")
+  views.open("held")
+  try:
+    views.open("catalogue P09")
+    views.tab("Jobs") # (a change of the page draws the text without the style sheet)
+    views.tab("Rule catalogue")
+    heading.wait_for()
+    page.wait_for_timeout(500)
+    before = high()
+    check("(at the rule, the style sheet is on its way)", len(held) == 1 and abs(off()) < 12, (len(held), off()))
+    held.pop().continue_()
+    page.wait_for_timeout(700)
+    after = high()
+    check("the style sheet is there: at the rule", after < before - 100 and abs(off()) < 12, (before, after, off()))
+    size = page.viewport_size
+    page.set_viewport_size({"width": size["width"] - 60, "height": size["height"]})
+    page.wait_for_timeout(500)
+    check("…in a narrower window its heading is in sight, at the top or a line under it", high() > after and -12 < off() < 60, (after, high(), off()))
+    doc.evaluate("(e) => { e.scrollTop += 900; }")
+    page.wait_for_timeout(300)
+    at = off()
+    page.set_viewport_size(size)
+    page.wait_for_timeout(500)
+    check("…not once one has scrolled", at < -500 and off() < -500, (at, off()))
+  finally:
+    views.open("held no")
 
 
 def test_the_categories_on_a_phone(views, check):
