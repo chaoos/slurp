@@ -608,16 +608,17 @@ def test_a_scrolled_list_changes_between_two_frames(tables, check):
       page.evaluate("() => { const m = document.querySelector('.q-table__middle'); m.scrollTop = m.scrollHeight; }")
       page.wait_for_timeout(600)
     return page.evaluate(ONE) | {"last": page.evaluate("() => [...document.querySelectorAll('.q-virtual-scroll__content > tr')].pop().textContent.trim()")}
-  for was, then in ((60, (62, 61)), (300, (306, 303)), (100, (30, 35))):
+  # (more than a second without a frame, as in the background; or two changes shortly after each other before one)
+  for was, then, wait in ((60, (62, 61), 700), (300, (306, 303), 700), (100, (30, 35), 700), (60, (62, 61), 100), (300, (306, 303), 100)):
     change(rows=was, wait=800)
     before = at_its_end()
     page.evaluate("held()")
     for rows in then:
-      change(rows=rows, wait=700) # (more than a second without a frame, as in the background)
+      change(rows=rows, wait=wait)
     page.evaluate("seen()")
     page.wait_for_timeout(800)
     back, after = page.evaluate(ONE), at_its_end()
-    check(f"{was} rows, scrolled to the last, then {' and '.join(map(str, then))} while the page is in the background: the place is about the same, not the top",
+    check(f"{was} rows, scrolled to the last, then {' and '.join(map(str, then))} within {2 * wait} ms while the page has no frames: the place is about the same, not the top",
           back["at"] > 0.6 * (then[-1] * 28 - 280), back)
     check("…and the last one can be scrolled to", before["last"] == f"row {was - 1}" and after["last"] == f"row {then[-1] - 1}", (before, after))
 
@@ -643,3 +644,11 @@ def test_a_list_that_is_scrolled_is_not_measured(tables, check):
   page.wait_for_timeout(1500)
   measured, end = page.evaluate("measured"), page.evaluate(ONE)
   check("…and while one scrolls it is not measured: it goes on from where it is", measured == 0 and end["at"] > before + 1000 and end["drawn"] > 20, (measured, before, end))
+  # (measured again it would move, where the browser does not hold what is in sight, as Safari: at each return to a list that has changed)
+  page.evaluate("() => { left = 1; held(); }")
+  for rows in (300, 299):
+    change(rows=rows, wait=700)
+  page.evaluate("seen()")
+  page.wait_for_timeout(800)
+  check("…nor when its rows changed while the page was in the background, as none is lost there: it is where it was", page.evaluate("measured") == 0
+        and page.evaluate(ONE)["at"] == end["at"], (page.evaluate("measured"), end, page.evaluate(ONE)))

@@ -419,12 +419,14 @@ TERMINAL_JS = """<script>
 # the background gets no frames, a slow one late ones): of a list that lost a row and got one the last was missing when one
 # looked, one that was emptied and filled again had none, until a row came or went or it was scrolled. So after each change
 # of their number, and each measuring: where rows are missing that are to be in sight, it is measured again (not while it is
-# scrolled: there they come). After a second without a frame it always is: of a list that is scrolled Quasar has measured
-# the rows of one change as the other's by then, which shows only later: it goes to its top, and its last rows are out of reach)
+# scrolled: there they come). A list whose last row is drawn always is, after a tenth of a second without a frame: Quasar has
+# measured the rows of one change as the other's by then, and past the last one it loses count, which shows only later: the
+# list goes to its top, and its last rows are out of reach. Elsewhere nothing is lost, and measured again it would move by up
+# to a row in a browser that does not hold what is in sight (Safari))
 VIRTUAL_JS = """<script>
 (() => {
   const narrow = window.matchMedia("NARROW");
-  const watched = new Set(), sizes = new WeakMap(), checks = new WeakMap(), waits = new WeakSet();
+  const watched = new Set(), sizes = new WeakMap(), checks = new WeakMap(), waits = new WeakSet(), ends = new WeakSet();
   const table = (el) => { const m = /^ng-(\\d+)$/.exec(el.id), c = m && getElement(Number(m[1])); return c && c.$refs && c.$refs.qRef; };
   const place = (el) => el.querySelector(".q-table__middle").scrollTop;
   const again = (el, tries = 4) => {
@@ -440,14 +442,16 @@ VIRTUAL_JS = """<script>
       if (checks.get(el) === mine && tries && el.isConnected && lacks(el)) (place(el) === at ? again : check)(el, tries - 1);
     }), 200);
   };
+  const atEnd = (el) => !(parseFloat([...el.querySelectorAll(".q-virtual-scroll__padding td")].pop()?.style.height) >= 1); // (no space for rows after those drawn)
   const changed = (el) => { // (the number of its rows)
     check(el);
+    if (atEnd(el)) ends.add(el);
     if (waits.has(el)) return;
     waits.add(el);
     const since = Date.now();
     requestAnimationFrame(() => setTimeout(() => { // (after all that waited for this frame, before Quasar looks again)
       waits.delete(el);
-      if (Date.now() - since > 1000 && el.isConnected && el.clientHeight) again(el);
+      if ((ends.delete(el) || atEnd(el)) && Date.now() - since > 100 && el.isConnected && el.clientHeight) again(el);
     }, 0));
   };
   const lacks = (el) => { // (rows that are to be in sight: the space of rows not drawn is, or not even that is there)
