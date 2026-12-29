@@ -407,6 +407,19 @@ def test_a_window_made_narrow_and_wide(tables, check):
         not tables.errors and min(tables.settled()["heights"]) > 50, tables.errors)
 
 
+def test_a_window_that_gets_higher(tables, check):
+  page = tables.page(phone=False)
+  for to in (0, 30000):
+    page.set_viewport_size({"width": 1280, "height": 420})
+    before = tables.scroll_new(to)
+    page.set_viewport_size({"width": 1280, "height": 1000})
+    page.wait_for_timeout(1000)
+    after = tables.settled()
+    check(f"a window that gets higher, its list at {to}: rows as far as it reaches, the first one is the same", not before["empty"] and not after["empty"]
+          and after["seen"][0] == before["seen"][0] and len(after["seen"]) > 2 * len(before["seen"]),
+          (before["seen"][:1], len(before["seen"]), after["seen"][:1], len(after["seen"]), after["at"], after["empty"]))
+
+
 def test_what_comes_later_moves_nothing(tables, check):
   """The scripts of the rows in sight are asked for when one scrolls to them, and their findings come later"""
   get = lambda what: urllib.request.urlopen(tables.url + what, timeout=5).read()

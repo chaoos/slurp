@@ -461,6 +461,7 @@ VIRTUAL_JS = """<script>
       const el = e.target, h = el.clientHeight, w = el.clientWidth, before = sizes.get(el) || [0, w];
       sizes.set(el, [h, h ? w : before[1]]);
       if (h > 0 && (before[0] === 0 || narrow.matches && w !== before[1])) again(el);
+      else if (h > before[0]) check(el); // (a window that got higher: Quasar looks only when it is scrolled)
     }
   });
   narrow.addEventListener("change", () => {

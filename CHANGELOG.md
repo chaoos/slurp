@@ -69,6 +69,7 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
     - A list has all its rows also when they changed while the page was in the background (a locked phone, another tab in
       front), or came just as the list was opened. Now and then its last rows were missing, or all of them, until a row came
       or went, or you scrolled; and one that was scrolled went back to its top, its last rows out of reach.
+    - A list fills its window also when that gets much higher (it had an empty part until you scrolled).
 - **Web links**:
     - Two of them at the machine's name in the tailnet (two HTTPS ports, or one over HTTPS and one plain) no longer get in
       each other's way in one browser.
