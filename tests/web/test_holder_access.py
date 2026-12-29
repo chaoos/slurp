@@ -3,7 +3,9 @@ this process (without an app: its web view only) before the real web UI (NiceGUI
 browser as plain requests: the page with the link's token every time, the ticket of each browser for the rest, the
 socket only from the page's own address, a web link's own token that opens nothing once the link ended."""
 import asyncio
+import atexit
 import os
+import shutil
 import tempfile
 
 import pytest
@@ -11,6 +13,13 @@ import pytest
 from nicekit import browser, client_id, connected, open_socket, with_front, raw_get
 
 pytest.importorskip("nicegui")
+
+
+def short_folder(prefix):
+  """A new folder with a short path (a socket's has room for 107 bytes), gone at the end"""
+  folder = tempfile.mkdtemp(prefix=prefix)
+  atexit.register(shutil.rmtree, folder, ignore_errors=True)
+  return folder
 
 
 def test_the_page_needs_the_token_every_time(check):
@@ -322,7 +331,7 @@ def test_the_apps_web_commands(check):
   started is its own: stopped by it (or when it goes), not by a slurp started in a slurp shell"""
   from slurp.links import holder
   async def run():
-    folder = tempfile.mkdtemp(prefix="slurp-holder-")
+    folder = short_folder("slurp-holder-")
     path = os.path.join(folder, "h.sock")
     h = holder.Holder(path, [])
     server = await asyncio.start_unix_server(h.serve_socket, path=path)
@@ -436,8 +445,7 @@ def test_what_comes_back_from_the_web_ui(check):
   """What the web UI answers: cached nowhere but its own code (privately), no cookie of its, no CORS headers"""
   async def scenario(front):
     token = (await front.command("web_link", link="L1"))["token"]
-    import tempfile
-    folder = tempfile.mkdtemp(prefix="slurp-test-file-")
+    folder = short_folder("slurp-test-file-")
     path = f"{folder}/data.txt"
     open(path, "w").write("a browser's file")
     async def add():
@@ -473,7 +481,7 @@ def test_an_upload_is_passed_on_as_it_came(check):
     app.router.add_route("*", "/{tail:.*}", takes)
     runner = web.AppRunner(app, auto_decompress=False)
     await runner.setup()
-    folder = tempfile.mkdtemp(prefix="slurp-test-")
+    folder = short_folder("slurp-test-")
     await web.UnixSite(runner, f"{folder}/n.sock").start()
     check("(a stand-in for the web UI)", await front.command("web_app", socket=f"{folder}/n.sock", version="4.1.0") == {"ok": True})
     async with browser() as s:
@@ -965,10 +973,8 @@ def test_nothing_a_stranger_sends_is_in_the_log(check, caplog):
 def test_the_web_uis_socket_must_stay_private(check):
   async def scenario(front):
     import os
-    import shutil
     import socket
-    import tempfile
-    open_dir = tempfile.mkdtemp(prefix="slurp-open-")
+    open_dir = short_folder("slurp-open-")
     os.chmod(open_dir, 0o755)
     other = socket.socket(socket.AF_UNIX)
     other.bind(f"{open_dir}/n.sock")

@@ -13,9 +13,11 @@ SLURP_PHONE=1: every browser is a phone's (its size, its touch screen, its user 
 middle of the element, as a finger does it. context(phone=True): one such browser in an ordinary run (its clicks are the
 mouse's: tap() there)."""
 import asyncio
+import atexit
 import os
 import re
 import shlex
+import shutil
 import tempfile
 import threading
 
@@ -135,6 +137,7 @@ class HolderThread:
   """A session holder on a thread of its own, its socket in a short directory of its own"""
   def __init__(self):
     self.folder = tempfile.mkdtemp(prefix="slurp-h-")
+    atexit.register(shutil.rmtree, self.folder, ignore_errors=True)
     self.path = os.path.join(self.folder, "h.sock")
     self.loop = self.holder = self.server = None
 
@@ -348,7 +351,9 @@ class TlsEdge:
   async def start(self):
     import ssl
     context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
-    context.load_cert_chain(*self.certificate())
+    files = self.certificate()
+    context.load_cert_chain(*files)
+    shutil.rmtree(os.path.dirname(files[0]))
     self.server = await asyncio.start_server(self.relay, "127.0.0.1", 0, ssl=context)
     self.port = self.server.sockets[0].getsockname()[1]
     return self.port
