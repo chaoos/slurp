@@ -88,6 +88,7 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
       longer before it had loaded (it was at its top).
     - The catalogue that was opened at a rule stays where you are when the cluster has said what it has (some seconds later
       it went back to that rule, from where you had scrolled or from another rule you had chosen).
+    - **Reload** of an HDF5 file stays in that file when a link to another one is chosen in it (it opened the other one again).
 - **Web links**:
     - Two of them at the machine's name in the tailnet (two HTTPS ports, or one over HTTPS and one plain) no longer get in
       each other's way in one browser.

@@ -895,7 +895,8 @@ def test_contents_on_a_phone(views, check):
 
 def test_a_file_opened_at_an_item(views, check):
   """A link of an HDF5 file to an item far down another one, on a phone: the item is shown, and Contents shows the tree
-  where it is (it came while the item was in its place), also after the file was pulled down"""
+  where it is (it came while the item was in its place), also after the file was pulled down. The tree that is pulled down
+  stays, and so does the file with the link"""
   h5py = pytest.importorskip("h5py")
   there = lambda name: os.path.join(views.folder, "results_of_the_long_run", f"{name}_{views.name}.h5")
   with h5py.File(there("many"), "w") as f:
@@ -918,13 +919,23 @@ def test_a_file_opened_at_an_item(views, check):
   check("Contents: the tree, at the item", in_sight(), (item("set80").evaluate(BOX), listed.evaluate(BOX)))
   item("set80").click()
   doc.get_by_text("/set80", exact=False).first.wait_for()
-  page.evaluate("for (const e of document.querySelectorAll('.q-tree')) e.slurpOld = true")
-  page.get_by_role("button", name="Reload", exact=True).filter(visible=True).dispatch_event("click") # (what a pull does: web/pull.py)
-  page.wait_for_function("() => [...document.querySelectorAll('.q-tree')].some((e) => !e.slurpOld)")
+  def pulled():
+    page.evaluate("for (const e of document.querySelectorAll('.q-tree')) e.slurpOld = true")
+    page.get_by_role("button", name="Reload", exact=True).filter(visible=True).dispatch_event("click") # (what a pull does: web/pull.py)
+    page.wait_for_function("() => [...document.querySelectorAll('.q-tree')].some((e) => !e.slurpOld)")
+  pulled()
   contents.click()
   item("set80").wait_for()
   page.wait_for_timeout(200)
   check("…after the file was opened again too", in_sight(), (item("set80").evaluate(BOX), listed.evaluate(BOX)))
+  pulled()
+  page.wait_for_timeout(500)
+  check("the tree pulled down: it stays, at the item", listed.count() == 1 and doc.count() == 0 and in_sight(), (listed.count(), doc.count()))
+  views.tab(f"links_{views.name}.h5")
+  doc.get_by_text("/far", exact=False).first.wait_for()
+  pulled()
+  page.wait_for_timeout(500)
+  check("the file with the link pulled down: still that one", doc.get_by_text("/far", exact=False).count() > 0, doc.inner_text()[:80])
 
 
 @both_sizes

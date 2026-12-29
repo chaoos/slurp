@@ -268,8 +268,9 @@ class H5View:
       self.tree.on("expanded", self.expanded_changed)
     if status:
       self.set_status(status)
+    tree = self.current is not None and self.panes.shows == "list" # (reloaded where a phone shows the tree: it still does)
     self.current = None
-    await self.show(self.items[key])
+    await self.show(self.items[key], pane=not tree)
 
   async def load(self, e):
     """A group expanded the first time: its members listed and sent (only its)"""
@@ -304,6 +305,8 @@ class H5View:
     if item is self.current and item["kind"] != "external": # (on a phone: from the tree back to it)
       return self.show_pane(item)
     await self.show(item)
+    if item["kind"] == "external": # (only by a click, as the terminal's Enter: a reload leads nowhere else)
+      await self.follow_link(item)
 
   # ---- the item chosen
   def show_pane(self, item):
@@ -314,16 +317,16 @@ class H5View:
     self.doc.visible = False
     self.show_table(None)
 
-  async def show(self, item):
+  async def show(self, item, pane=True):
     self.current, self.row0, self.col0, self.page = item, 0, 0, None
     self.seq += 1
     seq, kind, path = self.seq, item["kind"], item["path"]
-    self.show_pane(item)
+    if pane:
+      self.show_pane(item)
     if kind == "error":
       return self.message([(f"{path}\n{item['error']}", "red")])
     if kind == "external":
-      self.message(HV.external_parts(item, link_target(self.path, item["file"]), web=True))
-      return await self.follow_link(item)
+      return self.message(HV.external_parts(item, link_target(self.path, item["file"]), web=True))
     show_parts(self.info, [(f"{path}\nreading …", "dim")])
     if kind == "dataset":
       self.selection.value = self.selections.get(path, "")
