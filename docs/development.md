@@ -141,7 +141,7 @@ changes to the web UI, by hand, on an iPhone (Safari) and on an Android phone (C
 1. A tap into a field does not zoom the page. A dialog's buttons stay above the keyboard, and the field above the
    buttons, also with the phone held sideways. Nothing at the bottom edge lies under the iPhone's home indicator (the
    line at the bottom of its screen), nor in the window that an icon on the home screen opens.
-2. A tap on a tab's name never closes the tab; its ✕ does.
+2. A tap on a tab's name never closes the tab; its ✕ does. Several subtabs are closed by taps at one place.
 3. Names, commands and paths stay as typed: no capital at the start, `--` and quotes are not changed.
 4. A shell: the key bar does not close the keyboard; Ctrl, then a letter; `ls` and Tab with no space before it;
    backspace after Enter, after ^C and after a key of the bar, also held; vim (Esc, arrows, `:q`); `less` and the
@@ -159,7 +159,8 @@ changes to the web UI, by hand, on an iPhone (Safari) and on an Android phone (C
    the same page each time, with its subtabs and its shell. Lock it for ten minutes: slurp loads anew by itself, still
    signed in.
 8. Scroll the job list fast, in both directions; open one of a job's files and go back by the subtabs (the phone's own back
-   leaves slurp). Read a long file upwards; select some of its text, scroll, copy it. Download a file.
+   leaves slurp). Read a long file upwards; select some of its text, scroll, copy it. Follow a log and turn the phone: its
+   last line stays in sight. Download a file.
 9. Pull a view down: the job list, a log at its top and at the buttons over it, a script at its buttons while you edit it,
    Health. The arrow comes out under the header, for Health from the upper edge of its window, and the view loads again;
    the page itself does not (its other subtabs are still there), neither in the browser nor in the window of an icon on
