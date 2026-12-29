@@ -409,6 +409,9 @@ class Pager:
         self.show_part("end", *last, first=self.first_line + sum(c[2] for c in self.chunks) + between if known
                        else 0 if self.scheduler.running("count-lines") else None)
       return
+    if len(data) >= TAIL_BYTES and size > pos + len(data) and self.at_end and not self.reading:
+      self.jump("end") # (one went to its end while this was read, and more than one read brings came: the end, as it opens)
+      return
     self.file_size = size if size < pos or len(data) >= TAIL_BYTES else pos + len(data) # (less than its size said: that is its end)
     if size < pos: # (truncated or replaced)
       self.load()

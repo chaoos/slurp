@@ -342,6 +342,33 @@ def test_follow_after_much_was_written(check, core, tmp_path):
   simulate(core, scenario)
 
 
+def test_to_the_end_while_it_is_read(check, core, tmp_path, monkeypatch):
+  """One reads further up in a followed log, more than one read brings is written to it, and one presses Bottom while that is read: its end
+  is in sight, and what comes. The view stood where the first read ended, and nothing more came, as long as one did not scroll"""
+  from slurp.web import pager
+  log = tmp_path / "loud.out"
+  a_log(log, n=2000)
+  local_tab(core)
+  fs_read, asked, answers = pager.remote.fs_read, [], threading.Event()
+  monkeypatch.setattr(pager.remote, "fs_read", lambda *a: (asked.append(a), answers.wait(5), fs_read(*a))[2])
+  async def scenario(user, server):
+    panel, p = await opened(user, str(log), follow=True, at_end=True)
+    await until(lambda: p.file_size is not None and not p.reading)
+    view(p, 100, 130)
+    with open(log, "a") as out:
+      out.write("".join(f"line {i:06d} " + "x" * 7 + "." * 80 + "\n" for i in range(2001, 27001))) # (2.5 MB)
+    ok = await until(lambda: asked)
+    p.bottom()
+    answers.set()
+    ok = ok and await until(lambda: p.file_pos == log.stat().st_size and p.first_line is not None and not p.reading)
+    check("its end is in sight, numbered", ok and p.where == "end" and numbers(p, len(p.lines) - 2) == (27000, 27000), (p.chunks, p.where, p.lines[-2][:12]))
+    with open(log, "a") as out:
+      out.write("one line more\n")
+    check("…and what comes", await until(lambda: p.lines[-2] == "one line more"), p.lines[-2][:12])
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_a_progress_bar_in_a_followed_log(check, core, tmp_path):
   """A program writes its line anew (\\r): one line, as in a terminal and as in the file read again. Each second's was put after the
   one before, a line that got longer and longer"""
