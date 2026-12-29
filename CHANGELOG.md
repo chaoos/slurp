@@ -97,6 +97,7 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
       it went back to that rule, from where you had scrolled or from another rule you had chosen).
     - The catalogue is at the rule it was opened at also over a slow connection (the first time it was at its top).
     - **Reload** of an HDF5 file stays in that file when a link to another one is chosen in it (it opened the other one again).
+    - An item of an HDF5 file that you choose while the file is loaded again is shown (the one before came back).
 - **Web links**:
     - Two of them at the machine's name in the tailnet (two HTTPS ports, or one over HTTPS and one plain) no longer get in
       each other's way in one browser.

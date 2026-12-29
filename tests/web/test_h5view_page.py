@@ -266,6 +266,20 @@ def test_reload(check, core, monkeypatch, tmp_path, caplog):
           ids(results["children"]) == ["/results/big", "/results/new", "/results/table"] and h5v.tree.props["expanded"] == ["/", "/results"]
           and h5v.tree.props["selected"] == "/results/big" and calls(core, "h5_show")[-1] == (7, "/results/big", "dataset", "", 0, 0)
           and h5v.table.rows[0]["_row"] == "0", (ids(results.get("children", [])), h5v.tree.props["expanded"]))
+    real, read, old = core.h5_reload, asyncio.Event(), h5v.tree
+    async def slow(*asked):
+      answer = await real(*asked)
+      await read.wait()
+      return answer
+    monkeypatch.setattr(core, "h5_reload", slow)
+    emit(button(h5v.box, "Reload"), "click", {})
+    await until(core, lambda: len(calls(core, "h5_reload")) == 2, 3)
+    emit(h5v.tree, "pick", {"key": "/results/table"})
+    await asyncio.sleep(0.05)
+    read.set()
+    await until(core, lambda: h5v.tree is not old and "reading …" not in info(h5v) and "reading …" not in page_line(h5v), 3)
+    check("an item tapped while the file is read again is the one shown after it", h5v.tree.props["selected"] == "/results/table" and info(h5v).startswith("/results/table")
+          and calls(core, "h5_show")[-1][1] == "/results/table", (h5v.tree.props["selected"], info(h5v)[:40]))
     check("nothing raised", errors(caplog) == [], errors(caplog))
   try:
     simulate(core, scenario)

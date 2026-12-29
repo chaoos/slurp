@@ -200,7 +200,8 @@ class H5View:
       tell(error, "error", caption=self.caption())
 
   async def reload(self):
-    """Reload: the file opened again, the same groups expanded, the same item chosen (the terminal's r)"""
+    """Reload: the file opened again, the same groups expanded, the same item chosen (the terminal's r), or the one that
+    was tapped meanwhile"""
     if self.over or self.pager is not None or self.opening:
       return
     if self.handle is None: # (it could not be opened: again)
@@ -219,7 +220,7 @@ class H5View:
       if failed(answer) is not None:
         self.cannot_open(failed(answer))
         return
-      await self.build(answer["listings"], expanded, target, answer.get("status", ""))
+      await self.build(answer["listings"], expanded, (self.current or {}).get("path", "/"), answer.get("status", ""))
 
   # ---- the tree
   def nodes_of(self, listings, gpath):
