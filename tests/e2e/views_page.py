@@ -78,6 +78,7 @@ def fake_core(work):
   import slurp.web.arrayview as arrayview
   import test_connwindow
   import test_diagnostics
+  import test_guides_page
   import test_page_arrayview
   import test_scratch_page
   from categorykit import with_categories
@@ -94,6 +95,7 @@ def fake_core(work):
     update_config(auto_refresh=on)
   core.set_auto_refresh = set_auto_refresh
   local, daint, jureca = with_categories(core)
+  core.facts[local.uid] = test_guides_page.facts() # (a uenv, no modules: the catalogue greys the module rules)
   daint.connection = test_connwindow.connection()
   for k in range(14):
     daint.categories.assign([str(8100 + k)], f"proj X/production/an ensemble with a long name {k:02}/beta 5.{k}", {str(8100 + k): f"e{k}"})

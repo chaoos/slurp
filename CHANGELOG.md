@@ -86,6 +86,8 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
       **Contents**) and where another subtab was shown meanwhile. The tree was at its top.
     - A guide that is opened at a heading, and the catalogue at a rule, is there also where another subtab was shown for
       longer before it had loaded (it was at its top).
+    - The catalogue that was opened at a rule stays where you are when the cluster has said what it has (some seconds later
+      it went back to that rule, from where you had scrolled or from another rule you had chosen).
 - **Web links**:
     - Two of them at the machine's name in the tailnet (two HTTPS ports, or one over HTTPS and one plain) no longer get in
       each other's way in one browser.

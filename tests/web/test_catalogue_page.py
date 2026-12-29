@@ -37,10 +37,10 @@ def part_text(rules, key):
   return rules.parts[key].props.get("innerHTML", "")
 
 def went(monkeypatch):
-  """The parts scrolled to (their ids), in their order"""
+  """The parts scrolled to (their ids), in their order (back: to the one of before, as all was drawn anew)"""
   out = []
-  def scroll_to(self, part):
-    out.append(next(k for k, p in self.parts.items() if p is part))
+  def scroll_to(self, part, back=False):
+    out.append(next(k for k, p in self.parts.items() if p is part) + " again" * back)
   monkeypatch.setattr(catalogue.CatalogueView, "scroll_to", scroll_to)
   return out
 
@@ -141,7 +141,7 @@ def test_at_a_rule(check, core, monkeypatch):
       catalogue.open_catalogue(panel, "R01")
     rules = view_of(panel, "rules")
     ok = await drawn(core, rules, 2)
-    check("opened at a rule: there, titled with it (as the terminal's crumbs); again once drawn with the facts", ok and to == ["R01", "R01"]
+    check("opened at a rule: there, titled with it (as the terminal's crumbs); again once drawn with the facts", ok and to == ["R01", "R01 again"]
           and rules.title.text == "Rule catalogue › R01", (to, rules.title.text))
     with view.area:
       catalogue.open_catalogue(panel, "B01")
@@ -163,6 +163,28 @@ def test_at_a_rule(check, core, monkeypatch):
     with view.area:
       catalogue.open_catalogue(panel, "nonsense")
     check("an id that is no rule: the catalogue, not moved", rules.title.text == "Rule catalogue" and to[-1] == "S01")
+  simulate(core, scenario)
+
+
+def test_where_one_went_before_the_facts(check, core, monkeypatch):
+  """The facts of the tab come later than the catalogue: drawn with them it is at the part one went to last"""
+  from test_pages import simulate
+  with_categories(core)
+  event = held_facts(core, monkeypatch)
+  core.facts[11] = facts()
+  to = went(monkeypatch)
+  async def scenario(user, server):
+    view = await opened(user, server, core)
+    with view.area:
+      panel = view.show_cluster(11)
+      catalogue.open_catalogue(panel, "R01")
+    rules = view_of(panel, "rules")
+    await drawn(core, rules)
+    entry = next(e for e in rules.toc.descendants() if getattr(e, "text", "").startswith("S01"))
+    emit(entry, "click", {})
+    event.set()
+    ok = await drawn(core, rules, 2)
+    check("an entry of the contents: there again, not at the rule it was opened at", ok and to == ["R01", "S01", "S01 again"], to)
   simulate(core, scenario)
 
 

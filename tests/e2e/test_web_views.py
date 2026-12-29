@@ -959,6 +959,60 @@ def test_a_guide_left_before_it_is_there(views, check, phone):
   check("…at the one asked for last", at_top("Writing a job script"), (heading("Writing a job script").evaluate(BOX), doc.evaluate(BOX)))
 
 
+@both_sizes
+def test_the_catalogue_when_the_facts_come(views, check, phone):
+  """The catalogue is there at once, at the rule it was opened at, and is drawn anew once the cluster has said what it has: at that
+  rule again, or at the one that was gone to since; but it stays where one has scrolled, and at the contents on a phone"""
+  page = doc = None
+  def drawn_anew(meanwhile, back=lambda: None):
+    nonlocal page, doc
+    page = views.page(phone)
+    doc = page.locator(".slurp-two-doc:visible")
+    views.open("held")
+    try:
+      views.open("catalogue P09")
+      heading("P09").wait_for()
+      page.wait_for_timeout(300)
+      check("(it is at the rule at once)", at_top("P09"))
+      got = meanwhile()
+    finally:
+      views.open("held no")
+    page.wait_for_function("() => [...document.querySelectorAll('.slurp-two-doc')].some((e) => e.textContent.includes('Not active on'))")
+    back()
+    page.wait_for_timeout(400)
+    return got
+  heading = lambda rule: doc.locator("h1, h2, h3, h4, h5").filter(has_text=rule).first
+  at_top = lambda rule: abs(heading(rule).evaluate(BOX)[1] - doc.evaluate(BOX)[1]) < 12
+  def read_on():
+    doc.evaluate("(e) => { e.scrollTop += 1500; }")
+    page.wait_for_timeout(300)
+    return doc.evaluate("(e) => e.scrollTop")
+  def read_on_and_left():
+    at = read_on()
+    views.tab("Jobs")
+    return at
+  def another():
+    if phone:
+      contents()
+    page.locator(".slurp-two-list:visible").get_by_text("E01").first.click()
+    heading("E01").wait_for()
+    page.wait_for_timeout(300)
+  def contents():
+    page.get_by_role("button", name="Contents", exact=True).filter(visible=True).click()
+    page.locator(".slurp-two-list:visible").wait_for()
+  drawn_anew(lambda: None)
+  check("at the rule again", at_top("P09"), (heading("P09").evaluate(BOX), doc.evaluate(BOX)))
+  at = drawn_anew(read_on)
+  check("where one has scrolled", doc.evaluate("(e) => e.scrollTop") == at, (at, doc.evaluate("(e) => e.scrollTop")))
+  at = drawn_anew(read_on_and_left, lambda: views.tab("Rule catalogue"))
+  check("…also when another subtab was shown meanwhile", doc.evaluate("(e) => e.scrollTop") == at, (at, doc.evaluate("(e) => e.scrollTop")))
+  drawn_anew(another)
+  check("at another rule that was tapped", at_top("E01"), (heading("E01").evaluate(BOX), doc.evaluate(BOX)))
+  if phone:
+    drawn_anew(contents)
+    check("at the contents", page.locator(".slurp-two-list:visible").count() == 1 and doc.count() == 0)
+
+
 def test_the_categories_on_a_phone(views, check):
   """What a tap in the tree changes is under it: in sight, so the tree is lower than a third of the screen"""
   page = views.page()

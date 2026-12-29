@@ -160,7 +160,7 @@ def test_checks_the_catalogue_and_the_guides(check, core, monkeypatch, caplog):
   caplog.set_level(logging.WARNING)
   setup(core)
   monkeypatch.setattr(guides.GuidesView, "to_heading", lambda self, i: setattr(self, "went", self.headings[i][1]))
-  monkeypatch.setattr(catalogue.CatalogueView, "scroll_to", lambda self, part: setattr(self, "went", next(k for k, p in self.parts.items() if p is part)))
+  monkeypatch.setattr(catalogue.CatalogueView, "scroll_to", lambda self, part, back=False: setattr(self, "went", next(k for k, p in self.parts.items() if p is part)))
   async def scenario(user, server):
     view = await opened(user, server, core)
     with view.area:

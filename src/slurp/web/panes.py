@@ -12,10 +12,14 @@ SHOWS = {"list": "", "doc": "slurp-two-at-doc", "both": "slurp-two-both"} # what
 CONTENTS = "Contents"
 HEADINGS = "h1, h2, h3, h4, h5, h6"
 # (to a PLACE in a document: a heading of d, or d itself. Its HTML, or its place on a phone, may come after the script that
-# asks, and its subtab may not be the one shown: it waits for them. Of a view the place asked for last counts)
-TO = ('(() => { const all = window.slurpPlaces ??= {}, mine = all["BOX"] = {}; (function go(n) { if (all["BOX"] !== mine) return; '
+# asks, and its subtab may not be the one shown: it waits for them. Of a view the place asked for last counts. BACK: to
+# the place of before, as the document was drawn anew; not where one has scrolled since)
+TO = ('(() => { const all = window.slurpPlaces ??= {}, was = all["BOX"]?.at, mine = all["BOX"] = {}, at = () => document.querySelector("#BOX > .DOC").scrollTop; '
+      '(function go(n) { if (all["BOX"] !== mine) return; '
       'const d = document.getElementById("ID"), hidden = d !== null && d.offsetParent === null, e = hidden ? null : PLACE; '
-      'if (e) e.scrollIntoView({block: "start"}); else if (hidden || n > 0) setTimeout(() => go(hidden ? n : n - 1), 100); })(50); })();')
+      'if (!e) { if (hidden || n > 0) setTimeout(() => go(hidden ? n : n - 1), 100); return; } '
+      'if (BACK && was !== undefined && was !== at()) return; '
+      'e.scrollIntoView({block: "start"}); mine.at = at(); })(50); })();').replace("DOC", DOC)
 
 
 class Panes:
@@ -47,12 +51,14 @@ class Panes:
     """The document at its i-th heading"""
     self.go(doc, f'd?.querySelectorAll("{HEADINGS}")[{i}]')
 
-  def to_element(self, e):
-    """The document at a part of it"""
-    self.go(e, "d")
+  def to_element(self, e, back=False):
+    """The document at a part of it (back: at the one of before, as it was drawn anew; not where one has scrolled since, or
+    has gone back to the list on a phone)"""
+    if not back or self.shows == "doc":
+      self.go(e, "d", back)
 
-  def go(self, e, place):
+  def go(self, e, place, back=False):
     from nicegui import ui
     self.show("doc")
     with self.box:
-      ui.run_javascript(TO.replace("BOX", self.box.html_id).replace("ID", e.html_id).replace("PLACE", place))
+      ui.run_javascript(TO.replace("BOX", self.box.html_id).replace("ID", e.html_id).replace("PLACE", place).replace("BACK", "true" if back else "false"))

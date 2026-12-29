@@ -66,6 +66,7 @@ class CatalogueView:
     self.facts = None
     self.query = ""
     self.anchor = self.rule_id # (the rule to show once drawn)
+    self.last = None # (the part gone to last)
     self.parts = {} # a part's id (a rule's, a category's, "" the top) -> its ui.markdown
     self.drawn = 0 # (the draw shown: a newer one replaces one that is still rendered)
     self.shown = 0 # (the last draw that ended: its number, as drawn counted it when it began)
@@ -106,11 +107,11 @@ class CatalogueView:
     if answer is None or answer["facts"] is None or self.box.is_deleted:
       return
     self.facts, self.where = answer["facts"], answer["where"]
-    self.anchor = self.anchor or ("" if again else self.rule_id) # (drawn anew: at the rule again, as the terminal's)
-    await self.draw()
+    await self.draw(back=not again) # (at the rule again, as the terminal's)
 
-  async def draw(self):
-    """The catalogue as the search and the facts have it, then at the rule asked for (anchor)"""
+  async def draw(self, back=False):
+    """The catalogue as the search and the facts have it, then at the rule asked for (anchor), or (back) at the part one
+    went to last, if one is there still"""
     from nicegui import ui
     self.drawn += 1
     seq = self.drawn
@@ -132,25 +133,29 @@ class CatalogueView:
         found = SEARCHED.search(s["markdown"])
         self.note.text, self.note.visible = found.group(1).replace("**", "") if found else "", found is not None
         with self.toc:
-          ui.label(TITLE).classes("cursor-pointer text-primary slurp-narrow").on("click", lambda _, part=part: self.scroll_to(part))
+          ui.label(TITLE).classes("cursor-pointer text-primary slurp-narrow").on("click", lambda: self.go(""))
         continue
       level, text = heading(s["markdown"])
       with self.toc:
         entry = ui.label(text).classes("cursor-pointer " + ("text-grey-6 italic" if s["inactive"] else "text-primary")) \
           .style(f"padding-left: {max(level - 2, 0)}em")
-        entry.on("click", lambda _, part=part: self.scroll_to(part))
+        entry.on("click", lambda _, key=s["id"]: self.go(key))
     anchor, self.anchor = self.anchor, ""
     if anchor:
       self.go(anchor)
+    elif back and self.last in self.parts:
+      self.scroll_to(self.parts[self.last], back=True)
     self.shown = seq
 
-  def go(self, rule_id):
-    part = self.parts.get(rule_id)
+  def go(self, key):
+    """To a part: a rule, a category, "" the top"""
+    part = self.parts.get(key)
     if part is not None:
+      self.last = key
       self.scroll_to(part)
 
-  def scroll_to(self, part):
-    self.panes.to_element(part)
+  def scroll_to(self, part, back=False):
+    self.panes.to_element(part, back)
 
   def searched(self, text, go=False):
     """The search changed (as typed, or Enter: go): only the rules that match it, a single match shown"""
