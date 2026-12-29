@@ -807,6 +807,40 @@ def test_contents_on_a_phone(views, check):
   check("…the same dataset again: shown", listed.count() == 0)
 
 
+def test_a_file_opened_at_an_item(views, check):
+  """A link of an HDF5 file to an item far down another one, on a phone: the item is shown, and Contents shows the tree
+  where it is (it came while the item was in its place), also after the file was pulled down"""
+  h5py = pytest.importorskip("h5py")
+  there = lambda name: os.path.join(views.folder, "results_of_the_long_run", f"{name}_{views.name}.h5")
+  with h5py.File(there("many"), "w") as f:
+    for k in range(100):
+      f[f"set{k:02}"] = [k, k, k]
+  with h5py.File(there("links"), "w") as f:
+    f["far"] = h5py.ExternalLink(os.path.basename(there("many")), "/set80")
+  page = views.page()
+  item = lambda text: page.locator(".q-tree:visible .q-tree__node-header").filter(has_text=text)
+  doc, listed = page.locator(".slurp-two-doc:visible"), page.locator(".slurp-two-list:visible")
+  contents = page.get_by_role("button", name="Contents", exact=True).filter(visible=True)
+  in_sight = lambda: item("set80").evaluate("(e, box) => { const r = e.getBoundingClientRect(), b = box.getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; }",
+                                            listed.element_handle())
+  views.open(f"file links_{views.name}.h5")
+  item("far").click()
+  doc.get_by_text("/set80", exact=False).first.wait_for()
+  contents.click()
+  item("set80").wait_for()
+  page.wait_for_timeout(200)
+  check("Contents: the tree, at the item", in_sight(), (item("set80").evaluate(BOX), listed.evaluate(BOX)))
+  item("set80").click()
+  doc.get_by_text("/set80", exact=False).first.wait_for()
+  page.evaluate("for (const e of document.querySelectorAll('.q-tree')) e.slurpOld = true")
+  page.get_by_role("button", name="Reload", exact=True).filter(visible=True).dispatch_event("click") # (what a pull does: web/pull.py)
+  page.wait_for_function("() => [...document.querySelectorAll('.q-tree')].some((e) => !e.slurpOld)")
+  contents.click()
+  item("set80").wait_for()
+  page.wait_for_timeout(200)
+  check("…after the file was opened again too", in_sight(), (item("set80").evaluate(BOX), listed.evaluate(BOX)))
+
+
 def test_the_categories_on_a_phone(views, check):
   """What a tap in the tree changes is under it: in sight, so the tree is lower than a third of the screen"""
   page = views.page()
