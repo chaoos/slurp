@@ -122,6 +122,59 @@ def test_what_ends_after_a_short_drop(check, monkeypatch):
   asyncio.run(scenario())
 
 
+def test_what_a_page_hears_once_it_is_back(check):
+  page, heard = Page(), []
+  away.watch(page)
+  page.comes()
+  page.goes()
+  def broken():
+    raise ValueError("a bug")
+  away.once_back(page, "broken", broken)
+  for n in range(3):
+    away.once_back(page, "jobs", lambda n=n: heard.append((n, page.inside, away.away(page))))
+  check("away: not yet", heard == [])
+  page.comes()
+  check("back: once, the last one, in its page's context, when it is there again; one that fails does not keep the others", heard == [(2, 1, False)], heard)
+  page.goes()
+  page.comes()
+  check("…and that was it", len(heard) == 1, heard)
+
+
+def test_the_jobs_are_drawn_once_a_page_is_back(check, core, monkeypatch):
+  """However often they change while it is away: with thousands of jobs each time takes a part of a second, in which no
+  other page of slurp's goes on, and a page is kept for minutes"""
+  from slurp.web import joblist
+  from test_joblist import lab_tab
+  from test_pages import simulate
+  core.rows[1] = dict(core.rows[1], in_tui=True)
+  cluster = core.clusters[11] = lab_tab()
+  drawn, real = [], joblist.JobList.refresh
+  def refresh(self):
+    drawn.append(self.client)
+    real(self)
+  monkeypatch.setattr(joblist.JobList, "refresh", refresh)
+  async def scenario(user, server):
+    await user.open("/")
+    await user.should_see("4 queued")
+    def changed():
+      server.hub.dispatch(11, "jobs", None)
+      return len(drawn)
+    n = len(drawn)
+    check("a page that is there: drawn as they change", changed() == n + 1, (n, drawn))
+    was = disconnect(user.client)
+    await until(lambda: away.away(user.client))
+    n, listed = len(drawn), lambda: {r["key"] for r in user.client.slurp_view.panels[11].jobs.table.rows} # noqa: E731
+    gone = [jid for jid in cluster.jobs if jid in listed()][:2]
+    for jid in gone:
+      del cluster.jobs[jid]
+      changed()
+    check("away: not at all", len(gone) == 2 and len(drawn) == n and listed() >= set(gone), (gone, len(drawn) - n))
+    await back(user.client, was)
+    check("back: once, with all that changed", await until(lambda: len(drawn) == n + 1) and drawn[-1] is user.client and not listed() & set(gone), (len(drawn) - n, listed()))
+    check("…and from then on as they change", changed() == n + 2, len(drawn) - n)
+  simulate(core, scenario)
+
+
 def test_the_job_list_is_not_refreshed_for_a_page_that_is_away(check, core, monkeypatch):
   from slurp import joblist
   from test_joblist import lab_tab

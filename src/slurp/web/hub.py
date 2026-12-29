@@ -4,7 +4,9 @@ elements), as long as the page is there. The app publishes on Textual's loop; We
 
 Topics (data):
   tabs        the tabs and the state of their connections (None: every tab)
-  jobs        the job list of the tab changed (listed, loaded, checked, its categories, its load started or ended)
+  jobs        the job list of the tab changed (listed, loaded, checked, its categories, its load started or ended).
+              A page that is away hears of it once, when it is back (ONCE): with thousands of jobs its views would take
+              seconds of the loop, for nobody
   login       the tab's login: ("data", bytes) its output, ("new", None) a new login (start again from its snapshot)
   connection  the snapshot of the tab's connection window is a new one (core.connection(uid): ui/webcore_tabs.py);
               data None; published while some page shows that window
@@ -34,9 +36,12 @@ Subscribers must be quick: they run on NiceGUI's loop, which serves every browse
 
 import logging
 
+from . import away
+
 log = logging.getLogger("slurp")
 
 ANY = None # (the "tab" of a topic of no tab: the tabs themselves)
+ONCE = {"jobs"} # (topics whose subscribers draw all of what is there then)
 
 
 ENDS = "slurp_ends" # (a page's client keeps there what ends with it: {a token: fn}, when_gone)
@@ -89,11 +94,22 @@ class Hub:
     """(on NiceGUI's loop) What the app published, to its subscribers"""
     keys = [((uid, topic), (data,))] + ([(("*", topic), (uid, data))] if uid is not ANY else [])
     for key, args in keys:
-      for client, fn in list(self.subscribers.get(key, [])):
+      for entry in list(self.subscribers.get(key, [])):
+        client = entry[0]
         if client.is_deleted:
           continue
-        try:
-          with client:
-            fn(*args)
-        except Exception:
-          log.exception(f"the web UI: a page's subscriber of {topic} failed")
+        if topic in ONCE and away.away(client):
+          def back(key=key, entry=entry, args=args):
+            if entry in self.subscribers.get(key, ()): # (else its view was closed meanwhile)
+              self.tell(topic, entry, args)
+          away.once_back(client, (uid, id(entry)), back) # (of each tab, for one who hears of every tab)
+          continue
+        self.tell(topic, entry, args)
+
+  def tell(self, topic, entry, args):
+    client, fn = entry
+    try:
+      with client:
+        fn(*args)
+    except Exception:
+      log.exception(f"the web UI: a page's subscriber of {topic} failed")

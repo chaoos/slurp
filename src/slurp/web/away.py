@@ -3,6 +3,7 @@ network that went, a browser tab that was closed). NiceGUI keeps it for KEEP, an
 back within that time. Nobody looks at it meanwhile, so:
 
 - its timers ask the cluster nothing: each tick that would looks first (away),
+- its views do not draw the tab's jobs again each time they change: once, when it is back (once_back; web/hub.py),
 - quiet news that nobody on this page asked for is dropped (unheard), else all of it appears at once when it is back,
 - a terminal that may show a password prompt ends after a short drop's time (when_away), as when its page went,
 - the time its shells are kept runs from the moment the connection went (web/shells.py).
@@ -32,6 +33,7 @@ class Presence:
     self.since = None # (time.monotonic()) its connection went then; None: it has one, or had none yet
     self.timer = None # (a handle of the loop) what ends when it stays away, ends then
     self.ends = {}    # a token -> fn (when_away)
+    self.later = {}   # a key -> fn (once_back)
 
   def left(self):
     if self.client.has_socket_connection: # (it is back already: the old connection was found dead only now)
@@ -43,6 +45,9 @@ class Presence:
   def back(self):
     self.since = None
     self.gone()
+    later, self.later = self.later, {}
+    for fn in later.values():
+      self.run(fn, "telling a page that is back what changed failed")
 
   def gone(self):
     if self.timer is not None:
@@ -58,11 +63,14 @@ class Presence:
     for token in list(self.ends): # (one that ends may take others off)
       end = self.ends.get(token)
       if end is not None:
-        try:
-          with self.client:
-            end()
-        except Exception:
-          log.exception("ending what a page that is away had open failed")
+        self.run(end, "ending what a page that is away had open failed")
+
+  def run(self, fn, failed):
+    try:
+      with self.client:
+        fn()
+    except Exception:
+      log.exception(failed)
 
 
 def watch(client):
@@ -84,6 +92,10 @@ def away(client):
 def unheard(client, severity):
   """News that nobody on this page asked for is not shown: the page is away, and it is no warning and no error"""
   return severity not in ("warning", "error") and away_for(client) > NEWS
+
+def once_back(client, key, fn):
+  """fn() (in the page's context) when the page, which is away, is back: once for a key, however often it was asked for"""
+  client.slurp_presence.later[key] = fn
 
 def when_away(client, fn):
   """fn() (in the page's context) each time the page is away for RECONNECT seconds, until the returned function is
