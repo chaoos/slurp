@@ -284,7 +284,8 @@ def test_a_progress_bar_in_a_followed_log(check, core, tmp_path):
         out.write(text)
       return await until(lambda: p.lines == ["start", *lines])
     for text, *lines in (("\r  7%|#", "  7%|#"), ("\r  8%|#\r  9%|##", "  9%|##"), (" 2.0 it/s", "  9%|## 2.0 it/s"),
-                         ("\r100%|####\n", "100%|####", ""), ("saved\r", "100%|####", "saved"), ("half\r", "100%|####", "half"), ("\n", "100%|####", "half", "")):
+                         ("\r100%|####\n", "100%|####", ""), ("saved\r", "100%|####", "saved"), ("half\r", "100%|####", "half"), ("\n", "100%|####", "half", ""),
+                         ("\x1b[32mINFO\x1b[", "100%|####", "half", "INFO"), ("0m ok\n", "100%|####", "half", "INFO ok", "")): # (a colour in two reads)
       ok = await shown(text, *lines)
       check(f"{text!r}", ok, p.lines)
   from test_pages import simulate

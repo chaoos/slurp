@@ -1,6 +1,9 @@
 """What both frontends' pagers share (slurp/files.py): the part of a large file a jump reads (its start, its end, a
 byte, a line, a percentage: whole lines, never the whole file), a search in the text shown, the status line"""
+import random
+
 from slurp import files
+from slurp.jobnodes import clean
 
 
 def a_log(tmp_path, monkeypatch, n=3000):
@@ -40,6 +43,28 @@ def test_a_file_read_bit_by_bit(check):
   check("which of them write the line before anew", [files.rewrites(text) for text in got] == [False, False, False, True, True, False],
         [files.rewrites(text) for text in got])
   check("…not one that ends that line first", not files.rewrites("the end of it\n 7%\r 8%") and files.rewrites("it goes on\r 7%\n"))
+  decoder = files.Decoder()
+  got = [decoder.decode(part) for part in (b"\x1b[32mINFO\x1b[", b"0m 1\nERROR \x1b", b"[31mred\r\x1b[0m", b"\r\n\x1b]0;tit", b"le\x07end")]
+  check("a colour that is split comes whole, also after a \\r", [clean(text) for text in got] == ["INFO", " 1\nERROR ", "red", "\n", "end"]
+        and not any(files.rewrites(text) for text in got), got)
+
+
+def test_in_pieces_as_a_whole(check):
+  """However a file is cut into reads, its text is what it is when it is read at once (random texts, the same each time)"""
+  rnd = random.Random(1)
+  words = [b"\x1b[32m", b"\x1b[0m", b"abc", b"\r", b"\n", b"\r\n", b"\r\r\n", "ä漢".encode(), b"\x1b]0;title\x07", b" 45%|###", b"\x1b[1;31m"]
+  wrong = []
+  for _ in range(2000):
+    data = b"".join(rnd.choice(words) for _ in range(rnd.randint(1, 14)))
+    cuts = sorted(rnd.randint(0, len(data)) for _ in range(rnd.randint(0, 5)))
+    decoder, lines = files.Decoder(), [""]
+    for a, z in zip([0, *cuts], [*cuts, len(data)]): # (as a pager puts what it reads after what it shows)
+      text = decoder.decode(data[a:z])
+      first, *rest = clean(text).split("\n")
+      lines[-1:] = [first if files.rewrites(text) else lines[-1] + first, *rest]
+    if lines != clean(files.Decoder().decode(data)).split("\n"):
+      wrong.append((data, cuts, lines))
+  check("the same text", not wrong, wrong[:2])
 
 
 def test_part_before(check):

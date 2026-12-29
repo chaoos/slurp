@@ -5,10 +5,12 @@ directory"""
 
 import codecs
 import os
+import re
 from datetime import datetime
 
 import humanize
 
+from .jobnodes import SEQUENCES, clean
 from .state import TAIL_BYTES
 from .cluster.remote import conn, fs_getsize, fs_isdir, fs_isfile, fs_read, run_cmd
 from .cluster.paths import is_binary, is_core_dump, is_hdf5
@@ -151,7 +153,6 @@ def pick_mtime(entry):
 def preview_lines(tail):
   """The last lines of a file's end that are not blank, as the picker shows them (escape sequences removed, 200
   characters each at most)"""
-  from .jobnodes import clean
   return [line[:200] for line in [line for line in clean(tail).splitlines() if line.strip()][-6:]]
 
 
@@ -206,28 +207,35 @@ def too_long(chunks, lines):
   """More of a file is shown than WINDOW, and as much text (megabytes of a progress bar are one line of it)"""
   return len(chunks) > 1 and chunks[-1][1] - chunks[0][0] > WINDOW and sum(map(len, lines)) + len(lines) > WINDOW
 
+# (the end of a text that belongs to what follows it: \r, as a line ends with \r\n, in a terminal's log also with \r\r\n; the
+# beginning of a sequence that jobnodes.clean takes away, a colour; one after a \r)
+UNFINISHED = re.compile(r"(?:\r|\x1b(?:\[[0-9;?]*[A-Za-z]?|\][^\x07\x1b\n]*\x07?)?)+\Z")
+
 class Decoder:
-  """Decodes what a file has, read bit by bit: a character may be split between two reads, and the end of a line (\\r\\n, in a
-  terminal's log also \\r\\r\\n): a \\r at the end comes with what follows it"""
+  """Decodes what a file has, read bit by bit: a character, the end of a line and a colour may be split between two reads,
+  and come whole with the second one"""
 
   def __init__(self):
     self.utf8, self.rest = codecs.getincrementaldecoder("utf-8")(errors="replace"), ""
 
   def decode(self, data):
     text = self.rest + self.utf8.decode(data)
-    whole = text.rstrip("\r")
+    found = UNFINISHED.search(text, max(0, len(text) - 500)) # (no such sequence is longer)
+    whole = text[:found.start()] if found else text
     self.rest = text[len(whole):]
     return whole
 
 def rewrites(text):
   """What follows the text shown writes its last line anew (a \\r in it: a progress bar; not one at the line's end)"""
   line, end, _ = text.partition("\n")
+  if "\r" not in line:
+    return False
+  line = SEQUENCES.sub("", line)
   return "\r" in (line.rstrip("\r") if end else line)
 
 def part_before(data, anew):
   """What the part of a file before the one shown adds to the text: (it, whether its first line is written anew in what is shown
   then). anew: the first line shown until now is, so what this part has of it is not seen (a progress bar)"""
-  from .jobnodes import clean
   text = data.decode("utf-8", errors="replace")
   before, end, last = clean(text).rpartition("\n")
   return before + end + ("" if anew else last), rewrites(text) or (anew and not end)
