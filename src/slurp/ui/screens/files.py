@@ -27,7 +27,7 @@ from ...resources import icons
 from ...files import ( # noqa: F401 (also the TUI's names: neutral, the web UI's too)
   CHUNK, DIR_COLUMNS, DIR_LIMIT, PLACE_LABELS, PREVIEW_BYTES, SEARCH_LIMIT, WINDOW, Decoder, access_marks, dir_status,
   entry_name, entry_style, expand_path, find_in, grep_offset, home_of, is_markdown, lines_before, mtime_text, next_sort,
-  offset_of_line, pager_status, part_at, pick_mtime, pick_shown, pick_status, preview_lines, read_part, rewrites,
+  offset_of_line, pager_status, part_at, part_before, pick_mtime, pick_shown, pick_status, preview_lines, read_part, rewrites,
   search_status, shell_in, shown_entries, shown_results, size_text, sorted_entries, too_long
 )
 from ..widgets import clean, ClickTable, crumb_title, PathArea
@@ -777,7 +777,8 @@ class FileScreen(SplitScreen):
     # (a file opens at its top; at its end a log (at_end), and one that is followed)
     self.from_top = not (self.following or at_end)
     self.watching = False
-    self.chunks = []       # the parts of the file shown: [start, end, lines], in order, each but the last up to a line end
+    self.chunks = []       # the parts of the file shown: [start, end, lines, whether its first line is written anew in it (a progress
+                           # bar)], in order, each but the last up to a line end
     self.first_line = 1    # the number of the first line shown (None: not known yet, being counted)
     self.reading = False   # a part is being read
     self.term = ""
@@ -899,10 +900,11 @@ class FileScreen(SplitScreen):
       self.show_line_numbers()
       self.update_status()
       return
-    self.chunks = [[start, end, data.count(b"\n")]]
+    text = self.decoder.decode(data)
+    self.chunks = [[start, end, data.count(b"\n"), rewrites(text)]]
     self.first_line = 1 if start == 0 else None
     self.settling = True
-    area.load_text(clean(self.decoder.decode(data)))
+    area.load_text(clean(text))
     area.history.clear()
     self.show_line_numbers()
     if start > 0:
@@ -954,14 +956,14 @@ class FileScreen(SplitScreen):
       if result is None or end != self.start_pos:
         return
       start, _end, data = result
-      text = clean(data.decode("utf-8", errors="replace"))
+      text, anew = part_before(data, self.chunks[0][3])
       area = self.area
       row, col = area.cursor_location
       y = area.scroll_y
       area.insert(text, (0, 0))
       area.history.clear()
       added = data.count(b"\n")
-      self.chunks.insert(0, [start, end, added])
+      self.chunks.insert(0, [start, end, added, anew])
       if start == 0:
         self.first_line = 1
       elif self.first_line is not None:
@@ -988,8 +990,8 @@ class FileScreen(SplitScreen):
       if result is None or start != self.file_pos:
         return
       _start, end, data = result
-      self.append_text(data)
-      self.chunks.append([start, end, data.count(b"\n")])
+      anew = self.append_text(data)
+      self.chunks.append([start, end, data.count(b"\n"), anew])
       self.trim(keep="bottom")
     self.reading = True
     in_background(self, lambda: read_part(path, start, min(size, start + CHUNK), size, align=not partial), got,
@@ -997,11 +999,12 @@ class FileScreen(SplitScreen):
     self.update_status()
 
   def append_text(self, data):
-    """What follows the text shown: its last line goes on, or is written anew (a progress bar)"""
+    """What follows the text shown: its last line goes on, or is written anew (a progress bar) -> whether it is"""
     text, area = self.decoder.decode(data), self.area
-    end = area.document.end
-    area.replace(clean(text), (end[0], 0) if rewrites(text) else end, end, maintain_selection_offset=True)
+    end, anew = area.document.end, rewrites(text)
+    area.replace(clean(text), (end[0], 0) if anew else end, end, maintain_selection_offset=True)
     area.history.clear()
+    return anew
 
   def trim(self, keep):
     """More than WINDOW shown: the parts farthest from where one reads go (keep: "top" or "bottom", the end read)"""
@@ -1063,13 +1066,11 @@ class FileScreen(SplitScreen):
     area = self.area
     at_end = area.scroll_y >= area.max_scroll_y - 1
     whole = area.document.get_line(area.document.line_count - 1) == "" # (the text shown ends with a whole line)
-    self.append_text(data)
-    last = self.chunks[-1]
+    anew, last = self.append_text(data), self.chunks[-1]
     if whole and last[1] - last[0] >= CHUNK: # (a new part: the parts before can go when it all gets too long)
-      self.chunks.append([pos, pos + len(data), data.count(b"\n")])
+      self.chunks.append([pos, pos + len(data), data.count(b"\n"), anew])
     else:
-      last[1] += len(data)
-      last[2] += data.count(b"\n")
+      last[1:] = last[1] + len(data), last[2] + data.count(b"\n"), last[3] or (anew and not last[2])
     self.trim(keep="bottom")
     if at_end:
       area.scroll_end(animate=False)

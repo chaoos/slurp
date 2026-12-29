@@ -42,6 +42,15 @@ def test_a_file_read_bit_by_bit(check):
   check("…not one that ends that line first", not files.rewrites("the end of it\n 7%\r 8%") and files.rewrites("it goes on\r 7%\n"))
 
 
+def test_part_before(check):
+  """The part before the one shown, its last line the beginning of the first one shown: not seen where that is written anew"""
+  bar = b"one\n 1%\r 2%"
+  got = [files.part_before(b"one\ntwo", False), files.part_before(b"one\ntwo", True), files.part_before(bar, False), files.part_before(bar, True)]
+  check("the line goes on; it is written anew; the same with a progress bar", got == [("one\ntwo", False), ("one\n", False), ("one\n 2%", False), ("one\n", False)], got)
+  got = [files.part_before(b" 1%\r 2%", False), files.part_before(b" 1%\r 2%", True), files.part_before(b" 1%", True), files.part_before(b" 1%\r 2%\nend", True)]
+  check("…without a line's end: what is before that one is not seen either", got == [(" 2%", True), ("", True), ("", True), (" 2%\n", True)], got)
+
+
 def test_too_long(check, monkeypatch):
   """What is shown is cut to the window only where it is that much text too"""
   monkeypatch.setattr(files, "WINDOW", 80000)

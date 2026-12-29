@@ -293,7 +293,8 @@ def test_a_progress_bar_in_a_followed_log(check, core, tmp_path):
 
 def test_a_long_progress_bar(check, core, small, tmp_path):
   """A progress bar of more than the window (an hour of it) is one line of text, which fits its box with the lines after it: the page is
-  at its top and at its end then. The part before was read, and more of it, until the end went, then the end again, and so on"""
+  at its top and at its end then. The part before was read, and more of it, until the end went, then the end again, and so on; and what
+  each part had of the bar stood in its line, one after the other"""
   bar = "".join(f"\r{k / 13:6.2f}%|{'#' * 80}" for k in range(1301)) # (115 kB)
   local_tab(core)
   async def scenario(user, server):
@@ -317,14 +318,23 @@ def test_a_long_progress_bar(check, core, small, tmp_path):
     n = await read_on(p, 30)
     check("all of it is in sight: the window is filled, and no more", n == 3 and p.file_pos == p.file_size and p.file_pos - p.start_pos <= files.WINDOW,
           (n, p.chunks))
-    check("…its end is there", p.lines[-2] == "the error" and len(p.lines) == 17 and p.lines[0].endswith("#" * 80), p.lines)
+    check("…its end is there", p.lines[-2] == "the error" and len(p.lines) == 17 and p.lines[0] == f"100.00%|{'#' * 80}", p.lines)
     p.top()
     await until(lambda: p.start_pos == 0 and not p.reading)
     check("Top: the lines before it", p.lines[0] == "line 000001" and p.where == "top")
+    got = []
+    for _ in range(8): # (on to its end, as one scrolls)
+      seq = p.seq
+      view(p, len(p.lines) - 30, len(p.lines) - 1, at_end=True)
+      if not await until(lambda: p.seq != seq and not p.reading, 0.6):
+        break
+      got.append(p.lines[200][:8])
+    check("…and on from there: the bar as each part leaves it", got[-1] == "100.00%|" and got[:-1] == sorted(got[:-1]) and p.lines[200] == f"100.00%|{'#' * 80}"
+          and p.lines[-2] == "the error", (got, p.lines[200][:120]))
     p = await shown("long.err", 100)
     n = await read_on(p, 30)
     check("more after it than its box has, and one goes up: all of it is shown", n < 20 and p.whole and p.lines[0] == "line 000001" and p.lines[-2] == "the error"
-          and p.lines[200].endswith("#" * 80) and len(p.lines) == 303, (n, p.chunks, len(p.lines), p.lines[200][:120]))
+          and p.lines[200] == f"100.00%|{'#' * 80}" and len(p.lines) == 303, (n, p.chunks, len(p.lines), p.lines[200][:120]))
   from test_pages import simulate
   simulate(core, scenario)
 

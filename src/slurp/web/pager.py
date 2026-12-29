@@ -48,7 +48,8 @@ class Pager:
     self.following = follow and path is not None
     self.from_top = not (self.following or at_end) # (a file opens at its top; a log (at_end) and a followed one at its end)
     self.watching = False
-    self.chunks = []       # the parts of the file shown: [start, end, lines], in order, each but the last up to a line end
+    self.chunks = []       # the parts of the file shown: [start, end, lines, whether its first line is written anew in it (a progress
+                           # bar)], in order, each but the last up to a line end
     self.first_line = 1    # the number of the first line shown (None: not known yet, being counted)
     self.reading = False   # a part is being read
     self.polling = False
@@ -213,9 +214,10 @@ class Pager:
       self.send_all("top")
       self.update_status()
       return
-    self.chunks = [[start, end, data.count(b"\n")]]
+    text = self.decoder.decode(data)
+    self.chunks = [[start, end, data.count(b"\n"), files.rewrites(text)]]
     self.first_line = 1 if start == 0 else first or None
-    self.lines = clean(self.decoder.decode(data)).split("\n")
+    self.lines = clean(text).split("\n")
     if start > 0 and first is None:
       self.count_lines()
     if where == "top":
@@ -270,11 +272,11 @@ class Pager:
         self.update_status()
         return
       start, _end, data = result
-      text = clean(data.decode("utf-8", errors="replace"))
+      text, anew = files.part_before(data, self.chunks[0][3])
       parts = text.split("\n")
       added = len(parts) - 1
       self.lines = parts[:-1] + [parts[-1] + self.lines[0]] + self.lines[1:]
-      self.chunks.insert(0, [start, end, data.count(b"\n")])
+      self.chunks.insert(0, [start, end, data.count(b"\n"), anew])
       if start == 0:
         self.first_line = 1
       elif self.first_line is not None:
@@ -298,8 +300,8 @@ class Pager:
         self.update_status()
         return
       _start, end, data = result
-      self.append_text(data)
-      self.chunks.append([start, end, data.count(b"\n")])
+      anew = self.append_text(data)
+      self.chunks.append([start, end, data.count(b"\n"), anew])
       self.trim(keep="bottom")
       self.update_status()
     self.reading = True
@@ -308,7 +310,7 @@ class Pager:
     self.update_status()
 
   def append_text(self, data, follow=False):
-    """What follows the text shown: its last line goes on, or is written anew (a progress bar)"""
+    """What follows the text shown: its last line goes on, or is written anew (a progress bar) -> whether it is"""
     text = self.decoder.decode(data)
     anew, text = files.rewrites(text), clean(text)
     parts = text.split("\n")
@@ -316,6 +318,7 @@ class Pager:
     self.lines.extend(parts[1:])
     self.seq += 1
     self.area.append(text, self.seq, follow, anew)
+    return anew
 
   def moved(self, rows):
     """The rows shown moved by rows (lines came before them, or went): the match and the view with them"""
@@ -394,13 +397,11 @@ class Pager:
       self.update_status()
       return
     whole = self.lines[-1] == "" # (the text shown ends with a whole line)
-    self.append_text(data, follow=True)
-    part = self.chunks[-1]
+    anew, part = self.append_text(data, follow=True), self.chunks[-1]
     if whole and part[1] - part[0] >= files.CHUNK: # (a new part: the parts before can go when it all gets too long)
-      self.chunks.append([pos, pos + len(data), data.count(b"\n")])
+      self.chunks.append([pos, pos + len(data), data.count(b"\n"), anew])
     else:
-      part[1] += len(data)
-      part[2] += data.count(b"\n")
+      part[1:] = part[1] + len(data), part[2] + data.count(b"\n"), part[3] or (anew and not part[2])
     top, bottom = self.view
     up = not self.at_end and top < self.chunks[0][2] and bottom < len(self.lines) - self.chunks[-1][2]
     self.trim(keep="top" if bottom and up else "bottom") # (the part one reads in stays)

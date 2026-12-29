@@ -218,7 +218,8 @@ def test_a_progress_bar_in_a_followed_log(check, home):
 
 def test_a_long_progress_bar(check, home, monkeypatch):
   """A progress bar of more than the window (an hour of it), lines before and after it: all of them are shown once one has gone up
-  to the first. The ones after it went then, as so much of the file was shown, though it is one line of text"""
+  to the first. The ones after it went then, as so much of the file was shown, though it is one line of text; and what each part of
+  the file had of the bar stood in that line, one after the other"""
   small(monkeypatch)
   log = home / "bar.err"
   log.write_text("".join(f"line {i:06d}\n" for i in range(1, 101)) + "".join(f"\r{k / 11:6.2f}%|{'#' * 80}" for k in range(1101)) + "\n"
@@ -237,7 +238,7 @@ def test_a_long_progress_bar(check, home, monkeypatch):
         a.move_cursor((1, 0)); await pilot.pause(); a.move_cursor((0, 0))
         await until(pilot, lambda: f.start_pos < before and not f.reading, 3)
       got = a.text.split("\n")
-      check("the lines before it, the bar, the lines after it", f.whole and got[0] == "line 000001" and got[100].endswith("#" * 80)
+      check("the lines before it, the bar as it was at last, the lines after it", f.whole and got[0] == "line 000001" and got[100] == f"100.00%|{'#' * 80}"
             and got[-2] == "after 000100" and len(got) == 202, (f.chunks, len(got), got[100][:120], got[-2:]))
       await pilot.press("q")
   asyncio.run(main())

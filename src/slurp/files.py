@@ -224,6 +224,14 @@ def rewrites(text):
   line, end, _ = text.partition("\n")
   return "\r" in (line.rstrip("\r") if end else line)
 
+def part_before(data, anew):
+  """What the part of a file before the one shown adds to the text: (it, whether its first line is written anew in what is shown
+  then). anew: the first line shown until now is, so what this part has of it is not seen (a progress bar)"""
+  from .jobnodes import clean
+  text = data.decode("utf-8", errors="replace")
+  before, end, last = clean(text).rpartition("\n")
+  return before + end + ("" if anew else last), rewrites(text) or (anew and not end)
+
 def lines_before(path, offset, since=0):
   """How many lines the file has before a byte offset (since: only those after that one) (worker; on the cluster, without
   reading it here)"""
