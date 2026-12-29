@@ -225,7 +225,9 @@ export default {
       const box = this.$refs.box;
       if (!box.scrollLeft) return;
       const there = this.there();
-      if (elsewhere ? there || this.blank() : there && this.blank()) box.scrollLeft = this.across = 0;
+      // (what scrolls down seldom goes quite straight, two fingers on a touchpad: not far from there will do)
+      const near = this.across > 0 && Math.abs(box.scrollLeft - Math.min(this.across, box.scrollWidth - box.clientWidth)) < box.clientWidth / 2;
+      if (elsewhere ? there || this.blank() : near && this.blank()) box.scrollLeft = this.across = 0;
     },
     blank() {
       const box = this.$refs.box.getBoundingClientRect();
