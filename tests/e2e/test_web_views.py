@@ -543,6 +543,38 @@ def test_a_match_far_right_in_a_long_line(views, check, phone):
     check(f"the match at column {col} is in sight" + ("" if col > 20 else ", its line from the start"), got and got[:2] == [101 * k, True] and (col > 20 or got[2] == 0), got)
 
 
+def test_a_match_near_the_edge_stays_in_sight(views, check):
+  """…as the numbers of the lines come before them, counted when a part further down in a big file is shown, and as a phone that was held
+  sideways is upright again: it was beyond the edge then"""
+  page = views.page()
+  name = f"edge_{views.name}.log"
+  views.write(name, "".join("x" * (38 if k == 20 else 68) + "needle" + "y" * 60 + "\n" if k in (20, 60) else "short\n" for k in range(1, 201)))
+  views.open(f"file {name}")
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
+  text = page.locator(".slurp-pager:visible").element_handle()
+  number = lambda first: text.evaluate("(e, first) => getElement(Number(e.id.slice(3))).number(first)", first) # (as the pager does)
+  SEEN = """() => { const e = [...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent), b = e.getBoundingClientRect(), m = e.querySelector('mark').getBoundingClientRect();
+    const n = e.querySelector('mark').closest('[data-r]').querySelector('.n')?.getBoundingClientRect().right ?? b.left; return [m.left >= n - 1 && m.right <= b.left + e.clientLeft + e.clientWidth + 1, Math.round(m.left), Math.round(m.right), e.scrollLeft]; }"""
+  number(None)
+  page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
+  page.wait_for_timeout(300)
+  before = page.evaluate(SEEN)
+  number(100000)
+  check("the numbers come", before[0] and page.evaluate(SEEN)[0], (before, page.evaluate(SEEN)))
+  text.evaluate("e => { e.scrollLeft = 100; }")
+  at = text.evaluate("e => e.scrollLeft")
+  number(None)
+  check("…not where one has scrolled sideways since", text.evaluate("e => e.scrollLeft") == at > 0, at)
+  page.set_viewport_size({"width": 844, "height": 390})
+  page.wait_for_timeout(300)
+  page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
+  page.wait_for_timeout(300)
+  before = page.evaluate(SEEN)
+  page.set_viewport_size({"width": 390, "height": 844})
+  page.wait_for_timeout(400)
+  check("the phone is turned", before[0] and page.evaluate(SEEN)[0], (before, page.evaluate(SEEN)))
+
+
 def test_a_long_line_of_wide_letters(views, check):
   """…can be scrolled to its end, and stays there as lines come: a letter took one column, so of a line of Chinese half was out of reach"""
   page = views.page()

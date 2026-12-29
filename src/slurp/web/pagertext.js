@@ -35,6 +35,7 @@ export default {
     this.end = false; // it is at its end, and stays there when its box gets another height (a text that fits its box: whether it was shown from its end)
     this.high = 0; // the box's height that top and end are of
     this.still = 0; // the scroll as it was set: another one is the user's
+    this.across = 0; // (…sideways, for a match)
     this.widest = 0; // (the letters of the longest line…
     this.wide = 0; // …and the px of the widest one drawn: a letter may be wider than a column)
     this.sent = "";
@@ -174,7 +175,7 @@ export default {
         this.end ??= this.scrollRows() > 1 && this.top >= this.scrollRows() - 1;
       }
       this.draw();
-      if (asked?.len && !this.want) this.sideways();
+      if (this.led && this.mark?.len && !this.want && (asked || box.scrollLeft === this.across)) this.sideways();
     },
     middle(row, high) {
       return Math.max(0, row - high / this.lineHeight / 2 + 0.5);
@@ -186,13 +187,16 @@ export default {
       return m && (m.row < this.top || m.row + 1 > this.top + high / this.lineHeight) ? this.middle(m.row, high) : this.top;
     },
     sideways() {
-      // (a match beyond the box's edge, as lines are longer than a phone is wide: it is in the middle, or at the line's start if it is in sight there)
+      // (a match beyond the box's edge, as lines are longer than a phone is wide: it is in the middle, or at the line's start if it is in sight
+      // there. Again when a phone is turned, or the numbers come before the lines, until one scrolls sideways)
       const box = this.$refs.box, mark = this.$refs.rows.querySelector("mark");
-      if (!mark) return;
-      const m = mark.getBoundingClientRect(), x = m.left - box.getBoundingClientRect().left - box.clientLeft; // (in the box)
-      const from = mark.closest("[data-r]").querySelector(".n")?.offsetWidth ?? 0, to = box.clientWidth, start = x + box.scrollLeft;
-      if (start + m.width <= to) box.scrollLeft = 0;
-      else if (x < from || x + m.width > to) box.scrollLeft = start - Math.max(from, (to - m.width) / 2);
+      if (mark) {
+        const m = mark.getBoundingClientRect(), x = m.left - box.getBoundingClientRect().left - box.clientLeft; // (in the box)
+        const from = mark.closest("[data-r]").querySelector(".n")?.offsetWidth ?? 0, to = box.clientWidth, start = x + box.scrollLeft;
+        if (start + m.width <= to) box.scrollLeft = 0;
+        else if (x < from || x + m.width > to) box.scrollLeft = start - Math.max(from, (to - m.width) / 2);
+      }
+      this.across = box.scrollLeft;
     },
     look() {
       // where one has scrolled to. Not how the browser rounds, nor its own move: up to the end, when where one was is not there
