@@ -87,6 +87,9 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
       end, and a log that is followed was not followed any more. And scrolling reads on also where you came to the end of what
       is shown during a search that finds nothing (it did nothing there until you had gone up a bit), and up in a log that is
       written to each second when the way to slurp and back takes longer than that.
+    - A log that is followed goes on while the rest of it is searched (it stood still until the search had ended, up to 10
+      minutes for many GB). **Bottom** or **Top** ends the search, and **Next** or **Previous** pressed again does not begin it
+      anew.
     - A match in a file, or the line you went to, stays in sight when a phone's keyboard comes (it was below the edge then,
       and Enter found one of those before it again).
     - A long line of Chinese, Japanese or Korean in a file can be scrolled to its end (half of it was out of reach). Where emoji

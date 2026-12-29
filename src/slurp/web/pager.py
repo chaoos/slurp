@@ -70,6 +70,7 @@ class Pager:
     self.where = "top"     # where the browser was last told to show (for a browser that asks for the text again)
     self.asked = 0         # (the places one asked for: what is read for an earlier one is not shown any more)
     self.going = None      # (the one that is being read: [it, which way one looks for the next match from there: pressed meanwhile])
+    self.searching = None  # the rest of the file is searched: (the word, forward, from where)
     self.stale = False     # (the file is being read, for the first time or again: that is shown wherever one goes meanwhile)
     self.mark = None       # (row, col, len) of the match shown (len 0: the line gone to)
     self.view = (0, 0)     # the rows in sight
@@ -155,8 +156,8 @@ class Pager:
 
   def update_status(self):
     head, parts = files.pager_status(self.path, self.file_size, self.decoder is not None, self.first_line, len(self.lines),
-                                     self.start_pos, self.file_pos, self.whole, self.reading, self.following, self.refresher,
-                                     self.watching, HINTS)
+                                     self.start_pos, self.file_pos, self.whole, self.reading or self.searching is not None,
+                                     self.following, self.refresher, self.watching, HINTS)
     self.head.text = head
     self.head.visible = bool(head)
     self.state.text = " · ".join(parts)
@@ -173,10 +174,19 @@ class Pager:
     self.area.load("\n".join(self.lines), self.first_line, self.seq, where)
 
   def show(self, where):
-    self.asked += 1
-    self.going = None
+    self.elsewhere()
+    if self.going: # (not wanted any more, a line in a huge file: what is written meanwhile is read all the same)
+      self.going, self.reading = None, False
     self.brought(where)
     self.area.show(where, self.seq)
+    self.update_status()
+
+  def elsewhere(self):
+    """One goes to another place: what is read for the one before is not shown any more, and a search ends (it may read GBs on the cluster)"""
+    self.asked += 1
+    if self.searching:
+      self.searching = None
+      self.scheduler.cancel_group("search-file")
 
   def at(self, row, col=0, length=0):
     """Where to show a row (centred; a match marked, len 0: the line)"""
@@ -213,7 +223,7 @@ class Pager:
       return
     going = [place, None]
     if not own:
-      self.asked += 1
+      self.elsewhere()
       self.going = going
     path, asked, stale = self.path, self.asked, self.stale
     def read():
@@ -560,21 +570,22 @@ class Pager:
     if around or (forward and not self.head_only) or (not forward and not self.truncated):
       toast(f"'{raw}' not found" + ("" if around else " " + ("below" if forward else "above")), type="warning")
       return
+    path, offset = self.path, self.file_pos if forward else self.start_pos
+    searching = raw, forward, offset
+    if searching == self.searching and self.scheduler.running("search-file"): # (pressed again: it goes on, and does not start over)
+      return
     if not web_files.reachable(self.panel):
       return
-    self.asked += 1
-    path, offset, asked = self.path, (self.file_pos if forward else self.start_pos), self.asked
     def found_in_file(at):
-      self.reading = self.going is not None
-      if asked != self.asked: # (one is elsewhere meanwhile)
-        self.not_shown()
+      if self.searching is not searching: # (one is elsewhere meanwhile)
         return
+      self.searching = None
       if at is None:
         toast(f"'{raw}' not found {'below' if forward else 'above'} (in the rest of the file)", type="warning")
         self.not_shown()
         return
       self.jump("offset", at, select=raw)
-    self.reading = True
+    self.searching = searching
     toast(f"searching the rest of the file for '{raw}' …", timeout=3000)
     self.work(lambda: files.grep_offset(path, raw, offset, forward), found_in_file, "search-file", "searching the file")
     self.update_status()

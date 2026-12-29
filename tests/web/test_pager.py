@@ -594,8 +594,8 @@ def test_to_the_other_end_while_it_is_read_on(check, core, small, tmp_path, monk
 
 def test_at_its_edge_when_a_search_ends(check, core, small, tmp_path, monkeypatch):
   """One scrolls to the end of what is shown while the rest of a big file is searched, or a line far down is looked for that one does not
-  want any more: once that has ended with nothing to show, the next part is read. Nothing was, as the browser says only once that one is
-  there: scrolling down did nothing, until one had gone up a bit and down again"""
+  want any more: the next part is read, in the first case at once, in the other once that has ended. Nothing was, as the browser says only
+  once that one is there: scrolling down did nothing, until one had gone up a bit and down again"""
   from slurp import files
   log = a_log(tmp_path / "big.log")
   local_tab(core)
@@ -611,9 +611,8 @@ def test_at_its_edge_when_a_search_ends(check, core, small, tmp_path, monkeypatc
       rows = len(p.lines)
       view(p, rows - 30, rows - 1, at_end=True)
       await asyncio.sleep(0.2)
-      first = len(p.lines) == rows
       answers.set()
-      return first and await until(lambda: len(p.lines) > rows and not p.reading, 2)
+      return await until(lambda: len(p.lines) > rows and not p.reading, 2)
     view(p, 0, 30, at_top=True)
     p.search_field.set_value("no such word")
     with p.box:
@@ -654,6 +653,64 @@ def test_up_in_a_log_that_grows_over_a_slow_connection(check, core, small, tmp_p
     emit(p.area, "view", {"gen": gen, "top": 0, "bottom": 30, "at_top": True, "at_end": False})
     await asyncio.sleep(0.3)
     check("…but not what was said before that part came: one is not at the top any more", p.start_pos == start, p.chunks)
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
+def test_followed_while_it_is_searched(check, core, small, tmp_path, monkeypatch):
+  """The rest of a log of many GB is searched, for minutes, while it is followed: what is written comes all the same. Next or Previous
+  pressed again does not start the search over, and Bottom gives it up: it ends on the cluster too. The log stood still until the search
+  had ended, given up or not, and each press began it anew. So with a line that takes as long to find"""
+  from slurp import files
+  log = tmp_path / "long.out"
+  a_log(log)
+  local_tab(core)
+  answers, asked = threading.Event(), []
+  def held(work):
+    def wait(*a):
+      asked.append(a[1])
+      while not answers.wait(0.05):
+        remote.check_cancelled()
+      return work(*a)
+    return wait
+  from slurp.cluster import remote
+  monkeypatch.setattr(files, "grep_offset", held(files.grep_offset))
+  monkeypatch.setattr(files, "offset_of_line", held(files.offset_of_line))
+  async def scenario(user, server):
+    panel, p = await opened(user, str(log), follow=True, at_end=True)
+    await until(lambda: p.file_size is not None and p.first_line is not None and not p.reading)
+    view(p, len(p.lines) - 30, len(p.lines) - 1, at_end=True)
+    n = 0
+    async def comes():
+      nonlocal n
+      n += 1
+      with open(log, "a") as out:
+        out.write(f"more {n}\n")
+      return await until(lambda: p.lines[-2] == f"more {n}", 3)
+    searches = lambda: p.scheduler.running("search-file")
+    p.search_field.set_value("no such word")
+    with p.box:
+      p.find(False)
+      await until(lambda: asked)
+      p.find(False)
+    ok = await comes()
+    check("searched: what is written comes meanwhile", ok and searches() and "reading …" in p.state.text and p.at_end, (p.lines[-2][:12], p.state.text))
+    check("Previous pressed again: it goes on, and does not start over", asked == ["no such word"] and len(searches()) == 1, asked)
+    p.bottom()
+    ok = await until(lambda: not searches(), 1)
+    check("Bottom: the search ends", ok and "reading" not in p.state.text, (searches(), p.state.text))
+    check("…and what comes is shown", await comes(), p.lines[-2][:12])
+    asked.clear()
+    p.goto_field.set_value("10")
+    p.goto()
+    await until(lambda: asked)
+    p.bottom()
+    ok = await comes()
+    check("a line that takes long to find, then Bottom: what comes is shown", ok and "reading" not in p.state.text, (p.lines[-2][:12], p.state.text))
+    answers.set()
+    await until(lambda: not p.scheduler.running("load"))
+    await asyncio.sleep(0.2)
+    check("…also once that line is there", p.where == "end" and await comes(), (p.where, p.lines[-2][:12]))
   from test_pages import simulate
   simulate(core, scenario)
 
