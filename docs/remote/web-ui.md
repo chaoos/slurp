@@ -437,10 +437,10 @@ the terminal.
 slurp asks PyPI for a newer version as the terminal does (at the start, at most once a day); **Check for updates** in
 the ☰ menu asks now (*… is the newest*, or PyPI did not answer). While a newer slurp is known the header (on a phone:
 the ☰ menu) has **⬆ slurp <version>** in every page: it opens the terminal's dialog (what changed, how slurp is
-installed, the command that updates it with **Copy the command**, to run on the machine slurp runs on). Then start slurp
-again: quit it in slurp's terminal (that ends it in the background too, with its shells, links and drives, and the
-browsers' pages) and run `slurp` there. **Skip this version** keeps no reminder of it until a newer one: for every view,
-said in the terminal with who did it.
+installed, the command that updates it with **Copy the command**, to run on the machine slurp runs on). Before you run
+it, quit slurp in its terminal (that ends it in the background too, with its shells, links and drives, and the
+browsers' pages), and start it again there after it. **Skip this version** keeps no reminder of it until a newer one:
+for every view, said in the terminal with who did it.
 
 ## Files and directories
 

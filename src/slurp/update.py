@@ -123,11 +123,12 @@ def changed_parts():
 def installed(how, web=False):
   return f"slurp is installed with {how}. To update it, run " + ("on the machine slurp runs on:" if web else "in a terminal:")
 
-RESTART = ("Then start slurp again: quit it (q; this ends slurp in the background too, with its shells, links and drives) "
-           "and run slurp. Until then the running slurp stays as it is; the update changes nothing in it.")
-RESTART_WEB = ("Then start slurp again: quit it in slurp's terminal (this ends slurp in the background too, with its shells, "
-               "links and drives, and this page) and run slurp on the machine slurp runs on. Until then the running slurp "
-               "stays as it is; the update changes nothing in it.")
+# (quit first: a slurp that runs on loads what it has not opened yet, such as a dialog, from the new files; that ended it)
+RESTART = ("Before you run it, quit slurp (q; this ends slurp in the background too, with its shells, links and drives), and "
+           "start it again after it. A slurp that runs on meanwhile takes parts of the new version, and can end with an error.")
+RESTART_WEB = ("Before you run it, quit slurp in its terminal (this ends slurp in the background too, with its shells, links and "
+               "drives, and this page), and start it again there after it. A slurp that runs on meanwhile takes parts of the new "
+               "version, and can end with an error.")
 
 def restart(web=False):
   return RESTART_WEB if web else RESTART

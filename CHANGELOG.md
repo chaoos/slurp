@@ -6,6 +6,11 @@ version may need the helper of the same version).
 
 ## Unreleased
 
+**Before you update, quit slurp** (`q`), and start it again afterwards. One that runs on takes what it has not opened
+yet, a dialog for example, from the new files, and ended with an error at a click, with its shells, links and drives. The
+window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update changes nothing in the running slurp. See
+[Running and updating](install.md#later-running-and-updating).
+
 - **slurp on your phone.** **Open on a phone…** (☰ menu, in the terminal and in the web UI) shows a QR code: scan it
   with the phone's camera, type the number the phone shows, and the phone is signed in to this slurp until you
   **Remove** it there. It goes through Tailscale, at an address that stays, also after slurp was quit and started again;

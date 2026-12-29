@@ -786,9 +786,9 @@ phone is signed in, slurp opens its way in by itself when it starts. Only one sl
 slurp asks PyPI (`slurp-ui`) at the start, at most once a day, whether there is a newer version (☰ Menu → **Check for
 updates** asks now); then the header (on a phone: ☰ Menu) has **⬆ slurp <version>**, which opens this. It says what
 changed (the changelog), how slurp is installed (pipx, uv tool, pip, or a git checkout) and the command that updates it (⧉ beside it
-copies it), to run on the machine slurp runs on. Then start slurp again: quit it in slurp's terminal and run `slurp`
-there; the running one stays as it is until then. **Skip this version**: no reminder until a newer one. No check at
-all: `"update_check": false` in the config.
+copies it), to run on the machine slurp runs on. Before you run it, quit slurp in its terminal, and start it again there
+after it: one that runs on meanwhile takes parts of the new version, and can end with an error. **Skip this version**: no
+reminder until a newer one. No check at all: `"update_check": false` in the config.
 """),
 }
 

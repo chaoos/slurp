@@ -38,8 +38,8 @@ def test_a_newer_version(check, monkeypatch):
       scr = app.screen
       text = " ".join(str(w.render()) for w in scr.query("Static"))
       how, command = update.how_to_update()
-      check("how to update: the version, what changed, how it is installed, the command, start again", ok and "slurp 99.0.0 is available" in text
-            and update.CHANGELOG in text and how in text and command in text and "quit it (q" in text, text[:300])
+      check("how to update: the version, what changed, how it is installed, the command, quit slurp first", ok and "slurp 99.0.0 is available" in text
+            and update.CHANGELOG in text and how in text and command in text and "Before you run it, quit slurp (q" in text, text[:300])
       scr.query_one("#up-copy").press(); await pilot.pause(0.2)
       check("Copy the command", copied == [command], copied)
       scr.query_one("#up-skip").press(); await pilot.pause(1.2)
