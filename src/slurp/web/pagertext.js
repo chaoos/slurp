@@ -48,6 +48,7 @@ export default {
   unmounted() {
     this.observer?.disconnect();
     clearTimeout(this.rest);
+    clearTimeout(this.gone);
   },
   methods: {
     // ---- the text (each piece as the server's copy changes, in the same order)
@@ -211,6 +212,9 @@ export default {
         const from = mark.closest("[data-r]").querySelector(".n")?.offsetWidth ?? 0, to = box.clientWidth, start = x + left, out = x < from || x + m.width > to;
         if (start + m.width <= to && (out || !own)) box.scrollLeft = 0;
         else if (out) box.scrollLeft = start - Math.max(from, (to - m.width) / 2);
+        this.gone = clearTimeout(this.gone);
+      } else {
+        this.gone ??= setTimeout(() => { this.gone = undefined; this.straight(); }, 2500); // (for good: the bar was cleared)
       }
       this.own = own && box.scrollLeft === left;
       this.across = box.scrollLeft;

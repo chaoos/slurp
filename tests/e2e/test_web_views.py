@@ -879,27 +879,39 @@ def test_a_last_line_that_goes_on(views, check):
 
 
 def test_a_match_in_a_progress_bar(views, check):
-  """A program writes its bar in blocks, and a look brings the first half of it: the text stays where the match is sideways. It went to and fro"""
+  """A program writes its bar in blocks, and a look brings the first half of it: the text stays where the match is sideways. It went to and fro.
+  When the bar is cleared, the lines are in sight a moment later, and when it begins anew the match is again. In a log that fits its window
+  nothing but the numbers of the lines was from then on, until the window was full"""
   page = views.page()
-  name = f"loss_{views.name}.log"
   bar = lambda k: f"\r{k:>4}%|{'#' * 60}| loss=0.{k}00, and more"
-  views.write(name, "".join(f"line {k}\n" for k in range(1, 101)) + bar(1))
-  views.open(f"file {name}")
-  page.get_by_role("button", name="Follow", exact=True).filter(visible=True).click()
   LAST = "(line) => { const e = [...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent); return [...e.querySelectorAll('.t')].at(-1).textContent === line; }"
-  page.wait_for_function(LAST, arg=bar(1)[1:])
-  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("loss=")
-  page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
-  page.wait_for_timeout(300)
-  text = page.locator(".slurp-pager:visible").element_handle()
-  found, ats = page.evaluate(MATCH), []
-  for k in (2, 3):
-    for part, seen in ((bar(k)[:40], bar(k)[1:40]), (bar(k)[40:], bar(k)[1:])):
-      views.write(name, part)
-      page.wait_for_function(LAST, arg=seen, timeout=5000)
-      page.wait_for_timeout(250)
-      ats.append(text.evaluate("e => e.scrollLeft"))
-  check("it stays there", found and found[1] and found[2] > 100 and set(ats) == {found[2]}, (found, ats))
+  for size, lines in (("a long log", 100), ("a short one", 12)):
+    name = f"loss_{views.name}_{lines}.log"
+    views.write(name, "".join(f"line {k}\n" for k in range(1, lines + 1)) + bar(1))
+    views.open(f"file {name}")
+    page.get_by_role("button", name="Follow", exact=True).filter(visible=True).click()
+    page.wait_for_function(LAST, arg=bar(1)[1:])
+    page.get_by_placeholder("search", exact=True).filter(visible=True).fill("loss=")
+    page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
+    page.wait_for_timeout(300)
+    text = page.locator(".slurp-pager:visible").element_handle()
+    found, ats = page.evaluate(MATCH), []
+    for k in (2, 3):
+      for part, seen in ((bar(k)[:40], bar(k)[1:40]), (bar(k)[40:], bar(k)[1:])):
+        views.write(name, part)
+        page.wait_for_function(LAST, arg=seen, timeout=5000)
+        page.wait_for_timeout(250)
+        ats.append(text.evaluate("e => e.scrollLeft"))
+    check(f"{size}: it stays there", found and found[1] and found[2] > 100 and set(ats) == {found[2]}, (found, ats))
+    views.write(name, "\r\x1b[Kwait") # (as tqdm clears it, with leave=False)
+    page.wait_for_function(LAST, arg="wait", timeout=5000)
+    page.wait_for_timeout(3000)
+    got = text.evaluate(SEEN)
+    check(f"{size}: the bar is cleared, the lines are in sight", got[0] >= min(lines, 20) and got[1] == got[0], got)
+    views.write(name, bar(4))
+    page.wait_for_function(LAST, arg=bar(4)[1:], timeout=5000)
+    page.wait_for_timeout(250)
+    check(f"{size}: …and the match, as it begins anew", page.evaluate(MATCH) == found, (page.evaluate(MATCH), found))
 
 
 def test_a_long_progress_bar(views, check):
