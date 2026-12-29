@@ -539,6 +539,59 @@ def test_elsewhere_while_much_is_read(check, core, small, tmp_path, monkeypatch)
   simulate(core, scenario)
 
 
+def test_to_the_other_end_while_it_is_read_on(check, core, small, tmp_path, monkeypatch):
+  """As much of a file is shown as there may be, one reads on past an end of it, and presses Bottom, Top or Go to before that part is there:
+  what goes for it is the part farthest from there. It was the one at which one had come, so that the view was in the middle of the file,
+  and a followed log was not followed any more, though it said so"""
+  from slurp import files
+  log = a_log(tmp_path / "big.log")
+  local_tab(core)
+  read_part, asked, answers = files.read_part, [], threading.Event()
+  answers.set()
+  monkeypatch.setattr(files, "read_part", lambda *a, **k: (asked.append(a), answers.wait(5), read_part(*a, **k))[2])
+  async def scenario(user, server):
+    panel, p = await opened(user, log, follow=True, at_end=True)
+    await until(lambda: p.file_size is not None and p.first_line is not None and not p.reading)
+    async def read_on(at_top):
+      asked.clear()
+      seq, rows = p.seq, len(p.lines)
+      view(p, 0 if at_top else rows - 30, 30 if at_top else rows - 1, at_top=at_top, at_end=not at_top)
+      return await until(lambda: asked and (not answers.is_set() or (p.seq != seq and not p.reading)))
+    async def full(at_top):
+      """As much is shown as there may be, one is at the end where the next part is read, and that is on its way"""
+      while p.file_pos - p.start_pos <= files.WINDOW - files.CHUNK:
+        await read_on(at_top)
+      answers.clear()
+      return await read_on(at_top)
+    async def arrives():
+      answers.set()
+      await until(lambda: not p.reading)
+      await asyncio.sleep(0.1)
+      row = p.view[0]
+      return p.where if isinstance(p.where, str) else numbers(p, row), p.start_pos == 0, p.file_pos == p.file_size
+    ok = await full(at_top=True)
+    p.bottom()
+    got = await arrives()
+    check("up through a log, then Bottom: its end is shown", ok and got == ("end", False, True), (got, p.chunks))
+    with open(log, "a") as out:
+      out.write("one line more\n")
+    check("…and what comes", await until(lambda: p.lines[-2] == "one line more", 3), (p.lines[-2][:12], p.state.text))
+    p.toggle_follow()
+    p.top()
+    await until(lambda: p.start_pos == 0 and not p.reading)
+    ok = await full(at_top=False)
+    p.top()
+    got = await arrives()
+    check("down through it, then Top: its start is shown", ok and got == ("top", True, False), (got, p.chunks))
+    ok = await full(at_top=False)
+    p.goto_field.set_value("100")
+    p.goto()
+    got = await arrives()
+    check("…then Go to 100: that line", ok and got == ((100, 100), True, False), (got, p.chunks))
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_a_progress_bar_in_a_followed_log(check, core, tmp_path):
   """A program writes its line anew (\\r): one line, as in a terminal and as in the file read again. Each second's was put after the
   one before, a line that got longer and longer"""

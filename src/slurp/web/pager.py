@@ -362,8 +362,13 @@ class Pager:
     self.view, self.since = (max(0, self.view[0] + rows), max(0, self.view[1] + rows)), self.seq + 1 # (the piece that says so to the browser)
 
   def trim(self, keep):
-    """More than WINDOW shown: the parts farthest from where one reads go (keep: "top" or "bottom", the end read)"""
+    """More than WINDOW shown: the parts farthest from where one reads go (keep: "top" or "bottom", the end that was read on. One may
+    have gone to the other one since)"""
     while files.too_long(self.chunks, self.lines):
+      top, bottom = self.view
+      first, last = top <= self.chunks[0][2] + 1, self.at_end or bottom >= len(self.lines) - self.chunks[-1][2] # (one is in that part)
+      if first != last:
+        keep = "top" if first else "bottom"
       if keep == "bottom": # (the first part goes; the view stays on the same text)
         if self.file_pos - self.chunks[1][0] < files.CHUNK: # (…unless hardly anything would be left: it has grown long, append)
           break
@@ -445,9 +450,7 @@ class Pager:
       self.chunks.append([pos, pos + len(data), data.count(b"\n"), anew])
     else:
       part[1:] = part[1] + len(data), part[2] + data.count(b"\n"), part[3] or (anew and not part[2])
-    top, bottom = self.view
-    up = not self.at_end and top < self.chunks[0][2] and bottom < len(self.lines) - self.chunks[-1][2]
-    self.trim(keep="top" if up else "bottom") # (the part one reads in stays)
+    self.trim(keep="bottom")
     self.update_status()
 
   def toggle_follow(self):
