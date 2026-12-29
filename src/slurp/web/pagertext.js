@@ -107,7 +107,8 @@ export default {
     show(where) {
       // where: "top", "end", "keep" (the same row at the top), {row, col, len} (that row centred, marked)
       if (where && typeof where === "object") this.mark = where;
-      this.want = where === "keep" ? { top: this.top } : where;
+      if (where !== "keep") this.want = where;
+      else if (this.want === null || this.want.top !== undefined) this.want = { top: this.top }; // (else what was asked for while its box is hidden)
       this.settle();
     },
     // ---- drawing: the scroll maps to rows (squeezed when the lines would be too high for the browser)

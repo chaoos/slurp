@@ -354,6 +354,29 @@ def test_a_selection_out_of_sight_lasts(views, check):
       check(f"{known}: {what}", got == was, got[:80])
 
 
+# (is this line of the text shown in sight, whole)
+LINE_IN_SIGHT = """(line) => {
+  const text = [...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent), box = text.getBoundingClientRect();
+  return [...text.querySelectorAll('[data-r]')].some((row) => { const r = row.getBoundingClientRect();
+    return r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && row.querySelector('.t').textContent === line; });
+}"""
+
+def test_a_text_left_before_it_is_there(views, check):
+  """A big file is opened, or searched, and another subtab shown before the cluster has sent the text: looked at again it
+  shows its end, or what was found, also when the numbers of its lines came meanwhile (they are counted after it)"""
+  page = views.page()
+  views.open(f"file {LOG}")
+  page.get_by_text("step     1  loss", exact=False).filter(visible=True).wait_for()
+  text = page.locator(".slurp-pager:visible").element_handle()
+  for what, where, line in (("its end", "end", "line 4999"), ("what was found in it", {"row": 2500, "col": 0, "len": 4}, "line 2500")):
+    views.tab("Jobs")
+    text.evaluate("""(e, where) => { const t = getElement(Number(e.id.slice(3))); // (the pager's text, web/pagertext.js)
+      t.load(Array.from({length: 5000}, (_, i) => 'line ' + i).join('\\n'), null, 10 ** 6, where); t.number(36700); }""", where)
+    views.tab(LOG)
+    page.wait_for_timeout(300)
+    check(f"{what} is in sight", page.evaluate(LINE_IN_SIGHT, line), page.evaluate("[...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent).innerText")[:60])
+
+
 # ---- what a view is on a phone
 
 BOX = "e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }"
