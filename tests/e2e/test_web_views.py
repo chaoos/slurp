@@ -463,6 +463,28 @@ def test_the_end_key_in_a_growing_log(views, check):
   check("End: at the end, also of what came meanwhile", page.evaluate(LINE_IN_SIGHT, "come 5"), page.evaluate("[...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent).innerText")[:60])
 
 
+@both_sizes
+def test_a_match_far_right_in_a_long_line(views, check, phone):
+  """Next brings it into sight sideways too: it was beyond the box's edge, on a phone from column 40 on"""
+  page = views.page(phone=phone)
+  name = f"wide_{views.name}_{phone}.log"
+  columns = [900, 10, 1200, 0, 260, 262] # (of the word in its line)
+  views.write(name, "".join(f"{'x' * col}needle{'y' * 300}\n" + "short\n" * 100 for col in columns))
+  views.open(f"file {name}")
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
+  WHERE = """() => { const e = [...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent), mark = e.querySelector('mark'); if (!mark) return null;
+    const b = e.getBoundingClientRect(), m = mark.getBoundingClientRect(), row = mark.closest('[data-r]');
+    return [Number(row.dataset.r), m.left >= row.querySelector('.n').getBoundingClientRect().right - 1 && m.right <= b.left + e.clientLeft + e.clientWidth + 1 && m.top >= b.top && m.bottom <= b.bottom, e.scrollLeft]; }"""
+  for k, col in enumerate(columns):
+    page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
+    try:
+      page.wait_for_function(f"(row) => ({WHERE})()?.[0] === row", arg=101 * k, timeout=5000)
+    except Exception:
+      pass
+    got = page.evaluate(WHERE)
+    check(f"the match at column {col} is in sight" + ("" if col > 20 else ", its line from the start"), got and got[:2] == [101 * k, True] and (col > 20 or got[2] == 0), got)
+
+
 def test_a_last_line_that_goes_on(views, check):
   """A program writes its last line anew (a progress bar), or goes on with it: it is one line, and all of it can be seen"""
   page = views.page()

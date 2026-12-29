@@ -159,8 +159,8 @@ export default {
       this.size();
       if (this.first === 1) delete box.dataset.above;
       else box.dataset.above = "yes"; // (a finger that goes down at the top reads on there: it does not load the file anew, web/pull.py)
+      const want = this.want ?? (this.end ? "end" : null);
       if (box.clientHeight > 0) {
-        const want = this.want ?? (this.end ? "end" : null);
         this.want = null;
         this.high = box.clientHeight;
         if (want === "top") this.top = 0;
@@ -171,6 +171,16 @@ export default {
         this.end ??= this.scrollRows() > 1 && this.top >= this.scrollRows() - 1;
       }
       this.draw();
+      if (want?.len && !this.want) this.sideways();
+    },
+    sideways() {
+      // (a match beyond the box's edge, as lines are longer than a phone is wide: it is in the middle, or at the line's start if it is in sight there)
+      const box = this.$refs.box, mark = this.$refs.rows.querySelector("mark");
+      if (!mark) return;
+      const m = mark.getBoundingClientRect(), x = m.left - box.getBoundingClientRect().left - box.clientLeft; // (in the box)
+      const from = mark.closest("[data-r]").querySelector(".n")?.offsetWidth ?? 0, to = box.clientWidth, start = x + box.scrollLeft;
+      if (start + m.width <= to) box.scrollLeft = 0;
+      else if (x < from || x + m.width > to) box.scrollLeft = start - Math.max(from, (to - m.width) / 2);
     },
     look() {
       // where one has scrolled to. Not how the browser rounds, nor its own move: up to the end, when where one was is not there
