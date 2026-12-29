@@ -81,6 +81,7 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
     - **Next** and **Previous** in a file bring a match into sight that stands far right in a long line (on a phone it was out of
       sight from about column 40 on), and go on also when they are pressed again at once (they found the same match again
       until the page had said where it is, over a slow connection for half a second).
+    - A long line of Chinese, Japanese or Korean in a file can be scrolled to its end (half of it was out of reach).
     - `End` goes to the end of a log that grows (one time in six it stopped before it, and the log was not followed).
     - Who has read up through more than 3 MB of a log that is followed keeps the place when lines come (it was up to 1 MB
       further down then).

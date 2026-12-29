@@ -34,7 +34,8 @@ export default {
     this.end = false; // it is at its end, and stays there when its box gets another height (a text that fits its box: whether it was shown from its end)
     this.high = 0; // the box's height that top and end are of
     this.still = 0; // the scroll as it was set: another one is the user's
-    this.widest = 0;
+    this.widest = 0; // (the letters of the longest line…
+    this.wide = 0; // …and the px of the widest one drawn: a letter may be wider than a column)
     this.sent = "";
     this.observer = new ResizeObserver(() => this.settle());
     this.observer.observe(this.$refs.box);
@@ -51,7 +52,7 @@ export default {
       this.base = first ?? 0;
       this.gen = gen;
       this.mark = where && typeof where === "object" ? where : null;
-      this.widest = 0;
+      this.widest = this.wide = 0;
       this.end = null; // (kept where it was: as it comes out, settle)
       this.measure(this.lines);
       this.show(where || "keep");
@@ -151,7 +152,7 @@ export default {
       const digits = this.first === null ? 0 : String(this.first + this.lines.length).length;
       this.gutter = digits;
       this.$refs.space.style.height = `${this.height()}px`;
-      this.$refs.space.style.width = `${this.widest + digits + 3}ch`;
+      this.$refs.space.style.width = `max(${this.widest + digits + 3}ch, ${this.wide}px)`;
     },
     settle() {
       // (sizes, then the scroll asked for: once the box is shown, a hidden one has no height)
@@ -215,6 +216,10 @@ export default {
       }
       this.$refs.rows.style.transform = `translateY(${box.scrollTop - (at - from) * lh}px)`;
       this.put(made);
+      if (this.$refs.rows.offsetWidth > this.$refs.space.offsetWidth) {
+        this.wide = this.$refs.rows.offsetWidth;
+        this.size();
+      }
       this.report(at, Math.min(this.lines.length - 1, Math.floor(at + box.clientHeight / lh)));
     },
     put(made) {

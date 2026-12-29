@@ -485,6 +485,25 @@ def test_a_match_far_right_in_a_long_line(views, check, phone):
     check(f"the match at column {col} is in sight" + ("" if col > 20 else ", its line from the start"), got and got[:2] == [101 * k, True] and (col > 20 or got[2] == 0), got)
 
 
+def test_a_long_line_of_wide_letters(views, check):
+  """…can be scrolled to its end, and stays there as lines come: a letter took one column, so of a line of Chinese half was out of reach"""
+  page = views.page()
+  END = """() => { const e = [...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent), box = e.getBoundingClientRect(), r = e.querySelector('.t').getBoundingClientRect();
+    return [Math.round(r.right - box.left), Math.round(box.width), Math.round(e.scrollLeft)]; }"""
+  for name, line in (("chinese", "漢字" * 150), ("emoji", "😀" * 100), ("plain", "ab" * 150)):
+    name = f"{name}_{views.name}.log"
+    views.write(name, line + "\nshort\n")
+    views.open(f"file {name}")
+    page.wait_for_function("(line) => [...document.querySelectorAll('.slurp-pager')].some((e) => e.offsetParent && e.innerText.includes(line))", arg=line, timeout=5000)
+    text = page.locator(".slurp-pager:visible").element_handle()
+    text.evaluate("e => { e.scrollLeft = 10 ** 6; }")
+    end, width, left = page.evaluate(END)
+    check(f"{name}: its end is in sight", 0 < end <= width, (end, width, left))
+    text.evaluate("e => { const t = getElement(Number(e.id.slice(3))); t.append('one more\\n', t.gen, true); }")
+    page.wait_for_timeout(100)
+    check("…and stays there as a line comes", page.evaluate(END) == [end, width, left], (page.evaluate(END), left))
+
+
 def test_a_last_line_that_goes_on(views, check):
   """A program writes its last line anew (a progress bar), or goes on with it: it is one line, and all of it can be seen"""
   page = views.page()
