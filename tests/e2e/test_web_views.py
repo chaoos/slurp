@@ -592,6 +592,9 @@ def test_a_long_line_of_wide_letters(views, check):
     text.evaluate("e => { const t = getElement(Number(e.id.slice(3))); t.append('one more\\n', t.gen, true); }")
     page.wait_for_timeout(100)
     check("…and stays there as a line comes", page.evaluate(END) == [end, width, left], (page.evaluate(END), left))
+    text.evaluate("e => { const t = getElement(Number(e.id.slice(3))); t.load(t.lines.join('\\n'), 1, t.gen, 'keep'); }") # (a command that is watched is run again)
+    page.wait_for_timeout(100)
+    check("…and as all of it comes again", page.evaluate(END) == [end, width, left], (page.evaluate(END), left))
 
 
 def test_a_last_line_that_goes_on(views, check):

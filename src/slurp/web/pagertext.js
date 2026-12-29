@@ -49,6 +49,7 @@ export default {
   methods: {
     // ---- the text (each piece as the server's copy changes, in the same order)
     load(text, first, gen, where) {
+      const box = this.$refs.box, across = box.scrollLeft;
       this.lines = text.split("\n");
       this.first = first;
       this.base = first ?? 0;
@@ -58,6 +59,7 @@ export default {
       this.end = null; // (kept where it was: as it comes out, settle)
       this.measure(this.lines);
       this.show(where || "keep");
+      if (!where?.len) box.scrollLeft = across; // (sideways too: how wide its lines are is known once they are drawn)
     },
     append(text, gen, follow, anew) {
       // (follow: what was written to a followed file; the view at the end stays at the end. anew: the last line is written anew)
