@@ -420,11 +420,14 @@ class Pager:
     if not data:
       self.update_status()
       return
-    if pos + len(data) < self.file_size: # (more than one read brings: up to a line's end, as each part that another one follows)
+    part, whole = self.chunks[-1], self.decoder.whole # (whole: the text shown ends with a line's end)
+    full, more = part[1] - part[0] >= files.CHUNK, pos + len(data) < self.file_size # (more: than one read brings)
+    if more or (full and not whole): # (up to a line's end, where another part can begin)
       data = data[:data.rfind(b"\n") + 1] or data
-    whole = self.decoder.whole # (the text shown ends with a whole line)
-    anew, part = self.append_text(data, follow=True), self.chunks[-1]
-    if whole and part[1] - part[0] >= files.CHUNK: # (a new part: the parts before can go when it all gets too long)
+    if not more: # (…the line begun after it comes with the next look)
+      self.file_size = pos + len(data)
+    anew = self.append_text(data, follow=True)
+    if whole and full: # (a new part: the parts before can go when it all gets too long)
       self.chunks.append([pos, pos + len(data), data.count(b"\n"), anew])
     else:
       part[1:] = part[1] + len(data), part[2] + data.count(b"\n"), part[3] or (anew and not part[2])

@@ -241,12 +241,12 @@ def test_go_to_while_much_is_read(check, home, monkeypatch):
 
 
 def test_a_followed_log_written_in_blocks(check, home, monkeypatch):
-  """A program writes in blocks, which seldom end with a line: what is shown is one part for as long, at last longer than the window.
-  Once a line had ended a new part began, and that was all that was left for a moment, a few lines"""
+  """A program writes in blocks, which seldom end with a line: the window stays bounded all the same (what is shown was one part for as
+  long). A line longer than the window is one part, and stays when the next one begins: that was all that was left for a moment"""
   small(monkeypatch)
   log = home / "blocks.out"
-  lines = [f"line {i:06d} " + "." * 88 + "\n" for i in range(1, 1121)]
-  log.write_text("".join(lines[:100]))
+  line = lambda i: f"line {i:06d} " + "." * 88 + "\n"
+  log.write_text("".join(line(i) for i in range(1, 101)))
   async def main():
     app = Slurp()
     async with app.run_test(size=(140, 40)) as pilot:
@@ -254,18 +254,32 @@ def test_a_followed_log_written_in_blocks(check, home, monkeypatch):
       open_path(app, ["Jobs", "1"], str(log), follow=True)
       await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.file_size is not None and not app.screen.reading)
       f = app.screen; a = f.area
-      least = []
+      shown = []
       append = f.append
-      f.append = lambda *what: (append(*what), least.append(a.document.line_count))
-      text = "".join(lines[100:1100])
-      for block in [text[i:i + 30030] for i in range(0, len(text), 30030)] + ["".join(lines[1100:1110]), "".join(lines[1110:])]:
+      f.append = lambda *what: (append(*what), shown.append((f.file_pos - f.start_pos, a.document.line_count)))
+      async def written(text):
         with open(log, "a") as out:
-          out.write(block)
-        await until(pilot, lambda: f.file_pos == log.stat().st_size, 5)
-      check("all of it is shown, at each step", [c[:2] for c in f.chunks] == [[0, 111100], [111100, 113120]] and least == sorted(least) and f.first_line == 1,
-            (f.chunks, least))
-      ok = await until(pilot, lambda: a.scroll_y >= a.max_scroll_y - 1, 3) # (Textual scrolls with the next refresh)
-      check("…its end in sight", ok and a.document.get_line(a.document.line_count - 2).startswith("line 001120"), (a.scroll_y, a.max_scroll_y))
+          out.write(text)
+        return await until(pilot, lambda: (f.poll(), f.file_pos == log.stat().st_size)[1], 3)
+      async def last_line():
+        await until(pilot, lambda: a.scroll_y >= a.max_scroll_y - 1, 3) # (Textual scrolls with the next refresh)
+        return a.scroll_y >= a.max_scroll_y - 1, a.document.get_line(a.document.line_count - 2)[:11]
+      text = "".join(line(i) for i in range(101, 2121))
+      ok = all([await written(text[i:i + 14030]) for i in range(0, len(text), 14030)])
+      check("the window stays bounded, and has more than a few lines at each step", ok and max(shown)[0] <= files.WINDOW + files.CHUNK
+            and min(lines for _, lines in shown) > 100 and f.start_pos > 0, (max(shown), min(lines for _, lines in shown), f.chunks))
+      got = await last_line()
+      check("…followed on, the lines numbered", got == (True, "line 002120") and f.first_line == int(a.document.get_line(0)[5:11]), (got, f.first_line))
+      f.action_reload()
+      await until(pilot, lambda: f.first_line is not None and not f.reading)
+      ok = all([await written("=" * 14030) for _ in range(8)])
+      check("a line that is longer than the window: one part", ok and f.chunks[-1][1] - f.chunks[-1][0] > files.WINDOW, f.chunks)
+      first = f.start_pos
+      shown.clear()
+      ok = await written("\n") and await written("".join(line(i) for i in range(2122, 2132)))
+      got = await last_line()
+      check("it has ended: a new part, and all of it is still shown (not a few lines alone)", ok and len(f.chunks) > 1 and f.start_pos == first
+            and min(lines for _, lines in shown) > 100 and got == (True, "line 002131"), (f.chunks, first, shown, got))
       await pilot.press("q")
   asyncio.run(main())
 

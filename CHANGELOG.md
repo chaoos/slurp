@@ -188,8 +188,10 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
   was new of it was put after what was there, on one line that got longer and longer (and could not be scrolled to its end
   in the web UI). The code of a colour that a program writes in two parts is not left in it (`INFO[0m`). A line of it is no
   longer missing, and all lines after it numbered one too low, once you have gone up and down again after more than 1 MB came
-  at once. **Follow** goes to its end also when more than 1 MB was written since it was opened (in the web UI it stood still
-  where the first MB of that ended, in slurp's terminal some way before the end until the next line came).
+  at once. One that is followed for hours is shown 4 MB at a time too when its program writes in blocks (what was shown grew
+  without end, in the memory of slurp and of the browser). **Follow** goes to its end also when more than 1 MB was written
+  since it was opened (in the web UI it stood still where the first MB of that ended, in slurp's terminal some way before the
+  end until the next line came).
 - Diagnostics that fail say *not measured*, or keep what was measured before (they said *measuring …* for good), and so
   does a Markdown file in the web UI that cannot be read again.
 - **Transfers** that run on a cluster: a run of thousands of files starts (its list of files was too long for one

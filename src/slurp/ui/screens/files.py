@@ -1070,11 +1070,14 @@ class FileScreen(SplitScreen):
     if size > pos + TAIL_BYTES and not self.reading and (at_end or area.cursor_location[0] >= area.document.line_count - 1):
       self.jump("end") # (more than one read brings: its end at once, as it opens; not while one is on the way elsewhere)
       return
-    if pos + len(data) < self.file_size: # (more than one read brings: up to a line's end, as each part that another one follows)
+    last, whole = self.chunks[-1], self.decoder.whole # (whole: the text shown ends with a line's end)
+    full, more = last[1] - last[0] >= CHUNK, pos + len(data) < self.file_size # (more: than one read brings)
+    if more or (full and not whole): # (up to a line's end, where another part can begin)
       data = data[:data.rfind(b"\n") + 1] or data
-    whole = self.decoder.whole # (the text shown ends with a whole line)
-    anew, last = self.append_text(data), self.chunks[-1]
-    if whole and last[1] - last[0] >= CHUNK: # (a new part: the parts before can go when it all gets too long)
+    if not more: # (…the line begun after it comes with the next look)
+      self.file_size = pos + len(data)
+    anew = self.append_text(data)
+    if whole and full: # (a new part: the parts before can go when it all gets too long)
       self.chunks.append([pos, pos + len(data), data.count(b"\n"), anew])
     else:
       last[1:] = last[1] + len(data), last[2] + data.count(b"\n"), last[3] or (anew and not last[2])
