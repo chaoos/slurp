@@ -191,6 +191,37 @@ def test_following_a_growing_log(check, core, small, tmp_path):
   simulate(core, scenario)
 
 
+def test_reading_far_up_in_a_followed_log(check, core, small, tmp_path):
+  """One has read up, part by part, and reads in the first part shown when lines come: what goes then is the end (it is read
+  again when one gets there), not the text one reads"""
+  log = tmp_path / "long.out"
+  a_log(log, n=2500)
+  local_tab(core)
+  async def scenario(user, server):
+    from slurp import files
+    panel, p = await opened(user, str(log), follow=True, at_end=True)
+    await until(lambda: p.file_size is not None and p.first_line is not None and not p.reading)
+    while p.file_pos - p.start_pos <= files.WINDOW - files.CHUNK: # (up to its top, as often as there is room for one more part)
+      before = p.start_pos
+      view(p, 0, 30, at_top=True)
+      await until(lambda: p.start_pos < before and not p.reading)
+    view(p, 20, 50)
+    line, n = numbers(p, 20)[1], 2500
+    while p.file_pos - p.start_pos <= files.WINDOW and not p.head_only and n < 6000: # (…until all of it is too long)
+      size = log.stat().st_size
+      with open(log, "a") as out:
+        out.write("".join(f"line {i:06d} " + "x" * 7 + "." * 80 + "\n" for i in range(n + 1, n + 101)))
+      n += 100
+      await until(lambda: p.file_size > size)
+    check("what one reads is where it was", numbers(p, 20) == (line, line) and p.view == (20, 50), (numbers(p, 20), line, p.view))
+    check("…the end went, and comes when one gets there", p.head_only and p.file_pos < log.stat().st_size, (p.chunks, log.stat().st_size))
+    p.bottom()
+    ok = await until(lambda: not p.head_only and not p.reading and p.first_line is not None)
+    check("Bottom: at its end, followed on", ok and numbers(p, len(p.lines) - 2) == (n, n), numbers(p, len(p.lines) - 2))
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_followed_after_it_was_opened_at_its_top(check, core, tmp_path):
   """Loaded again (on a phone: pulled) it shows its end, as it is followed: it went to its top, and what was written then was not seen"""
   log = a_log(tmp_path / "job.out", n=300)

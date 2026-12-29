@@ -377,7 +377,8 @@ class Pager:
     else:
       last[1] += len(data)
       last[2] += data.count(b"\n")
-    self.trim(keep="bottom")
+    top, bottom = self.view
+    self.trim(keep="top" if bottom and top < self.chunks[0][2] and bottom < len(self.lines) - self.chunks[-1][2] else "bottom") # (the part one reads in stays)
     self.update_status()
 
   def toggle_follow(self):
