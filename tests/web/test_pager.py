@@ -285,8 +285,8 @@ def test_the_last_wish_counts(check, core, small, tmp_path, monkeypatch):
 
 
 def test_gone_elsewhere_while_it_is_read(check, core, tmp_path, monkeypatch):
-  """A file is read, as it was opened or loaded again, over a slow connection, and one presses Bottom, Top or Next meanwhile: what was read
-  is shown. It was not: a file just opened stayed empty, one loaded again as it was before"""
+  """A file is read, as it was opened or loaded again, over a slow connection, and one presses Bottom, Top, Next or Go to meanwhile: what
+  was read is shown, at that place. It was not: a file just opened stayed empty, one loaded again as it was before (or was at its top)"""
   from slurp import files
   log = tmp_path / "slow.out"
   log.write_text("".join(f"line {i}\n" for i in range(1, 101)))
@@ -305,8 +305,9 @@ def test_gone_elsewhere_while_it_is_read(check, core, tmp_path, monkeypatch):
     got = await answered("line 100")
     check("opened, then Bottom: its end", got == (True, "end", ["line 100"]), got)
     p.from_top = True
-    match = {"row": 6, "col": 0, "len": 6}
-    for n, (what, does, where) in enumerate((("Bottom", p.bottom, "end"), ("Top", p.top, "top"), ("Next", lambda: p.find(True), match))):
+    match, line = {"row": 6, "col": 0, "len": 6}, {"row": 49, "col": 0, "len": 0}
+    p.goto_field.set_value("50")
+    for n, (what, does, where) in enumerate((("Bottom", p.bottom, "end"), ("Top", p.top, "top"), ("Next", lambda: p.find(True), match), ("Go to", p.goto, line))):
       log.write_text("".join(f"line {i}\n" for i in range(1, 102 + n)))
       p.search_field.set_value("line 7")
       with p.box:
@@ -315,12 +316,12 @@ def test_gone_elsewhere_while_it_is_read(check, core, tmp_path, monkeypatch):
       got = await answered(f"line {101 + n}")
       check(f"loaded again, then {what}: what it has now", got == (True, where, [f"line {101 + n}"]), got)
       p.from_top = True
-    log.write_text("".join(f"line {i}\n" for i in range(1, 105)))
+    log.write_text("".join(f"line {i}\n" for i in range(1, 106)))
     view(p, 0, 30, at_top=True)
     await p.pulled()
     p.bottom()
-    got = await answered("line 104")
-    check("pulled down, then Bottom: what it has now", got == (True, "end", ["line 104"]), got)
+    got = await answered("line 105")
+    check("pulled down, then Bottom: what it has now", got == (True, "end", ["line 105"]), got)
   from test_pages import simulate
   simulate(core, scenario)
 
