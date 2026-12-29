@@ -634,6 +634,38 @@ def test_run_again_beside_a_match_far_right(views, check, phone):
     check(what, got[0] > 10 and (got[1:] == [1, far] if at == 100 else got[1] == got[0]), (far, *got))
 
 
+@both_sizes
+def test_a_place_sideways_chosen_by_hand(views, check, phone):
+  """One has scrolled a wide table to its later columns, and what Next finds is in sight there: they stay in sight, and are at the top, at the
+  end, at a line gone to and once the file is read again. They were taken for the match's place, and the start of the lines came"""
+  page = views.page(phone=phone)
+  name = f"columns_{views.name}_{phone}.log"
+  line = lambda k: f"line {k:<54}{'needle' if k % 100 == 50 else 'column'} {'and more of it ' * 30}"
+  views.write(name, "".join(line(k) + "\n" for k in range(1, 401)))
+  views.open(f"file {name}")
+  button = lambda name: page.get_by_role("button", name=name, exact=True).filter(visible=True)
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
+  text = page.locator(".slurp-pager:visible").element_handle()
+  def go_to():
+    page.get_by_placeholder("a line (12000)", exact=False).filter(visible=True).fill("300")
+    button("Go to").click()
+  for what, does, there in (("Top", button("Top").click, 1), ("Bottom", button("Bottom").click, 400), ("Go to", go_to, 300),
+                            *([] if phone else [("Reload", button("Reload").click, 1)])):
+    text.evaluate("e => { e.scrollLeft = 330; }")
+    page.wait_for_timeout(200)
+    button("Next").click()
+    page.wait_for_timeout(300)
+    found = page.evaluate(MATCH)
+    does()
+    try:
+      reached = bool(page.wait_for_function(LINE_IN_SIGHT, arg=line(there), timeout=5000))
+    except Exception:
+      reached = False
+    page.wait_for_timeout(300)
+    at = text.evaluate("e => e.scrollLeft")
+    check(f"Next, then {what}: the same columns are in sight", found and found[1:] == [True, 330] and reached and at == 330, (found, reached, at))
+
+
 def test_a_match_at_the_end_of_the_longest_line(views, check):
   """A phone is turned, to read more of the line, and turned back: the match is in sight still. In between the browser has moved the text, which
   is not as wide beside a wider box, and slurp took that for a scroll by hand"""

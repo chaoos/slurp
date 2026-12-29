@@ -36,7 +36,8 @@ export default {
     this.end = false; // it is at its end, and stays there when its box gets another height (a text that fits its box: whether it was shown from its end)
     this.high = 0; // the box's height that top and end are of
     this.still = 0; // the scroll as it was set: another one is the user's
-    this.across = 0; // (…sideways, for a match)
+    this.across = 0; // (…sideways, for a match…
+    this.own = false; // …that was in sight where one had scrolled to: one's own place)
     this.widest = 0; // (the letters of the longest line…
     this.wide = 0; // …and the px of the widest one drawn: a letter may be wider than a column)
     this.sent = "";
@@ -52,7 +53,7 @@ export default {
     // ---- the text (each piece as the server's copy changes, in the same order)
     load(text, first, gen, where) {
       const box = this.$refs.box, left = box.scrollLeft, there = this.there(), elsewhere = where && where !== "keep";
-      const keep = !elsewhere || (!where.len && !there);
+      const keep = !elsewhere || (!where.len && (!there || this.own));
       this.lines = text.split("\n");
       this.first = first;
       this.base = first ?? 0;
@@ -187,7 +188,7 @@ export default {
       this.draw();
       if (this.want) return;
       // (not a match that has gone up in a followed log: it may be drawn still, above the box)
-      if (this.led && this.mark?.len && (asked || there) && !(this.end && this.mark.row + 1 <= this.top)) this.sideways();
+      if (this.led && this.mark?.len && (asked || there) && !(this.end && this.mark.row + 1 <= this.top)) this.sideways(there);
       else this.straight(asked);
     },
     middle(row, high) {
@@ -199,16 +200,18 @@ export default {
       const m = !this.end && this.led && this.mark;
       return m && (m.row < this.top || m.row + 1 > this.top + high / this.lineHeight) ? this.middle(m.row, high) : this.top;
     },
-    sideways() {
+    sideways(there) {
       // (a match beyond the box's edge, as lines are longer than a phone is wide: it is in the middle, or at the line's start if it is in sight
-      // there. Again when a phone is turned, or the numbers come before the lines, until one scrolls sideways)
-      const box = this.$refs.box, mark = this.$refs.rows.querySelector("mark");
+      // there. Again when a phone is turned, or the numbers come before the lines, until one scrolls sideways. In sight where one has scrolled
+      // to: nothing moves)
+      const box = this.$refs.box, left = box.scrollLeft, own = this.own || !there, mark = this.$refs.rows.querySelector("mark");
       if (mark) {
         const m = mark.getBoundingClientRect(), x = m.left - box.getBoundingClientRect().left - box.clientLeft; // (in the box)
-        const from = mark.closest("[data-r]").querySelector(".n")?.offsetWidth ?? 0, to = box.clientWidth, start = x + box.scrollLeft;
-        if (start + m.width <= to) box.scrollLeft = 0;
-        else if (x < from || x + m.width > to) box.scrollLeft = start - Math.max(from, (to - m.width) / 2);
+        const from = mark.closest("[data-r]").querySelector(".n")?.offsetWidth ?? 0, to = box.clientWidth, start = x + left, out = x < from || x + m.width > to;
+        if (start + m.width <= to && (out || !own)) box.scrollLeft = 0;
+        else if (out) box.scrollLeft = start - Math.max(from, (to - m.width) / 2);
       }
+      this.own = own && box.scrollLeft === left;
       this.across = box.scrollLeft;
     },
     there() {
@@ -224,9 +227,9 @@ export default {
       // their numbers be in sight. Not from where one has scrolled sideways, unless one goes elsewhere and nothing is there)
       const box = this.$refs.box;
       if (!box.scrollLeft) return;
-      const there = this.there();
+      const there = this.there() && !this.own;
       // (what scrolls down seldom goes quite straight, two fingers on a touchpad: not far from there will do)
-      const near = this.across > 0 && Math.abs(box.scrollLeft - Math.min(this.across, box.scrollWidth - box.clientWidth)) < box.clientWidth / 2;
+      const near = this.across > 0 && !this.own && Math.abs(box.scrollLeft - Math.min(this.across, box.scrollWidth - box.clientWidth)) < box.clientWidth / 2;
       if (elsewhere ? there || this.blank() : near && this.blank()) box.scrollLeft = this.across = 0;
     },
     blank() {
