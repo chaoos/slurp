@@ -160,7 +160,7 @@ export default {
       this.size();
       if (this.first === 1) delete box.dataset.above;
       else box.dataset.above = "yes"; // (a finger that goes down at the top reads on there: it does not load the file anew, web/pull.py)
-      const want = this.want ?? (this.end ? "end" : null);
+      const asked = this.want, want = asked ?? (this.end ? "end" : this.lost() ? this.mark : null);
       if (box.clientHeight > 0) {
         this.want = null;
         this.high = box.clientHeight;
@@ -172,7 +172,12 @@ export default {
         this.end ??= this.scrollRows() > 1 && this.top >= this.scrollRows() - 1;
       }
       this.draw();
-      if (want?.len && !this.want) this.sideways();
+      if (asked?.len && !this.want) this.sideways();
+    },
+    lost() {
+      // (what was found or gone to was in sight and is not, as there is less room, a phone's keyboard: it stays in sight)
+      const m = this.mark, seen = (high) => m.row >= this.top && m.row + 1 <= this.top + high / this.lineHeight;
+      return m && seen(this.high) && !seen(this.$refs.box.clientHeight);
     },
     sideways() {
       // (a match beyond the box's edge, as lines are longer than a phone is wide: it is in the middle, or at the line's start if it is in sight there)

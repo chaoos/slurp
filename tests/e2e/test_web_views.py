@@ -463,6 +463,35 @@ def test_the_end_key_in_a_growing_log(views, check):
   check("End: at the end, also of what came meanwhile", page.evaluate(LINE_IN_SIGHT, "come 5"), page.evaluate("[...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent).innerText")[:60])
 
 
+def test_a_match_stays_as_the_keyboard_comes(views, check):
+  """Next, with the keyboard away, brings a match to the middle; then a tap into the search field: the match went out of sight, and Enter found
+  one of those before it again"""
+  page = views.page()
+  name = f"matches_{views.name}.log"
+  views.write(name, "".join(f"line {k}{' needle' if k % 4 == 0 else ''}\n" for k in range(1, 401)))
+  views.open(f"file {name}")
+  field = page.get_by_placeholder("search", exact=True).filter(visible=True)
+  field.fill("needle")
+  MARKED = """(line) => { const e = [...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent), m = e.querySelector('mark'); if (!m) return false;
+    const b = e.getBoundingClientRect(), r = m.getBoundingClientRect(); return m.parentElement.textContent === line + ' needle' && r.top >= b.top - 1 && r.bottom <= b.bottom + 1; }"""
+  def marked(line):
+    try:
+      page.wait_for_function(MARKED, arg=line, timeout=5000)
+      return True
+    except Exception:
+      return False
+  for k in range(1, 26):
+    page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
+    page.wait_for_function(MARKED, arg=f"line {4 * k}", timeout=5000)
+  for what, height, then in (("the keyboard comes", 480, 104), ("it goes, and comes again", 844, None), ("", 480, 108)):
+    page.set_viewport_size({"width": 390, "height": height})
+    page.wait_for_timeout(400)
+    if then:
+      check(f"{what or 'then'}: the match is in sight", marked(f"line {then - 4}"), page.evaluate("[...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent).innerText")[:40])
+      field.press("Enter")
+      check("…and Enter finds the one after it", marked(f"line {then}"))
+
+
 @both_sizes
 def test_a_match_far_right_in_a_long_line(views, check, phone):
   """Next brings it into sight sideways too: it was beyond the box's edge, on a phone from column 40 on"""
