@@ -462,6 +462,83 @@ def test_to_the_end_while_it_is_read(check, core, tmp_path, monkeypatch):
   simulate(core, scenario)
 
 
+def test_elsewhere_while_much_is_read(check, core, small, tmp_path, monkeypatch):
+  """More than one read brings is written to a followed log, and one has pressed Bottom while it was read: its end is read by itself then.
+  Who scrolls up meanwhile stays there (one was at the end again). And it is read too where one was on the way elsewhere as one pressed
+  Bottom, to a line or to the part before: the view stood where the first read had ended, and nothing more came, though it was followed"""
+  from slurp import files
+  from slurp.web import pager
+  log = tmp_path / "loud.out"
+  a_log(log, n=1000)
+  local_tab(core)
+  gates, asked = {name: threading.Event() for name in ("look", "read_part", "end", "line")}, []
+  def gated(name, work):
+    def held(*a, **k):
+      gate = name or a[1]
+      asked.append(gate)
+      gates[gate].wait(5)
+      return work(*a, **k)
+    return held
+  for gate in gates.values():
+    gate.set()
+  read_part = files.read_part
+  monkeypatch.setattr(pager, "TAIL_BYTES", 5000)
+  monkeypatch.setattr(pager.remote, "fs_read", gated("look", pager.remote.fs_read))
+  monkeypatch.setattr(files, "part_at", gated(None, files.part_at))
+  monkeypatch.setattr(files, "read_part", lambda *a, **k: (read_part if gates["read_part"].is_set() else gated("read_part", read_part))(*a, **k))
+  async def scenario(user, server):
+    panel, p = await opened(user, str(log), follow=True, at_end=True)
+    await until(lambda: p.file_size is not None and p.first_line is not None and not p.reading)
+    n = 1000
+    def write(count):
+      nonlocal n
+      with open(log, "a") as out:
+        out.write("".join(f"line {i:06d} " + "x" * 7 + "." * 80 + "\n" for i in range(n + 1, n + count + 1)))
+      n += count
+    async def much(*held):
+      """One reads further up, 30 kB are written, and a look begins (it waits, as what is held)"""
+      p.bottom()
+      await until(lambda: not p.reading and p.file_pos == log.stat().st_size and p.first_line is not None)
+      view(p, 100, 130)
+      asked.clear()
+      for name in ("look", *held):
+        gates[name].clear()
+      write(300)
+      return await until(lambda: "look" in asked)
+    async def comes():
+      for gate in gates.values():
+        gate.set()
+      ok = await until(lambda: p.file_pos == log.stat().st_size and not p.reading and p.first_line is not None, 3)
+      write(1)
+      return ok and await until(lambda: numbers(p, len(p.lines) - 2) == (n, n), 3) and p.where == "end"
+    ok = await much("end")
+    p.bottom()
+    gates["look"].set()
+    ok = ok and await until(lambda: "end" in asked)
+    view(p, 50, 80)
+    line = numbers(p, 50)
+    gates["end"].set()
+    await until(lambda: not p.reading)
+    await asyncio.sleep(0.2)
+    check("scrolled up while its end is read by itself: one stays there", ok and p.view == (50, 80) and numbers(p, 50) == line, (p.view, numbers(p, 50), line, p.where))
+    ok = await much("line")
+    p.goto_field.set_value("100")
+    p.goto()
+    p.bottom()
+    gates["look"].set()
+    await until(lambda: not p.polling)
+    check("to a line far up, then Bottom at once: at its end, and what comes", ok and await comes(), (p.chunks, p.state.text, numbers(p, len(p.lines) - 2), n))
+    ok = await much("read_part")
+    view(p, 0, 30, at_top=True)
+    ok = ok and await until(lambda: "read_part" in asked)
+    p.bottom()
+    gates["look"].set()
+    await until(lambda: not p.polling)
+    check("to the part before, then Bottom: the same", ok and await comes(), (p.chunks, p.state.text, numbers(p, len(p.lines) - 2), n))
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_a_progress_bar_in_a_followed_log(check, core, tmp_path):
   """A program writes its line anew (\\r): one line, as in a terminal and as in the file read again. Each second's was put after the
   one before, a line that got longer and longer"""

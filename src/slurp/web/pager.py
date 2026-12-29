@@ -203,15 +203,17 @@ class Pager:
     self.stale = True
     self.jump("top" if self.from_top and not self.following else "end")
 
-  def jump(self, where, value=None, select=""):
+  def jump(self, where, value=None, select="", own=False):
     """Show the part of the file at: "top", "end", "offset" (a byte), "line" (a number), "percent"; the line there
-    centred (select: a term to mark in it)"""
+    centred (select: a term to mark in it; own: nobody asked for it, it is for who is at the end, and still is then)"""
     place = where, value, select
     if self.going and self.going[0] == place and not self.stale: # (pressed again: it is on its way, and does not start over)
       self.going[1] = None
       return
-    self.asked += 1
-    going = self.going = [place, None]
+    going = [place, None]
+    if not own:
+      self.asked += 1
+      self.going = going
     path, asked, stale = self.path, self.asked, self.stale
     def read():
       try:
@@ -223,7 +225,7 @@ class Pager:
       if going is self.going:
         self.going, match = None, going[1]
       self.reading = self.going is not None
-      if result is not None and (asked == self.asked or (stale and self.stale)):
+      if result is not None and (asked == self.asked or (stale and self.stale)) and (self.at_end or not own):
         self.show_part(where, *result, select=select)
       else:
         self.update_status()
@@ -422,8 +424,8 @@ class Pager:
         self.show_part("end", *last, first=self.first_line + sum(c[2] for c in self.chunks) + between if known
                        else 0 if self.scheduler.running("count-lines") else None)
       return
-    if len(data) >= TAIL_BYTES and size > pos + len(data) and self.at_end and not self.reading:
-      self.jump("end") # (one went to its end while this was read, and more than one read brings came: the end, as it opens)
+    if len(data) >= TAIL_BYTES and size > pos + len(data) and self.at_end and not self.going:
+      self.jump("end", own=True) # (one went to its end while this was read, and more than one read brings came: the end, as it opens)
       return
     self.file_size = size if size < pos or len(data) >= TAIL_BYTES else pos + len(data) # (less than its size said: that is its end)
     if size < pos: # (truncated or replaced)
