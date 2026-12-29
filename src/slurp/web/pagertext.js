@@ -16,7 +16,7 @@ function escape(text) {
 // out what is positioned)
 export default {
   template: `
-    <div ref="box" class="slurp-pager" tabindex="0" @scroll="scrolled" @click="clicked"
+    <div ref="box" class="slurp-pager" tabindex="0" @scroll="scrolled" @click="clicked" @keydown.end.exact.prevent="show('end')"
          style="overflow: auto; overflow-anchor: none; overscroll-behavior: contain; position: relative; font-family: monospace; font-size: 13px; outline: none">
       <div ref="space" style="position: relative; overflow: clip"><div ref="rows" style="width: max-content; min-width: 100%"></div></div>
     </div>`,

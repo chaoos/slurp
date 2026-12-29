@@ -77,6 +77,7 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
       **Stop following**.
     - What you read in a file stays where it is when there is more room for a moment (the keyboard closed and opened again, a
       phone turned and back). Near the end it went out of sight, and a search then passed over up to four matches.
+    - `End` goes to the end of a log that grows (one time in six it stopped before it, and the log was not followed).
     - A big log opens at its end also when another subtab is shown before it is there (it was somewhere in its middle), and a
       search that goes on in the file meanwhile shows what it found.
     - An HDF5 file that is opened at an item, by a link in another file, has its tree at that item, also on a phone (behind

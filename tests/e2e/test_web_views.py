@@ -445,6 +445,24 @@ def test_what_one_reads_stays_in_sight(views, check):
   check("200 times lines came: nothing moved", text.evaluate(first) == was, (was, text.evaluate(first)))
 
 
+def test_the_end_key_in_a_growing_log(views, check):
+  """The browser scrolls to the end there was when the key was pressed, for a part of a second: lines came meanwhile"""
+  page = views.page(phone=False)
+  name = f"growing_{views.name}.log"
+  views.write(name, "".join(f"line {k}\n" for k in range(1, 3001)))
+  views.open(f"file {name}")
+  page.get_by_role("button", name="Follow", exact=True).filter(visible=True).click()
+  page.wait_for_function(LINE_IN_SIGHT, arg="line 3000", timeout=5000)
+  text = page.locator(".slurp-pager:visible").element_handle()
+  text.evaluate(SCROLL, 2500)
+  text.focus()
+  page.keyboard.press("End")
+  text.evaluate("""(e) => new Promise((done) => { const t = getElement(Number(e.id.slice(3))); let n = 0;
+    const more = setInterval(() => { t.append(`come ${++n}\\n`, t.gen, true); if (n === 5) { clearInterval(more); done(); } }, 40); })""")
+  page.wait_for_timeout(500)
+  check("End: at the end, also of what came meanwhile", page.evaluate(LINE_IN_SIGHT, "come 5"), page.evaluate("[...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent).innerText")[:60])
+
+
 def test_a_followed_log_stays_at_its_end(views, check):
   """…as its box gets another height (a phone that is turned, its keyboard, a window made lower bit by bit), and when the
   lines that were just being read come while another subtab is shown"""
