@@ -490,6 +490,16 @@ def test_a_match_stays_as_the_keyboard_comes(views, check):
       check(f"{what or 'then'}: the match is in sight", marked(f"line {then - 4}"), page.evaluate("[...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent).innerText")[:40])
       field.press("Enter")
       check("…and Enter finds the one after it", marked(f"line {then}"))
+  page.set_viewport_size({"width": 390, "height": 844})
+  page.wait_for_timeout(300)
+  first = lambda: page.evaluate("""() => { const e = [...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent), top = e.getBoundingClientRect().top + e.clientTop;
+    return [...e.querySelectorAll('[data-r]')].find((r) => r.getBoundingClientRect().bottom > top + 4).querySelector('.t').textContent; }""")
+  page.evaluate("[...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent).scrollBy(0, -126)")
+  page.wait_for_timeout(300)
+  read = first()
+  page.set_viewport_size({"width": 390, "height": 480})
+  page.wait_for_timeout(400)
+  check("who has scrolled since, the match still in sight, stays there", first() == read, (read, first()))
 
 
 @both_sizes

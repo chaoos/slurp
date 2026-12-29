@@ -29,6 +29,7 @@ export default {
     this.base = 1; // a line drawn is known by base + its row, by its number once there is one: so it keeps its element (put)
     this.gen = 0;
     this.mark = null; // {row, col, len}: a match (len 0: a line gone to)
+    this.led = false; // one was brought to it, and has not scrolled since
     this.want = null; // where to scroll once the box has a size ("top", "end", {row, col, len})
     this.top = 0; // the row at the top of the box (with its fraction)
     this.end = false; // it is at its end, and stays there when its box gets another height (a text that fits its box: whether it was shown from its end)
@@ -164,6 +165,7 @@ export default {
       if (box.clientHeight > 0) {
         this.want = null;
         this.high = box.clientHeight;
+        if (asked) this.led = typeof asked === "object";
         if (want === "top") this.top = 0;
         else if (want === "end") this.top = this.scrollRows();
         else if (want) this.top = Math.max(0, want.row - box.clientHeight / this.lineHeight / 2 + 0.5);
@@ -175,8 +177,8 @@ export default {
       if (asked?.len && !this.want) this.sideways();
     },
     lost() {
-      // (what was found or gone to was in sight and is not, as there is less room, a phone's keyboard: it stays in sight)
-      const m = this.mark, seen = (high) => m.row >= this.top && m.row + 1 <= this.top + high / this.lineHeight;
+      // (what one was brought to was in sight and is not, as there is less room, a phone's keyboard: it stays in sight)
+      const m = this.led && this.mark, seen = (high) => m.row >= this.top && m.row + 1 <= this.top + high / this.lineHeight;
       return m && seen(this.high) && !seen(this.$refs.box.clientHeight);
     },
     sideways() {
@@ -195,6 +197,7 @@ export default {
       const highest = box.clientHeight === this.high ? this.high : Math.max(box.clientHeight, window.screen.height);
       if (box.clientHeight === 0 || Math.abs(y - this.still) < 1 || (y < this.still && y >= this.height() - highest - 1)) return;
       this.still = y;
+      this.led = false;
       this.top = this.rowAt(y);
       if (this.scrollRows() > 1) this.end = this.top >= this.scrollRows() - 1;
     },
