@@ -80,8 +80,8 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
       phone turned and back). Near the end it went out of sight, and a search then passed over up to four matches.
     - **Next** and **Previous** in a file bring a match into sight that stands far right in a long line, and it stays there when
       the phone is turned (on a phone it was out of sight from about column 40 on). They go on also when they are pressed
-      again at once, or right after **Top** or **Bottom** (they went on from the place before until the page had said where
-      it is, over a slow connection for half a second).
+      again at once, or right after **Top**, **Bottom** or **Go to**, over a slow connection too (they went on from the place
+      before until the page had said where it is), and look in a file that is not there yet once it is.
     - A line or a word that takes long to find in a huge file no longer takes you away from where you have gone meanwhile
       (**Top**, **Bottom**).
     - A match in a file, or the line you went to, stays in sight when a phone's keyboard comes (it was below the edge then,

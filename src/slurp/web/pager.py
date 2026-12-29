@@ -69,6 +69,7 @@ class Pager:
     self.since = 0         # (…and the one since which its rows are these, and the place that was asked for is shown)
     self.where = "top"     # where the browser was last told to show (for a browser that asks for the text again)
     self.asked = 0         # (the places one asked for: what is read for an earlier one is not shown any more)
+    self.going = None      # (the one that is being read: [it, which way one looks for the next match from there: pressed meanwhile])
     self.stale = False     # (the file is being read, for the first time or again: that is shown wherever one goes meanwhile)
     self.mark = None       # (row, col, len) of the match shown (len 0: the line gone to)
     self.view = (0, 0)     # the rows in sight
@@ -172,6 +173,7 @@ class Pager:
 
   def show(self, where):
     self.asked += 1
+    self.going = None
     self.brought(where)
     self.area.show(where, self.seq)
 
@@ -204,7 +206,12 @@ class Pager:
   def jump(self, where, value=None, select=""):
     """Show the part of the file at: "top", "end", "offset" (a byte), "line" (a number), "percent"; the line there
     centred (select: a term to mark in it)"""
+    place = where, value, select
+    if self.going and self.going[0] == place and not self.stale: # (pressed again: it is on its way, and does not start over)
+      self.going[1] = None
+      return
     self.asked += 1
+    going = self.going = [place, None]
     path, asked, stale = self.path, self.asked, self.stale
     def read():
       try:
@@ -212,11 +219,16 @@ class Pager:
       except OSError as e:
         return None, 0, 0, f"cannot read {path}: {e}\n".encode(), None
     def got(result):
-      self.reading = False
+      match = None
+      if going is self.going:
+        self.going, match = None, going[1]
+      self.reading = self.going is not None
       if result is not None and (asked == self.asked or (stale and self.stale)):
         self.show_part(where, *result, select=select)
       else:
         self.update_status()
+      if match is not None:
+        self.find(match)
     self.reading = True
     self.work(read, got, "load", f"reading {path}")
     self.update_status()
@@ -285,7 +297,7 @@ class Pager:
   def read_before(self):
     end, path = self.start_pos, self.path
     def got(result):
-      self.reading = False
+      self.reading = self.going is not None
       if result is None or end != self.start_pos:
         self.update_status()
         return
@@ -312,7 +324,7 @@ class Pager:
   def read_after(self):
     start, path, size = self.file_pos, self.path, self.file_size
     def got(result):
-      self.reading = False
+      self.reading = self.going is not None
       if result is None or start != self.file_pos:
         self.update_status()
         return
@@ -512,6 +524,10 @@ class Pager:
     raw = self.search_field.value or ""
     if not raw:
       return
+    if self.going: # (one waits for another place: from there, once it is shown. Pressed again as a match is on its way: that one)
+      if not self.going[0][2]:
+        self.going[1] = forward
+      return
     term = raw.lower()
     top, bottom = self.view
     if self.mark is not None and top <= self.mark[0] <= bottom: # (from the match shown)
@@ -532,7 +548,7 @@ class Pager:
     self.asked += 1
     path, offset, asked = self.path, (self.file_pos if forward else self.start_pos), self.asked
     def found_in_file(at):
-      self.reading = False
+      self.reading = self.going is not None
       if asked != self.asked: # (one is elsewhere meanwhile)
         self.update_status()
         return

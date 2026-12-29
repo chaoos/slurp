@@ -305,7 +305,8 @@ def test_gone_elsewhere_while_it_is_read(check, core, tmp_path, monkeypatch):
     got = await answered("line 100")
     check("opened, then Bottom: its end", got == (True, "end", ["line 100"]), got)
     p.from_top = True
-    for n, (what, does, where) in enumerate((("Bottom", p.bottom, "end"), ("Top", p.top, "top"), ("Next", lambda: p.find(True), "top"))):
+    match = {"row": 6, "col": 0, "len": 6}
+    for n, (what, does, where) in enumerate((("Bottom", p.bottom, "end"), ("Top", p.top, "top"), ("Next", lambda: p.find(True), match))):
       log.write_text("".join(f"line {i}\n" for i in range(1, 102 + n)))
       p.search_field.set_value("line 7")
       with p.box:
@@ -320,6 +321,56 @@ def test_gone_elsewhere_while_it_is_read(check, core, tmp_path, monkeypatch):
     p.bottom()
     got = await answered("line 104")
     check("pulled down, then Bottom: what it has now", got == (True, "end", ["line 104"]), got)
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
+def test_pressed_while_it_is_read(check, core, small, tmp_path, monkeypatch):
+  """The start or the end of a big log takes a second and longer to read over a slow connection. Next, pressed right after Top, looks for
+  the first match once the start is there (Top was lost, and the search began where one had been); so with Previous after Bottom, and after
+  Follow, which followed nothing then. Top pressed again is not read again: each press put off what the one before had asked for"""
+  from slurp import files
+  log = tmp_path / "words.log"
+  log.write_text("".join(f"line {i:06d} " + ("needle " if i in (5, 1500, 2850, 2995) else "x" * 7) + "." * 80 + "\n" for i in range(1, N + 1)))
+  local_tab(core)
+  part_at, asked, answers = files.part_at, [], threading.Event()
+  monkeypatch.setattr(files, "part_at", lambda path, *where: (asked.append(where[0]), answers.wait(5), part_at(path, *where))[2])
+  async def scenario(user, server):
+    panel, p = await opened(user, str(log), at_end=True)
+    p.search_field.set_value("needle")
+    async def pressed(*what):
+      """These, one after the other, before the first one is there -> (the line of the match that is shown, how often was read)"""
+      asked.clear()
+      answers.clear()
+      states = []
+      with p.box:
+        for press in what:
+          press()
+          states.append("reading …" in p.state.text)
+          await asyncio.sleep(0.05)
+      answers.set()
+      await until(lambda: not p.reading and not p.scheduler.running("load"))
+      await asyncio.sleep(0.2)
+      return numbers(p, p.mark[0])[1] if p.mark else None, len(asked), all(states)
+    find = lambda forward: lambda: p.find(forward)
+    got = await pressed(find(False))
+    check("a word looked for before the file is there: found once it is", got[0] == 2995, (got, p.where))
+    got = await pressed(p.top, find(True))
+    check("Top, then Next: the first match", got == (5, 1, True) and p.start_pos == 0, (got, p.chunks))
+    got = await pressed(p.bottom, find(False))
+    check("Bottom, then Previous: the last one", got == (2995, 1, True) and p.file_pos == p.file_size, (got, p.chunks))
+    got = await pressed(p.top, p.top, p.top)
+    check("Top three times: read once, and it is there", got == (None, 1, True) and p.where == "top" and p.start_pos == 0, (got, p.where, p.chunks))
+    p.goto_field.set_value("1501")
+    got = await pressed(p.goto, p.goto, find(False))
+    check("Go to twice, then Previous: the match before that line", got == (1500, 1, True), (got, p.chunks))
+    got = await pressed(p.top, find(True), p.top)
+    check("Top, Next, Top: the top", got == (None, 1, True) and p.where == "top", (got, p.where))
+    got = await pressed(p.toggle_follow, find(False))
+    check("Follow, then Previous: the last match", got == (2995, 1, True), (got, p.chunks))
+    with open(log, "a") as out:
+      out.write("one line more\n")
+    check("…and what comes", await until(lambda: p.lines[-2] == "one line more"), (p.lines[-2][:12], p.state.text))
   from test_pages import simulate
   simulate(core, scenario)
 
