@@ -64,6 +64,9 @@ FRAME = """
 .slurp-subnav .q-tab { min-height: 44px; }
 :is(.slurp-nav, .slurp-subnav) .q-tab .q-btn { display: none; }
 :is(.slurp-nav, .slurp-subnav) .q-tab--active .q-btn { display: inline-flex; min-width: 32px; min-height: 32px; margin-left: 20px; opacity: 1; }
+/* (the line under the chosen subtab is there at once: Quasar slides it over from the one before, and from one that was the last and is closed it kept
+   the row as wide as it was for a third of a second: only then the next ✕ came to its place, away from under the finger) */
+.slurp-subnav .q-tab__indicator { transform: none !important; }
 .slurp-subnav .q-tab__label { max-width: 45vw; overflow: hidden; text-overflow: ellipsis; }
 .slurp-end:empty, .q-tab:has(> .q-tab__content > .slurp-end:not(:empty)) .q-tab__label:not(.slurp-end) { display: none; }
 .nicegui-row.slurp-subnav > .q-tabs { flex: 1 1 0; min-width: 0; }

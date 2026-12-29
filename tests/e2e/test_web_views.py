@@ -223,6 +223,23 @@ SCROLL = """(e, row) => new Promise((done) => { const was = e.scrollTop;
   e.scrollTop = row * 18;
   if (e.scrollTop === was) done(); })"""
 
+def test_subtabs_are_closed_one_after_another(views, check):
+  """…by taps at one place: the ✕ of the next one is there as soon as the last one is gone"""
+  page = views.page()
+  for name in ("file .", "file data.h5", "file notes.md"):
+    views.open(name)
+  page.wait_for_timeout(500) # (the row is still)
+  subtabs = "[...document.querySelectorAll('.slurp-subnav .q-tab')].filter((t) => t.offsetParent).length"
+  close, n = page.locator(".slurp-subnav:visible .q-tab--active .q-btn").bounding_box(), page.evaluate(subtabs)
+  for k in (1, 2, 3):
+    page.touchscreen.tap(close["x"] + close["width"] / 2, close["y"] + close["height"] / 2)
+    try:
+      page.wait_for_function(f"{subtabs} === {n - k}", timeout=3000)
+    except Exception: # (the tap was lost)
+      pass
+    check(f"tap {k}: one less", page.evaluate(subtabs) == n - k, page.locator(".slurp-subnav:visible").inner_text())
+
+
 @both_sizes
 def test_a_selection_in_a_text_lasts(views, check, phone):
   """What is selected in the pager stays selected while one scrolls and while lines come: only the lines in sight are in
