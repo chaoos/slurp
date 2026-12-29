@@ -29,10 +29,11 @@ export default {
     this.base = 1; // a line drawn is known by base + its row, by its number once there is one: so it keeps its element (put)
     this.gen = 0;
     this.mark = null; // {row, col, len}: a match (len 0: a line gone to)
-    this.want = null; // where to scroll once the box has a size ("top", "end", {top: a row}, {row, col, len})
+    this.want = null; // where to scroll once the box has a size ("top", "end", {row, col, len})
     this.top = 0; // the row at the top of the box (with its fraction)
     this.end = false; // it is at its end, and stays there when its box gets another height (a text that fits its box: whether it was shown from its end)
     this.high = 0; // the box's height that top and end are of
+    this.still = 0; // the scroll as it was set: another one is the user's
     this.widest = 0;
     this.sent = "";
     this.observer = new ResizeObserver(() => this.settle());
@@ -51,14 +52,15 @@ export default {
       this.gen = gen;
       this.mark = where && typeof where === "object" ? where : null;
       this.widest = 0;
-      this.end = false;
+      this.end = null; // (kept where it was: as it comes out, settle)
       this.measure(this.lines);
       this.show(where || "keep");
     },
     append(text, gen, follow) {
       // (follow: what was written to a followed file; the view at the end stays at the end)
+      this.look();
       this.gen = gen;
-      this.end = follow && (this.end || this.scrollRows(this.high) <= 1); // (as it was seen last: its box may be hidden now, or have another height)
+      this.end = follow && (this.end || (this.want === null && this.top >= this.scrollRows(this.high) - 1)); // (as it was seen last: its box may be hidden now, or have another height)
       const parts = text.split("\n");
       this.lines[this.lines.length - 1] += parts[0];
       for (let i = 1; i < parts.length; i++) this.lines.push(parts[i]);
@@ -67,6 +69,7 @@ export default {
     },
     prepend(text, first, gen) {
       // (the part before the text shown; the view stays on the same lines)
+      this.look();
       this.gen = gen;
       const parts = text.split("\n");
       const added = parts.length - 1;
@@ -81,6 +84,7 @@ export default {
     },
     dropTop(rows, first, gen) {
       // (the first rows go; the view stays on the same lines)
+      this.look();
       this.gen = gen;
       this.lines = this.lines.slice(rows);
       this.base += rows;
@@ -91,6 +95,7 @@ export default {
     },
     keepRows(rows, gen) {
       // (what follows the first rows goes: read again when needed)
+      this.look();
       this.gen = gen;
       this.lines = this.lines.slice(0, rows);
       this.lines.push("");
@@ -98,6 +103,7 @@ export default {
       this.show("keep");
     },
     number(first) {
+      this.look();
       this.numbered(first);
       this.show("keep");
     },
@@ -111,7 +117,6 @@ export default {
       // where: "top", "end", "keep" (the same row at the top, or at the end still), {row, col, len} (that row centred, marked)
       if (where && typeof where === "object") this.mark = where;
       if (where !== "keep") [this.want, this.end] = [where, where === "end"];
-      else if (this.want === null || this.want.top !== undefined) this.want = this.end ? "end" : { top: this.top }; // (else what was asked for while its box is hidden)
       this.settle();
     },
     // ---- drawing: the scroll maps to rows (squeezed when the lines would be too high for the browser)
@@ -137,8 +142,9 @@ export default {
       return max > 0 ? (scrollTop / max) * this.scrollRows() : 0;
     },
     scrollTo(row) {
-      const rows = this.scrollRows();
-      this.$refs.box.scrollTop = rows > 0 ? (Math.min(Math.max(row, 0), rows) / rows) * this.maxScroll() : 0;
+      const rows = this.scrollRows(), box = this.$refs.box;
+      const y = rows > 0 ? (Math.min(Math.max(row, 0), rows) / rows) * this.maxScroll() : 0;
+      if (Math.abs(box.scrollTop - y) >= 1) box.scrollTop = y; // (else a smooth scroll that is under way would end here)
     },
     size() {
       const digits = this.first === null ? 0 : String(this.first + this.lines.length).length;
@@ -153,24 +159,33 @@ export default {
       if (this.first === 1) delete box.dataset.above;
       else box.dataset.above = "yes"; // (a finger that goes down at the top reads on there: it does not load the file anew, web/pull.py)
       if (box.clientHeight > 0) {
-        const want = this.want ?? (this.end ? "end" : null); // (nothing asked for: its box got another height)
+        const want = this.want ?? (this.end ? "end" : null);
         this.want = null;
         this.high = box.clientHeight;
-        if (want === "top") this.scrollTo(0);
-        else if (want === "end") this.scrollTo(this.lines.length);
-        else if (want && "top" in want) this.scrollTo(want.top);
-        else if (want) this.scrollTo(want.row - box.clientHeight / this.lineHeight / 2 + 0.5);
+        if (want === "top") this.top = 0;
+        else if (want === "end") this.top = this.scrollRows();
+        else if (want) this.top = Math.max(0, want.row - box.clientHeight / this.lineHeight / 2 + 0.5);
+        this.scrollTo(this.top);
+        this.still = box.scrollTop;
+        this.end ??= this.scrollRows() > 1 && this.top >= this.scrollRows() - 1;
       }
       this.draw();
+    },
+    look() {
+      // where one has scrolled to. Not how the browser rounds, nor its own move: up to the end, when where one was is not there
+      // any more (the box got higher: it may be lower again by now, a window that is dragged). One is there again once it is
+      const box = this.$refs.box, y = box.scrollTop;
+      const highest = box.clientHeight === this.high ? this.high : Math.max(box.clientHeight, window.screen.height);
+      if (box.clientHeight === 0 || Math.abs(y - this.still) < 1 || (y < this.still && y >= this.height() - highest - 1)) return;
+      this.still = y;
+      this.top = this.rowAt(y);
+      if (this.scrollRows() > 1) this.end = this.top >= this.scrollRows() - 1;
     },
     draw() {
       const box = this.$refs.box;
       const lh = this.lineHeight;
-      if (box.clientHeight > 0) {
-        this.top = this.rowAt(box.scrollTop);
-        if (box.clientHeight === this.high && this.scrollRows() > 1) this.end = this.top >= this.scrollRows() - 1; // (another height: settle comes next)
-      }
-      const at = this.top;
+      if (box.clientHeight === 0) return; // (hidden: drawn once it is shown, settle)
+      const at = this.rowAt(box.scrollTop);
       const selected = this.selected(); // (its lines stay drawn, those between too: to select, and copy, more than a screen)
       const from = Math.max(0, Math.min(Math.floor(at) - 20, selected[0]));
       const to = Math.min(this.lines.length, Math.max(Math.ceil(at + box.clientHeight / lh) + 20, selected[1] + 1));
@@ -189,7 +204,7 @@ export default {
       }
       this.$refs.rows.style.transform = `translateY(${box.scrollTop - (at - from) * lh}px)`;
       this.put(made);
-      this.report(Math.floor(at), Math.min(this.lines.length - 1, Math.floor(at + box.clientHeight / lh)));
+      this.report(at, Math.min(this.lines.length - 1, Math.floor(at + box.clientHeight / lh)));
     },
     put(made) {
       // (made: [[row, its number's html, its html], …]. A line that is the same as before stays the same element: what is
@@ -231,10 +246,8 @@ export default {
       const a = (first || rows.firstChild).slurpKey - this.base, z = (last || rows.lastChild).slurpKey - this.base;
       return z < 0 || z - a > SELECTED || Math.min(Math.abs(a - this.top), Math.abs(z - this.top)) > SELECTED ? none : [a, z];
     },
-    report(top, bottom) {
-      const box = this.$refs.box;
-      if (box.clientHeight === 0) return;
-      const view = { gen: this.gen, top, bottom, at_top: this.top <= 1, at_end: this.top >= this.scrollRows() - 1 };
+    report(at, bottom) {
+      const view = { gen: this.gen, top: Math.floor(at), bottom, at_top: at <= 1, at_end: at >= this.scrollRows() - 1 };
       const key = JSON.stringify(view);
       if (key === this.sent) return;
       this.sent = key;
@@ -246,7 +259,9 @@ export default {
       this.drawing = true;
       requestAnimationFrame(() => {
         this.drawing = false;
-        this.draw();
+        this.look();
+        if (this.$refs.box.clientHeight === this.high) this.draw();
+        else this.settle();
       });
     },
     // ---- a click on a word (not one that selects: a double click, a drag)

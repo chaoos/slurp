@@ -355,15 +355,15 @@ def test_a_selection_out_of_sight_lasts(views, check):
     page.wait_for_timeout(50)
   for known, first in (("numbered", 1001), ("no numbers yet", None)):
     now = lambda rows: "null" if first is None else str(first + rows)
-    text(f"t.load(lines(1500, 'first'), {now(0)}, 1, {{top: 600}})")
+    text(f"t.load(lines(1500, 'first'), {now(0)}, 1, {{row: 614, col: 0, len: 0}})")
     page.evaluate(SELECT, [602, 604])
     was = page.evaluate(SELECTED)
     check(f"({known}: three lines selected)", was == "first line 602\nfirst line 603\nfirst line", was)
     for what, script in (
-        ("lines come before it, read above it", f"t.scrollTo(100); t.draw(); t.prepend(lines(400, 'earlier'), {now(-400)}, 2)"),
-        ("…read below it", f"t.scrollTo(1400); t.draw(); t.prepend(lines(300, 'still earlier'), {now(-700)}, 3)"),
+        ("lines come before it, read above it", f"t.scrollTo(100); t.look(); t.draw(); t.prepend(lines(400, 'earlier'), {now(-400)}, 2)"),
+        ("…read below it", f"t.scrollTo(1400); t.look(); t.draw(); t.prepend(lines(300, 'still earlier'), {now(-700)}, 3)"),
         ("the first lines go, read below it", f"t.dropTop(500, {now(-200)}, 4)"),
-        ("…read above it", f"t.scrollTo(200); t.draw(); t.dropTop(150, {now(-50)}, 5)"),
+        ("…read above it", f"t.scrollTo(200); t.look(); t.draw(); t.dropTop(150, {now(-50)}, 5)"),
         ("lines come after it", "t.append(lines(200, 'later'), 6, false)"),
         ("the numbers come (counted on the cluster)", "t.number(951)") if first is None else ("the numbers get a digit more", "t.append(lines(9000, 'last'), 7, false)")):
       text(script)
@@ -392,6 +392,57 @@ def test_a_text_left_before_it_is_there(views, check):
     views.tab(LOG)
     page.wait_for_timeout(300)
     check(f"{what} is in sight", page.evaluate(LINE_IN_SIGHT, line), page.evaluate("[...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent).innerText")[:60])
+  # one has read to the end of the part shown: what follows it comes while another subtab is shown, after the numbers of the lines
+  text.evaluate("""(e) => getElement(Number(e.id.slice(3))).load(Array.from({length: 5000}, (_, i) => 'line ' + i).join('\\n') + '\\n', null, 10 ** 6, "end")""")
+  page.wait_for_timeout(300)
+  there = page.evaluate(LINE_IN_SIGHT, "line 4990")
+  views.tab("Jobs")
+  text.evaluate("""(e) => { const t = getElement(Number(e.id.slice(3)));
+    t.number(36700); t.append(Array.from({length: 5000}, (_, i) => 'read on ' + i).join('\\n'), 10 ** 6, false); }""")
+  views.tab(LOG)
+  page.wait_for_timeout(300)
+  check("what one read is in sight, not the end of what was read on", there and page.evaluate(LINE_IN_SIGHT, "line 4990"),
+        page.evaluate("[...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent).innerText")[:60])
+
+
+def test_what_one_reads_stays_in_sight(views, check):
+  """A little above the end, as the box gets higher and lower again (a phone's keyboard closed and there again, a phone turned
+  and turned back), and while lines come (Safari has whole pixels only)"""
+  page = views.page()
+  views.open(f"file {LOG}")
+  page.get_by_text("step     1  loss", exact=False).filter(visible=True).wait_for()
+  text = page.locator(".slurp-pager:visible").element_handle()
+  low, high = {"width": 390, "height": 520}, {"width": 390, "height": 844}
+  page.set_viewport_size(low)
+  page.wait_for_timeout(300)
+  text.evaluate("""(e) => getElement(Number(e.id.slice(3))).load(Array.from({length: 1000}, (_, i) => 'line ' + i).join('\\n'), 1, 10 ** 6, "top")""")
+  first = "(e) => { const t = getElement(Number(e.id.slice(3))); return [t.lines[Math.floor(e.scrollTop / 18 + .5)], e.scrollTop]; }"
+  for row in (965, 975, 985):
+    text.evaluate(SCROLL, row)
+    was = text.evaluate(first)
+    for size in (high, low):
+      page.set_viewport_size(size)
+      page.wait_for_timeout(300)
+    check(f"line {row}: the same is at the top again", was[0] == f"line {row}" and text.evaluate(first) == was, (was, text.evaluate(first)))
+  # (a window that is dragged: higher and lower again before the browser draws)
+  dragged = """async (e) => { const is = (what, how) => e.style.setProperty(what, how, 'important'); is('flex', 'none'); is('max-height', 'none');
+    for (const high of ['500px', '200px']) { is('height', high); void e.scrollTop; }
+    e.dispatchEvent(new Event('scroll')); await new Promise((done) => setTimeout(done, 200)); }"""
+  let_go = "(e) => ['flex', 'max-height', 'height'].forEach((what) => e.style.removeProperty(what))"
+  text.evaluate(SCROLL, 975)
+  was = text.evaluate(first)
+  text.evaluate(dragged)
+  check("a window dragged: the same line is at the top", text.evaluate(first) == was, (was, text.evaluate(first)))
+  text.evaluate(let_go)
+  text.evaluate("(e) => getElement(Number(e.id.slice(3))).show('end')")
+  page.wait_for_timeout(200)
+  text.evaluate(dragged)
+  check("…and the end stays in sight", page.evaluate(LINE_IN_SIGHT, "line 999"), text.evaluate(first))
+  text.evaluate(let_go)
+  text.evaluate(SCROLL, 500.3)
+  was = text.evaluate(first)
+  text.evaluate("(e) => { const t = getElement(Number(e.id.slice(3))); for (let i = 0; i < 200; i++) t.append('one more\\n', 10 ** 6, true); }")
+  check("200 times lines came: nothing moved", text.evaluate(first) == was, (was, text.evaluate(first)))
 
 
 def test_a_followed_log_stays_at_its_end(views, check):
