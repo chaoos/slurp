@@ -824,6 +824,31 @@ def test_a_followed_log_stays_at_its_end(views, check):
   check("a match in its last lines does not hold it", comes("AFTER THE MATCH") and comes("AND AFTER THAT"))
 
 
+def test_a_match_that_has_gone_up_in_a_followed_log(views, check):
+  """…as lines come: they are in sight from their start, also as each new one comes. Nothing but their numbers was then, in Safari for a moment
+  each time"""
+  page = views.page()
+  name = f"up_{views.name}.log"
+  views.write(name, "".join(f"line {k}\n" for k in range(1, 201)) + "argument=value " * 40 + "needle\n" + "more\n" * 3)
+  views.open(f"file {name}")
+  page.get_by_role("button", name="Follow", exact=True).filter(visible=True).click()
+  page.wait_for_timeout(500)
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
+  page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
+  page.wait_for_timeout(300)
+  found = page.evaluate(MATCH)
+  views.write(name, "more\n" * 34 + "UP\n") # (its line is above the box then, and drawn still)
+  page.wait_for_function(LINE_IN_SIGHT, arg="UP", timeout=5000)
+  page.wait_for_timeout(500)
+  page.locator(".slurp-pager:visible").evaluate("(e) => { window.farthest = 0; const look = () => { window.farthest = Math.max(window.farthest, e.scrollLeft); requestAnimationFrame(look); }; look(); }")
+  for k in range(3):
+    views.write(name, f"one {k}\n")
+    page.wait_for_function(LINE_IN_SIGHT, arg=f"one {k}", timeout=5000)
+    page.wait_for_timeout(300)
+  farthest = page.evaluate("window.farthest")
+  check("they are in sight from their start all the time", found and found[1] and found[2] > 1000 and farthest == 0, (found, farthest))
+
+
 # ---- what a view is on a phone
 
 BOX = "e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }"
