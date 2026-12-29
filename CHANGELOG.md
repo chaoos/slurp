@@ -70,6 +70,9 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
       front), or came just as the list was opened. Now and then its last rows were missing, or all of them, until a row came
       or went, or you scrolled; and one that was scrolled went back to its top, its last rows out of reach.
     - A list fills its window also when that gets much higher (it had an empty part until you scrolled).
+    - A log that is followed stays at its end when there is less room for it (a phone that is turned, its keyboard, a
+      lower window) and after another subtab was shown for a moment. It stood still then, and its button still said
+      **Stop following**.
     - A big log opens at its end also when another subtab is shown before it is there (it was somewhere in its middle), and a
       search that goes on in the file meanwhile shows what it found.
 - **Web links**:

@@ -377,6 +377,44 @@ def test_a_text_left_before_it_is_there(views, check):
     check(f"{what} is in sight", page.evaluate(LINE_IN_SIGHT, line), page.evaluate("[...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent).innerText")[:60])
 
 
+def test_a_followed_log_stays_at_its_end(views, check):
+  """…as its box gets another height (a phone that is turned, its keyboard, a window made lower bit by bit), and when the
+  lines that were just being read come while another subtab is shown"""
+  page = views.page()
+  name = f"followed_{views.name}.log"
+  views.write(name, "".join(f"line {k}\n" for k in range(1, 3001)))
+  views.open(f"file {name}")
+  page.get_by_role("button", name="Follow", exact=True).filter(visible=True).click()
+  def comes(line):
+    views.write(name, "more\n" * 5 + line + "\n") # (several at a time, as a program writes them)
+    return seen(line)
+  def seen(line):
+    try:
+      page.wait_for_function(LINE_IN_SIGHT, arg=line, timeout=5000)
+      return True
+    except Exception:
+      return False
+  check("what is written is in sight", comes("OPENED"))
+  text = page.locator(".slurp-pager:visible").element_handle()
+  views.tab("Jobs")
+  text.evaluate("e => getElement(Number(e.id.slice(3))).append('more\\n'.repeat(5) + 'READ BEFORE\\n', 10 ** 6, true)") # (what a read under way brings)
+  views.tab(name)
+  check("…and what came while another subtab was shown", seen("READ BEFORE"))
+  for n, (what, sizes) in enumerate((("turned", [(844, 390)]), ("turned back", [(390, 844)]), ("with the keyboard", [(390, 520)]), ("without it", [(390, 844)]),
+      ("made lower bit by bit", [(1280, h) for h in range(900, 380, -40)]), ("made higher again", [(1280, h) for h in range(400, 910, 40)]),
+      ("from a wide window to a phone's", [(390, 844)]))):
+    for width, height in sizes:
+      page.set_viewport_size({"width": width, "height": height})
+    page.wait_for_timeout(300)
+    check(f"{what}: what is written is in sight", comes(f"NEW {n}"))
+  text.evaluate("e => { e.scrollTop = 50 * 18; }")
+  page.wait_for_timeout(300)
+  page.set_viewport_size({"width": 844, "height": 390})
+  views.write(name, "LATER\n")
+  page.wait_for_function("e => getElement(Number(e.id.slice(3))).lines.includes('LATER')", arg=text)
+  check("who reads further up stays there", page.evaluate(LINE_IN_SIGHT, "line 51") and not page.evaluate(LINE_IN_SIGHT, "LATER"))
+
+
 # ---- what a view is on a phone
 
 BOX = "e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }"

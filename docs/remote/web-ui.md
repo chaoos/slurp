@@ -486,7 +486,8 @@ whole: up to 4 MiB of it is shown, and scrolling near the top or the end of what
 the file's start and end, **Go to** to a line number (12000) or a place in the file (50%), **Next** and **Previous**
 to the next or the previous match of the search field, in the text shown and then in the rest of the file (searched
 on the cluster). **Follow** shows what is written to the file, each second while the pager is shown (**Stop
-following**); **Reload** reads it again, **Download** brings it to this computer. A text that can be run again has
+following**): its end stays in sight, also when the window gets lower, and one who has scrolled up stays there.
+**Reload** reads it again, **Download** brings it to this computer. A text that can be run again has
 **Run again** and **Watch** (again every 5 s while it is shown). A click on a word that names a file or a directory
 (relative to the job's directory or the file's) opens it. What is selected in the text, to copy it, stays selected while
 one scrolls and while lines come (up to 2000 lines); a click, and one with `Shift` further on, select all between them.
