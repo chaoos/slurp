@@ -804,6 +804,30 @@ def test_a_last_line_that_goes_on(views, check):
     check(f"dots, {k}: the end of the line can be scrolled to", got == "Epoch 1: " + "".join("." * 60 + str(n) for n in range(1, k + 1)), got)
 
 
+def test_a_match_in_a_progress_bar(views, check):
+  """A program writes its bar in blocks, and a look brings the first half of it: the text stays where the match is sideways. It went to and fro"""
+  page = views.page()
+  name = f"loss_{views.name}.log"
+  bar = lambda k: f"\r{k:>4}%|{'#' * 60}| loss=0.{k}00, and more"
+  views.write(name, "".join(f"line {k}\n" for k in range(1, 101)) + bar(1))
+  views.open(f"file {name}")
+  page.get_by_role("button", name="Follow", exact=True).filter(visible=True).click()
+  LAST = "(line) => { const e = [...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent); return [...e.querySelectorAll('.t')].at(-1).textContent === line; }"
+  page.wait_for_function(LAST, arg=bar(1)[1:])
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("loss=")
+  page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
+  page.wait_for_timeout(300)
+  text = page.locator(".slurp-pager:visible").element_handle()
+  found, ats = page.evaluate(MATCH), []
+  for k in (2, 3):
+    for part, seen in ((bar(k)[:40], bar(k)[1:40]), (bar(k)[40:], bar(k)[1:])):
+      views.write(name, part)
+      page.wait_for_function(LAST, arg=seen, timeout=5000)
+      page.wait_for_timeout(250)
+      ats.append(text.evaluate("e => e.scrollLeft"))
+  check("it stays there", found and found[1] and found[2] > 100 and set(ats) == {found[2]}, (found, ats))
+
+
 def test_a_long_progress_bar(views, check):
   """A bar of 5.5 MB (an hour of it) with an error after it, followed: the error is in sight, and stays there. The bar is one line, so the
   text fits its box, and slurp read on: the end went, came again, went, for as long as the log was open"""

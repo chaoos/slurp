@@ -205,7 +205,7 @@ export default {
       // there. Again when a phone is turned, or the numbers come before the lines, until one scrolls sideways. In sight where one has scrolled
       // to: nothing moves)
       const box = this.$refs.box, left = box.scrollLeft, own = this.own || !there, mark = this.$refs.rows.querySelector("mark");
-      if (mark) {
+      if (mark?.textContent.length === this.mark.len) { // (else its line is written anew, a progress bar, and ends before it for a moment)
         const m = mark.getBoundingClientRect(), x = m.left - box.getBoundingClientRect().left - box.clientLeft; // (in the box)
         const from = mark.closest("[data-r]").querySelector(".n")?.offsetWidth ?? 0, to = box.clientWidth, start = x + left, out = x < from || x + m.width > to;
         if (start + m.width <= to && (out || !own)) box.scrollLeft = 0;
