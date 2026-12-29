@@ -1,5 +1,7 @@
 """What the app publishes reaches the pages that subscribed to it (web/hub.py): by tab and topic, or a topic of every
 tab; in the page's client context; never a page that is gone; a failing page does not stop the others."""
+from types import SimpleNamespace as NS
+
 import pytest
 
 pytest.importorskip("nicegui")
@@ -14,6 +16,7 @@ class Client:
     self.is_deleted = False
     self.has_socket_connection = True
     self.ends, self.connect, self.disconnect = [], [], []
+    self.outbox = NS(messages=[])
     self.inside = 0
   def on_delete(self, fn):
     self.ends.append(fn)

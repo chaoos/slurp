@@ -94,6 +94,39 @@ def test_a_connection_that_died_unnoticed(way, check):
   way(died_unnoticed, {"SILENT = 20000": "SILENT = 3000"})
 
 
+def test_what_a_page_missed_before_it_was_known_to_be_away(way, check, monkeypatch):
+  """What changes in the seconds until slurp finds its connection dead goes nowhere, and may change again after them: the page
+  shows it as it is when it is back"""
+  from slurp.web import away
+  monkeypatch.setattr(away, "RECONNECT", 5.0) # (it is found dead within 6 s)
+  async def missed(w):
+    from nicegui import Client
+    server = w.front.server
+    said = "document.querySelector('[data-testid=connection]').textContent"
+    def takes(ms): # (the header's words of the tab's connection)
+      server.core.rows[1]["connection"] = f"● healthy · {ms} ms"
+      server.push(None, "tabs", server.core.tabs())
+    await w.open()
+    page = next(c for c in Client.instances.values() if c.id in server.pages)
+    takes(21)
+    check("the header says how the tab's connection is", await w.until(f"{said}.includes('21 ms')"))
+    await w.js("hide(true)")
+    w.road.set("swallows")
+    takes(28)
+    for _ in range(300):
+      if away.away(page):
+        break
+      await asyncio.sleep(0.05)
+    check("slurp finds the page's connection dead; what it said until then did not come", away.away(page) and "21 ms" in await w.js(said), await w.js(said))
+    takes(35)
+    w.road.set("open")
+    await w.js("hide(false)")
+    check("back: the same page, with what is so now", await w.until(f"{said}.includes('35 ms')", 12) and await w.same(), await w.js(said))
+    await asyncio.sleep(1)
+    check("…and not with what was so in between", "35 ms" in await w.js(said), await w.js(said))
+  way(missed)
+
+
 def test_a_network_that_swallows_everything(way, check):
   """NiceGUI loads the page anew when a try takes 20 s: here the browser would show its own error page, for good"""
   async def swallowed(w):

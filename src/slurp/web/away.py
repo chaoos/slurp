@@ -4,6 +4,7 @@ back within that time. Nobody looks at it meanwhile, so:
 
 - its timers ask the cluster nothing: each tick that would looks first (away),
 - its views do not draw the tab's jobs again each time they change: once, when it is back (once_back; web/hub.py),
+- what changed on it before slurp knew that it is away is sent again when it is back, as it is then (Presence.as_it_is),
 - quiet news that nobody on this page asked for is dropped (unheard), else all of it appears at once when it is back,
 - a terminal that may show a password prompt ends after a short drop's time (when_away), as when its page went,
 - the time its shells are kept runs from the moment the connection went (web/shells.py).
@@ -45,9 +46,31 @@ class Presence:
   def back(self):
     self.since = None
     self.gone()
+    self.run(self.as_it_is, "sending a page that is back what it missed failed")
     later, self.later = self.later, {}
     for fn in later.values():
       self.run(fn, "telling a page that is back what changed failed")
+
+  def as_it_is(self):
+    """A connection that died is found dead up to 18 s later: what changed on the page until then went nowhere. NiceGUI
+    sends it again, each change with the state of then, and after what changed since: the older state would stay. So each
+    element of these goes out once, as it is now, before the scripts, like what changed since"""
+    box, missed, code, others = self.client.outbox, set(), False, []
+    for message in box.messages:
+      if message[1] == "update":
+        missed.update(message[2])
+      elif message[1] == "load_js_components":
+        code = True
+      else:
+        others.append(message)
+    if missed:
+      from nicegui.outbox import deleted
+      if code: # (what loads the code of an element was missed too: it goes out before the element again)
+        box._loaded_components.clear()
+      box.messages.clear()
+      box.messages.extend(others)
+      for i in missed - {"_id"}:
+        box.updates.setdefault(i, self.client.elements.get(i, deleted))
 
   def gone(self):
     if self.timer is not None:

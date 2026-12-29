@@ -57,6 +57,8 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
     - The countdown to the next automatic reload says *off* once it is switched off, and that it waits (it stood at the last
       time it had counted to). **Reload** of a job whose tab is not connected says so (it did nothing).
     - A shell no longer stands still after the network changed, and has the size of its terminal then.
+    - A page that is back after its connection went says what is so now (a transfer that was done could go on saying
+      *RUNNING 28 %*).
     - A tab's login stays in sight while slurp logs in again with the command before the login (now and then it was gone
       for a second).
     - No empty strip is left under every view once a transfer's picture was drawn.

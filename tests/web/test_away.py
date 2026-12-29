@@ -28,6 +28,7 @@ class Page:
   def __init__(self):
     self.has_socket_connection = False
     self.connect, self.disconnect, self.delete, self.inside = [], [], [], 0
+    self.outbox = NS(messages=[])
   def on_connect(self, fn):
     self.connect.append(fn)
   def on_disconnect(self, fn):
@@ -138,6 +139,67 @@ def test_what_a_page_hears_once_it_is_back(check):
   page.goes()
   page.comes()
   check("…and that was it", len(heard) == 1, heard)
+
+
+def test_what_a_page_missed_before_it_was_known_to_be_away(check, core, monkeypatch):
+  """It went into a connection that was dead already. NiceGUI sends it again with the texts of then, after what changed since: a
+  transfer that had ended said "RUNNING 28 %", until it changed again"""
+  from nicegui import core as nicegui
+  from nicegui import ui
+  from test_pages import simulate
+  core.rows[1] = dict(core.rows[1], in_tui=True)
+  async def scenario(user, server):
+    await user.open("/")
+    await user.should_see("user@daint.alps.cscs.ch")
+    client, sent = user.client, []
+    async def emit(kind, data, **kw):
+      sent.append((kind, dict(data)))
+    monkeypatch.setattr(nicegui.sio, "emit", emit)
+    async def went(what, change):
+      sent.clear()
+      with client:
+        change()
+      check(f"(sent: {what})", await until(lambda: sent), sent)
+    with client:
+      with ui.row() as row:
+        said, closed, closed_later = ui.label("10 %"), ui.label("closed"), ui.label("closed later")
+    await until(lambda: any(row.id in data for _, data in sent))
+    has = client.outbox.next_message_id # (what its browser has; from now on its connection is dead)
+    await went("28 %", lambda: (said.set_text("28 %"), closed_later.set_text("…")))
+    await went("29 %", lambda: (said.set_text("29 %"), client.run_javascript("one()")))
+    await went("one is closed", closed.delete)
+    def opened():
+      with row:
+        ui.table(rows=[{"name": "new"}])
+    await went("one that needs its code", opened)
+    table = row.default_slot.children[-1]
+    was = disconnect(client)
+    with client:
+      said.set_text("done")
+      closed_later.delete()
+      client.run_javascript("two()")
+    sent.clear()
+    await client.handle_handshake("back", was[0], None, was[1], has)
+    await until(lambda: any(data.get("code") == "two()" for _, data in sent))
+    kinds = [kind for kind, _ in sent]
+    check("back: each element once, its code before it, then the scripts in their order", kinds == ["load_js_components", "update", "run_javascript", "run_javascript"]
+          and [data["code"] for _, data in sent[2:]] == ["one()", "two()"], sent)
+    elements = sent[1][1]
+    check("…as they are now", elements[said.id]["text"] == "done" and elements[table.id]["props"]["rows"] == [{"name": "new"}]
+          and elements[row.id]["children"] == [said.id, table.id], elements)
+    check("…what was closed is gone, whenever that was", elements[closed.id] is None and elements[closed_later.id] is None, elements)
+    check("…numbered as the browser counts them", [data["_id"] for _, data in sent] == list(range(has, has + 4)), (has, sent))
+    has = client.outbox.next_message_id
+    await went("and as they change from then on", lambda: said.set_text("starts again"))
+    was = disconnect(client)
+    with client:
+      said.set_text("done again")
+    sent.clear()
+    await client.handle_handshake("back again", was[0], None, was[1], has)
+    await until(lambda: sent)
+    await asyncio.sleep(0.2)
+    check("…once more, and no code was missed: none is loaded", [(kind, data.get(said.id, {}).get("text")) for kind, data in sent] == [("update", "done again")], sent)
+  simulate(core, scenario)
 
 
 def test_the_jobs_are_drawn_once_a_page_is_back(check, core, monkeypatch):
