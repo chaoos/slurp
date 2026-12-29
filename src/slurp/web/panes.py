@@ -15,9 +15,10 @@ HEADINGS = "h1, h2, h3, h4, h5, h6"
 # asks, and its subtab may not be the one shown: it waits for them. Of a view the place asked for last counts. BACK: to
 # the place of before, as the document was drawn anew; not where one has scrolled since.
 # It stays there as what is above it gets another height, by a font that comes after the text or as a phone is turned,
-# until one scrolls: Safari does not see to that itself.
-# (moved: one has scrolled. At its end, further up than before, is where the browser has put it: it is lower on a turned
-# phone, and empty for a moment as it is drawn anew, until a style sheet has come)
+# until one scrolls (by: it is elsewhere, and text and box are as large as they were; else the browser has moved it).
+# Safari does not see to that itself.
+# (moved, as it was drawn anew: one had scrolled. At its end, further up than before, is where the browser has put it: it
+# is empty for a moment then, until a style sheet has come)
 TO = ('(() => { const all = window.slurpPlaces ??= {}, was = all["BOX"]?.at, mine = all["BOX"] = {}, box = () => document.querySelector("#BOX > .DOC"), '
       'moved = (b, at) => b.scrollTop !== at && !(b.scrollTop < at && b.scrollTop + b.clientHeight >= b.scrollHeight - 1); '
       'let look = BACK && was !== undefined; '
@@ -25,13 +26,15 @@ TO = ('(() => { const all = window.slurpPlaces ??= {}, was = all["BOX"]?.at, min
       'const d = document.getElementById("ID"), hidden = d !== null && d.offsetParent === null, e = hidden ? null : PLACE; '
       'if (look && !hidden && box()) { look = false; if (moved(box(), was)) { mine.at = was; return; } } '
       'if (!e) { if (hidden || n > 0) setTimeout(() => go(hidden ? n : n - 1), 100); return; } '
-      'e.scrollIntoView({block: "start"}); const b = box(); mine.at = b.scrollTop; '
-      'const o = new ResizeObserver(() => { if (all["BOX"] !== mine || !e.isConnected) return o.disconnect(); '
+      'e.scrollIntoView({block: "start"}); const b = box(), size = () => `${b.scrollHeight} ${b.clientWidth} ${b.clientHeight}`; '
+      'let kept = size(); mine.at = b.scrollTop; '
+      'const by = () => { if (Math.abs(b.scrollTop - mine.at) >= 1 && size() === kept) end(); }, '
+      'end = () => { o.disconnect(); b.removeEventListener("scroll", by); }; '
+      'const o = new ResizeObserver(() => { if (all["BOX"] !== mine || !e.isConnected) return end(); '
       'if (b.clientHeight === 0) return; '
       'const off = e.getBoundingClientRect().top - b.getBoundingClientRect().top - b.clientTop; '
-      'if (moved(b, mine.at) && Math.abs(off) >= 2) return o.disconnect(); '
-      'if (Math.abs(off) >= 1) b.scrollTop += off; mine.at = b.scrollTop; }); '
-      'for (const part of b.children) o.observe(part); })(50); })();').replace("DOC", DOC)
+      'if (Math.abs(off) >= 1) b.scrollTop += off; mine.at = b.scrollTop; kept = size(); }); '
+      'b.addEventListener("scroll", by); for (const part of [b, ...b.children]) o.observe(part); })(50); })();').replace("DOC", DOC)
 
 
 class Panes:

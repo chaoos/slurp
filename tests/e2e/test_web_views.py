@@ -1522,6 +1522,31 @@ def test_a_heading_on_a_turned_phone(views, check):
         check(f"{head}, {what}{' while another subtab was shown' * left}", abs(off()) < 12, off())
 
 
+def test_who_has_read_on_from_a_rule_on_a_turned_phone(views, check):
+  """Who has scrolled on from the rule one went to is not taken back to it as the phone is turned"""
+  page = views.page()
+  doc = page.locator(".slurp-two-doc:visible")
+  for left in (False, True):
+    views.open("catalogue N01")
+    heading = doc.locator("h1, h2, h3, h4, h5").filter(has_text="N01").first
+    heading.wait_for()
+    page.wait_for_timeout(500)
+    off = lambda: heading.evaluate(BOX)[1] - doc.evaluate(BOX)[1]
+    at = off()
+    doc.evaluate("(e) => { e.scrollTop += 2500; }")
+    page.wait_for_timeout(300)
+    on = off()
+    for what, width, height in (("turned", 844, 390), ("turned back", 390, 844)):
+      if left:
+        views.tab("Jobs")
+      page.set_viewport_size({"width": width, "height": height})
+      page.wait_for_timeout(300)
+      if left:
+        views.tab("Rule catalogue")
+      page.wait_for_timeout(400)
+      check(f"{what}{' while another subtab was shown' * left}: one is not at the rule again", abs(at) < 12 and on < -2000 and abs(off()) > 100, (at, on, off()))
+
+
 def test_the_categories_on_a_phone(views, check):
   """What a tap in the tree changes is under it: in sight, so the tree is lower than a third of the screen"""
   page = views.page()
