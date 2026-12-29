@@ -45,7 +45,7 @@ tools/                maintenance scripts: the logo files, the screenshots of th
 ```bash
 python -m pytest tests/unit tests/ui tests/web   # minutes: nothing needed beyond pip
 python -m playwright install chromium            # once: the browser of the web UI's e2e tests (firefox, webkit too)
-python -m pytest tests/e2e                       # slurp against a fake Slurm over SSH (~30 min)
+python -m pytest tests/e2e                       # slurp against a fake Slurm over SSH (about an hour)
 python -m pytest                                 # all of them
 pre-commit run --all-files                       # the lint (ruff) and file checks
 ```
