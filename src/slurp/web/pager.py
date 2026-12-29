@@ -73,7 +73,8 @@ class Pager:
     self.stale = False     # (the file is being read, for the first time or again: that is shown wherever one goes meanwhile)
     self.mark = None       # (row, col, len) of the match shown (len 0: the line gone to)
     self.view = (0, 0)     # the rows in sight
-    self.at_end = False    # (the last one is one of them)
+    self.at_top = self.at_end = False # (…whether the first one, the last one is one of them…
+    self.heard = 0         # …as the browser said it, which had this piece last)
     with box:
       with ui.column().classes(f"w-full gap-1 {viewbox.FILL}") as self.box:
         self.head = ui.label("").classes("text-weight-bold slurp-line").style("word-break: break-all")
@@ -189,7 +190,7 @@ class Pager:
     self.since = self.seq
     if where != "keep":
       row = where["row"] if isinstance(where, dict) else len(self.lines) - 1 if where == "end" else 0
-      self.view, self.at_end = (row, row), where == "end"
+      self.view, self.at_top, self.at_end = (row, row), False, where == "end"
 
   # ---- loading
   def load(self, rerun=False):
@@ -228,7 +229,7 @@ class Pager:
       if result is not None and (asked == self.asked or (stale and self.stale)) and (self.at_end or not own):
         self.show_part(where, *result, select=select)
       else:
-        self.update_status()
+        self.not_shown(failed=result is None)
       if match is not None:
         self.find(match)
     self.reading = True
@@ -280,28 +281,38 @@ class Pager:
 
   # ---- reading on: past the ends of the part shown
   def viewed(self, e):
-    """Where one reads (the browser says so as one scrolls): near the top of what is shown, the part before it; near
-    its end, the part after it"""
+    """Where one reads (the browser says so as one scrolls, and after each piece)"""
     args = e.args if isinstance(e.args, dict) else {}
     gen, top, bottom = args.get("gen"), args.get("top"), args.get("bottom")
     if not all(isinstance(n, int) for n in (gen, top, bottom)) or gen < self.since: # (said before other rows were shown)
       return
-    self.view, self.at_end = (top, bottom), args.get("at_end") is True
-    if gen != self.seq or self.path is None or self.reading or not self.chunks or self.file_size is None:
+    self.view, self.at_top, self.at_end, self.heard = (top, bottom), args.get("at_top") is True, args.get("at_end") is True, gen
+    self.read_on()
+
+  def read_on(self):
+    """Near the top of what is shown: the part before it; near its end: the part after it"""
+    if self.heard != self.seq or self.path is None or self.reading or not self.chunks or self.file_size is None:
       return # (a browser that does not have the latest piece yet: it says again)
-    if args.get("at_top") and self.at_end and self.file_pos - self.start_pos + files.CHUNK > files.WINDOW:
+    if self.at_top and self.at_end and self.file_pos - self.start_pos + files.CHUNK > files.WINDOW:
       return # (all of it is in sight, a progress bar that is megabytes long: no more is read by itself)
-    if self.start_pos > 0 and args.get("at_top"):
+    if self.start_pos > 0 and self.at_top:
       self.read_before()
-    elif self.head_only and args.get("at_end"):
+    elif self.head_only and self.at_end:
       self.read_after()
+
+  def not_shown(self, failed=False):
+    """What was read, or looked for, brings nothing to show: one may have come to an edge of what is shown meanwhile, and the browser says
+    that only once (failed: it is not tried again at once)"""
+    self.update_status()
+    if not failed:
+      self.read_on()
 
   def read_before(self):
     end, path = self.start_pos, self.path
     def got(result):
       self.reading = self.going is not None
       if result is None or end != self.start_pos:
-        self.update_status()
+        self.not_shown(failed=result is None)
         return
       start, _end, data = result
       text, anew = files.part_before(data, self.chunks[0][3])
@@ -328,12 +339,12 @@ class Pager:
     def got(result):
       self.reading = self.going is not None
       if result is None or start != self.file_pos:
-        self.update_status()
+        self.not_shown(failed=result is None)
         return
       _start, end, data = result
       if not data: # (its end: it was cut meanwhile, or its size was ahead)
         self.file_size = start
-        self.update_status()
+        self.not_shown()
         return
       anew = self.append_text(data)
       self.chunks.append([start, end, data.count(b"\n"), anew])
@@ -357,6 +368,7 @@ class Pager:
 
   def moved(self, rows):
     """The rows shown moved by rows (lines came before them, or went): the match and the view with them"""
+    self.at_top = False
     if self.mark is not None:
       self.mark = (self.mark[0] + rows, *self.mark[1:]) if self.mark[0] + rows >= 0 else None
     self.view, self.since = (max(0, self.view[0] + rows), max(0, self.view[1] + rows)), self.seq + 1 # (the piece that says so to the browser)
@@ -555,11 +567,11 @@ class Pager:
     def found_in_file(at):
       self.reading = self.going is not None
       if asked != self.asked: # (one is elsewhere meanwhile)
-        self.update_status()
+        self.not_shown()
         return
       if at is None:
         toast(f"'{raw}' not found {'below' if forward else 'above'} (in the rest of the file)", type="warning")
-        self.update_status()
+        self.not_shown()
         return
       self.jump("offset", at, select=raw)
     self.reading = True

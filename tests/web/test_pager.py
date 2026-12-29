@@ -592,6 +592,45 @@ def test_to_the_other_end_while_it_is_read_on(check, core, small, tmp_path, monk
   simulate(core, scenario)
 
 
+def test_at_its_edge_when_a_search_ends(check, core, small, tmp_path, monkeypatch):
+  """One scrolls to the end of what is shown while the rest of a big file is searched, or a line far down is looked for that one does not
+  want any more: once that has ended with nothing to show, the next part is read. Nothing was, as the browser says only once that one is
+  there: scrolling down did nothing, until one had gone up a bit and down again"""
+  from slurp import files
+  log = a_log(tmp_path / "big.log")
+  local_tab(core)
+  answers = threading.Event()
+  held = lambda work: lambda *a: (answers.wait(5), work(*a))[1]
+  monkeypatch.setattr(files, "grep_offset", held(files.grep_offset))
+  monkeypatch.setattr(files, "offset_of_line", held(files.offset_of_line))
+  async def scenario(user, server):
+    panel, p = await opened(user, log)
+    await until(lambda: p.file_size is not None and not p.reading)
+    async def to_the_end():
+      """One scrolls to the end of what is shown, and what is on its way ends then -> whether the next part comes"""
+      rows = len(p.lines)
+      view(p, rows - 30, rows - 1, at_end=True)
+      await asyncio.sleep(0.2)
+      first = len(p.lines) == rows
+      answers.set()
+      return first and await until(lambda: len(p.lines) > rows and not p.reading, 2)
+    view(p, 0, 30, at_top=True)
+    p.search_field.set_value("no such word")
+    with p.box:
+      p.find(True)
+    ok = await to_the_end()
+    await user.should_see("'no such word' not found below")
+    check("a word that is not found: the next part comes", ok, (p.chunks, p.state.text))
+    answers.clear()
+    p.goto_field.set_value("2500")
+    p.goto()
+    p.top()
+    ok = await to_the_end()
+    check("a line looked for, then Top: the same", ok and p.start_pos == 0, (p.chunks, p.state.text))
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_a_progress_bar_in_a_followed_log(check, core, tmp_path):
   """A program writes its line anew (\\r): one line, as in a terminal and as in the file read again. Each second's was put after the
   one before, a line that got longer and longer"""
