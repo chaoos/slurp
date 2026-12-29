@@ -67,6 +67,7 @@ class CatalogueView:
     self.query = ""
     self.anchor = self.rule_id # (the rule to show once drawn)
     self.last = None # (the part gone to last)
+    self.other = False # (another search than the one drawn, with more than one match or none: from the top)
     self.parts = {} # a part's id (a rule's, a category's, "" the top) -> its ui.markdown
     self.drawn = 0 # (the draw shown: a newer one replaces one that is still rendered)
     self.shown = 0 # (the last draw that ended: its number, as drawn counted it when it began)
@@ -140,9 +141,12 @@ class CatalogueView:
         entry = ui.label(text).classes("cursor-pointer " + ("text-grey-6 italic" if s["inactive"] else "text-primary")) \
           .style(f"padding-left: {max(level - 2, 0)}em")
         entry.on("click", lambda _, key=s["id"]: self.go(key))
-    anchor, self.anchor = self.anchor, ""
+    (anchor, self.anchor), (other, self.other) = (self.anchor, ""), (self.other, False)
     if anchor:
       self.go(anchor)
+    elif other:
+      self.last = None
+      self.panes.to_top()
     elif back and self.last in self.parts:
       self.scroll_to(self.parts[self.last], back=True)
     self.shown = seq
@@ -158,7 +162,8 @@ class CatalogueView:
     self.panes.to_element(part, back)
 
   def searched(self, text, go=False):
-    """The search changed (as typed, or Enter: go): only the rules that match it, a single match shown"""
+    """The search changed (as typed, or Enter: go): only the rules that match it, a single match shown, else from the top
+    (the terminal's)"""
     from nicegui import background_tasks
     text = text or ""
     matches = checks.rules_search(text)
@@ -167,7 +172,7 @@ class CatalogueView:
       if go and single:
         self.go(single)
       return
-    self.query, self.anchor = text, single
+    self.query, self.anchor, self.other = text, single, not single
     background_tasks.create(self.draw(), name="rule catalogue", context=self.panel.view.client)
 
   def show_rule(self, rule_id):
@@ -178,7 +183,7 @@ class CatalogueView:
     if not self.rule_id:
       return
     if self.query.strip() and not checks.rule_matches(checks.RULES[self.rule_id], self.query):
-      self.query, self.anchor = "", self.rule_id
+      self.query, self.anchor, self.other = "", self.rule_id, False
       self.search.set_value("") # (its on_change: the same, already done)
       background_tasks.create(self.draw(), name="rule catalogue", context=self.panel.view.client)
     elif self.anchor or not self.parts: # (not drawn yet: there once it is)

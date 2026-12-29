@@ -57,6 +57,12 @@ class Panes:
     if not back or self.shows == "doc":
       self.go(e, "d?.firstElementChild && d", back)
 
+  def to_top(self):
+    """The list and the document at their top, as what is in them is another; a phone shows the one it did"""
+    from nicegui import ui
+    with self.box:
+      ui.run_javascript(f'for (const e of document.querySelectorAll("#{self.box.html_id} > .{LIST}, #{self.box.html_id} > .{DOC}")) e.scrollTo(0, 0);')
+
   def go(self, e, place, back=False):
     from nicegui import ui
     self.show("doc")

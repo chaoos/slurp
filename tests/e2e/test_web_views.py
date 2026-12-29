@@ -1140,6 +1140,43 @@ def test_the_catalogue_when_the_facts_come(views, check, phone):
 
 
 @both_sizes
+def test_a_search_in_the_catalogue(views, check, phone):
+  """Its matches from the first one on, wherever one was before: they were shown at their end"""
+  page = views.page(phone)
+  views.open("catalogue P09")
+  doc, listed = page.locator(".slurp-two-doc:visible"), page.locator(".slurp-two-list:visible")
+  doc.locator("h3").filter(has_text="P09").first.wait_for()
+  page.wait_for_function("() => [...document.querySelectorAll('.slurp-two-doc')].some((e) => e.textContent.includes('Not active on'))") # (what the cluster has is known)
+  page.wait_for_timeout(300)
+  search = page.get_by_test_id("rules-search").filter(visible=True)
+  if not phone:
+    listed.evaluate("(e) => { e.scrollTop = 400; }")
+  at = lambda e: e.evaluate("(e) => Math.round(e.scrollTop)")
+  far = at(doc)
+  search.click()
+  page.keyboard.type("memory")
+  doc.get_by_text("rules match", exact=False).wait_for()
+  page.wait_for_timeout(300)
+  check("another search: from the first match on, the contents beside it too", far > 5000 and at(doc) == 0 and (phone or at(listed) == 0), (far, at(doc), phone or at(listed)))
+  doc.evaluate("(e) => { e.scrollTop = 700; }")
+  page.keyboard.press("Escape")
+  page.wait_for_function("() => ![...document.querySelectorAll('.slurp-two-doc')].some((e) => e.textContent.includes('rules match'))")
+  page.wait_for_timeout(300)
+  check("cleared: all rules, from the first one on", at(doc) == 0, at(doc))
+  if phone:
+    page.get_by_role("button", name="Contents", exact=True).filter(visible=True).click()
+    listed.wait_for()
+    listed.evaluate("(e) => { e.scrollTop = 900; }")
+    page.wait_for_timeout(100)
+    was = at(listed)
+    search.click()
+    page.keyboard.type("job")
+    page.locator(".slurp-two-note").filter(has_text="“job”", visible=True).wait_for()
+    page.wait_for_timeout(300)
+    check("in the contents: they stay, from the first match on", was > 500 and doc.count() == 0 and at(listed) == 0, (was, doc.count(), at(listed)))
+
+
+@both_sizes
 def test_the_catalogue_over_a_slow_connection(views, check, phone):
   """Opened at a rule the catalogue is there once its text is, which comes later while a style sheet of NiceGUI's is on its way (it
   was at its top then)"""
