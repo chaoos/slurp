@@ -77,6 +77,8 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
       search that goes on in the file meanwhile shows what it found.
     - An HDF5 file that is opened at an item, by a link in another file, has its tree at that item, also on a phone (behind
       **Contents**) and where another subtab was shown meanwhile. The tree was at its top.
+    - A guide that is opened at a heading, and the catalogue at a rule, is there also where another subtab was shown for
+      longer before it had loaded (it was at its top).
 - **Web links**:
     - Two of them at the machine's name in the tailnet (two HTTPS ports, or one over HTTPS and one plain) no longer get in
       each other's way in one browser.

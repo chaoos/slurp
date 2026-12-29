@@ -11,13 +11,11 @@ NOTE = "slurp-two-note" # (a line right over the row, for a phone that shows the
 SHOWS = {"list": "", "doc": "slurp-two-at-doc", "both": "slurp-two-both"} # what a phone shows -> the row's class
 CONTENTS = "Contents"
 HEADINGS = "h1, h2, h3, h4, h5, h6"
-# (to the i-th heading of a document, to an element, once the browser shows it: its HTML, its place on a phone come after
-# the script that asks)
-TO_HEADING = ('(function go(n) { const d = document.getElementById("ID"); const h = d && d.querySelectorAll("HEADINGS")[I]; '
-              'if (h && h.offsetParent !== null) h.scrollIntoView({block: "start"}); else if (n > 0) setTimeout(() => go(n - 1), 100); })(50);'
-              ).replace("HEADINGS", HEADINGS)
-TO_ELEMENT = ('(function go(n) { const e = document.getElementById("ID"); if (e && e.offsetParent !== null) '
-              'e.scrollIntoView({block: "start"}); else if (n > 0) setTimeout(() => go(n - 1), 100); })(50);')
+# (to a PLACE in a document: a heading of d, or d itself. Its HTML, or its place on a phone, may come after the script that
+# asks, and its subtab may not be the one shown: it waits for them. Of a view the place asked for last counts)
+TO = ('(() => { const all = window.slurpPlaces ??= {}, mine = all["BOX"] = {}; (function go(n) { if (all["BOX"] !== mine) return; '
+      'const d = document.getElementById("ID"), hidden = d !== null && d.offsetParent === null, e = hidden ? null : PLACE; '
+      'if (e) e.scrollIntoView({block: "start"}); else if (hidden || n > 0) setTimeout(() => go(hidden ? n : n - 1), 100); })(50); })();')
 
 
 class Panes:
@@ -47,14 +45,14 @@ class Panes:
 
   def to_heading(self, doc, i):
     """The document at its i-th heading"""
-    self.go(TO_HEADING.replace("ID", doc.html_id).replace("[I]", f"[{i}]"))
+    self.go(doc, f'd?.querySelectorAll("{HEADINGS}")[{i}]')
 
   def to_element(self, e):
     """The document at a part of it"""
-    self.go(TO_ELEMENT.replace("ID", e.html_id))
+    self.go(e, "d")
 
-  def go(self, script):
+  def go(self, e, place):
     from nicegui import ui
     self.show("doc")
     with self.box:
-      ui.run_javascript(script)
+      ui.run_javascript(TO.replace("BOX", self.box.html_id).replace("ID", e.html_id).replace("PLACE", place))

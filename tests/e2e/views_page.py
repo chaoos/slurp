@@ -85,7 +85,7 @@ def fake_core(work):
   from slurp.cluster import details, jobs
   from slurp.cluster.details import Entry
   core = FakeCore(TABS)
-  core.answers = threading.Event() # (a job's details and its diagnostics have their answer once it is set: "held")
+  core.answers = threading.Event() # (a job's details, its diagnostics and a tab's facts have their answer once it is set: "held")
   core.answers.set()
   core.fails = False # ("fails": its diagnostics do)
   async def set_auto_refresh(on): # (as slurp's own: ui/webui.py)
@@ -137,6 +137,11 @@ def fake_core(work):
       return await opens(uid, path, *a, **k)
     return {"fallback": "HDF5 \"old.h5\" {\n" + "".join(f"   DATASET \"d{n}\"\n" for n in range(100)) + "}\n", "note": h5kit.HV.FALLBACK_NOTE, "command": ["true"]}
   core.h5_open = h5_open
+  facts = core.tab_facts
+  async def tab_facts(*a, **k):
+    await asyncio.to_thread(core.answers.wait, 30)
+    return await facts(*a, **k)
+  core.tab_facts = tab_facts
   reload = core.transfers_reload
   async def transfers_reload(*tids):
     core.calls.append(("transfers_reload", *tids))
@@ -178,7 +183,7 @@ def overview(view, uid):
   view.core.overview_done(int(uid), None)
 
 def held(view, on):
-  """A job's details and its diagnostics have no answer from the cluster ("held"), until it gives them ("held no")"""
+  """A job's details, its diagnostics and a tab's facts have no answer from the cluster ("held"), until it gives them ("held no")"""
   if on == "no":
     view.core.answers.set()
   else:

@@ -841,6 +841,38 @@ def test_a_file_opened_at_an_item(views, check):
   check("…after the file was opened again too", in_sight(), (item("set80").evaluate(BOX), listed.evaluate(BOX)))
 
 
+@both_sizes
+def test_a_guide_left_before_it_is_there(views, check, phone):
+  """A guide is opened at a heading, and another subtab shown for a while before the cluster has said what the guides tell of
+  it: looked at again it is at the heading, or at another one that was asked for since"""
+  page = views.page(phone)
+  doc = page.locator(".slurp-two-doc:visible")
+  heading = lambda text: doc.locator("h2").filter(has_text=text)
+  at_top = lambda text: abs(heading(text).evaluate(BOX)[1] - doc.evaluate(BOX)[1]) < 12
+  there = "() => [...document.querySelectorAll('.slurp-two-doc h2')].some((e) => e.textContent.includes('NUMA placement'))"
+  def left(seconds):
+    views.open("held")
+    try:
+      views.open("guides numa-placement")
+      views.tab("Jobs")
+    finally:
+      views.open("held no")
+    page.wait_for_function(there)
+    page.wait_for_timeout(1000 * seconds)
+  left(6)
+  views.tab("Guides")
+  heading("NUMA placement").wait_for()
+  page.wait_for_timeout(300)
+  check("it is at the heading", at_top("NUMA placement"), (heading("NUMA placement").evaluate(BOX), doc.evaluate(BOX)))
+  page = views.page(phone)
+  doc = page.locator(".slurp-two-doc:visible")
+  left(0.5)
+  views.open("guides writing-a-job-script")
+  heading("Writing a job script").wait_for()
+  page.wait_for_timeout(300)
+  check("…at the one asked for last", at_top("Writing a job script"), (heading("Writing a job script").evaluate(BOX), doc.evaluate(BOX)))
+
+
 def test_the_categories_on_a_phone(views, check):
   """What a tap in the tree changes is under it: in sight, so the tree is lower than a third of the screen"""
   page = views.page()
