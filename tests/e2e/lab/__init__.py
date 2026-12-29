@@ -114,7 +114,10 @@ fi
 exec bash -c "$SSH_ORIGINAL_COMMAND"
 """, 0o755)
 
-    write(os.path.join(d, "sshd_config"), f"""Port {self.port}
+    # (IPv4 alone: a port that the relay chooses for a link is then one that is free at 127.0.0.1. It took one that was
+    # free at ::1 only, and what came to it met the program of another test)
+    write(os.path.join(d, "sshd_config"), f"""AddressFamily inet
+Port {self.port}
 ListenAddress 127.0.0.1
 HostKey {d}/hostkey
 AuthorizedKeysFile {d}/authorized_keys
