@@ -56,13 +56,13 @@ export default {
       this.measure(this.lines);
       this.show(where || "keep");
     },
-    append(text, gen, follow) {
-      // (follow: what was written to a followed file; the view at the end stays at the end)
+    append(text, gen, follow, anew) {
+      // (follow: what was written to a followed file; the view at the end stays at the end. anew: the last line is written anew)
       this.look();
       this.gen = gen;
       this.end = follow && (this.end || (this.want === null && this.top >= this.scrollRows(this.high) - 1)); // (as it was seen last: its box may be hidden now, or have another height)
-      const parts = text.split("\n");
-      this.lines[this.lines.length - 1] += parts[0];
+      const parts = text.split("\n"), last = this.lines.length - 1;
+      parts[0] = this.lines[last] = (anew ? "" : this.lines[last]) + parts[0]; // (measured whole)
       for (let i = 1; i < parts.length; i++) this.lines.push(parts[i]);
       this.measure(parts);
       this.show("keep");
@@ -73,7 +73,7 @@ export default {
       this.gen = gen;
       const parts = text.split("\n");
       const added = parts.length - 1;
-      this.lines[0] = parts[added] + this.lines[0];
+      parts[added] = this.lines[0] = parts[added] + this.lines[0];
       this.lines = parts.slice(0, added).concat(this.lines);
       this.base -= added;
       this.numbered(first);

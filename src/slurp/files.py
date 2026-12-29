@@ -3,6 +3,7 @@ view a path opens in, reading a large file in parts as a pager does (like less),
 a directory's columns, sorting, status line and access marks, the file picker's list and preview, a shell started in a
 directory"""
 
+import codecs
 import os
 from datetime import datetime
 
@@ -200,6 +201,24 @@ def read_part(path, start, end, size, align=True):
       data = data[:i + 1]
       end = start + len(data)
   return start, end, data
+
+class Decoder:
+  """Decodes what a file has, read bit by bit: a character may be split between two reads, and the end of a line (\\r\\n, in a
+  terminal's log also \\r\\r\\n): a \\r at the end comes with what follows it"""
+
+  def __init__(self):
+    self.utf8, self.rest = codecs.getincrementaldecoder("utf-8")(errors="replace"), ""
+
+  def decode(self, data):
+    text = self.rest + self.utf8.decode(data)
+    whole = text.rstrip("\r")
+    self.rest = text[len(whole):]
+    return whole
+
+def rewrites(text):
+  """What follows the text shown writes its last line anew (a \\r in it: a progress bar; not one at the line's end)"""
+  line, end, _ = text.partition("\n")
+  return "\r" in (line.rstrip("\r") if end else line)
 
 def lines_before(path, offset):
   """How many lines the file has before a byte offset (worker; on the cluster, without reading it here)"""

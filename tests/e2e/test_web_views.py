@@ -463,6 +463,32 @@ def test_the_end_key_in_a_growing_log(views, check):
   check("End: at the end, also of what came meanwhile", page.evaluate(LINE_IN_SIGHT, "come 5"), page.evaluate("[...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent).innerText")[:60])
 
 
+def test_a_last_line_that_goes_on(views, check):
+  """A program writes its last line anew (a progress bar), or goes on with it: it is one line, and all of it can be seen"""
+  page = views.page()
+  name = f"bar_{views.name}.log"
+  views.write(name, "".join(f"line {k}\n" for k in range(1, 101)))
+  views.open(f"file {name}")
+  page.get_by_role("button", name="Follow", exact=True).filter(visible=True).click()
+  LAST = """(end) => { const e = [...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent), box = e.getBoundingClientRect(); e.scrollLeft = 10 ** 6;
+    const text = [...e.querySelectorAll('.t')].at(-1), r = text.getBoundingClientRect();
+    return text.textContent.endsWith(end) && r.bottom <= box.bottom && r.right <= box.right && r.right > box.left && text.textContent; }"""
+  def last(end):
+    try:
+      return page.wait_for_function(LAST, arg=end, timeout=5000).json_value()
+    except Exception:
+      return None
+  for k in (7, 8, 9):
+    views.write(name, f"\r{k:>4}%|{'#' * k:<20}| {k}/100")
+    got = last(f"{k}/100")
+    check(f"{k} %: as it was written last", got == f"{k:>4}%|{'#' * k:<20}| {k}/100", got)
+  views.write(name, "\nEpoch 1: ")
+  for k in range(1, 4):
+    views.write(name, "." * 60 + str(k))
+    got = last(str(k))
+    check(f"dots, {k}: the end of the line can be scrolled to", got == "Epoch 1: " + "".join("." * 60 + str(n) for n in range(1, k + 1)), got)
+
+
 def test_a_followed_log_stays_at_its_end(views, check):
   """…as its box gets another height (a phone that is turned, its keyboard, a window made lower bit by bit), and when the
   lines that were just being read come while another subtab is shown"""

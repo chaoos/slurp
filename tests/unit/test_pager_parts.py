@@ -31,6 +31,17 @@ def test_part_at(check, tmp_path, monkeypatch):
     check("a file that is not there: OSError", True)
 
 
+def test_a_file_read_bit_by_bit(check):
+  """What is read next of a followed file goes on with its last line, or writes it anew (a progress bar)"""
+  decoder = files.Decoder()
+  got = [decoder.decode(part) for part in (b"one\r", b"\ntwo \xc3", b"\xa4\n 7%\r", b" 8%\r", b" 9%\r\r", b"\n")]
+  check("a \\r\\n and a character that are split between two reads come whole", got[:3] == ["one", "\r\ntwo ", "ä\n 7%"], got)
+  check("…a \\r at the end comes with what follows it", got[3:] == ["\r 8%", "\r 9%", "\r\r\n"], got)
+  check("which of them write the line before anew", [files.rewrites(text) for text in got] == [False, False, False, True, True, False],
+        [files.rewrites(text) for text in got])
+  check("…not one that ends that line first", not files.rewrites("the end of it\n 7%\r 8%") and files.rewrites("it goes on\r 7%\n"))
+
+
 def test_find_in(check):
   lines = ["alpha", "beta Needle", "gamma", "needle and needle", ""]
   get = lines.__getitem__

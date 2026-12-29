@@ -17,9 +17,10 @@ class PagerText(Element, component="pagertext.js"):
     self.run_method("load", text, first, gen, where)
 
   # (each piece numbered: gen; the browser says where one reads with the number of the last one it has)
-  def append(self, text, gen, follow=False):
-    """(follow: what was written to a followed file: a view at the end stays at the end)"""
-    self.run_method("append", text, gen, follow)
+  def append(self, text, gen, follow=False, anew=False):
+    """(follow: what was written to a followed file: a view at the end stays at the end; anew: its first line stands for
+    the last one shown)"""
+    self.run_method("append", text, gen, follow, anew)
 
   def prepend(self, text, first, gen):
     """(the part before the text shown: text ends with a newline, unless a line is longer than the part)"""

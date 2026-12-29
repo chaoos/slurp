@@ -191,6 +191,27 @@ def test_following_a_growing_log(check, core, small, tmp_path):
   simulate(core, scenario)
 
 
+def test_a_progress_bar_in_a_followed_log(check, core, tmp_path):
+  """A program writes its line anew (\\r): one line, as in a terminal and as in the file read again. Each second's was put after the
+  one before, a line that got longer and longer"""
+  log = tmp_path / "bar.err"
+  log.write_text("start\n")
+  local_tab(core)
+  async def scenario(user, server):
+    panel, p = await opened(user, str(log), follow=True, at_end=True)
+    await until(lambda: p.file_size is not None and not p.reading)
+    async def shown(text, *lines):
+      with open(log, "a") as out:
+        out.write(text)
+      return await until(lambda: p.lines == ["start", *lines])
+    for text, *lines in (("\r  7%|#", "  7%|#"), ("\r  8%|#\r  9%|##", "  9%|##"), (" 2.0 it/s", "  9%|## 2.0 it/s"),
+                         ("\r100%|####\n", "100%|####", ""), ("saved\r", "100%|####", "saved"), ("half\r", "100%|####", "half"), ("\n", "100%|####", "half", "")):
+      ok = await shown(text, *lines)
+      check(f"{text!r}", ok, p.lines)
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_reading_far_up_in_a_followed_log(check, core, small, tmp_path):
   """One has read up, part by part, and reads in the first part shown when lines come: what goes then is the end (it is read
   again when one gets there), not the text one reads"""

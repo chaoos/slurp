@@ -1,6 +1,5 @@
 """Files and directories: opening a path in the fitting window, the directory browser, the text viewer"""
 
-import codecs
 import os
 from dataclasses import dataclass
 
@@ -26,10 +25,10 @@ from ...cluster.storage import drive_dirs
 from ...cluster.listing import can_read, listing, local_listing, mode_text, search, short_acl
 from ...resources import icons
 from ...files import ( # noqa: F401 (also the TUI's names: neutral, the web UI's too)
-  CHUNK, DIR_COLUMNS, DIR_LIMIT, PLACE_LABELS, PREVIEW_BYTES, SEARCH_LIMIT, WINDOW, access_marks, dir_status, entry_name,
-  entry_style, expand_path, find_in, grep_offset, home_of, is_markdown, lines_before, mtime_text, next_sort,
-  offset_of_line, pager_status, part_at, pick_mtime, pick_shown, pick_status, preview_lines, read_part, search_status,
-  shell_in, shown_entries, shown_results, size_text, sorted_entries
+  CHUNK, DIR_COLUMNS, DIR_LIMIT, PLACE_LABELS, PREVIEW_BYTES, SEARCH_LIMIT, WINDOW, Decoder, access_marks, dir_status,
+  entry_name, entry_style, expand_path, find_in, grep_offset, home_of, is_markdown, lines_before, mtime_text, next_sort,
+  offset_of_line, pager_status, part_at, pick_mtime, pick_shown, pick_status, preview_lines, read_part, rewrites,
+  search_status, shell_in, shown_entries, shown_results, size_text, sorted_entries
 )
 from ..widgets import clean, ClickTable, crumb_title, PathArea
 from ..workers import look
@@ -893,7 +892,7 @@ class FileScreen(SplitScreen):
   def show_part(self, where, size, start, end, data, at, select=""):
     area = self.area
     self.file_size = size
-    self.decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    self.decoder = Decoder()
     if size is None: # (unreadable: what went wrong)
       self.chunks, self.first_line = [], 1
       area.load_text(data.decode())
@@ -989,15 +988,20 @@ class FileScreen(SplitScreen):
       if result is None or start != self.file_pos:
         return
       _start, end, data = result
-      area = self.area
-      area.insert(clean(self.decoder.decode(data)), area.document.end, maintain_selection_offset=True)
-      area.history.clear()
+      self.append_text(data)
       self.chunks.append([start, end, data.count(b"\n")])
       self.trim(keep="bottom")
     self.reading = True
     in_background(self, lambda: read_part(path, start, min(size, start + CHUNK), size, align=not partial), got,
                   group="read-on")
     self.update_status()
+
+  def append_text(self, data):
+    """What follows the text shown: its last line goes on, or is written anew (a progress bar)"""
+    text, area = self.decoder.decode(data), self.area
+    end = area.document.end
+    area.replace(clean(text), (end[0], 0) if rewrites(text) else end, end, maintain_selection_offset=True)
+    area.history.clear()
 
   def trim(self, keep):
     """More than WINDOW shown: the parts farthest from where one reads go (keep: "top" or "bottom", the end read)"""
@@ -1016,7 +1020,7 @@ class FileScreen(SplitScreen):
         self.chunks.pop()
         rows = sum(c[2] for c in self.chunks)
         area.delete((rows, 0), area.document.end)
-        self.decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        self.decoder = Decoder()
     area.history.clear()
     self.show_line_numbers()
 
@@ -1057,8 +1061,7 @@ class FileScreen(SplitScreen):
     area = self.area
     at_end = area.scroll_y >= area.max_scroll_y - 1
     whole = area.document.get_line(area.document.line_count - 1) == "" # (the text shown ends with a whole line)
-    area.insert(clean(self.decoder.decode(data)), area.document.end, maintain_selection_offset=True)
-    area.history.clear()
+    self.append_text(data)
     last = self.chunks[-1]
     if whole and last[1] - last[0] >= CHUNK: # (a new part: the parts before can go when it all gets too long)
       self.chunks.append([pos, pos + len(data), data.count(b"\n")])

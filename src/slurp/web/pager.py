@@ -11,7 +11,6 @@ watching only while it is shown (its subtab and its tab).
 The text in the page: web/pagertext.py (only the lines in sight are drawn; the text goes in pieces, as this copy of it
 changes: self.lines is what the browser has)."""
 
-import codecs
 import os
 
 from . import pull, theme, viewbox
@@ -199,7 +198,7 @@ class Pager:
 
   def show_part(self, where, size, start, end, data, at, select=""):
     self.file_size = size
-    self.decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    self.decoder = files.Decoder()
     self.mark = None
     if size is None: # (unreadable: what went wrong; nothing is above it, so a finger pulls it: web/pull.py)
       self.chunks, self.first_line = [], 1
@@ -289,7 +288,7 @@ class Pager:
         self.update_status()
         return
       _start, end, data = result
-      self.append_text(clean(self.decoder.decode(data)))
+      self.append_text(data)
       self.chunks.append([start, end, data.count(b"\n")])
       self.trim(keep="bottom")
       self.update_status()
@@ -298,12 +297,15 @@ class Pager:
               "reading on")
     self.update_status()
 
-  def append_text(self, text, follow=False):
+  def append_text(self, data, follow=False):
+    """What follows the text shown: its last line goes on, or is written anew (a progress bar)"""
+    text = self.decoder.decode(data)
+    anew, text = files.rewrites(text), clean(text)
     parts = text.split("\n")
-    self.lines[-1] += parts[0]
+    self.lines[-1] = parts[0] if anew else self.lines[-1] + parts[0]
     self.lines.extend(parts[1:])
     self.seq += 1
-    self.area.append(text, self.seq, follow)
+    self.area.append(text, self.seq, follow, anew)
 
   def moved(self, rows):
     """The rows shown moved by rows (lines came before them, or went): the match and the view with them"""
@@ -328,7 +330,7 @@ class Pager:
         self.lines = self.lines[:rows] + [""]
         if self.mark is not None and self.mark[0] > rows:
           self.mark = None
-        self.decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        self.decoder = files.Decoder()
         self.seq += 1
         self.area.keep_rows(rows, self.seq)
 
@@ -370,7 +372,7 @@ class Pager:
       self.update_status()
       return
     whole = self.lines[-1] == "" # (the text shown ends with a whole line)
-    self.append_text(clean(self.decoder.decode(data)), follow=True)
+    self.append_text(data, follow=True)
     last = self.chunks[-1]
     if whole and last[1] - last[0] >= files.CHUNK: # (a new part: the parts before can go when it all gets too long)
       self.chunks.append([pos, pos + len(data), data.count(b"\n")])

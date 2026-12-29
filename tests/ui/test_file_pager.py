@@ -142,3 +142,26 @@ def test_following_a_growing_log_stays_bounded(check, home):
       check("the last line, numbered as in the file", ok and number_at_cursor(f) == (n, n), number_at_cursor(f))
       await pilot.press("q")
   asyncio.run(main())
+
+
+def test_a_progress_bar_in_a_followed_log(check, home):
+  """A program writes its line anew (\\r): one line, as in a terminal and as in the file read again. Each second's was put after the
+  one before, a line that got longer and longer"""
+  log = home / "bar.err"
+  log.write_text("".join(f"line {i:06d}\n" for i in range(1, 101)))
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      await until(pilot, lambda: app.main is not None and app.cluster.loader is None)
+      open_path(app, ["Jobs", "1"], str(log), follow=True)
+      await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.file_size is not None and not app.screen.reading)
+      f = app.screen; a = f.area
+      for text, *lines in (("\r  7%|#", "  7%|#"), ("\r  8%|#\r  9%|##", "  9%|##"), (" 2.0 it/s", "  9%|## 2.0 it/s"),
+                           ("\r100%|####\n", "100%|####", ""), ("saved\r", "100%|####", "saved"), ("half\r", "100%|####", "half")):
+        with open(log, "a") as out:
+          out.write(text)
+        ok = await until(pilot, lambda: a.text.split("\n")[100:] == lines, 5)
+        check(f"{text!r}", ok, a.text.split("\n")[100:])
+      check("…its end in sight", a.scroll_y >= a.max_scroll_y - 1 and a.cursor_location[0] == a.document.line_count - 1, (a.scroll_y, a.max_scroll_y, a.cursor_location))
+      await pilot.press("q")
+  asyncio.run(main())
