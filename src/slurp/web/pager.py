@@ -325,6 +325,8 @@ class Pager:
     """More than WINDOW shown: the parts farthest from where one reads go (keep: "top" or "bottom", the end read)"""
     while len(self.chunks) > 1 and self.file_pos - self.start_pos > files.WINDOW:
       if keep == "bottom": # (the first part goes; the view stays on the same text)
+        if self.file_pos - self.chunks[1][0] < files.CHUNK: # (…unless hardly anything would be left: it has grown long, append)
+          break
         rows = self.chunks.pop(0)[2]
         self.lines = self.lines[rows:]
         if self.first_line is not None:
@@ -398,7 +400,8 @@ class Pager:
       part[1] += len(data)
       part[2] += data.count(b"\n")
     top, bottom = self.view
-    self.trim(keep="top" if bottom and top < self.chunks[0][2] and bottom < len(self.lines) - self.chunks[-1][2] else "bottom") # (the part one reads in stays)
+    up = not self.at_end and top < self.chunks[0][2] and bottom < len(self.lines) - self.chunks[-1][2]
+    self.trim(keep="top" if bottom and up else "bottom") # (the part one reads in stays)
     self.update_status()
 
   def toggle_follow(self):

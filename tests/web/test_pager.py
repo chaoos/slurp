@@ -322,6 +322,42 @@ def test_reading_far_up_in_a_followed_log(check, core, small, tmp_path):
   simulate(core, scenario)
 
 
+def test_a_followed_log_written_in_blocks(check, core, small, tmp_path):
+  """A program writes in blocks, which seldom end with a line: what is shown is one part for as long, at last longer than the window.
+  The new part, once a line had ended, went at once (taken for the end that one who reads far up does without), and the log was not
+  followed any more"""
+  log = tmp_path / "blocks.out"
+  a_log(log, n=100)
+  local_tab(core)
+  async def scenario(user, server):
+    from slurp import files
+    panel, p = await opened(user, str(log), follow=True, at_end=True)
+    await until(lambda: p.file_size is not None and not p.reading)
+    async def written(text):
+      view(p, max(0, len(p.lines) - 30), len(p.lines) - 1, at_end=True)
+      with open(log, "a") as out:
+        out.write(text)
+      p.poll()
+      return await until(lambda: p.file_pos == log.stat().st_size, 2)
+    lines = [f"line {i:06d} " + "x" * 7 + "." * 80 + "\n" for i in range(101, 1121)]
+    text = "".join(lines[:1000])
+    ok = all([await written(text[i:i + 14030]) for i in range(0, len(text), 14030)])
+    check("one part, longer than the window", ok and len(p.chunks) == 1 and p.file_pos > files.WINDOW, p.chunks)
+    ok = await written("".join(lines[1000:1010]))
+    check("a line has ended: a new part, and all of it is still shown (not a few lines alone)", ok and len(p.chunks) == 2 and p.first_line == 1
+          and numbers(p, len(p.lines) - 2) == (1110, 1110), (p.chunks, p.first_line, p.lines[-2][:12]))
+    ok = await written("".join(lines[1010:]))
+    check("…followed on", ok and numbers(p, len(p.lines) - 2) == (1120, 1120), p.lines[-2][:12])
+    n = 1120
+    for _ in range(3):
+      ok = ok and await written("".join(f"line {i:06d} " + "x" * 7 + "." * 80 + "\n" for i in range(n + 1, n + 101)))
+      n += 100
+    check("…the long part goes once enough follows it", ok and p.file_pos - p.start_pos < files.WINDOW and p.start_pos > 0
+          and numbers(p, len(p.lines) - 2) == (n, n), (p.chunks, numbers(p, len(p.lines) - 2)))
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_followed_after_it_was_opened_at_its_top(check, core, tmp_path):
   """Loaded again (on a phone: pulled) it shows its end, as it is followed: it went to its top, and what was written then was not seen"""
   log = a_log(tmp_path / "job.out", n=300)

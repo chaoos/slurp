@@ -1008,6 +1008,8 @@ class FileScreen(SplitScreen):
     area = self.area
     while len(self.chunks) > 1 and self.file_pos - self.start_pos > WINDOW:
       if keep == "bottom": # (the first part goes; the view stays on the same text)
+        if self.file_pos - self.chunks[1][0] < CHUNK: # (…unless hardly anything would be left: it has grown long, append)
+          break
         lines = self.chunks.pop(0)[2]
         row, col = area.cursor_location
         y = area.scroll_y

@@ -155,6 +155,37 @@ def test_following_a_growing_log_stays_bounded(check, home, monkeypatch):
   asyncio.run(main())
 
 
+def test_a_followed_log_written_in_blocks(check, home, monkeypatch):
+  """A program writes in blocks, which seldom end with a line: what is shown is one part for as long, at last longer than the window.
+  Once a line had ended a new part began, and that was all that was left for a moment, a few lines"""
+  monkeypatch.setattr(files, "CHUNK", 20000)
+  monkeypatch.setattr(files, "WINDOW", 80000)
+  log = home / "blocks.out"
+  lines = [f"line {i:06d} " + "." * 88 + "\n" for i in range(1, 1121)]
+  log.write_text("".join(lines[:100]))
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      await until(pilot, lambda: app.main is not None and app.cluster.loader is None)
+      open_path(app, ["Jobs", "1"], str(log), follow=True)
+      await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.file_size is not None and not app.screen.reading)
+      f = app.screen; a = f.area
+      least = []
+      append = f.append
+      f.append = lambda *what: (append(*what), least.append(a.document.line_count))
+      text = "".join(lines[100:1100])
+      for block in [text[i:i + 30030] for i in range(0, len(text), 30030)] + ["".join(lines[1100:1110]), "".join(lines[1110:])]:
+        with open(log, "a") as out:
+          out.write(block)
+        await until(pilot, lambda: f.file_pos == log.stat().st_size, 5)
+      check("all of it is shown, at each step", [c[:2] for c in f.chunks] == [[0, 111100], [111100, 113120]] and least == sorted(least) and f.first_line == 1,
+            (f.chunks, least))
+      ok = await until(pilot, lambda: a.scroll_y >= a.max_scroll_y - 1, 3) # (Textual scrolls with the next refresh)
+      check("…its end in sight", ok and a.document.get_line(a.document.line_count - 2).startswith("line 001120"), (a.scroll_y, a.max_scroll_y))
+      await pilot.press("q")
+  asyncio.run(main())
+
+
 def test_a_progress_bar_in_a_followed_log(check, home):
   """A program writes its line anew (\\r): one line, as in a terminal and as in the file read again. Each second's was put after the
   one before, a line that got longer and longer"""
