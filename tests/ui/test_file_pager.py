@@ -171,6 +171,34 @@ def test_following_a_growing_log_stays_bounded(check, home, monkeypatch):
   asyncio.run(main())
 
 
+def test_follow_after_much_was_written(check, home):
+  """A file is open at its start, 3 MB are written to it, then f: its end is in sight. All of it was read, part by part, and the view
+  stood some hundred lines before its end until one more line came"""
+  log = home / "later.out"
+  log.write_text("".join(f"line {i:06d}\n" for i in range(1, 101)))
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      await until(pilot, lambda: app.main is not None and app.cluster.loader is None)
+      open_path(app, ["Jobs", "1"], str(log))
+      await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.file_size is not None and not app.screen.reading)
+      f = app.screen; a = f.area
+      with open(log, "a") as out:
+        out.write("".join(f"line {i:06d} " + "." * 88 + "\n" for i in range(101, 30001)))
+      await pilot.press("f")
+      ok = await until(pilot, lambda: f.file_pos == log.stat().st_size and not f.reading and a.scroll_y >= a.max_scroll_y - 1, 5)
+      check("f: its end is in sight", ok and a.document.get_line(a.document.line_count - 2).startswith("line 030000"), (a.scroll_y, a.max_scroll_y, f.chunks))
+      with open(log, "a") as out:
+        out.write("one line more\n")
+      ok = await until(pilot, lambda: a.text.endswith("one line more\n") and a.scroll_y >= a.max_scroll_y - 1, 5)
+      check("…and what comes", ok, (a.scroll_y, a.max_scroll_y))
+      ok = await until(pilot, lambda: f.first_line is not None, 5)
+      a.move_cursor((a.document.line_count - 3, 0))
+      check("…its lines numbered", ok and number_at_cursor(f) == (30000, 30000), number_at_cursor(f))
+      await pilot.press("q")
+  asyncio.run(main())
+
+
 def test_a_followed_log_written_in_blocks(check, home, monkeypatch):
   """A program writes in blocks, which seldom end with a line: what is shown is one part for as long, at last longer than the window.
   Once a line had ended a new part began, and that was all that was left for a moment, a few lines"""

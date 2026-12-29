@@ -1068,6 +1068,9 @@ class FileScreen(SplitScreen):
       return
     area = self.area
     at_end = area.scroll_y >= area.max_scroll_y - 1
+    if size > pos + TAIL_BYTES and (at_end or area.cursor_location[0] >= area.document.line_count - 1): # (more than one read brings: its
+      self.jump("end") # end at once, as it opens)
+      return
     whole = area.document.get_line(area.document.line_count - 1) == "" # (the text shown ends with a whole line)
     anew, last = self.append_text(data), self.chunks[-1]
     if whole and last[1] - last[0] >= CHUNK: # (a new part: the parts before can go when it all gets too long)

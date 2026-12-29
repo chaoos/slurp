@@ -178,7 +178,9 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
   the connection went just as it was read, or the file was emptied just then (a job that starts again), or its size was
   ahead of what could be read (a network disk): it stood still then. A progress bar in it is one line: each second what
   was new of it was put after what was there, on one line that got longer and longer (and could not be scrolled to its end
-  in the web UI). The code of a colour that a program writes in two parts is not left in it (`INFO[0m`).
+  in the web UI). The code of a colour that a program writes in two parts is not left in it (`INFO[0m`). **Follow** goes to
+  its end also when more than 1 MB was written since it was opened (in the web UI it stood still where the first MB of that
+  ended, in slurp's terminal some way before the end until the next line came).
 - Diagnostics that fail say *not measured*, or keep what was measured before (they said *measuring …* for good), and so
   does a Markdown file in the web UI that cannot be read again.
 - **Transfers** that run on a cluster: a run of thousands of files starts (its list of files was too long for one

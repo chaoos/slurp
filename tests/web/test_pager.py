@@ -276,6 +276,28 @@ def test_much_written_at_once_to_a_followed_log(check, core, tmp_path, monkeypat
   simulate(core, scenario)
 
 
+def test_follow_after_much_was_written(check, core, tmp_path):
+  """A job's output is opened, more than one read brings is written to it, then one presses Follow: its end is in sight, and what comes. The
+  view stood where the first read ended, and the button said Stop following"""
+  log = tmp_path / "later.out"
+  a_log(log, n=100)
+  local_tab(core)
+  async def scenario(user, server):
+    panel, p = await opened(user, str(log))
+    await until(lambda: p.file_size is not None and not p.reading)
+    view(p, 0, 30, at_top=True)
+    with open(log, "a") as out:
+      out.write("".join(f"line {i:06d} " + "x" * 7 + "." * 80 + "\n" for i in range(101, 25101))) # (2.5 MB)
+    p.toggle_follow()
+    ok = await until(lambda: p.file_pos == log.stat().st_size and p.first_line is not None and not p.reading)
+    check("Follow: its end, numbered", ok and p.where == "end" and numbers(p, len(p.lines) - 2) == (25100, 25100), (p.chunks, p.where, p.lines[-2][:12]))
+    with open(log, "a") as out:
+      out.write("one line more\n")
+    check("…and what comes", await until(lambda: p.lines[-2] == "one line more"), p.lines[-2][:12])
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_a_progress_bar_in_a_followed_log(check, core, tmp_path):
   """A program writes its line anew (\\r): one line, as in a terminal and as in the file read again. Each second's was put after the
   one before, a line that got longer and longer"""

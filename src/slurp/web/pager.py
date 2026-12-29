@@ -422,8 +422,8 @@ class Pager:
       self.from_top = False
       self.jump("end")
     elif self.following:
+      self.bottom() # (first: what has come since is read as for who is at its end)
       self.poll()
-      self.bottom()
     self.update_status()
 
   def show_follow(self):
