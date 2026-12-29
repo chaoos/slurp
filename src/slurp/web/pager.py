@@ -69,6 +69,7 @@ class Pager:
     self.since = 0         # (…and the one since which its rows are these, and the place that was asked for is shown)
     self.where = "top"     # where the browser was last told to show (for a browser that asks for the text again)
     self.asked = 0         # (the places one asked for: what is read for an earlier one is not shown any more)
+    self.stale = False     # (the file is being read, for the first time or again: that is shown wherever one goes meanwhile)
     self.mark = None       # (row, col, len) of the match shown (len 0: the line gone to)
     self.view = (0, 0)     # the rows in sight
     self.at_end = False    # (the last one is one of them)
@@ -197,13 +198,14 @@ class Pager:
       self.send_all("keep" if rerun else "top")
       self.update_status()
       return
+    self.stale = True
     self.jump("top" if self.from_top and not self.following else "end")
 
   def jump(self, where, value=None, select=""):
     """Show the part of the file at: "top", "end", "offset" (a byte), "line" (a number), "percent"; the line there
     centred (select: a term to mark in it)"""
     self.asked += 1
-    path, asked = self.path, self.asked
+    path, asked, stale = self.path, self.asked, self.stale
     def read():
       try:
         return files.part_at(path, where, value)
@@ -211,7 +213,7 @@ class Pager:
         return None, 0, 0, f"cannot read {path}: {e}\n".encode(), None
     def got(result):
       self.reading = False
-      if result is not None and asked == self.asked:
+      if result is not None and (asked == self.asked or (stale and self.stale)):
         self.show_part(where, *result, select=select)
       else:
         self.update_status()
@@ -223,7 +225,7 @@ class Pager:
     """(first: the number of its first line; None: not known, 0: being counted already)"""
     self.file_size = size if where != "end" or size is None else end # (its size may be ahead of what can be read, on a network disk)
     self.decoder = files.Decoder()
-    self.mark = None
+    self.mark, self.stale = None, False
     if size is None: # (unreadable: what went wrong; nothing is above it, so a finger pulls it: web/pull.py)
       self.chunks, self.first_line = [], 1
       self.lines = data.decode().split("\n")
@@ -447,14 +449,14 @@ class Pager:
 
   # ---- moving in it
   def top(self):
-    if self.path and self.truncated: # (the file's start is not shown: read it)
+    if self.path and (self.truncated or self.stale): # (the file's start is not shown: read it)
       self.jump("top")
       return
     self.mark = None
     self.show("top")
 
   def bottom(self):
-    if self.path and self.head_only: # (the file's end is not shown: read it)
+    if self.path and (self.head_only or self.stale): # (the file's end is not shown: read it)
       self.from_top = False
       self.jump("end")
       return
@@ -489,6 +491,7 @@ class Pager:
     top, bottom = self.view
     if self.path is not None and self.start_pos == 0 and top == 0 and bottom < len(self.lines) - 1:
       if web_files.reachable(self.panel):
+        self.stale = True
         self.jump("top")
       return
     if self.asks:

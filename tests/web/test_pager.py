@@ -282,6 +282,46 @@ def test_the_last_wish_counts(check, core, small, tmp_path, monkeypatch):
   simulate(core, scenario)
 
 
+def test_gone_elsewhere_while_it_is_read(check, core, tmp_path, monkeypatch):
+  """A file is read, as it was opened or loaded again, over a slow connection, and one presses Bottom, Top or Next meanwhile: what was read
+  is shown. It was not: a file just opened stayed empty, one loaded again as it was before"""
+  from slurp import files
+  log = tmp_path / "slow.out"
+  log.write_text("".join(f"line {i}\n" for i in range(1, 101)))
+  local_tab(core)
+  part_at, answers = files.part_at, threading.Event()
+  monkeypatch.setattr(files, "part_at", lambda *a: (answers.wait(5), part_at(*a))[1])
+  async def scenario(user, server):
+    panel, p = await opened(user, str(log))
+    async def answered(last):
+      answers.set()
+      ok = await until(lambda: not p.reading and not p.scheduler.running("load") and p.lines[-2:-1] == [last])
+      await asyncio.sleep(0.2)
+      answers.clear()
+      return ok, p.where, p.lines[-2:-1]
+    p.bottom()
+    got = await answered("line 100")
+    check("opened, then Bottom: its end", got == (True, "end", ["line 100"]), got)
+    p.from_top = True
+    for n, (what, does, where) in enumerate((("Bottom", p.bottom, "end"), ("Top", p.top, "top"), ("Next", lambda: p.find(True), "top"))):
+      log.write_text("".join(f"line {i}\n" for i in range(1, 102 + n)))
+      p.search_field.set_value("line 7")
+      with p.box:
+        p.reload()
+        does()
+      got = await answered(f"line {101 + n}")
+      check(f"loaded again, then {what}: what it has now", got == (True, where, [f"line {101 + n}"]), got)
+      p.from_top = True
+    log.write_text("".join(f"line {i}\n" for i in range(1, 105)))
+    view(p, 0, 30, at_top=True)
+    await p.pulled()
+    p.bottom()
+    got = await answered("line 104")
+    check("pulled down, then Bottom: what it has now", got == (True, "end", ["line 104"]), got)
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_much_written_at_once_to_a_followed_log(check, core, tmp_path, monkeypatch):
   """More than one read brings, while another subtab was shown (or a phone was locked): the end is shown, if it was in sight. The
   view stood where the first read ended, and nothing more came: that was not the end"""
