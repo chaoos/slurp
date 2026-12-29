@@ -521,6 +521,14 @@ def test_a_match_stays_as_the_keyboard_comes(views, check):
   check("who has gone to the start since is there", first() == "line 1", first())
 
 
+# (the match shown: its row, whether it is in sight, and how far the text is scrolled sideways)
+MATCH = """() => { const e = [...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent), mark = e.querySelector('mark'); if (!mark) return null;
+  const b = e.getBoundingClientRect(), m = mark.getBoundingClientRect(), row = mark.closest('[data-r]');
+  return [Number(row.dataset.r), m.left >= row.querySelector('.n').getBoundingClientRect().right - 1 && m.right <= b.left + e.clientLeft + e.clientWidth + 1 && m.top >= b.top && m.bottom <= b.bottom, e.scrollLeft]; }"""
+# (the text in sight: its lines that are not empty, those of which something is seen beside their number, and how far it is scrolled sideways)
+SEEN = """(e) => { const b = e.getBoundingClientRect(), all = [...e.querySelectorAll('[data-r]')].filter((r) => { const x = r.getBoundingClientRect(); return x.top >= b.top - 1 && x.bottom <= b.bottom + 1 && r.querySelector('.t').textContent; });
+  return [all.length, all.filter((r) => r.querySelector('.t').getBoundingClientRect().right > r.querySelector('.n').getBoundingClientRect().right).length, e.scrollLeft]; }"""
+
 @both_sizes
 def test_a_match_far_right_in_a_long_line(views, check, phone):
   """Next brings it into sight sideways too: it was beyond the box's edge, on a phone from column 40 on"""
@@ -530,16 +538,13 @@ def test_a_match_far_right_in_a_long_line(views, check, phone):
   views.write(name, "".join(f"{'x' * col}needle{'y' * 300}\n" + "short\n" * 100 for col in columns))
   views.open(f"file {name}")
   page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
-  WHERE = """() => { const e = [...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent), mark = e.querySelector('mark'); if (!mark) return null;
-    const b = e.getBoundingClientRect(), m = mark.getBoundingClientRect(), row = mark.closest('[data-r]');
-    return [Number(row.dataset.r), m.left >= row.querySelector('.n').getBoundingClientRect().right - 1 && m.right <= b.left + e.clientLeft + e.clientWidth + 1 && m.top >= b.top && m.bottom <= b.bottom, e.scrollLeft]; }"""
   for k, col in enumerate(columns):
     page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
     try:
-      page.wait_for_function(f"(row) => ({WHERE})()?.[0] === row", arg=101 * k, timeout=5000)
+      page.wait_for_function(f"(row) => ({MATCH})()?.[0] === row", arg=101 * k, timeout=5000)
     except Exception:
       pass
-    got = page.evaluate(WHERE)
+    got = page.evaluate(MATCH)
     check(f"the match at column {col} is in sight" + ("" if col > 20 else ", its line from the start"), got and got[:2] == [101 * k, True] and (col > 20 or got[2] == 0), got)
 
 
@@ -554,8 +559,6 @@ def test_from_a_match_far_right_to_elsewhere(views, check, phone):
   field = page.get_by_placeholder("search", exact=True).filter(visible=True)
   field.fill("needle")
   text = page.locator(".slurp-pager:visible").element_handle()
-  SEEN = """(e) => { const b = e.getBoundingClientRect(), all = [...e.querySelectorAll('[data-r]')].filter((r) => { const x = r.getBoundingClientRect(); return x.top >= b.top - 1 && x.bottom <= b.bottom + 1 && r.querySelector('.t').textContent; });
-    return [all.length, all.filter((r) => r.querySelector('.t').getBoundingClientRect().right > r.querySelector('.n').getBoundingClientRect().right).length, e.scrollLeft]; }"""
   def gone(what, there, panned=0):
     button("Next").click()
     page.wait_for_timeout(300)
@@ -600,6 +603,22 @@ def test_from_a_match_far_right_to_elsewhere(views, check, phone):
   button("Top").click()
   page.wait_for_timeout(300)
   check("…nor from where one has scrolled sideways since", text.evaluate("e => e.scrollLeft") == 30, text.evaluate("e => e.scrollLeft"))
+
+
+def test_a_match_at_the_end_of_the_longest_line(views, check):
+  """A phone is turned, to read more of the line, and turned back: the match is in sight still. In between the browser has moved the text, which
+  is not as wide beside a wider box, and slurp took that for a scroll by hand"""
+  page = views.page()
+  name = f"longest_{views.name}.log"
+  views.write(name, "".join("argument=value " * 12 + "needle\n" if k == 100 else f"line {k}\n" for k in range(1, 301)))
+  views.open(f"file {name}")
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
+  page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
+  for what, width, height in (("found", 390, 844), ("turned", 844, 390), ("turned back", 390, 844)):
+    page.set_viewport_size({"width": width, "height": height})
+    page.wait_for_timeout(400)
+    got = page.evaluate(MATCH)
+    check(f"{what}: it is in sight", got and got[:2] == [99, True] and got[2] > 200, got)
 
 
 def test_a_match_after_emoji(views, check):

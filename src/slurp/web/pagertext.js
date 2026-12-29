@@ -166,6 +166,7 @@ export default {
       // (sizes, then the scroll asked for: once the box is shown, a hidden one has no height)
       const box = this.$refs.box;
       this.size();
+      const there = this.there();
       if (this.first === 1) delete box.dataset.above;
       else box.dataset.above = "yes"; // (a finger that goes down at the top reads on there: it does not load the file anew, web/pull.py)
       const asked = this.want, want = asked ?? (this.end ? "end" : null);
@@ -181,8 +182,9 @@ export default {
         this.end ??= this.scrollRows() > 1 && this.top >= this.scrollRows() - 1;
       }
       this.draw();
-      if (this.led && this.mark?.len && !this.want && (asked || box.scrollLeft === this.across)) this.sideways();
-      else if (!this.want) this.straight(asked);
+      if (this.want) return;
+      if (this.led && this.mark?.len && (asked || there)) this.sideways();
+      else this.straight(asked);
     },
     middle(row, high) {
       return Math.max(0, row - high / this.lineHeight / 2 + 0.5);
@@ -205,13 +207,21 @@ export default {
       }
       this.across = box.scrollLeft;
     },
+    there() {
+      // whether it is sideways where a match was shown, not where one has scrolled to since. (That is less far right once the lines
+      // are shorter or the box is wider: the browser has moved it)
+      const box = this.$refs.box, x = box.scrollLeft;
+      if (box.clientWidth === 0 || Math.abs(x - Math.min(this.across, box.scrollWidth - box.clientWidth)) > 1) return false;
+      this.across = x;
+      return true;
+    },
     straight(elsewhere) {
       // (back to where the lines start, once one leaves a match that was far right: they may all end before it, and nothing but
       // their numbers be in sight. Not from where one has scrolled sideways, unless one goes elsewhere and nothing is there)
-      const box = this.$refs.box, x = box.scrollLeft;
-      if (!x) return;
-      const mark = Math.abs(x - Math.min(this.across, box.scrollWidth - box.clientWidth)) <= 1; // (it is where a match was: less far right, when the lines are shorter now)
-      if (elsewhere ? mark || this.blank() : mark && this.blank()) box.scrollLeft = this.across = 0;
+      const box = this.$refs.box;
+      if (!box.scrollLeft) return;
+      const there = this.there();
+      if (elsewhere ? there || this.blank() : there && this.blank()) box.scrollLeft = this.across = 0;
     },
     blank() {
       const box = this.$refs.box.getBoundingClientRect();
