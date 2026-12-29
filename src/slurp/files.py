@@ -202,6 +202,10 @@ def read_part(path, start, end, size, align=True):
       end = start + len(data)
   return start, end, data
 
+def too_long(chunks, lines):
+  """More of a file is shown than WINDOW, and as much text (megabytes of a progress bar are one line of it)"""
+  return len(chunks) > 1 and chunks[-1][1] - chunks[0][0] > WINDOW and sum(map(len, lines)) + len(lines) > WINDOW
+
 class Decoder:
   """Decodes what a file has, read bit by bit: a character may be split between two reads, and the end of a line (\\r\\n, in a
   terminal's log also \\r\\r\\n): a \\r at the end comes with what follows it"""

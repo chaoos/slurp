@@ -42,6 +42,15 @@ def test_a_file_read_bit_by_bit(check):
   check("…not one that ends that line first", not files.rewrites("the end of it\n 7%\r 8%") and files.rewrites("it goes on\r 7%\n"))
 
 
+def test_too_long(check, monkeypatch):
+  """What is shown is cut to the window only where it is that much text too"""
+  monkeypatch.setattr(files, "WINDOW", 80000)
+  parts = [[k * 20000, (k + 1) * 20000, 200] for k in range(5)]
+  lines = ["." * 99] * 1000
+  got = [files.too_long(parts, lines), files.too_long(parts[:4], lines[:800]), files.too_long([[0, 100000, 1000]], lines), files.too_long(parts, lines[:100])]
+  check("five parts of 200 lines; four; one long part; five that are 100 lines (a progress bar)", got == [True, False, False, False], got)
+
+
 def test_lines_before(check, tmp_path, monkeypatch):
   path = a_log(tmp_path, monkeypatch)
   check("the lines before a byte", files.lines_before(path, 150000) == 1500, files.lines_before(path, 150000))

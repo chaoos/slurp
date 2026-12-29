@@ -569,6 +569,31 @@ def test_a_last_line_that_goes_on(views, check):
     check(f"dots, {k}: the end of the line can be scrolled to", got == "Epoch 1: " + "".join("." * 60 + str(n) for n in range(1, k + 1)), got)
 
 
+def test_a_long_progress_bar(views, check):
+  """A bar of 5.5 MB (an hour of it) with an error after it, followed: the error is in sight, and stays there. The bar is one line, so the
+  text fits its box, and slurp read on: the end went, came again, went, for as long as the log was open"""
+  page = views.page()
+  name = f"hour_{views.name}.err"
+  views.write(name, "".join(f"line {k}\n" for k in range(1, 201)) + "".join(f"\r{k / 550:6.2f}%|{'#' * 90}" for k in range(55001))
+              + "\n" + "".join(f"after {k}\n" for k in range(1, 15)) + "THE ERROR\n")
+  views.open(f"file {name}")
+  page.get_by_role("button", name="Follow", exact=True).filter(visible=True).click()
+  def seen(line):
+    try:
+      page.wait_for_function(LINE_IN_SIGHT, arg=line, timeout=8000)
+      return True
+    except Exception:
+      return False
+  check("its end is in sight", seen("THE ERROR"))
+  away = 0
+  for _ in range(40):
+    page.wait_for_timeout(100)
+    away += not page.evaluate(LINE_IN_SIGHT, "THE ERROR")
+  check("…and stays there", away == 0, f"{away} of 40 looks without it")
+  views.write(name, "AND ON\n")
+  check("…and what is written from then on", seen("AND ON"))
+
+
 def test_a_followed_log_stays_at_its_end(views, check):
   """…as its box gets another height (a phone that is turned, its keyboard, a window made lower bit by bit), and when the
   lines that were just being read come while another subtab is shown, or more than one read brings is written then"""

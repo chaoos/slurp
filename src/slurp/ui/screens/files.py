@@ -28,7 +28,7 @@ from ...files import ( # noqa: F401 (also the TUI's names: neutral, the web UI's
   CHUNK, DIR_COLUMNS, DIR_LIMIT, PLACE_LABELS, PREVIEW_BYTES, SEARCH_LIMIT, WINDOW, Decoder, access_marks, dir_status,
   entry_name, entry_style, expand_path, find_in, grep_offset, home_of, is_markdown, lines_before, mtime_text, next_sort,
   offset_of_line, pager_status, part_at, pick_mtime, pick_shown, pick_status, preview_lines, read_part, rewrites,
-  search_status, shell_in, shown_entries, shown_results, size_text, sorted_entries
+  search_status, shell_in, shown_entries, shown_results, size_text, sorted_entries, too_long
 )
 from ..widgets import clean, ClickTable, crumb_title, PathArea
 from ..workers import look
@@ -1006,7 +1006,7 @@ class FileScreen(SplitScreen):
   def trim(self, keep):
     """More than WINDOW shown: the parts farthest from where one reads go (keep: "top" or "bottom", the end read)"""
     area = self.area
-    while len(self.chunks) > 1 and self.file_pos - self.start_pos > WINDOW:
+    while too_long(self.chunks, area.document.lines):
       if keep == "bottom": # (the first part goes; the view stays on the same text)
         if self.file_pos - self.chunks[1][0] < CHUNK: # (…unless hardly anything would be left: it has grown long, append)
           break

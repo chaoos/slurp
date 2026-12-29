@@ -85,6 +85,8 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
       and Enter found one of those before it again).
     - A long line of Chinese, Japanese or Korean in a file can be scrolled to its end (half of it was out of reach).
     - `End` goes to the end of a log that grows (one time in six it stopped before it, and the log was not followed).
+    - A log with a progress bar of more than 4 MB (an hour of `tqdm`) shows its end, with the error after the bar. It came and
+      went for as long as the log was open, and 1 MB was read each time.
     - Who has read up through more than 3 MB of a log that is followed keeps the place when lines come (it was up to 1 MB
       further down then).
     - A big log opens at its end also when another subtab is shown before it is there (it was somewhere in its middle), and a

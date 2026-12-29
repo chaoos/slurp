@@ -255,6 +255,8 @@ class Pager:
     self.view, self.at_end = (top, bottom), args.get("at_end") is True
     if gen != self.seq or self.path is None or self.reading or not self.chunks or self.file_size is None:
       return # (a browser that does not have the latest piece yet: it says again)
+    if args.get("at_top") and self.at_end and self.file_pos - self.start_pos + files.CHUNK > files.WINDOW:
+      return # (all of it is in sight, a progress bar that is megabytes long: no more is read by itself)
     if self.start_pos > 0 and args.get("at_top"):
       self.read_before()
     elif self.head_only and args.get("at_end"):
@@ -323,7 +325,7 @@ class Pager:
 
   def trim(self, keep):
     """More than WINDOW shown: the parts farthest from where one reads go (keep: "top" or "bottom", the end read)"""
-    while len(self.chunks) > 1 and self.file_pos - self.start_pos > files.WINDOW:
+    while files.too_long(self.chunks, self.lines):
       if keep == "bottom": # (the first part goes; the view stays on the same text)
         if self.file_pos - self.chunks[1][0] < files.CHUNK: # (…unless hardly anything would be left: it has grown long, append)
           break

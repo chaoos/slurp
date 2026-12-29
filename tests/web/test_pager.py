@@ -291,6 +291,44 @@ def test_a_progress_bar_in_a_followed_log(check, core, tmp_path):
   simulate(core, scenario)
 
 
+def test_a_long_progress_bar(check, core, small, tmp_path):
+  """A progress bar of more than the window (an hour of it) is one line of text, which fits its box with the lines after it: the page is
+  at its top and at its end then. The part before was read, and more of it, until the end went, then the end again, and so on"""
+  bar = "".join(f"\r{k / 13:6.2f}%|{'#' * 80}" for k in range(1301)) # (115 kB)
+  local_tab(core)
+  async def scenario(user, server):
+    from slurp import files
+    async def shown(name, after):
+      """200 lines, the bar, so many lines and an error: opened at its end"""
+      log = tmp_path / name
+      log.write_text("".join(f"line {i:06d}\n" for i in range(1, 201)) + bar + "\n" + "".join(f"after {i}\n" for i in range(after)) + "the error\n")
+      panel, p = await opened(user, str(log), at_end=True)
+      await until(lambda: p.file_size is not None and not p.reading)
+      return p
+    async def read_on(p, high, times=20):
+      """The browser says what is in sight at the top of the text, as it does after each piece -> how often more was read"""
+      for k in range(times):
+        seq = p.seq
+        view(p, 0, min(len(p.lines) - 1, high), at_top=True, at_end=len(p.lines) <= high)
+        if not await until(lambda: p.seq != seq and not p.reading, 0.6):
+          return k
+      return times
+    p = await shown("short.err", 14)
+    n = await read_on(p, 30)
+    check("all of it is in sight: the window is filled, and no more", n == 3 and p.file_pos == p.file_size and p.file_pos - p.start_pos <= files.WINDOW,
+          (n, p.chunks))
+    check("…its end is there", p.lines[-2] == "the error" and len(p.lines) == 17 and p.lines[0].endswith("#" * 80), p.lines)
+    p.top()
+    await until(lambda: p.start_pos == 0 and not p.reading)
+    check("Top: the lines before it", p.lines[0] == "line 000001" and p.where == "top")
+    p = await shown("long.err", 100)
+    n = await read_on(p, 30)
+    check("more after it than its box has, and one goes up: all of it is shown", n < 20 and p.whole and p.lines[0] == "line 000001" and p.lines[-2] == "the error"
+          and p.lines[200].endswith("#" * 80) and len(p.lines) == 303, (n, p.chunks, len(p.lines), p.lines[200][:120]))
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_reading_far_up_in_a_followed_log(check, core, small, tmp_path):
   """One has read up, part by part, and reads in the first part shown when lines come: what goes then is the end (it is read
   again when one gets there), not the text one reads"""

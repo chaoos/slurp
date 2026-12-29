@@ -5,6 +5,7 @@ import shutil
 
 import pytest
 
+import slurp.files
 from slurp.ui.app import Slurp
 from slurp.ui.screens import files
 from slurp.ui.screens.files import FileScreen, open_path
@@ -24,6 +25,13 @@ def home(monkeypatch, tmp_path):
   if shutil.which("squeue"):
     pytest.skip("squeue is on PATH")
   return home
+
+
+def small(monkeypatch):
+  """Parts of 20 kB, a window of 80 kB (the real ones: 1 MiB, 4 MiB)"""
+  for module in (files, slurp.files):
+    monkeypatch.setattr(module, "CHUNK", 20000)
+    monkeypatch.setattr(module, "WINDOW", 80000)
 
 
 async def until(pilot, cond, t=10):
@@ -158,8 +166,7 @@ def test_following_a_growing_log_stays_bounded(check, home, monkeypatch):
 def test_a_followed_log_written_in_blocks(check, home, monkeypatch):
   """A program writes in blocks, which seldom end with a line: what is shown is one part for as long, at last longer than the window.
   Once a line had ended a new part began, and that was all that was left for a moment, a few lines"""
-  monkeypatch.setattr(files, "CHUNK", 20000)
-  monkeypatch.setattr(files, "WINDOW", 80000)
+  small(monkeypatch)
   log = home / "blocks.out"
   lines = [f"line {i:06d} " + "." * 88 + "\n" for i in range(1, 1121)]
   log.write_text("".join(lines[:100]))
@@ -205,5 +212,32 @@ def test_a_progress_bar_in_a_followed_log(check, home):
         ok = await until(pilot, lambda: a.text.split("\n")[100:] == lines, 5)
         check(f"{text!r}", ok, a.text.split("\n")[100:])
       check("…its end in sight", a.scroll_y >= a.max_scroll_y - 1 and a.cursor_location[0] == a.document.line_count - 1, (a.scroll_y, a.max_scroll_y, a.cursor_location))
+      await pilot.press("q")
+  asyncio.run(main())
+
+
+def test_a_long_progress_bar(check, home, monkeypatch):
+  """A progress bar of more than the window (an hour of it), lines before and after it: all of them are shown once one has gone up
+  to the first. The ones after it went then, as so much of the file was shown, though it is one line of text"""
+  small(monkeypatch)
+  log = home / "bar.err"
+  log.write_text("".join(f"line {i:06d}\n" for i in range(1, 101)) + "".join(f"\r{k / 11:6.2f}%|{'#' * 80}" for k in range(1101)) + "\n"
+                 + "".join(f"after {i:06d}\n" for i in range(1, 101)))
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      await until(pilot, lambda: app.main is not None and app.cluster.loader is None)
+      open_path(app, ["Jobs", "1"], str(log), follow=True)
+      await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.file_size is not None and not app.screen.reading)
+      f = app.screen; a = f.area
+      for _ in range(8):
+        before = f.start_pos
+        if not before:
+          break
+        a.move_cursor((1, 0)); await pilot.pause(); a.move_cursor((0, 0))
+        await until(pilot, lambda: f.start_pos < before and not f.reading, 3)
+      got = a.text.split("\n")
+      check("the lines before it, the bar, the lines after it", f.whole and got[0] == "line 000001" and got[100].endswith("#" * 80)
+            and got[-2] == "after 000100" and len(got) == 202, (f.chunks, len(got), got[100][:120], got[-2:]))
       await pilot.press("q")
   asyncio.run(main())
