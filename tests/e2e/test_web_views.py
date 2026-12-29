@@ -1159,6 +1159,16 @@ def test_the_catalogue_when_the_facts_come(views, check, phone):
   check("…also when another subtab was shown meanwhile", doc.evaluate("(e) => e.scrollTop") == at, (at, doc.evaluate("(e) => e.scrollTop")))
   drawn_anew(another)
   check("at another rule that was tapped", at_top("E01"), (heading("E01").evaluate(BOX), doc.evaluate(BOX)))
+  def searched():
+    page.get_by_test_id("rules-search").filter(visible=True).click()
+    page.keyboard.type("R07")
+    doc.locator("h3").filter(has_text="P09").wait_for(state="detached")
+    page.wait_for_timeout(300)
+    page.keyboard.press("Escape")
+    heading("P09").wait_for()
+    page.wait_for_timeout(300)
+  drawn_anew(searched)
+  check("at the top, where a search that was cleared has left it", doc.evaluate("(e) => e.scrollTop") == 0, doc.evaluate("(e) => e.scrollTop"))
   if phone:
     drawn_anew(contents)
     check("at the contents", page.locator(".slurp-two-list:visible").count() == 1 and doc.count() == 0)
