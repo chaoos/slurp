@@ -23,7 +23,7 @@ TO = ('(() => { const all = window.slurpPlaces ??= {}, was = all["BOX"]?.at, min
       'let look = BACK && was !== undefined; '
       '(function go(n) { if (all["BOX"] !== mine) return; '
       'const d = document.getElementById("ID"), hidden = d !== null && d.offsetParent === null, e = hidden ? null : PLACE; '
-      'if (look && !hidden) { look = false; if (moved(box(), was)) { mine.at = was; return; } } '
+      'if (look && !hidden && box()) { look = false; if (moved(box(), was)) { mine.at = was; return; } } '
       'if (!e) { if (hidden || n > 0) setTimeout(() => go(hidden ? n : n - 1), 100); return; } '
       'e.scrollIntoView({block: "start"}); const b = box(); mine.at = b.scrollTop; '
       'const o = new ResizeObserver(() => { if (all["BOX"] !== mine || !e.isConnected) return o.disconnect(); '

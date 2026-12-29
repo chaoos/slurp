@@ -1356,6 +1356,9 @@ def test_the_catalogue_when_the_facts_come(views, check, phone):
   if phone:
     drawn_anew(contents)
     check("at the contents", page.locator(".slurp-two-list:visible").count() == 1 and doc.count() == 0)
+  else: # (closed without another look at it: an error in the page, views' check; on a phone only the tab chosen has a ✕)
+    drawn_anew(lambda: views.tab("Jobs"), lambda: page.locator(".slurp-subnav:visible .q-tab").filter(has_text="Rule catalogue").locator(".q-btn").click())
+    check("…or is closed", page.locator(".slurp-subnav:visible .q-tab").filter(has_text="Rule catalogue").count() == 0)
 
 
 @both_sizes
