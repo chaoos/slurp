@@ -666,6 +666,29 @@ def test_a_place_sideways_chosen_by_hand(views, check, phone):
     check(f"Next, then {what}: the same columns are in sight", found and found[1:] == [True, 330] and reached and at == 330, (found, reached, at))
 
 
+def test_a_key_as_a_watched_text_comes_again(views, check):
+  """The key goes all its way: in Safari the text ended the browser's smooth scroll"""
+  page = views.page(phone=False)
+  name = f"long_{views.name}.txt"
+  views.write(name, "".join(f"line {k}\n" for k in range(1, 3001)))
+  views.open(f"output {name}")
+  text = page.locator(".slurp-pager:visible").element_handle()
+  comes = """(e) => e.addEventListener('scroll', () => setTimeout(() => { const t = getElement(Number(e.id.slice(3)));
+    t.load(t.lines.join('\\n'), t.first, t.gen, 'keep'); window.came = true; }, 60), {once: true})""" # (while the key's scroll is under way)
+  for key, row in (("Home", 1500), ("PageDown", 1000)):
+    ways = []
+    for again in (False, True):
+      text.evaluate(SCROLL, row)
+      page.wait_for_timeout(300)
+      page.evaluate("window.came = false")
+      if again:
+        text.evaluate(comes)
+      text.press(key)
+      page.wait_for_timeout(1200)
+      ways.append(text.evaluate("e => e.scrollTop"))
+    check(f"{key}: as far as when nothing comes", page.evaluate("window.came") and abs(ways[1] - ways[0]) < 2 and ways[0] != 18 * row, ways)
+
+
 def test_a_match_at_the_end_of_the_longest_line(views, check):
   """A phone is turned, to read more of the line, and turned back: the match is in sight still. In between the browser has moved the text, which
   is not as wide beside a wider box, and slurp took that for a scroll by hand"""

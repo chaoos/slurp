@@ -64,7 +64,7 @@ export default {
       this.measure(this.lines);
       this.show(where || "keep");
       if (keep) {
-        box.scrollLeft = left; // (sideways too: how wide its lines are is known once they are drawn)
+        if (box.scrollLeft !== left) box.scrollLeft = left; // (sideways too: how wide its lines are is known once they are drawn. Else Safari would end a smooth scroll)
         if (there) this.across = box.scrollLeft;
         this.straight(elsewhere);
       }
