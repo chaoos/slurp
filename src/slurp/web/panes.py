@@ -13,22 +13,23 @@ CONTENTS = "Contents"
 HEADINGS = "h1, h2, h3, h4, h5, h6"
 # (to a PLACE in a document: a heading of d, or d itself. Its HTML, or its place on a phone, may come after the script that
 # asks, and its subtab may not be the one shown: it waits for them. Of a view the place asked for last counts. BACK: to
-# the place of before, as the document was drawn anew; not where one has scrolled since. (It is empty for a moment then,
-# until a style sheet has come: at its end, further up than before, is where the browser has put it.)
+# the place of before, as the document was drawn anew; not where one has scrolled since.
 # It stays there as what is above it gets another height, by a font that comes after the text or as a phone is turned,
-# until one scrolls: Safari does not see to that itself)
-TO = ('(() => { const all = window.slurpPlaces ??= {}, was = all["BOX"]?.at, mine = all["BOX"] = {}, box = () => document.querySelector("#BOX > .DOC"); '
+# until one scrolls: Safari does not see to that itself.
+# (moved: one has scrolled. At its end, further up than before, is where the browser has put it: it is lower on a turned
+# phone, and empty for a moment as it is drawn anew, until a style sheet has come)
+TO = ('(() => { const all = window.slurpPlaces ??= {}, was = all["BOX"]?.at, mine = all["BOX"] = {}, box = () => document.querySelector("#BOX > .DOC"), '
+      'moved = (b, at) => b.scrollTop !== at && !(b.scrollTop < at && b.scrollTop + b.clientHeight >= b.scrollHeight - 1); '
       'let look = BACK && was !== undefined; '
       '(function go(n) { if (all["BOX"] !== mine) return; '
       'const d = document.getElementById("ID"), hidden = d !== null && d.offsetParent === null, e = hidden ? null : PLACE; '
-      'if (look && !hidden) { const b = box(), at = b.scrollTop; look = false; '
-      'if (at !== was && !(at < was && at + b.clientHeight >= b.scrollHeight - 1)) { mine.at = was; return; } } '
+      'if (look && !hidden) { look = false; if (moved(box(), was)) { mine.at = was; return; } } '
       'if (!e) { if (hidden || n > 0) setTimeout(() => go(hidden ? n : n - 1), 100); return; } '
       'e.scrollIntoView({block: "start"}); const b = box(); mine.at = b.scrollTop; '
       'const o = new ResizeObserver(() => { if (all["BOX"] !== mine || !e.isConnected) return o.disconnect(); '
       'if (b.clientHeight === 0) return; '
       'const off = e.getBoundingClientRect().top - b.getBoundingClientRect().top - b.clientTop; '
-      'if (b.scrollTop !== mine.at && Math.abs(off) >= 2) return o.disconnect(); '
+      'if (moved(b, mine.at) && Math.abs(off) >= 2) return o.disconnect(); '
       'if (Math.abs(off) >= 1) b.scrollTop += off; mine.at = b.scrollTop; }); '
       'for (const part of b.children) o.observe(part); })(50); })();').replace("DOC", DOC)
 

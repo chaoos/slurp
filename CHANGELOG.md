@@ -105,6 +105,8 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
       it went back to that rule, from where you had scrolled or from another rule you had chosen).
     - The catalogue is at the rule it was opened at also over a slow connection (the first time it was at its top, or
       some lines off).
+    - A heading that a guide, a Markdown file or the catalogue was opened at stays in sight when a phone is turned (in the last
+      part of a long text it was gone in Safari, and in every browser if another subtab was shown meanwhile).
     - A search in the catalogue shows its matches from the first one on (typed further down, or in a catalogue that was opened
       at a rule, it showed the last ones).
     - **Reload** of an HDF5 file stays in that file when a link to another one is chosen in it (it opened the other one again).

@@ -1492,6 +1492,33 @@ def test_a_place_as_what_is_over_it_gets_lower(views, check, phone):
     views.open("held no")
 
 
+def test_a_heading_on_a_turned_phone(views, check):
+  """A heading in the last part of a text is in sight still when the phone is turned and turned back, also while another subtab is shown:
+  the text is lower then, and Safari left it at its end"""
+  page = views.page()
+  doc = page.locator(".slurp-two-doc:visible")
+  for line, tab, head in (("guides numa-placement", "Guides", "NUMA placement"), ("file notes.md", "notes.md", "Part 7")):
+    views.open(line)
+    heading = doc.locator("h2").filter(has_text=head).first
+    heading.wait_for()
+    if line.startswith("file"):
+      page.get_by_role("button", name="Contents", exact=True).filter(visible=True).click()
+      page.locator(".slurp-two-list:visible").get_by_text(head, exact=True).click()
+    page.wait_for_timeout(500)
+    off = lambda: heading.evaluate(BOX)[1] - doc.evaluate(BOX)[1]
+    check(f"({head}: at its top)", abs(off()) < 12, off())
+    for left in (False, True):
+      for what, width, height in (("turned", 844, 390), ("turned back", 390, 844)):
+        if left:
+          views.tab("Jobs")
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_timeout(300)
+        if left:
+          views.tab(tab)
+        page.wait_for_timeout(400)
+        check(f"{head}, {what}{' while another subtab was shown' * left}", abs(off()) < 12, off())
+
+
 def test_the_categories_on_a_phone(views, check):
   """What a tap in the tree changes is under it: in sight, so the tree is lower than a third of the screen"""
   page = views.page()
