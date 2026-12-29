@@ -631,6 +631,33 @@ def test_at_its_edge_when_a_search_ends(check, core, small, tmp_path, monkeypatc
   simulate(core, scenario)
 
 
+def test_up_in_a_log_that_grows_over_a_slow_connection(check, core, small, tmp_path):
+  """A log that is written to each second, over a connection that takes longer than that both ways: what the browser says of where one is
+  is always of before the last line. At the top of what is shown the part before is read all the same (it never was); at its end it is not,
+  as that may be further down by now"""
+  log = tmp_path / "busy.out"
+  a_log(log, n=1000)
+  local_tab(core)
+  async def scenario(user, server):
+    panel, p = await opened(user, str(log), follow=True, at_end=True)
+    await until(lambda: p.file_size is not None and p.first_line is not None and not p.reading)
+    async def one_more():
+      before = p.seq
+      with open(log, "a") as out:
+        out.write("one line more\n")
+      return await until(lambda: p.seq != before, 3)
+    gen, start = p.seq, p.start_pos
+    ok = await one_more()
+    emit(p.area, "view", {"gen": gen, "top": 0, "bottom": 30, "at_top": True, "at_end": False})
+    check("at the top, said before the last line came: the part before is read", ok and await until(lambda: p.start_pos < start and not p.reading, 2), p.chunks)
+    gen, start = p.seq - 1, p.start_pos
+    emit(p.area, "view", {"gen": gen, "top": 0, "bottom": 30, "at_top": True, "at_end": False})
+    await asyncio.sleep(0.3)
+    check("…but not what was said before that part came: one is not at the top any more", p.start_pos == start, p.chunks)
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_a_progress_bar_in_a_followed_log(check, core, tmp_path):
   """A program writes its line anew (\\r): one line, as in a terminal and as in the file read again. Each second's was put after the
   one before, a line that got longer and longer"""

@@ -291,13 +291,13 @@ class Pager:
 
   def read_on(self):
     """Near the top of what is shown: the part before it; near its end: the part after it"""
-    if self.heard != self.seq or self.path is None or self.reading or not self.chunks or self.file_size is None:
-      return # (a browser that does not have the latest piece yet: it says again)
+    if self.path is None or self.reading or not self.chunks or self.file_size is None:
+      return
     if self.at_top and self.at_end and self.file_pos - self.start_pos + files.CHUNK > files.WINDOW:
       return # (all of it is in sight, a progress bar that is megabytes long: no more is read by itself)
     if self.start_pos > 0 and self.at_top:
       self.read_before()
-    elif self.head_only and self.at_end:
+    elif self.head_only and self.at_end and self.heard == self.seq: # (not of a browser that does not have the latest piece yet: it says again)
       self.read_after()
 
   def not_shown(self, failed=False):
