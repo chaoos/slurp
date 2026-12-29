@@ -414,14 +414,47 @@ TERMINAL_JS = """<script>
 # a scrollbar for all of them until a scroll. Each such table of the page: measured again when it comes into view, its
 # height from none to some. It also keeps the heights of the rows it measured: measured again when they are others: the
 # page turned narrow or wide (a phone's rows are two lines; the page's elements are drawn anew, so that row_height is
-# asked again), or on a phone the table's width changed (it was turned: what wrapped fits); the row at the top stays)
+# asked again), or on a phone the table's width changed (it was turned: what wrapped fits); the row at the top stays.
+# And Quasar draws what changed in the page's next frame, and of two changes before it often the first alone (a page in
+# the background gets no frames, a slow one late ones): of a list that lost a row and got one the last was missing when one
+# looked, one that was emptied and filled again had none, until a row came or went or it was scrolled. So after each change
+# of their number, and each measuring: where rows are missing that are to be in sight, it is measured again (not while it is
+# scrolled: there they come). After a second without a frame it always is: of a list that is scrolled Quasar has measured
+# the rows of one change as the other's by then, which shows only later: it goes to its top, and its last rows are out of reach)
 VIRTUAL_JS = """<script>
 (() => {
   const narrow = window.matchMedia("NARROW");
-  const watched = new Set(), sizes = new WeakMap();
-  const again = (el) => {
-    const m = /^ng-(\\d+)$/.exec(el.id), c = m && getElement(Number(m[1])), q = c && c.$refs && c.$refs.qRef;
-    if (q && q.resetVirtualScroll) q.resetVirtualScroll();
+  const watched = new Set(), sizes = new WeakMap(), checks = new WeakMap(), waits = new WeakSet();
+  const table = (el) => { const m = /^ng-(\\d+)$/.exec(el.id), c = m && getElement(Number(m[1])); return c && c.$refs && c.$refs.qRef; };
+  const place = (el) => el.querySelector(".q-table__middle").scrollTop;
+  const again = (el, tries = 4) => {
+    const q = table(el);
+    if (!q || !q.computedRows.length) return; // (none yet: Quasar measures them as they come. Measured without, it does not draw those of the next moment)
+    q.resetVirtualScroll();
+    check(el, tries);
+  };
+  const check = (el, tries = 4) => {
+    const at = place(el), mine = {};
+    checks.set(el, mine); // (the last one counts: in the background they all wait for the same frame)
+    setTimeout(() => requestAnimationFrame(() => { // (after Quasar's own, which wait for it too)
+      if (checks.get(el) === mine && tries && el.isConnected && lacks(el)) (place(el) === at ? again : check)(el, tries - 1);
+    }), 200);
+  };
+  const changed = (el) => { // (the number of its rows)
+    check(el);
+    if (waits.has(el)) return;
+    waits.add(el);
+    const since = Date.now();
+    requestAnimationFrame(() => setTimeout(() => { // (after all that waited for this frame, before Quasar looks again)
+      waits.delete(el);
+      if (Date.now() - since > 1000 && el.isConnected && el.clientHeight) again(el);
+    }, 0));
+  };
+  const lacks = (el) => { // (rows that are to be in sight: the space of rows not drawn is, or not even that is there)
+    const q = table(el), view = el.querySelector(".q-table__middle").getBoundingClientRect();
+    if (!q || !view.height || el.querySelector(".q-virtual-scroll__content").rows.length >= q.computedRows.length) return false;
+    const [before, after] = [...el.querySelectorAll(".q-virtual-scroll__padding")].map(e => e.getBoundingClientRect());
+    return before.height + after.height < 1 || before.height > 1 && before.bottom > view.top + 1 || after.height > 1 && after.top < view.bottom - 1;
   };
   const seen = new ResizeObserver(entries => {
     for (const e of entries) {
@@ -437,10 +470,13 @@ VIRTUAL_JS = """<script>
   });
   function watch() {
     for (const el of document.querySelectorAll(".q-table__container[id^='ng-']")) {
-      if (watched.has(el) || !el.querySelector(".q-virtual-scroll__content")) continue;
+      const q = table(el);
+      if (watched.has(el) || !q || !el.querySelector(".q-virtual-scroll__content")) continue;
       watched.add(el);
       sizes.set(el, [el.clientHeight, el.clientWidth]);
       seen.observe(el);
+      q.$watch(() => q.computedRows.length, () => changed(el));
+      check(el); // (rows that came before)
     }
     for (const el of watched) if (!el.isConnected) { watched.delete(el); seen.unobserve(el); }
   }

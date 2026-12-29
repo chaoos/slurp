@@ -32,6 +32,13 @@ SEEN = """() => { const m = %s, box = m.getBoundingClientRect(), head = m.queryS
     empty: !in_view.length || first > box.top + head + 1 || last < box.bottom - 2 && m.scrollTop + m.clientHeight < m.scrollHeight - 2}; }""" % TABLE
 
 
+# the page's frames: held() keeps what waits for one, as in a page in the background (or as a slow phone does for a moment); seen() gives it all
+FRAMES = """(() => { const real = window.requestAnimationFrame.bind(window), waiting = []; let hold = false;
+  window.requestAnimationFrame = (f) => hold ? waiting.push(f) : real(f);
+  window.held = () => { hold = true; };
+  window.seen = () => { hold = false; for (const f of waiting.splice(0)) real(f); }; })()"""
+
+
 class Tables:
   """The served page in a browser: page() opens one at a phone's size or wide; the rest is for the one opened last"""
 
@@ -49,6 +56,20 @@ class Tables:
     page.goto(self.url)
     self.cluster()
     return page
+
+  def one(self, name):
+    """A page with one table, empty and out of sight -> it, change(rows=…, shown=…)"""
+    self.contexts.append(context := self.browser.new_context(**phone_options(self.playwright, self.name)))
+    self.shown = page = context.new_page()
+    page.on("pageerror", lambda e: None if str(e).startswith("ResizeObserver loop") else self.errors.append(str(e)))
+    page.add_init_script(FRAMES)
+    page.goto(f"{self.url}one?name={name}")
+    page.locator(".q-table__middle").wait_for(state="attached")
+    page.wait_for_timeout(500)
+    def change(wait=200, **what): # (Quasar looks at new rows after 35 ms, on an iPhone 120)
+      assert context.request.get(f"{self.url}one/change", params=dict(what, name=name)).ok
+      page.wait_for_timeout(wait)
+    return page, change
 
   def tap(self, what):
     what.tap() if self.phone else what.click()
@@ -525,3 +546,87 @@ def test_a_directory(tables, check, tmp_path):
   page = tables.page(phone=False)
   row = listing().locator("tbody tr", has_text="07_" + name)
   check("wide: a name in one line, Download in words", row.bounding_box()["height"] < 36 and download().inner_text().strip() == "Download", (row.bounding_box(), download().inner_text()))
+
+
+ONE = """() => { const m = document.querySelector('.q-table__middle'), space = [...m.querySelectorAll('.q-virtual-scroll__padding')].map((e) => Math.round(e.getBoundingClientRect().height));
+  return {drawn: m.querySelectorAll('.q-virtual-scroll__content > tr').length, space, at: Math.round(m.scrollTop)}; }"""
+
+def test_rows_that_change_between_two_frames(tables, check):
+  page, change = tables.one("between")
+  def drawn(rows):
+    """…as many as there are, or as fill what is in sight and more -> what is"""
+    page.wait_for_timeout(500) # (those of before are there until the frames that waited have come)
+    try:
+      page.wait_for_function("rows => (%s)().drawn >= Math.min(rows, 20)" % ONE, arg=rows, timeout=4000)
+    except Exception:
+      pass # (told below)
+    return page.evaluate(ONE)
+  page.evaluate("held()")
+  change(shown=True)
+  change(rows=2)
+  page.evaluate("seen()")
+  check("a table that comes into sight without rows, and gets them before the page's next frame, has them", drawn(2)["drawn"] == 2, drawn(2))
+  for was, then in ((6, (5, 6)), (30, (0, 30)), (300, (0, 300)), (12, (2, 12)), (1, (30, 2)), (0, (3,))):
+    change(rows=was)
+    before = drawn(was)
+    page.evaluate("held()")
+    for rows in then:
+      change(rows=rows)
+    page.evaluate("seen()")
+    after = drawn(then[-1])
+    check(f"{was} rows, then {' and '.join(map(str, then))} while the page is in the background: all are there when one looks", before["drawn"] >= min(was, 20)
+          and after["drawn"] >= min(then[-1], 20) and (after["drawn"] < then[-1] or after["space"] == [0, 0]), (before, after))
+  change(rows=30)
+  drawn(30)
+  page.evaluate("""() => { const q = getElement(Number(document.querySelector('.q-table__container').id.slice(3))).$refs.qRef, measure = q.resetVirtualScroll;
+    window.measured = 0; q.resetVirtualScroll = () => { measured++; measure(); }; held(); }""")
+  for rows in (0, 30) * 4:
+    change(rows=rows, wait=300)
+  page.evaluate("seen()")
+  check("many changes in the background: measured again for the last one, not for each", drawn(30)["drawn"] == 30 and 1 <= page.evaluate("measured") <= 2, page.evaluate("measured"))
+
+
+def test_a_scrolled_list_changes_between_two_frames(tables, check):
+  page, change = tables.one("end")
+  change(shown=True)
+  def at_its_end():
+    """…scrolled there: its last rows are drawn when the scrolling pauses, then its end is where it is"""
+    for _ in range(2):
+      page.evaluate("() => { const m = document.querySelector('.q-table__middle'); m.scrollTop = m.scrollHeight; }")
+      page.wait_for_timeout(600)
+    return page.evaluate(ONE) | {"last": page.evaluate("() => [...document.querySelectorAll('.q-virtual-scroll__content > tr')].pop().textContent.trim()")}
+  for was, then in ((60, (62, 61)), (300, (306, 303)), (100, (30, 35))):
+    change(rows=was, wait=800)
+    before = at_its_end()
+    page.evaluate("held()")
+    for rows in then:
+      change(rows=rows, wait=700) # (more than a second without a frame, as in the background)
+    page.evaluate("seen()")
+    page.wait_for_timeout(800)
+    back, after = page.evaluate(ONE), at_its_end()
+    check(f"{was} rows, scrolled to the last, then {' and '.join(map(str, then))} while the page is in the background: the place is about the same, not the top",
+          back["at"] > 0.6 * (then[-1] * 28 - 280), back)
+    check("…and the last one can be scrolled to", before["last"] == f"row {was - 1}" and after["last"] == f"row {then[-1] - 1}", (before, after))
+
+
+def test_a_list_that_is_scrolled_is_not_measured(tables, check):
+  page, change = tables.one("scrolled")
+  change(shown=True, rows=300)
+  for _ in range(8): # (a table that has just come begins at its top once more, however long that takes here)
+    page.evaluate("document.querySelector('.q-table__middle').scrollTop = 2000")
+    page.wait_for_timeout(600)
+    if (before := page.evaluate(ONE)["at"]) > 1900:
+      break
+  for rows in (299, 301, 300):
+    change(rows=rows, wait=500)
+  check("rows come and go: the place in the list stays", page.evaluate(ONE)["at"] == before > 1900, (before, page.evaluate(ONE)))
+  # (what slurp does is counted, not where each step leads: with late frames Quasar itself puts a list back to where it looked last)
+  page.evaluate("""() => { const m = document.querySelector('.q-table__middle'), q = getElement(Number(m.closest('.q-table__container').id.slice(3))).$refs.qRef, measure = q.resetVirtualScroll;
+    window.measured = 0; window.left = 120; q.resetVirtualScroll = () => { if (left) measured++; measure(); };
+    const step = () => { m.scrollTop += 40; if (--left) requestAnimationFrame(step); }; step(); }""")
+  for i in range(8):
+    change(rows=300 - i % 2, wait=100)
+  page.wait_for_function("left === 0")
+  page.wait_for_timeout(1500)
+  measured, end = page.evaluate("measured"), page.evaluate(ONE)
+  check("…and while one scrolls it is not measured: it goes on from where it is", measured == 0 and end["at"] > before + 1000 and end["drawn"] > 20, (measured, before, end))

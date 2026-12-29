@@ -80,7 +80,7 @@ pre-commit run --all-files                       # the lint (ruff) and file chec
       the fake core of `tests/web/`, served by `dialogs_page.py`): that they fit, that their buttons are in reach.
     - The web UI's tables in a real browser, without the lab (`test_web_tables.py`: at a phone's size and wide, over the
       fake core of `tests/web/`, served by `tables_page.py`): a row's lines on a phone, what a tap reaches, 3000 jobs
-      under a finger.
+      under a finger, rows that change while the page is in the background.
     - The web UI's views in a real browser, without the lab (`test_web_views.py`: at a phone's size and wide, over the
       fake core of `tests/web/`, served by `views_page.py`): what is in sight, what scrolls, what a tap reaches.
 - The tests use the installed slurp and stop if it is not this checkout's (another checkout or worktree: install that

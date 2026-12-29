@@ -1,7 +1,8 @@
 """The web UI over the web tests' stand-in for the app (tests/web/nicekit.py: no cluster, no holder), with long tables,
 for test_web_tables.py: the tab Local with N jobs (an array, categories, long names and reasons; the batch scripts of
 those in sight "come" a moment after they are asked for, with findings), an array of 400 tasks, transfers and
-endpoints, a category's jobs, files in scratch. python tables_page.py PORT N, in XDG directories of its own"""
+endpoints, a category's jobs, files in scratch; at /one a table alone, whose rows the test sends. python tables_page.py
+PORT N, in XDG directories of its own"""
 import asyncio
 import os
 import sys
@@ -21,7 +22,7 @@ from slurp.cluster import categories as cat, details # noqa: E402
 from slurp.cluster.jobs import JobProgress # noqa: E402
 from slurp.state import ClusterState # noqa: E402
 from slurp.transfer import endpoints as E # noqa: E402
-from slurp.web import arrayview, job_checks, pages # noqa: E402
+from slurp.web import arrayview, job_checks, pages, theme # noqa: E402
 from slurp.web.server import WebServer # noqa: E402
 
 PORT, N = int(sys.argv[1]), int(sys.argv[2])
@@ -141,6 +142,23 @@ def forget():
   local.scriptless = {j.jid.partition("_")[0]: j for j in local.jobs.values() if j.queued}
   server.push(10, "jobs")
 
+@ui.page("/one")
+def one(name: str):
+  """A table with virtual scroll as slurp's, empty and out of sight: change() of its name"""
+  ui.add_head_html(theme.head())
+  with ui.element("div").classes("w-full") as shown:
+    table = ui.table(columns=[{"name": "row", "label": "Row", "field": "row"}], rows=[], row_key="row", pagination={"rowsPerPage": 0}).classes("w-full") \
+      .props('flat dense virtual-scroll hide-bottom table-style="max-height: 280px"')
+    theme.row_height(table, 28)
+  shown.set_visibility(False)
+  app.ones[name] = shown, table
+
+@app.get("/one/change")
+def change(name: str, rows: int = None, shown: bool = None):
+  if shown is not None: app.ones[name][0].set_visibility(shown)
+  if rows is not None: app.ones[name][1].rows = [{"row": f"row {i}"} for i in range(rows)]
+
+app.ones = {}
 forget()
 ui.run(host="127.0.0.1", port=PORT, show=False, reload=False, title="slurp",
        viewport="width=device-width, initial-scale=1, interactive-widget=resizes-content")
