@@ -156,22 +156,26 @@ class Pager:
     self.area.load("\n".join(self.lines), self.first_line, self.seq, self.where)
 
   def send_all(self, where):
-    self.where = where
-    self.seq += 1
-    self.since = self.seq
+    self.brought(where)
     self.area.load("\n".join(self.lines), self.first_line, self.seq, where)
 
   def show(self, where):
-    self.where = where
-    self.seq += 1
-    self.since = self.seq
+    self.brought(where)
     self.area.show(where, self.seq)
 
   def at(self, row, col=0, length=0):
     """Where to show a row (centred; a match marked, len 0: the line)"""
     self.mark = (row, col, length)
-    self.view = (row, row) # (known before the browser says so: Next, pressed twice, goes on from there)
     return {"row": row, "col": col, "len": length}
+
+  def brought(self, where):
+    """The browser is told to show it: where one reads is known before it says so (Next, pressed at once, goes on from there)"""
+    self.where = where
+    self.seq += 1
+    self.since = self.seq
+    if where != "keep":
+      row = where["row"] if isinstance(where, dict) else len(self.lines) - 1 if where == "end" else 0
+      self.view, self.at_end = (row, row), where == "end"
 
   # ---- loading
   def load(self, rerun=False):
@@ -408,7 +412,7 @@ class Pager:
       part[1:] = part[1] + len(data), part[2] + data.count(b"\n"), part[3] or (anew and not part[2])
     top, bottom = self.view
     up = not self.at_end and top < self.chunks[0][2] and bottom < len(self.lines) - self.chunks[-1][2]
-    self.trim(keep="top" if bottom and up else "bottom") # (the part one reads in stays)
+    self.trim(keep="top" if up else "bottom") # (the part one reads in stays)
     self.update_status()
 
   def toggle_follow(self):

@@ -205,7 +205,7 @@ def test_following_a_growing_log(check, core, small, tmp_path, monkeypatch):
 
 def test_next_pressed_quickly(check, core, small, tmp_path):
   """Next goes on from the match that was asked for, also when the browser has not said yet that it is in sight (over a slow connection,
-  0.15 s and longer after each): from what was in sight before it found the same match again"""
+  0.15 s and longer after each): from what was in sight before it found the same match again. So it does from the start and the end"""
   log = tmp_path / "words.log"
   log.write_text("".join(f"line {i:06d} " + ("needle" if i % 40 == 0 else "") + "\n" for i in range(1, 401)))
   local_tab(core)
@@ -228,6 +228,12 @@ def test_next_pressed_quickly(check, core, small, tmp_path):
       view(p, 300, 330)
       p.find(True)
       check("one has scrolled on: from what is in sight", p.mark[0] + 1 == 320, p.mark)
+      p.top()
+      p.find(True)
+      check("Top, and Next at once: the first one", p.mark[0] + 1 == 40, p.mark)
+      p.bottom()
+      p.find(False)
+      check("Bottom, and Previous at once: the last one", p.mark[0] + 1 == 400, p.mark)
   from test_pages import simulate
   simulate(core, scenario)
 

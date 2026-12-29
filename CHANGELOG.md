@@ -79,8 +79,8 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
     - What you read in a file stays where it is when there is more room for a moment (the keyboard closed and opened again, a
       phone turned and back). Near the end it went out of sight, and a search then passed over up to four matches.
     - **Next** and **Previous** in a file bring a match into sight that stands far right in a long line (on a phone it was out of
-      sight from about column 40 on), and go on also when they are pressed again at once (they found the same match again
-      until the page had said where it is, over a slow connection for half a second).
+      sight from about column 40 on), and go on also when they are pressed again at once, or right after **Top** or **Bottom**
+      (they went on from the place before until the page had said where it is, over a slow connection for half a second).
     - A match in a file, or the line you went to, stays in sight when a phone's keyboard comes (it was below the edge then,
       and Enter found one of those before it again).
     - A long line of Chinese, Japanese or Korean in a file can be scrolled to its end (half of it was out of reach).
