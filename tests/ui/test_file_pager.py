@@ -2,6 +2,7 @@
 g / G its start and end, : a line or a percentage, / searches the whole file; the line numbers are the file's"""
 import asyncio
 import shutil
+import threading
 
 import pytest
 
@@ -195,6 +196,44 @@ def test_follow_after_much_was_written(check, home):
       ok = await until(pilot, lambda: f.first_line is not None, 5)
       a.move_cursor((a.document.line_count - 3, 0))
       check("…its lines numbered", ok and number_at_cursor(f) == (30000, 30000), number_at_cursor(f))
+      await pilot.press("q")
+  asyncio.run(main())
+
+
+def test_go_to_while_much_is_read(check, home, monkeypatch):
+  """At the end of a followed log, 3 MB are written, and one goes to a line while they are read: one is there, not at the end again"""
+  log = home / "loud.out"
+  log.write_text("".join(f"line {i:06d} " + "." * 88 + "\n" for i in range(1, 20001))) # (2 MB: its first lines are not shown)
+  asked, answers = [], {name: threading.Event() for name in ("poll", "line", "end")}
+  def held(module, name, key):
+    work = getattr(module, name)
+    def waits(*a):
+      asked.append(key(a))
+      answers[key(a)].wait(5)
+      return work(*a)
+    monkeypatch.setattr(module, name, waits)
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      await until(pilot, lambda: app.main is not None and app.cluster.loader is None)
+      open_path(app, ["Jobs", "1"], str(log), follow=True)
+      await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.file_size is not None and not app.screen.reading)
+      f = app.screen; a = f.area
+      await until(pilot, lambda: a.scroll_y >= a.max_scroll_y - 1 and f.first_line is not None, 5)
+      held(files, "fs_read", lambda a: "poll")
+      held(files, "part_at", lambda a: a[1])
+      with open(log, "a") as out:
+        out.write("".join(f"line {i:06d} " + "." * 88 + "\n" for i in range(20001, 50001)))
+      ok = await until(pilot, lambda: asked == ["poll"], 5)
+      f.jump("line", 3)
+      answers["poll"].set()
+      ok = ok and await until(pilot, lambda: not f.polling, 5)
+      await pilot.pause(0.3)
+      answers["line"].set()
+      ok = ok and await until(pilot, lambda: f.start_pos == 0, 5)
+      answers["end"].set()
+      await pilot.pause(0.5)
+      check("one is at the line gone to", ok and f.start_pos == 0 and number_at_cursor(f) == (3, 3), (asked, f.chunks, number_at_cursor(f)))
       await pilot.press("q")
   asyncio.run(main())
 
