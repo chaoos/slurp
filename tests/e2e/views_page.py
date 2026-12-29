@@ -211,10 +211,15 @@ def views(work, transfers):
   from slurp.web.files import open_text
   local = lambda view: view.show_cluster(10)
   step = "".join(f"Field{k:02} the value of field {k}\n" for k in range(60))
+  def output(view, name): # (a command's, run again by its button: what the file has by then)
+    def run():
+      with open(os.path.join(work, name)) as f:
+        return f.read()
+    open_text(local(view), f"output of {name}", f"output of {name}", run(), refresher=run)
   return {"jobs": lambda view, _: local(view).show_jobs(), "job": lambda view, jid: local(view).open_job(jid),
           "array": lambda view, _: local(view).open_array("9600"), "file": lambda view, name: local(view).open_path(os.path.join(work, name)),
           "step": lambda view, _: open_text(local(view), "7001 step 7001.0", "7001 · step 7001.0", step),
-          "guides": lambda view, name: guides.open_guides(local(view), *[name] * bool(name)),
+          "output": output, "guides": lambda view, name: guides.open_guides(local(view), *[name] * bool(name)),
           "catalogue": lambda view, rule: catalogue.open_catalogue(local(view), *[rule] * bool(rule)),
           "categories": lambda view, path: categories.open_categories(view.show_cluster(11), path), "daint": lambda view, _: view.show_cluster(11),
           "transfers": lambda view, name: view.show_transfers(name or "list"), "transfer": lambda view, name: view.show_transfers(transfers[name]),

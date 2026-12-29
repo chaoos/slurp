@@ -605,6 +605,31 @@ def test_from_a_match_far_right_to_elsewhere(views, check, phone):
   check("…nor from where one has scrolled sideways since", text.evaluate("e => e.scrollLeft") == 30, text.evaluate("e => e.scrollLeft"))
 
 
+@both_sizes
+def test_run_again_beside_a_match_far_right(views, check, phone):
+  """A command's output that is another now: the lines there are in sight, though they end before where the match stood. Nothing but their numbers was"""
+  page = views.page(phone=phone)
+  name = f"ps_{views.name}_{phone}.txt"
+  def run(at):
+    with open(os.path.join(views.folder, "results_of_the_long_run", name), "w") as f:
+      f.write("".join(f"{k} python{' --argument=value' * 40 + ' needle' if k == at else f' run_{k}.py'}\n" for k in range(1, 201)))
+  run(100)
+  views.open(f"output {name}")
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
+  page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
+  page.wait_for_timeout(300)
+  text = page.locator(".slurp-pager:visible")
+  far = text.evaluate("e => e.scrollLeft")
+  check("(the match is far right)", far > 1000 and page.evaluate(MATCH)[:2] == [99, True], (far, page.evaluate(MATCH)))
+  for what, at in (("the same again: still there", 100), ("its line is elsewhere now: the lines there are in sight", 190)):
+    run(at)
+    page.get_by_role("button", name="Run again", exact=True).first.evaluate("e => e.click()") # (on a phone it is there for a screen reader)
+    page.wait_for_function("([at]) => getElement(Number([...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent).id.slice(3))).lines[at - 1].includes('needle')", arg=[at])
+    page.wait_for_timeout(300)
+    got = text.evaluate(SEEN)
+    check(what, got[0] > 10 and (got[1:] == [1, far] if at == 100 else got[1] == got[0]), (far, *got))
+
+
 def test_a_match_at_the_end_of_the_longest_line(views, check):
   """A phone is turned, to read more of the line, and turned back: the match is in sight still. In between the browser has moved the text, which
   is not as wide beside a wider box, and slurp took that for a scroll by hand"""

@@ -49,8 +49,8 @@ export default {
   methods: {
     // ---- the text (each piece as the server's copy changes, in the same order)
     load(text, first, gen, where) {
-      const box = this.$refs.box, left = box.scrollLeft, elsewhere = where && where !== "keep";
-      const keep = !elsewhere || (!where.len && left !== this.across);
+      const box = this.$refs.box, left = box.scrollLeft, there = this.there(), elsewhere = where && where !== "keep";
+      const keep = !elsewhere || (!where.len && !there);
       this.lines = text.split("\n");
       this.first = first;
       this.base = first ?? 0;
@@ -62,6 +62,7 @@ export default {
       this.show(where || "keep");
       if (keep) {
         box.scrollLeft = left; // (sideways too: how wide its lines are is known once they are drawn)
+        if (there) this.across = box.scrollLeft;
         this.straight(elsewhere);
       }
     },
