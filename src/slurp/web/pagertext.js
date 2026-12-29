@@ -233,10 +233,11 @@ export default {
       if (elsewhere ? there || this.blank() : near && this.blank()) box.scrollLeft = this.across = 0;
     },
     blank() {
-      const box = this.$refs.box.getBoundingClientRect();
+      // (whether nothing but the numbers of the lines is in sight; a line at the box's edge counts from its half on)
+      const box = this.$refs.box, b = box.getBoundingClientRect(), top = b.top + box.clientTop;
       return ![...this.$refs.rows.children].some((e) => {
-        const r = e.getBoundingClientRect(), left = e.querySelector(".n")?.getBoundingClientRect().right ?? box.left;
-        return r.bottom > box.top && r.top < box.bottom && e.querySelector(".t").getBoundingClientRect().right > left;
+        const r = e.getBoundingClientRect(), middle = (r.top + r.bottom) / 2 - top, left = e.querySelector(".n")?.getBoundingClientRect().right ?? b.left;
+        return middle > 0 && middle < box.clientHeight && e.querySelector(".t").getBoundingClientRect().right > left;
       });
     },
     look() {

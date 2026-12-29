@@ -609,6 +609,27 @@ def test_from_a_match_far_right_to_elsewhere(views, check, phone):
   check("…nor from where one has scrolled sideways since", text.evaluate("e => e.scrollLeft") == 30, text.evaluate("e => e.scrollLeft"))
 
 
+def test_a_long_line_right_above_what_is_in_sight(views, check):
+  """From a match far right one scrolls to the end of a log, where all lines are short and the one right above the box is long: they are in
+  sight. That one counted, by a pixel at the box's edge, and nothing but the numbers of the lines was"""
+  page = views.page()
+  name = f"above_{views.name}.log"
+  views.write(name, "".join(("argument=value " * 40 + "needle" * (k == 200) if k in (200, 374) else f"line {k}") + "\n" for k in range(1, 401)))
+  views.open(f"file {name}")
+  text = page.locator(".slurp-pager:visible").element_handle()
+  text.evaluate("""(e) => { const is = (what, how) => e.style.setProperty(what, how, 'important'); is('flex', 'none'); is('max-height', 'none');
+    is('height', `${27 * 18 + e.offsetHeight - e.clientHeight}px`); }""") # (27 lines, no more and no less)
+  page.wait_for_timeout(300)
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
+  page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
+  page.wait_for_timeout(300)
+  far = text.evaluate("e => e.scrollLeft")
+  text.evaluate("e => e.scrollTo(e.scrollLeft, e.scrollHeight)")
+  page.wait_for_timeout(400)
+  got = text.evaluate(SEEN)
+  check("they are in sight", far > 1000 and page.evaluate(LINE_IN_SIGHT, "line 375") and got[:2] == [26, 26], (far, *got))
+
+
 @both_sizes
 def test_run_again_beside_a_match_far_right(views, check, phone):
   """A command's output that is another now: the lines there are in sight, though they end before where the match stood. Nothing but their numbers was"""
