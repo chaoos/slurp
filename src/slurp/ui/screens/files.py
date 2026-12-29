@@ -892,7 +892,7 @@ class FileScreen(SplitScreen):
 
   def show_part(self, where, size, start, end, data, at, select=""):
     area = self.area
-    self.file_size = size
+    self.file_size = size if where != "end" or size is None else end # (its size may be ahead of what can be read, on a network disk)
     self.decoder = Decoder()
     if size is None: # (unreadable: what went wrong)
       self.chunks, self.first_line = [], 1
@@ -990,6 +990,9 @@ class FileScreen(SplitScreen):
       if result is None or start != self.file_pos:
         return
       _start, end, data = result
+      if not data: # (its end: it was cut meanwhile, or its size was ahead)
+        self.file_size = start
+        return
       anew = self.append_text(data)
       self.chunks.append([start, end, data.count(b"\n"), anew])
       self.trim(keep="bottom")
@@ -1057,7 +1060,7 @@ class FileScreen(SplitScreen):
       if data: # (it can now)
         self.load()
       return
-    self.file_size = size
+    self.file_size = size if size < pos or len(data) >= TAIL_BYTES else pos + len(data) # (less than its size said: that is its end)
     if size < pos: # truncated or replaced
       self.load()
       return

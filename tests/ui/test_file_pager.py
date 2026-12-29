@@ -159,6 +159,14 @@ def test_following_a_growing_log_stays_bounded(check, home, monkeypatch):
         out.write("written as the connection went\n")
       ok = await until(pilot, lambda: a.text.endswith("written as the connection went\n"), 5)
       check("a read that fails, its size read just before: the next one brings it", ok and len(failed) == 1, failed)
+      getsize, ahead = files.fs_getsize, []
+      monkeypatch.setattr(files, "fs_getsize", lambda path: ahead.append(path) or getsize(path) + 50)
+      await until(pilot, lambda: ahead, 5)
+      monkeypatch.setattr(files, "fs_getsize", getsize)
+      with open(log, "a") as out:
+        out.write("after its size was ahead\n")
+      ok = await until(pilot, lambda: a.text.endswith("after its size was ahead\n"), 5)
+      check("its size was ahead once (a network disk): what is written then comes", ok and ahead, (f.file_pos, f.file_size))
       await pilot.press("q")
   asyncio.run(main())
 

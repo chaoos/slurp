@@ -407,6 +407,61 @@ def test_a_followed_log_written_in_blocks(check, core, small, tmp_path):
   simulate(core, scenario)
 
 
+def test_a_read_that_brings_less_than_its_size_said(check, core, small, tmp_path, monkeypatch):
+  """The size of a file and what it has are asked for one after the other: a log may be cut in between (a job that is requeued), and on a
+  network disk the size may be ahead. Its end is where the read ended: it was taken for one that is not shown, and the log not followed
+  any more"""
+  from slurp.cluster import remote
+  log = tmp_path / "job.out"
+  a_log(log, n=100)
+  local_tab(core)
+  getsize = remote.fs_getsize
+  async def scenario(user, server):
+    from slurp import files
+    async def comes(line, how="a"):
+      with open(log, how) as out:
+        out.write(line + "\n")
+      return await until(lambda: line in p.lines, 4)
+    panel, p = await opened(user, str(log), follow=True, at_end=True)
+    await until(lambda: p.file_size is not None and not p.reading)
+    ahead = []
+    monkeypatch.setattr(remote, "fs_getsize", lambda path: ahead.append(path) or getsize(path) + 50)
+    await until(lambda: ahead)
+    monkeypatch.setattr(remote, "fs_getsize", getsize)
+    check("its size was ahead once: what is written then comes", await comes("after that"), (p.file_pos, p.file_size))
+    cut = []
+    def cut_then(path):
+      size = getsize(path)
+      if not cut and size > p.file_pos:
+        cut.append(open(path, "w").close())
+      return size
+    monkeypatch.setattr(remote, "fs_getsize", cut_then)
+    with open(log, "a") as out:
+      out.write("the last line of the first run\n")
+    ok = await until(lambda: cut)
+    check("cut between the two: what the next run writes comes", ok and await comes("the next run"), (p.file_pos, p.file_size, p.lines[-3:]))
+    monkeypatch.setattr(remote, "fs_getsize", getsize)
+    monkeypatch.setattr(files, "fs_getsize", lambda path: getsize(path) + 50)
+    p.reload()
+    await until(lambda: not p.reading)
+    check("ahead when it is loaded: what is written then comes", await comes("one line more"), (p.file_pos, p.file_size))
+    monkeypatch.setattr(files, "fs_getsize", getsize)
+    big = a_log(tmp_path / "big.log")
+    panel, p = await opened(user, big)
+    await until(lambda: p.file_size is not None and not p.reading)
+    os.truncate(big, p.file_pos)
+    reads, read_part = [], files.read_part
+    monkeypatch.setattr(files, "read_part", lambda *a, **k: reads.append(a[1:3]) or read_part(*a, **k))
+    for _ in range(6): # (the browser says that one is at the end, after each piece)
+      seq = p.seq
+      view(p, len(p.lines) - 30, len(p.lines) - 1, at_end=True)
+      await until(lambda: p.seq != seq and not p.reading, 0.3)
+    check("cut where the part shown ends: its end, looked for once (it was read again without end)", len(reads) == 1 and p.whole and len(p.chunks) == 1,
+          (reads, p.chunks, p.file_size))
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_followed_after_it_was_opened_at_its_top(check, core, tmp_path):
   """Loaded again (on a phone: pulled) it shows its end, as it is followed: it went to its top, and what was written then was not seen"""
   log = a_log(tmp_path / "job.out", n=300)

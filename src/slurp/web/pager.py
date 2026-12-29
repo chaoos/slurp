@@ -205,7 +205,7 @@ class Pager:
 
   def show_part(self, where, size, start, end, data, at, select="", first=None):
     """(first: the number of its first line; None: not known, 0: being counted already)"""
-    self.file_size = size
+    self.file_size = size if where != "end" or size is None else end # (its size may be ahead of what can be read, on a network disk)
     self.decoder = files.Decoder()
     self.mark = None
     if size is None: # (unreadable: what went wrong; nothing is above it, so a finger pulls it: web/pull.py)
@@ -300,6 +300,10 @@ class Pager:
         self.update_status()
         return
       _start, end, data = result
+      if not data: # (its end: it was cut meanwhile, or its size was ahead)
+        self.file_size = start
+        self.update_status()
+        return
       anew = self.append_text(data)
       self.chunks.append([start, end, data.count(b"\n"), anew])
       self.trim(keep="bottom")
@@ -389,7 +393,7 @@ class Pager:
         self.show_part("end", *last, first=self.first_line + sum(c[2] for c in self.chunks) + between if known
                        else 0 if self.scheduler.running("count-lines") else None)
       return
-    self.file_size = size
+    self.file_size = size if size < pos or len(data) >= TAIL_BYTES else pos + len(data) # (less than its size said: that is its end)
     if size < pos: # (truncated or replaced)
       self.load()
       return
