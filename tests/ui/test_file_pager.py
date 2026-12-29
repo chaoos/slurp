@@ -120,7 +120,7 @@ def test_a_large_file_like_less(check, home):
   asyncio.run(main())
 
 
-def test_following_a_growing_log_stays_bounded(check, home):
+def test_following_a_growing_log_stays_bounded(check, home, monkeypatch):
   log = home / "growing.out"
   log.write_text("".join(f"line {i:06d} " + "." * 88 + "\n" for i in range(1, 1001)))
   async def main():
@@ -140,6 +140,17 @@ def test_following_a_growing_log_stays_bounded(check, home):
       check("the window stays bounded", f.file_pos - f.start_pos <= files.WINDOW + files.CHUNK and f.start_pos > 0, (f.start_pos, f.file_pos, f.chunks))
       a.move_cursor((a.document.line_count - 2, 0))
       check("the last line, numbered as in the file", ok and number_at_cursor(f) == (n, n), number_at_cursor(f))
+      fs_read, failed = files.fs_read, []
+      def fails_once(*a):
+        if not failed:
+          failed.append(a)
+          raise OSError("the connection was lost")
+        return fs_read(*a)
+      monkeypatch.setattr(files, "fs_read", fails_once)
+      with open(log, "a") as out:
+        out.write("written as the connection went\n")
+      ok = await until(pilot, lambda: a.text.endswith("written as the connection went\n"), 5)
+      check("a read that fails, its size read just before: the next one brings it", ok and len(failed) == 1, failed)
       await pilot.press("q")
   asyncio.run(main())
 

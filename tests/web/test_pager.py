@@ -145,7 +145,7 @@ def test_a_large_file_like_less(check, core, small, tmp_path):
   simulate(core, scenario)
 
 
-def test_following_a_growing_log(check, core, small, tmp_path):
+def test_following_a_growing_log(check, core, small, tmp_path, monkeypatch):
   log = tmp_path / "growing.out"
   a_log(log, n=100)
   local_tab(core)
@@ -182,6 +182,18 @@ def test_following_a_growing_log(check, core, small, tmp_path):
     await back(user.client, was)
     ok = await until(lambda: "written while away" in p.lines)
     check("…the page is back: it comes", ok)
+    from slurp.cluster import remote
+    fs_read, failed = remote.fs_read, []
+    def fails_once(*a):
+      if not failed:
+        failed.append(a)
+        raise OSError("the connection was lost")
+      return fs_read(*a)
+    monkeypatch.setattr(remote, "fs_read", fails_once)
+    with open(log, "a") as out:
+      out.write("written as the connection went\n")
+    ok = await until(lambda: "written as the connection went" in p.lines)
+    check("a read that fails, its size read just before: the next one brings it", ok and len(failed) == 1, failed)
     log.write_text("line 000001 anew\n")
     ok = await until(lambda: p.lines[0] == "line 000001 anew" and p.start_pos == 0)
     check("truncated (written anew): read again", ok and p.file_pos == log.stat().st_size, p.lines[:2])

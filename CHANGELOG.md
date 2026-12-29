@@ -160,9 +160,10 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
   nothing). In slurp's terminal a subtab that is closed while its script is checked no longer shows an error (*No nodes
   match …*).
 - A file that is followed shows its end when it is loaded again, also one that was opened at its beginning (it went back
-  there, and what was written then was not seen), and goes on by itself after it could not be read for a while. A progress
-  bar in it is one line: each second what was new of it was put after what was there, on one line that got longer and
-  longer (and could not be scrolled to its end in the web UI).
+  there, and what was written then was not seen), and goes on by itself after it could not be read for a while, also when
+  the connection went just as it was read (it stood still then). A progress bar in it is one line: each second what was
+  new of it was put after what was there, on one line that got longer and longer (and could not be scrolled to its end in
+  the web UI).
 - Diagnostics that fail say *not measured*, or keep what was measured before (they said *measuring …* for good), and so
   does a Markdown file in the web UI that cannot be read again.
 - **Transfers** that run on a cluster: a run of thousands of files starts (its list of files was too long for one

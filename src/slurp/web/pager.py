@@ -343,13 +343,13 @@ class Pager:
       return
     self.polling, pos, path = True, self.file_pos, self.path
     def read():
-      size, data = None, b""
+      data = b""
       try:
         size = remote.fs_getsize(path)
         if size > pos:
           data = remote.fs_read(path, pos, TAIL_BYTES)
       except (OSError, EOFError): # (the connection lost meanwhile: the next poll)
-        pass
+        return pos, None, b""
       return pos, size, data
     def got(result):
       self.polling = False

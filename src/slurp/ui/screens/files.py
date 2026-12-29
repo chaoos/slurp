@@ -1038,8 +1038,8 @@ class FileScreen(SplitScreen):
         size = fs_getsize(self.path)
         if size > pos:
           data = fs_read(self.path, pos, TAIL_BYTES)
-      except OSError:
-        pass
+      except OSError: # (the next poll)
+        size = None
       finally:
         self.app.call_from_thread(self.append, pos, size, data)
     start_worker(self, read, "poll", exclusive=False)
