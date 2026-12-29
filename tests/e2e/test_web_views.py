@@ -543,6 +543,25 @@ def test_a_match_far_right_in_a_long_line(views, check, phone):
     check(f"the match at column {col} is in sight" + ("" if col > 20 else ", its line from the start"), got and got[:2] == [101 * k, True] and (col > 20 or got[2] == 0), got)
 
 
+def test_a_match_after_emoji(views, check):
+  """A browser counts an emoji as two letters, slurp as one: the letters before a match were marked, one for each of them"""
+  page = views.page()
+  name = f"rockets_{views.name}.log"
+  views.write(name, "🚀🚀🚀 ERROR one\n" + "short\n" * 50 + "🚀" * 60 + " ERROR two\n")
+  views.open(f"file {name}")
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("error")
+  MARK = """() => { const e = [...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent), m = e.querySelector('mark'); if (!m) return null;
+    const b = e.getBoundingClientRect(), r = m.getBoundingClientRect(); return [Number(m.closest('[data-r]').dataset.r), m.textContent, r.left >= b.left && r.right <= b.right]; }"""
+  for row in (0, 51):
+    page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
+    try:
+      page.wait_for_function(f"(row) => ({MARK})()?.[0] === row", arg=row, timeout=5000)
+    except Exception:
+      pass
+    page.wait_for_timeout(100)
+    check(f"line {row + 1}: the word is marked, and in sight", page.evaluate(MARK) == [row, "ERROR", True], page.evaluate(MARK))
+
+
 def test_a_match_near_the_edge_stays_in_sight(views, check):
   """…as the numbers of the lines come before them, counted when a part further down in a big file is shown, and as a phone that was held
   sideways is upright again: it was beyond the edge then"""

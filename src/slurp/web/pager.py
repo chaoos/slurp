@@ -31,6 +31,15 @@ HINTS = {"window": "scrolling reads on; Top / Bottom: start / end, Go to: a line
          "rerun": ""}
 
 
+# (a browser counts a character beyond U+FFFF, an emoji, as two)
+def units(text):
+  return len(text.encode("utf-16-le", "surrogatepass")) // 2
+
+def column(line, unit):
+  """The column of a line that is so many of the browser's units after its start"""
+  return len(line.encode("utf-16-le", "surrogatepass")[:2 * max(unit, 0)].decode("utf-16-le", "ignore"))
+
+
 class Pager:
   """A file or a text, as one browser shows it"""
 
@@ -167,8 +176,8 @@ class Pager:
 
   def at(self, row, col=0, length=0):
     """Where to show a row (centred; a match marked, len 0: the line)"""
-    self.mark = (row, col, length)
-    return {"row": row, "col": col, "len": length}
+    self.mark, line = (row, col, length), self.lines[row]
+    return {"row": row, "col": units(line[:col]), "len": units(line[col:col + length])}
 
   def brought(self, where):
     """The browser is told to show it: where one reads is known before it says so (Next, pressed at once, goes on from there)"""
@@ -557,6 +566,7 @@ class Pager:
     if not isinstance(row, int) or not isinstance(col, int) or not 0 <= row < len(self.lines):
       return
     line = self.lines[row]
+    col = column(line, col)
     word = word_at(line, col) or word_at(line, col - 1) # (also just behind the end of a word)
     if word:
       open_resolved(self.panel, word, self.crumbs, self.bases, self.env)

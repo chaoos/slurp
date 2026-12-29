@@ -604,8 +604,9 @@ def test_a_log_that_is_gone(check, core, small, tmp_path, monkeypatch):
 def test_a_path_in_it_and_the_browser_asking(check, core, tmp_path):
   (tmp_path / "run").mkdir()
   (tmp_path / "run" / "result.txt").write_text("42\n")
+  (tmp_path / "run" / "model.pt").write_text("weights\n")
   out = tmp_path / "slurm-1.out"
-  out.write_text("starting\nwrote run/result.txt (ok)\ndone\n")
+  out.write_text("starting\nwrote run/result.txt (ok)\ndone\n🚀🚀🚀🚀🚀 saved to run/model.pt now\n")
   local_tab(core)
   async def scenario(user, server):
     panel, p = await opened(user, str(out))
@@ -619,5 +620,13 @@ def test_a_path_in_it_and_the_browser_asking(check, core, tmp_path):
     ok = await until(lambda: key in panel.views and panel.views[key][2] is not None)
     check("a click on a path in it: opened (relative to the file's directory), in its own subtab; a word that is no "
           "path: nothing", ok and len(panel.views) == 2 and panel.views[key][2].lines[0] == "42", list(panel.views))
+    p.search_field.set_value("MODEL")
+    with p.box:
+      p.find(True)
+    check("a word after five emoji (two for a browser, one here): it is marked where the browser has it", p.where == {"row": 3, "col": 24, "len": 5}
+          and p.mark == (3, 19, 5), (p.where, p.mark))
+    emit(p.area, "word", {"row": 3, "col": 31}) # (on its last letter)
+    key = f"path {tmp_path}/run/model.pt"
+    check("…and a click on it opens it", await until(lambda: key in panel.views), list(panel.views))
   from test_pages import simulate
   simulate(core, scenario)
