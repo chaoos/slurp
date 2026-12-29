@@ -6,6 +6,7 @@
 
 const MAX_HEIGHT = 8000000; // px of the scrolled space at most (browsers cap an element's height): more lines are squeezed
 const SELECTED = 2000; // rows at most that stay drawn because something is selected in them
+const SAFARI = navigator.vendor.startsWith("Apple");
 const MOUSE = window.matchMedia("(hover: hover)"); // (with one there is Shift too: it and a click select from where one clicked before)
 
 function escape(text) {
@@ -45,6 +46,7 @@ export default {
   },
   unmounted() {
     this.observer?.disconnect();
+    clearTimeout(this.rest);
   },
   methods: {
     // ---- the text (each piece as the server's copy changes, in the same order)
@@ -327,7 +329,9 @@ export default {
         this.look();
         if (this.$refs.box.clientHeight === this.high) this.draw();
         else this.settle();
-        this.straight();
+        clearTimeout(this.rest);
+        if (SAFARI) this.rest = setTimeout(() => this.straight(), 150); // (once it rests: a key's way, or a swipe's, would end with it there)
+        else this.straight();
       });
     },
     // ---- a click on a word (not one that selects: a double click, a drag)

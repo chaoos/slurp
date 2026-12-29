@@ -568,18 +568,19 @@ def test_from_a_match_far_right_to_elsewhere(views, check, phone):
       page.wait_for_timeout(100)
     what()
     try:
-      page.wait_for_function(LINE_IN_SIGHT, arg=there, timeout=5000)
+      reached = bool(page.wait_for_function(LINE_IN_SIGHT, arg=there, timeout=5000))
     except Exception:
-      pass
+      reached = False
     page.wait_for_timeout(300)
     got = text.evaluate(SEEN)
-    return far > 1000 and got[0] > 10 and got[1] == got[0], (far, *got)
+    return far > 1000 and reached and got[0] > 10 and got[1] == got[0], (far, reached, *got)
   def go_to():
     page.get_by_placeholder("a line (12000)", exact=False).filter(visible=True).fill("300")
     button("Go to").click()
   for what, does, there, *panned in (("Top", button("Top").click, "line 1"), ("Bottom", button("Bottom").click, "line 400"), ("Go to", go_to, "line 300"),
                                      ("Top, after a finger moved it a little sideways", button("Top").click, "line 1", -20),
                                      ("scrolled on by hand", lambda: text.evaluate("e => e.scrollBy(0, 1500)"), "line 290"),
+                                     ("the key Home", lambda: text.press("Home"), "line 1"),
                                      *([] if phone else [("read again", button("Reload").click, "line 1")])):
     ok, got = gone(does, there, *panned)
     check(f"{what}: the lines are in sight", ok, got)
