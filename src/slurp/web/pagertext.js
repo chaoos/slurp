@@ -52,7 +52,7 @@ export default {
   methods: {
     // ---- the text (each piece as the server's copy changes, in the same order)
     load(text, first, gen, where) {
-      const box = this.$refs.box, left = box.scrollLeft, there = this.there(), elsewhere = where && where !== "keep";
+      const box = this.$refs.box, left = box.scrollLeft, there = this.there(), across = this.across, elsewhere = where && where !== "keep";
       const keep = !elsewhere || (!where.len && (!there || this.own));
       if (!elsewhere) this.top = this.from(this.high); // (where a match was held in sight: none is marked any more)
       this.lines = text.split("\n");
@@ -66,7 +66,7 @@ export default {
       this.show(where || "keep");
       if (keep) {
         if (box.scrollLeft !== left) box.scrollLeft = left; // (sideways too: how wide its lines are is known once they are drawn. Else Safari would end a smooth scroll)
-        if (there) this.across = box.scrollLeft;
+        this.across = there ? box.scrollLeft : across;
         this.straight(elsewhere);
       }
     },
@@ -205,7 +205,7 @@ export default {
       // (a match beyond the box's edge, as lines are longer than a phone is wide: it is in the middle, or at the line's start if it is in sight
       // there. Again when a phone is turned, or the numbers come before the lines, until one scrolls sideways. In sight where one has scrolled
       // to: nothing moves)
-      const box = this.$refs.box, left = box.scrollLeft, own = this.own || !there, mark = this.$refs.rows.querySelector("mark");
+      const box = this.$refs.box, left = box.scrollLeft, own = this.own || !(there || this.near()), mark = this.$refs.rows.querySelector("mark");
       if (mark?.textContent.length === this.mark.len) { // (else its line is written anew, a progress bar, and ends before it for a moment)
         const m = mark.getBoundingClientRect(), x = m.left - box.getBoundingClientRect().left - box.clientLeft; // (in the box)
         const from = mark.closest("[data-r]").querySelector(".n")?.offsetWidth ?? 0, to = box.clientWidth, start = x + left, out = x < from || x + m.width > to;
@@ -223,15 +223,19 @@ export default {
       this.across = x;
       return true;
     },
+    near() {
+      // whether it is about there: what scrolls down seldom goes quite straight (two fingers on a touchpad), and one moves the text a bit to
+      // read the rest of a long line
+      const box = this.$refs.box;
+      return this.across > 0 && !this.own && Math.abs(box.scrollLeft - Math.min(this.across, box.scrollWidth - box.clientWidth)) < box.clientWidth / 2;
+    },
     straight(elsewhere) {
       // (back to where the lines start, once one leaves a match that was far right: they may all end before it, and nothing but
       // their numbers be in sight. Not from where one has scrolled sideways, unless one goes elsewhere and nothing is there)
       const box = this.$refs.box;
       if (!box.scrollLeft) return;
-      const there = this.there() && !this.own;
-      // (what scrolls down seldom goes quite straight, two fingers on a touchpad: not far from there will do)
-      const near = this.across > 0 && !this.own && Math.abs(box.scrollLeft - Math.min(this.across, box.scrollWidth - box.clientWidth)) < box.clientWidth / 2;
-      if (elsewhere ? there || this.blank() : near && this.blank()) box.scrollLeft = this.across = 0;
+      this.there(); // (where the browser has moved it to)
+      if (elsewhere ? this.near() || this.blank() : this.near() && this.blank()) box.scrollLeft = this.across = 0;
     },
     blank() {
       // (whether nothing but the numbers of the lines is in sight; a line at the box's edge counts from its half on)

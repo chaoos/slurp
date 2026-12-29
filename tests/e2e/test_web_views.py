@@ -632,6 +632,36 @@ def test_from_a_match_far_right_to_elsewhere(views, check, phone):
   check("…nor from where one has scrolled sideways since", text.evaluate("e => e.scrollLeft") == 30, text.evaluate("e => e.scrollLeft"))
 
 
+@both_sizes
+def test_the_same_error_far_right_in_many_lines(views, check, phone):
+  """Next brings one far right; one scrolls on a bit, not quite straight, or moves the text to read the rest of the line, and what the next Next
+  finds is in sight there: it stays, but that is still the place of the matches, not one's own. Further down the lines are in sight, which end
+  before it; nothing but their numbers was. And Top and Bottom go to where the lines start, also when one of them is as long there"""
+  page = views.page(phone=phone)
+  name = f"errors_{views.name}_{phone}.log"
+  views.write(name, "".join(("argument=value " * 40 + "needle" + " and the rest of it" * 12 if k % 60 == 0 else "argument=value " * 60 if k in (1, 400) else f"line {k}") + "\n" for k in range(1, 401)))
+  views.open(f"file {name}")
+  button = lambda name: page.get_by_role("button", name=name, exact=True).filter(visible=True)
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
+  text = page.locator(".slurp-pager:visible").element_handle()
+  for what, across, down in (("not quite straight", -6, 72), ("to the rest of the line", 90, 0)):
+    for where, does in (("further down", lambda: text.evaluate("e => e.scrollBy(0, 700)")), ("at the end", button("Bottom").click), ("at the top", button("Top").click)):
+      button("Top").click()
+      page.wait_for_timeout(300)
+      button("Next").click()
+      page.wait_for_timeout(300)
+      text.evaluate("(e, by) => e.scrollBy(...by)", [across, down])
+      page.wait_for_timeout(300)
+      far = text.evaluate("e => e.scrollLeft")
+      button("Next").click()
+      page.wait_for_timeout(300)
+      found = page.evaluate(MATCH)
+      does()
+      page.wait_for_timeout(500)
+      got = text.evaluate(SEEN)
+      check(f"{what}, Next, {where}: the lines are in sight", far > 1000 and found == [119, True, far] and got[0] > 10 and got[1] == got[0], (far, found, *got))
+
+
 def test_a_long_line_right_above_what_is_in_sight(views, check):
   """From a match far right one scrolls to the end of a log, where all lines are short and the one right above the box is long: they are in
   sight. That one counted, by a pixel at the box's edge, and nothing but the numbers of the lines was"""
