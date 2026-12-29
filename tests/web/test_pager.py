@@ -203,6 +203,44 @@ def test_following_a_growing_log(check, core, small, tmp_path, monkeypatch):
   simulate(core, scenario)
 
 
+def test_much_written_at_once_to_a_followed_log(check, core, tmp_path, monkeypatch):
+  """More than one read brings, while another subtab was shown (or a phone was locked): the end is shown, if it was in sight. The
+  view stood where the first read ended, and nothing more came: that was not the end"""
+  from slurp import files
+  log = tmp_path / "loud.out"
+  a_log(log, n=2000)
+  local_tab(core)
+  counted, count = [], files.lines_before
+  monkeypatch.setattr(files, "lines_before", lambda path, offset, since=0: counted.append(since) or count(path, offset, since))
+  async def scenario(user, server):
+    panel, p = await opened(user, str(log), follow=True, at_end=True)
+    await until(lambda: p.file_size is not None and not p.reading)
+    n = 2000
+    async def much(end=lambda: not p.head_only):
+      nonlocal n
+      panel.show_subtab("jobs")
+      before = p.file_pos
+      with open(log, "a") as out:
+        out.write("".join(f"line {i:06d} " + "x" * 7 + "." * 80 + "\n" for i in range(n + 1, n + 25001))) # (2.5 MB)
+      n += 25000
+      panel.show_subtab(f"path {log}")
+      return await until(lambda: p.file_pos > before and end())
+    view(p, len(p.lines) - 30, len(p.lines) - 1, at_end=True)
+    size = p.file_pos
+    ok = await much()
+    check("the end was in sight: it is again, numbered", ok and p.where == "end" and numbers(p, len(p.lines) - 2) == (n, n), numbers(p, len(p.lines) - 2))
+    check("…what lies between is counted, not the whole file again", counted == [size], (counted, size))
+    with open(log, "a") as out:
+      out.write("one line more\n")
+    check("…and it is followed on", await until(lambda: p.lines[-2] == "one line more"), p.lines[-2])
+    view(p, 100, 130)
+    line = p.lines[100]
+    ok = await much(lambda: p.head_only)
+    check("one reads further up: that stays, and the rest comes when one gets there", ok and p.lines[100] == line, (p.chunks, p.lines[100][:12]))
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_a_progress_bar_in_a_followed_log(check, core, tmp_path):
   """A program writes its line anew (\\r): one line, as in a terminal and as in the file read again. Each second's was put after the
   one before, a line that got longer and longer"""

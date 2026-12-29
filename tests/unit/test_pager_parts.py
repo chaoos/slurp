@@ -42,6 +42,13 @@ def test_a_file_read_bit_by_bit(check):
   check("…not one that ends that line first", not files.rewrites("the end of it\n 7%\r 8%") and files.rewrites("it goes on\r 7%\n"))
 
 
+def test_lines_before(check, tmp_path, monkeypatch):
+  path = a_log(tmp_path, monkeypatch)
+  check("the lines before a byte", files.lines_before(path, 150000) == 1500, files.lines_before(path, 150000))
+  got = [files.lines_before(path, 150000, since=since) for since in (100000, 100050, 150000)]
+  check("…only those that end after another one", got == [500, 500, 0], got)
+
+
 def test_find_in(check):
   lines = ["alpha", "beta Needle", "gamma", "needle and needle", ""]
   get = lines.__getitem__

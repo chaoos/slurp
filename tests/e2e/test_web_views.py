@@ -491,7 +491,7 @@ def test_a_last_line_that_goes_on(views, check):
 
 def test_a_followed_log_stays_at_its_end(views, check):
   """…as its box gets another height (a phone that is turned, its keyboard, a window made lower bit by bit), and when the
-  lines that were just being read come while another subtab is shown"""
+  lines that were just being read come while another subtab is shown, or more than one read brings is written then"""
   page = views.page()
   name = f"followed_{views.name}.log"
   views.write(name, "".join(f"line {k}\n" for k in range(1, 3001)))
@@ -525,6 +525,14 @@ def test_a_followed_log_stays_at_its_end(views, check):
   views.write(name, "LATER\n")
   page.wait_for_function("e => getElement(Number(e.id.slice(3))).lines.includes('LATER')", arg=text)
   check("who reads further up stays there", page.evaluate(LINE_IN_SIGHT, "line 51") and not page.evaluate(LINE_IN_SIGHT, "LATER"))
+  page.get_by_role("button", name="Bottom", exact=True).filter(visible=True).click()
+  check("Bottom: at its end", seen("LATER"))
+  page.wait_for_timeout(300) # (the page says where one is)
+  views.tab("Jobs")
+  views.write(name, "".join(f"much is written {k}\n" for k in range(60000)) + "THE END OF IT\n")
+  views.tab(name)
+  check("more than one read brings was written while another subtab was shown: its end is in sight", seen("THE END OF IT"))
+  check("…and what is written from then on", comes("AND ON"))
 
 
 # ---- what a view is on a phone

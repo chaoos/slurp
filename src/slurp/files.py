@@ -220,11 +220,13 @@ def rewrites(text):
   line, end, _ = text.partition("\n")
   return "\r" in (line.rstrip("\r") if end else line)
 
-def lines_before(path, offset):
-  """How many lines the file has before a byte offset (worker; on the cluster, without reading it here)"""
-  if offset <= 0:
+def lines_before(path, offset, since=0):
+  """How many lines the file has before a byte offset (since: only those after that one) (worker; on the cluster, without
+  reading it here)"""
+  if offset <= since:
     return 0
-  res = run_cmd(["sh", "-c", 'head -c "$2" -- "$1" | wc -l', "sh", path, str(offset)], timeout=300)
+  script = 'tail -c +"$(($3 + 1))" -- "$1" | head -c "$2" | wc -l' if since else 'head -c "$2" -- "$1" | wc -l'
+  res = run_cmd(["sh", "-c", script, "sh", path, str(offset - since), str(since)], timeout=300)
   return int(res.stdout.strip()) if res.returncode == 0 and res.stdout.strip().isdigit() else None
 
 def offset_of_line(path, line):

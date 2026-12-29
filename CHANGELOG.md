@@ -74,7 +74,8 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
     - A list fills its window also when that gets much higher (it had an empty part until you scrolled).
     - A log that is followed stays at its end when there is less room for it (a phone that is turned, its keyboard, a
       lower window) and after another subtab was shown for a moment. It stood still then, and its button still said
-      **Stop following**.
+      **Stop following**. So it did when more than 1 MB was written while the phone was locked or another subtab was
+      shown: its end is there then, with the numbers of its lines.
     - What you read in a file stays where it is when there is more room for a moment (the keyboard closed and opened again, a
       phone turned and back). Near the end it went out of sight, and a search then passed over up to four matches.
     - `End` goes to the end of a log that grows (one time in six it stopped before it, and the log was not followed).

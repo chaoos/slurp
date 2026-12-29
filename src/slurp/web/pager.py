@@ -59,6 +59,7 @@ class Pager:
     self.where = "top"     # where the browser was last told to show (for a browser that asks for the text again)
     self.mark = None       # (row, col, len) of the match shown (len 0: the line gone to)
     self.view = (0, 0)     # the rows in sight
+    self.at_end = False    # (the last one is one of them)
     with box:
       with ui.column().classes(f"w-full gap-1 {viewbox.FILL}") as self.box:
         self.head = ui.label("").classes("text-weight-bold slurp-line").style("word-break: break-all")
@@ -196,7 +197,8 @@ class Pager:
     self.work(read, got, "load", f"reading {path}")
     self.update_status()
 
-  def show_part(self, where, size, start, end, data, at, select=""):
+  def show_part(self, where, size, start, end, data, at, select="", first=None):
+    """(first: the number of its first line; None: not known, 0: being counted already)"""
     self.file_size = size
     self.decoder = files.Decoder()
     self.mark = None
@@ -207,9 +209,9 @@ class Pager:
       self.update_status()
       return
     self.chunks = [[start, end, data.count(b"\n")]]
-    self.first_line = 1 if start == 0 else None
+    self.first_line = 1 if start == 0 else first or None
     self.lines = clean(self.decoder.decode(data)).split("\n")
-    if start > 0:
+    if start > 0 and first is None:
       self.count_lines()
     if where == "top":
       shown = "top"
@@ -244,7 +246,7 @@ class Pager:
     args = e.args if isinstance(e.args, dict) else {}
     top, bottom = args.get("top"), args.get("bottom")
     if isinstance(top, int) and isinstance(bottom, int):
-      self.view = (top, bottom)
+      self.view, self.at_end = (top, bottom), args.get("at_end") is True
     if args.get("gen") != self.seq or self.path is None or self.reading or not self.chunks or self.file_size is None:
       return # (a browser that does not have the latest piece yet: it says again)
     if self.start_pos > 0 and args.get("at_top"):
@@ -341,28 +343,38 @@ class Pager:
       return
     if self.polling or self.reading or self.decoder is None or self.head_only:
       return
-    self.polling, pos, path = True, self.file_pos, self.path
+    self.polling, pos, path, at_end = True, self.file_pos, self.path, self.at_end
     def read():
-      data = b""
+      data, last, between = b"", None, None
       try:
         size = remote.fs_getsize(path)
-        if size > pos:
+        if at_end and size > pos + TAIL_BYTES: # (more than one read brings, a phone was locked: the end, as it opens)
+          last = files.part_at(path, "end")
+          between = files.lines_before(path, last[1], since=pos) if last[1] >= pos else None
+        elif size > pos:
           data = remote.fs_read(path, pos, TAIL_BYTES)
       except (OSError, EOFError): # (the connection lost meanwhile: the next poll)
         return pos, None, b""
-      return pos, size, data
+      return pos, size, data, last, between
     def got(result):
       self.polling = False
       if result is not None:
         self.append(*result)
     self.work(read, got, "poll", f"following {path}")
 
-  def append(self, pos, size, data):
+  def append(self, pos, size, data, last=None, between=None):
+    """What was written after pos; or the file's last part, and how many lines lie between pos and it"""
     if size is None or pos != self.file_pos or self.decoder is None: # (unreadable, read again meanwhile)
       return
     if not self.chunks: # (it could not be read when it was loaded again)
-      if data: # (it can now)
+      if data or last: # (it can now)
         self.load()
+      return
+    if last:
+      if self.at_end: # (else one has scrolled up meanwhile, and stays there)
+        known = self.first_line is not None and between is not None
+        self.show_part("end", *last, first=self.first_line + sum(c[2] for c in self.chunks) + between if known
+                       else 0 if self.scheduler.running("count-lines") else None)
       return
     self.file_size = size
     if size < pos: # (truncated or replaced)
@@ -373,12 +385,12 @@ class Pager:
       return
     whole = self.lines[-1] == "" # (the text shown ends with a whole line)
     self.append_text(data, follow=True)
-    last = self.chunks[-1]
-    if whole and last[1] - last[0] >= files.CHUNK: # (a new part: the parts before can go when it all gets too long)
+    part = self.chunks[-1]
+    if whole and part[1] - part[0] >= files.CHUNK: # (a new part: the parts before can go when it all gets too long)
       self.chunks.append([pos, pos + len(data), data.count(b"\n")])
     else:
-      last[1] += len(data)
-      last[2] += data.count(b"\n")
+      part[1] += len(data)
+      part[2] += data.count(b"\n")
     top, bottom = self.view
     self.trim(keep="top" if bottom and top < self.chunks[0][2] and bottom < len(self.lines) - self.chunks[-1][2] else "bottom") # (the part one reads in stays)
     self.update_status()
