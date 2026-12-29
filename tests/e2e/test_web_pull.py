@@ -22,6 +22,16 @@ def asked(of):
   with open(os.path.join(of.folder, "asked")) as f:
     return f.read().split("\n")
 
+def asked_for(page, of, what):
+  """…until it was asked for this (5 s at most)"""
+  calls = asked(of)
+  for _ in range(50):
+    if what in calls:
+      break
+    page.wait_for_timeout(100)
+    calls += asked(of)
+  return calls
+
 
 # a view (views_page.py), and what tells that it was loaded again: what slurp's app was asked, or the words that were written to its file meanwhile
 VIEWS = {"overview": "overview_reload", "jobs": "reload", "job 7001": "load_details", "array": "array_overview", "file .": ("a_new_file.txt", "x", "a_new_file.txt"),
@@ -236,8 +246,7 @@ def test_the_job_list_stands_still(views, check): # noqa: F811
   page.get_by_text(re.compile("^reading the files of the jobs")).filter(visible=True).wait_for()
   check("the list is there, the files of its jobs are read: the arrow is gone, nothing moved", where() == before, (before, where()))
   abort.tap()
-  page.wait_for_timeout(300)
-  check("a tap on Abort ends it", "abort" in asked(views))
+  check("a tap on Abort ends it", "abort" in asked_for(page, views, "abort"))
   views.open("list")
   abort.wait_for(state="hidden")
   check("at rest again: as before", where() == before and not p.in_sight(), (before, where()))
@@ -426,8 +435,7 @@ def test_a_dialog_over_a_view(views, check, name): # noqa: F811
     check("it is measured again, the view under it is not loaded again", seen == LOADED and calls.count("runtime_diagnostics") == 1 and "load_details" not in calls, (seen, calls))
   else:
     page.evaluate(PULL, {"y": top + 30})
-    page.wait_for_timeout(300)
-    calls = asked(views)
+    calls = asked_for(page, views, "health")
     check("Health is asked again", page.evaluate("window.seen.at(-1)") == "asked" and "health" in calls, (page.evaluate("window.seen"), calls))
   page.locator(".q-dialog").get_by_role("button", name=re.compile("Close|✕")).tap()
   card.wait_for(state="detached")
