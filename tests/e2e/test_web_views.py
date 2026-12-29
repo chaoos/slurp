@@ -465,7 +465,7 @@ def test_the_end_key_in_a_growing_log(views, check):
 
 def test_a_match_stays_as_the_keyboard_comes(views, check):
   """Next, with the keyboard away, brings a match to the middle; then a tap into the search field: the match went out of sight, and Enter found
-  one of those before it again"""
+  one of those before it again. And the text is where it was once the keyboard has gone"""
   page = views.page()
   name = f"matches_{views.name}.log"
   views.write(name, "".join(f"line {k}{' needle' if k % 4 == 0 else ''}\n" for k in range(1, 401)))
@@ -480,26 +480,45 @@ def test_a_match_stays_as_the_keyboard_comes(views, check):
       return True
     except Exception:
       return False
+  first = lambda: page.evaluate("""() => { const e = [...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent), top = e.getBoundingClientRect().top + e.clientTop;
+    return [...e.querySelectorAll('[data-r]')].find((r) => r.getBoundingClientRect().bottom > top + 4).querySelector('.t').textContent; }""")
+  def high(height):
+    page.set_viewport_size({"width": 390, "height": height})
+    page.wait_for_timeout(400)
   for k in range(1, 26):
     page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
     page.wait_for_function(MARKED, arg=f"line {4 * k}", timeout=5000)
-  for what, height, then in (("the keyboard comes", 480, 104), ("it goes, and comes again", 844, None), ("", 480, 108)):
-    page.set_viewport_size({"width": 390, "height": height})
-    page.wait_for_timeout(400)
-    if then:
-      check(f"{what or 'then'}: the match is in sight", marked(f"line {then - 4}"), page.evaluate("[...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent).innerText")[:40])
-      field.press("Enter")
-      check("…and Enter finds the one after it", marked(f"line {then}"))
-  page.set_viewport_size({"width": 390, "height": 844})
-  page.wait_for_timeout(300)
-  first = lambda: page.evaluate("""() => { const e = [...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent), top = e.getBoundingClientRect().top + e.clientTop;
-    return [...e.querySelectorAll('[data-r]')].find((r) => r.getBoundingClientRect().bottom > top + 4).querySelector('.t').textContent; }""")
+  read = first()
+  high(480)
+  check("the keyboard comes: the match is in sight", marked("line 100"), first())
+  high(844)
+  check("…it goes: the text is where it was", first() == read and marked("line 100"), (read, first()))
+  high(480)
+  field.press("Enter")
+  check("it comes again, and Enter finds the one after it", marked("line 104"), first())
+  read = first()
+  high(844)
+  check("found with the keyboard there: the text stays as that goes", first() == read and marked("line 104"), (read, first()))
+  high(480)
+  field.press("Enter")
+  check("…and comes, and on to the next one", marked("line 108"), first())
+  high(844)
   page.evaluate("[...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent).scrollBy(0, -126)")
   page.wait_for_timeout(300)
   read = first()
-  page.set_viewport_size({"width": 390, "height": 480})
-  page.wait_for_timeout(400)
+  high(480)
   check("who has scrolled since, the match still in sight, stays there", first() == read, (read, first()))
+  high(844)
+  check("…and there", first() == read, (read, first()))
+  page.get_by_role("button", name="Top", exact=True).filter(visible=True).click()
+  page.wait_for_timeout(300)
+  field.fill("line 9")
+  field.press("Enter")
+  page.wait_for_timeout(300)
+  page.get_by_role("button", name="Top", exact=True).filter(visible=True).click()
+  page.wait_for_timeout(300)
+  high(480)
+  check("who has gone to the start since is there", first() == "line 1", first())
 
 
 @both_sizes
@@ -638,6 +657,13 @@ def test_a_followed_log_stays_at_its_end(views, check):
   views.tab(name)
   check("more than one read brings was written while another subtab was shown: its end is in sight", seen("THE END OF IT"))
   check("…and what is written from then on", comes("AND ON"))
+  field = page.get_by_placeholder("search", exact=True).filter(visible=True)
+  field.fill("AND ON")
+  field.press("Enter")
+  page.wait_for_function("() => [...document.querySelectorAll('.slurp-pager mark')].some((e) => e.offsetParent)")
+  page.wait_for_timeout(300)
+  views.write(name, "more\n" * 60)
+  check("a match in its last lines does not hold it", comes("AFTER THE MATCH") and comes("AND AFTER THAT"))
 
 
 # ---- what a view is on a phone

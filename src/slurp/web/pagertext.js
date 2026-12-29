@@ -29,7 +29,7 @@ export default {
     this.base = 1; // a line drawn is known by base + its row, by its number once there is one: so it keeps its element (put)
     this.gen = 0;
     this.mark = null; // {row, col, len}: a match (len 0: a line gone to)
-    this.led = false; // one was brought to it, and has not scrolled since
+    this.led = false; // one was brought to it, and has not scrolled since: it stays in sight (from)
     this.want = null; // where to scroll once the box has a size ("top", "end", {row, col, len})
     this.top = 0; // the row at the top of the box (with its fraction)
     this.end = false; // it is at its end, and stays there when its box gets another height (a text that fits its box: whether it was shown from its end)
@@ -62,7 +62,7 @@ export default {
       // (follow: what was written to a followed file; the view at the end stays at the end. anew: the last line is written anew)
       this.look();
       this.gen = gen;
-      this.end = follow && (this.end || (this.want === null && this.top >= this.scrollRows(this.high) - 1)); // (as it was seen last: its box may be hidden now, or have another height)
+      this.end = follow && (this.end || (this.want === null && this.from(this.high) >= this.scrollRows(this.high) - 1)); // (as it was seen last: its box may be hidden now, or have another height)
       const parts = text.split("\n"), last = this.lines.length - 1;
       parts[0] = this.lines[last] = (anew ? "" : this.lines[last]) + parts[0]; // (measured whole)
       for (let i = 1; i < parts.length; i++) this.lines.push(parts[i]);
@@ -161,25 +161,29 @@ export default {
       this.size();
       if (this.first === 1) delete box.dataset.above;
       else box.dataset.above = "yes"; // (a finger that goes down at the top reads on there: it does not load the file anew, web/pull.py)
-      const asked = this.want, want = asked ?? (this.end ? "end" : this.lost() ? this.mark : null);
+      const asked = this.want, want = asked ?? (this.end ? "end" : null);
       if (box.clientHeight > 0) {
         this.want = null;
         this.high = box.clientHeight;
         if (asked) this.led = typeof asked === "object";
         if (want === "top") this.top = 0;
         else if (want === "end") this.top = this.scrollRows();
-        else if (want) this.top = Math.max(0, want.row - box.clientHeight / this.lineHeight / 2 + 0.5);
-        this.scrollTo(this.top);
+        else if (want) this.top = this.middle(want.row, this.high);
+        this.scrollTo(this.from(this.high));
         this.still = box.scrollTop;
         this.end ??= this.scrollRows() > 1 && this.top >= this.scrollRows() - 1;
       }
       this.draw();
       if (asked?.len && !this.want) this.sideways();
     },
-    lost() {
-      // (what one was brought to was in sight and is not, as there is less room, a phone's keyboard: it stays in sight)
-      const m = this.led && this.mark, seen = (high) => m.row >= this.top && m.row + 1 <= this.top + high / this.lineHeight;
-      return m && seen(this.high) && !seen(this.$refs.box.clientHeight);
+    middle(row, high) {
+      return Math.max(0, row - high / this.lineHeight / 2 + 0.5);
+    },
+    from(high) {
+      // the row a box of this height is shown from: the top one; but what one was brought to is in the middle as long as it is
+      // not in sight from there (there is less room, a phone's keyboard)
+      const m = !this.end && this.led && this.mark;
+      return m && (m.row < this.top || m.row + 1 > this.top + high / this.lineHeight) ? this.middle(m.row, high) : this.top;
     },
     sideways() {
       // (a match beyond the box's edge, as lines are longer than a phone is wide: it is in the middle, or at the line's start if it is in sight there)
