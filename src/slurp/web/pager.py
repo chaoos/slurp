@@ -55,7 +55,8 @@ class Pager:
     self.decoder = None    # (for what follows the end shown: a character may be split between two reads)
     self.file_size = None  # as last read
     self.lines = [""]      # the text shown, as the browser has it
-    self.seq = 0           # (the pieces sent: where one reads counts only from a browser that has them all)
+    self.seq = 0           # (the pieces sent: near an end is read on only for a browser that has them all)
+    self.since = 0         # (…and the one since which its rows are these, and the place that was asked for is shown)
     self.where = "top"     # where the browser was last told to show (for a browser that asks for the text again)
     self.mark = None       # (row, col, len) of the match shown (len 0: the line gone to)
     self.view = (0, 0)     # the rows in sight
@@ -156,15 +157,19 @@ class Pager:
   def send_all(self, where):
     self.where = where
     self.seq += 1
+    self.since = self.seq
     self.area.load("\n".join(self.lines), self.first_line, self.seq, where)
 
   def show(self, where):
     self.where = where
-    self.area.show(where)
+    self.seq += 1
+    self.since = self.seq
+    self.area.show(where, self.seq)
 
   def at(self, row, col=0, length=0):
     """Where to show a row (centred; a match marked, len 0: the line)"""
     self.mark = (row, col, length)
+    self.view = (row, row) # (known before the browser says so: Next, pressed twice, goes on from there)
     return {"row": row, "col": col, "len": length}
 
   # ---- loading
@@ -244,10 +249,11 @@ class Pager:
     """Where one reads (the browser says so as one scrolls): near the top of what is shown, the part before it; near
     its end, the part after it"""
     args = e.args if isinstance(e.args, dict) else {}
-    top, bottom = args.get("top"), args.get("bottom")
-    if isinstance(top, int) and isinstance(bottom, int):
-      self.view, self.at_end = (top, bottom), args.get("at_end") is True
-    if args.get("gen") != self.seq or self.path is None or self.reading or not self.chunks or self.file_size is None:
+    gen, top, bottom = args.get("gen"), args.get("top"), args.get("bottom")
+    if not all(isinstance(n, int) for n in (gen, top, bottom)) or gen < self.since: # (said before other rows were shown)
+      return
+    self.view, self.at_end = (top, bottom), args.get("at_end") is True
+    if gen != self.seq or self.path is None or self.reading or not self.chunks or self.file_size is None:
       return # (a browser that does not have the latest piece yet: it says again)
     if self.start_pos > 0 and args.get("at_top"):
       self.read_before()
@@ -313,7 +319,7 @@ class Pager:
     """The rows shown moved by rows (lines came before them, or went): the match and the view with them"""
     if self.mark is not None:
       self.mark = (self.mark[0] + rows, *self.mark[1:]) if self.mark[0] + rows >= 0 else None
-    self.view = (max(0, self.view[0] + rows), max(0, self.view[1] + rows))
+    self.view, self.since = (max(0, self.view[0] + rows), max(0, self.view[1] + rows)), self.seq + 1 # (the piece that says so to the browser)
 
   def trim(self, keep):
     """More than WINDOW shown: the parts farthest from where one reads go (keep: "top" or "bottom", the end read)"""

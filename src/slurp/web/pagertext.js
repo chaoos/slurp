@@ -113,8 +113,9 @@ export default {
       for (const e of this.$refs.rows.children) e.slurpKey += first - this.base;
       this.base = first;
     },
-    show(where) {
+    show(where, gen = this.gen) {
       // where: "top", "end", "keep" (the same row at the top, or at the end still), {row, col, len} (that row centred, marked)
+      this.gen = gen;
       if (where && typeof where === "object") this.mark = where;
       if (where !== "keep") [this.want, this.end] = [where, where === "end"];
       this.settle();

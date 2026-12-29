@@ -36,5 +36,5 @@ class PagerText(Element, component="pagertext.js"):
   def number(self, first):
     self.run_method("number", first)
 
-  def show(self, where):
-    self.run_method("show", where)
+  def show(self, where, gen):
+    self.run_method("show", where, gen)

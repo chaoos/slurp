@@ -203,6 +203,35 @@ def test_following_a_growing_log(check, core, small, tmp_path, monkeypatch):
   simulate(core, scenario)
 
 
+def test_next_pressed_quickly(check, core, small, tmp_path):
+  """Next goes on from the match that was asked for, also when the browser has not said yet that it is in sight (over a slow connection,
+  0.15 s and longer after each): from what was in sight before it found the same match again"""
+  log = tmp_path / "words.log"
+  log.write_text("".join(f"line {i:06d} " + ("needle" if i % 40 == 0 else "") + "\n" for i in range(1, 401)))
+  local_tab(core)
+  async def scenario(user, server):
+    panel, p = await opened(user, str(log))
+    await until(lambda: p.file_size is not None and not p.reading)
+    view(p, 0, 30)
+    p.search_field.set_value("needle")
+    got = []
+    with p.box:
+      for _ in range(3):
+        p.find(True)
+        got.append(p.mark[0] + 1)
+      check("Next, Next, Next: one match after the other", got == [40, 80, 120], got)
+      emit(p.area, "view", {"gen": p.seq - 1, "top": 0, "bottom": 30, "at_top": True, "at_end": False})
+      p.find(True)
+      check("…nor does what the browser says of before", p.mark[0] + 1 == 160, p.mark)
+      p.find(False)
+      check("Previous, right after it: the one before", p.mark[0] + 1 == 120, p.mark)
+      view(p, 300, 330)
+      p.find(True)
+      check("one has scrolled on: from what is in sight", p.mark[0] + 1 == 320, p.mark)
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_much_written_at_once_to_a_followed_log(check, core, tmp_path, monkeypatch):
   """More than one read brings, while another subtab was shown (or a phone was locked): the end is shown, if it was in sight. The
   view stood where the first read ended, and nothing more came: that was not the end"""
