@@ -5,6 +5,7 @@ a line or a %, the search in the rest of the file; the line numbers are the file
 a path in it."""
 import asyncio
 import os
+import threading
 
 import pytest
 
@@ -234,6 +235,49 @@ def test_next_pressed_quickly(check, core, small, tmp_path):
       p.bottom()
       p.find(False)
       check("Bottom, and Previous at once: the last one", p.mark[0] + 1 == 400, p.mark)
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
+def test_the_last_wish_counts(check, core, small, tmp_path, monkeypatch):
+  """A line far down in a huge file takes long to find, so does a word: one presses Bottom or Top meanwhile, and stays there. The answer
+  took one away from it"""
+  from slurp import files
+  log = a_log(tmp_path / "big.log", needle=2345)
+  local_tab(core)
+  offset_of_line, grep_offset = files.offset_of_line, files.grep_offset
+  answers = threading.Event()
+  held = lambda work: lambda *a: (answers.wait(5), work(*a))[1]
+  monkeypatch.setattr(files, "offset_of_line", held(offset_of_line))
+  monkeypatch.setattr(files, "grep_offset", held(grep_offset))
+  async def scenario(user, server):
+    panel, p = await opened(user, log)
+    await until(lambda: p.file_size is not None and not p.reading)
+    async def answered():
+      answers.set()
+      await until(lambda: not p.scheduler.running("load") and not p.scheduler.running("search-file"))
+      await asyncio.sleep(0.3)
+      answers.clear()
+      return p.where, p.start_pos, p.file_pos == p.file_size, p.reading
+    p.goto_field.set_value("1500")
+    p.goto()
+    p.bottom()
+    await until(lambda: p.where == "end")
+    got = await answered()
+    check("Go to, then Bottom: at the end", got == ("end", 280000, True, False), got)
+    p.top()
+    await until(lambda: p.start_pos == 0 and not p.reading)
+    p.search_field.set_value("needle")
+    with p.box:
+      p.find(True)
+    p.top()
+    got = await answered()
+    check("Next, then Top: at the top", got == ("top", 0, False, False), got)
+    p.goto_field.set_value("1500")
+    p.goto()
+    answers.set()
+    ok = await until(lambda: p.mark is not None and not p.reading and p.first_line is not None)
+    check("…and what is asked for then is shown", ok and numbers(p, p.mark[0]) == (1500, 1500), p.mark)
   from test_pages import simulate
   simulate(core, scenario)
 

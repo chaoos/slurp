@@ -59,6 +59,7 @@ class Pager:
     self.seq = 0           # (the pieces sent: near an end is read on only for a browser that has them all)
     self.since = 0         # (…and the one since which its rows are these, and the place that was asked for is shown)
     self.where = "top"     # where the browser was last told to show (for a browser that asks for the text again)
+    self.asked = 0         # (the places one asked for: what is read for an earlier one is not shown any more)
     self.mark = None       # (row, col, len) of the match shown (len 0: the line gone to)
     self.view = (0, 0)     # the rows in sight
     self.at_end = False    # (the last one is one of them)
@@ -160,6 +161,7 @@ class Pager:
     self.area.load("\n".join(self.lines), self.first_line, self.seq, where)
 
   def show(self, where):
+    self.asked += 1
     self.brought(where)
     self.area.show(where, self.seq)
 
@@ -191,7 +193,8 @@ class Pager:
   def jump(self, where, value=None, select=""):
     """Show the part of the file at: "top", "end", "offset" (a byte), "line" (a number), "percent"; the line there
     centred (select: a term to mark in it)"""
-    path = self.path
+    self.asked += 1
+    path, asked = self.path, self.asked
     def read():
       try:
         return files.part_at(path, where, value)
@@ -199,7 +202,7 @@ class Pager:
         return None, 0, 0, f"cannot read {path}: {e}\n".encode(), None
     def got(result):
       self.reading = False
-      if result is not None:
+      if result is not None and asked == self.asked:
         self.show_part(where, *result, select=select)
       else:
         self.update_status()
@@ -507,9 +510,13 @@ class Pager:
       return
     if not web_files.reachable(self.panel):
       return
-    path, offset = self.path, (self.file_pos if forward else self.start_pos)
+    self.asked += 1
+    path, offset, asked = self.path, (self.file_pos if forward else self.start_pos), self.asked
     def found_in_file(at):
       self.reading = False
+      if asked != self.asked: # (one is elsewhere meanwhile)
+        self.update_status()
+        return
       if at is None:
         toast(f"'{raw}' not found {'below' if forward else 'above'} (in the rest of the file)", type="warning")
         self.update_status()
