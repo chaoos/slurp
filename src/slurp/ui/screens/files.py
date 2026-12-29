@@ -873,9 +873,9 @@ class FileScreen(SplitScreen):
       return
     self.jump("top" if self.from_top and not self.following else "end")
 
-  def jump(self, where, value=None, select=""):
+  def jump(self, where, value=None, select="", still=None):
     """Show the part of the file at: "top", "end", "offset" (a byte), "line" (a number), "percent"; the line there
-    centred (select: a term to select in it)"""
+    centred (select: a term to select in it; still: whether one is still where it was read for, when nobody asked for it)"""
     path = self.path
     def read():
       try:
@@ -884,7 +884,10 @@ class FileScreen(SplitScreen):
         return None, 0, 0, f"cannot read {path}: {e}\n".encode(), None
     def got(result):
       self.reading = False
-      if result is not None:
+      if result is not None and still and not still(): # (one has gone elsewhere: reading on goes on from there)
+        self.update_status()
+        self.read_on()
+      elif result is not None:
         self.show_part(where, *result, select=select)
     self.reading = True
     in_background(self, read, got, group="load")
@@ -1067,9 +1070,10 @@ class FileScreen(SplitScreen):
       return
     area = self.area
     at_end = area.scroll_y >= area.max_scroll_y - 1
-    if size > pos + TAIL_BYTES and not self.reading and (at_end or area.cursor_location[0] >= area.document.line_count - 1):
-      self.jump("end") # (more than one read brings: its end at once, as it opens; not while one is on the way elsewhere)
-      return
+    here = lambda: area.scroll_y >= area.max_scroll_y - 1 or area.cursor_location[0] >= area.document.line_count - 1
+    if size > pos + TAIL_BYTES and not self.reading and here():
+      self.jump("end", still=here) # (more than one read brings: its end at once, as it opens; not while one is on the way
+      return                       # elsewhere, or when one has gone there by then)
     last, whole = self.chunks[-1], self.decoder.whole # (whole: the text shown ends with a line's end)
     full, more = last[1] - last[0] >= CHUNK, pos + len(data) < self.file_size # (more: than one read brings)
     if more or (full and not whole): # (up to a line's end, where another part can begin)

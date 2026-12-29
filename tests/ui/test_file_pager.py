@@ -240,6 +240,52 @@ def test_go_to_while_much_is_read(check, home, monkeypatch):
   asyncio.run(main())
 
 
+def test_elsewhere_while_much_is_read(check, home, monkeypatch):
+  """At the end of a followed log, 3 MB are written, and one goes to its start, a page up, to a line or to the match before while its end is
+  read, all of it in what is shown already: one stays there, and G goes to the end"""
+  asked, answer, part_at = [], threading.Event(), files.part_at
+  def waits(*a):
+    asked.append(a[1])
+    answer.wait(5)
+    return part_at(*a)
+  monkeypatch.setattr(files, "part_at", waits)
+  line = lambda i: f"line {i:06d} " + ("needle " if i == 20 else "." * 7) + "." * 81 + "\n"
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      await until(pilot, lambda: app.main is not None and app.cluster.loader is None)
+      for keys, row in (("g", 0), ("pageup", None), ("colon 5 enter", 4), ("N", 19)):
+        log = home / f"burst-{keys[:5].strip()}.out"
+        log.write_text("".join(line(i) for i in range(1, 201)))
+        answer.set()
+        open_path(app, ["Jobs", "1"], str(log), follow=True)
+        await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.path == str(log) and app.screen.file_size is not None
+                    and not app.screen.reading and not app.screen.settling)
+        f = app.screen; a = f.area
+        f.term = "needle"
+        ok = await until(pilot, lambda: a.scroll_y >= a.max_scroll_y - 1, 5)
+        answer.clear(); asked.clear()
+        with open(log, "a") as out:
+          out.write("".join(line(i) for i in range(201, 30001)))
+        ok = ok and await until(pilot, lambda: asked == ["end"], 5)
+        await pilot.press(*keys.split())
+        ok = ok and await until(pilot, lambda: a.scroll_y < a.max_scroll_y - 1, 5)
+        await pilot.pause(0.3)
+        there = a.cursor_location[0], a.scroll_y
+        answer.set()
+        ok = ok and await until(pilot, lambda: not f.reading, 5)
+        await pilot.pause(0.3)
+        now = a.cursor_location[0], a.scroll_y
+        check(f"{keys}: one stays there", ok and now == there and f.start_pos == 0 and row in (None, there[0]), (ok, there, now, f.chunks))
+        await pilot.press("G")
+        ok = await until(pilot, lambda: f.file_pos == log.stat().st_size and not f.reading and a.scroll_y >= a.max_scroll_y - 1, 5)
+        check(f"{keys}, then G: the end", ok and a.document.get_line(a.document.line_count - 2).startswith("line 030000"), (a.scroll_y, a.max_scroll_y, f.chunks))
+        await pilot.press("escape")
+        await until(pilot, lambda: app.screen is not f)
+      await pilot.press("q")
+  asyncio.run(main())
+
+
 def test_a_followed_log_written_in_blocks(check, home, monkeypatch):
   """A program writes in blocks, which seldom end with a line: the window stays bounded all the same (what is shown was one part for as
   long). A line longer than the window is one part, and stays when the next one begins: that was all that was left for a moment"""
