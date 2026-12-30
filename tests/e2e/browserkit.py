@@ -119,6 +119,9 @@ KEEP_CARET = """(() => {
   Selection.prototype.empty = function() { if (!document.activeElement?.matches("input, textarea")) empty.call(this); };
 })()"""
 
+# what slurp says lets a tap through for its first half second (slurp/web/narrow.py): a tap at its end would go to the notice, no longer to what it was for
+SAID = "() => !document.getAnimations().some((a) => a.animationName === 'slurp-said')"
+
 def clicks_are_taps():
   """Locator.click of the async API taps (once per process), but a right or a double click"""
   from playwright.async_api import Locator
@@ -129,6 +132,7 @@ def clicks_are_taps():
     if options.get("button", "left") != "left" or options.get("click_count", 1) != 1:
       return await click(self, **options)
     known = ("force", "modifiers", "no_wait_after", "position", "timeout", "trial")
+    await self.page.wait_for_function(SAID)
     await self.tap(**{name: value for name, value in options.items() if name in known})
   Locator.click = tapped
 
