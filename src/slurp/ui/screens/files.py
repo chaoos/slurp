@@ -1152,7 +1152,7 @@ class FileScreen(SplitScreen):
 
   def action_follow(self):
     self.following = not self.following
-    if self.following and self.head_only: # (the end is read, then followed)
+    if self.following and (self.head_only or not self.chunks): # (the end is read, then followed; also of a file that is just being opened)
       self.from_top = False
       self.jump("end")
       self.timer.resume()
@@ -1167,7 +1167,7 @@ class FileScreen(SplitScreen):
     self.update_status()
 
   def action_top(self):
-    if self.path and (self.truncated or not (self.chunks or self.reading)): # (the file's start is not shown, or it could not be read: read it)
+    if self.path and (self.truncated or not self.chunks): # (the file's start is not shown, also while it is being opened: read it)
       self.jump("top")
       return
     self.elsewhere()
@@ -1175,7 +1175,7 @@ class FileScreen(SplitScreen):
     self.area.scroll_home(animate=False)
 
   def action_bottom(self):
-    if self.path and (self.head_only or not (self.chunks or self.reading)): # (the file's end is not shown, or it could not be read: read it)
+    if self.path and (self.head_only or not self.chunks): # (the file's end is not shown, also while it is being opened: read it)
       self.from_top = False
       self.jump("end")
       return

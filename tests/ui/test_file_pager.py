@@ -445,6 +445,42 @@ def test_while_the_rest_is_searched(check, home, monkeypatch):
   asyncio.run(main())
 
 
+def test_a_key_as_a_big_file_opens(check, home, monkeypatch):
+  """f, G and g, pressed before its text is there: f shows its end and follows it, G shows its end, g its start (also of a log, which opens at
+  its end), and so does Go to 1. They were lost, and f said that it follows"""
+  small(monkeypatch)
+  line = lambda i: f"line {i:06d} " + "." * 88 + "\n"
+  part_at, answer = files.part_at, threading.Event()
+  monkeypatch.setattr(files, "part_at", lambda *a: (answer.wait(10), part_at(*a))[1])
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      await until(pilot, lambda: app.main is not None and app.cluster.loader is None)
+      for key, at_end, there in (("f", False, "end"), ("G", False, "end"), ("g", True, "start"), (":", True, "start")):
+        log = home / f"opens-{'goto' if key == ':' else key}.out"
+        log.write_text("".join(line(i) for i in range(1, 1001)))
+        answer.clear()
+        open_path(app, ["Jobs", "1"], str(log), at_end=at_end)
+        await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.path == str(log) and app.screen.reading)
+        f = app.screen; a = f.area
+        await pilot.press(*(key, "1", "enter") if key == ":" else key)
+        await pilot.pause(0.1)
+        answer.set()
+        ok = await until(pilot, lambda: f.file_size is not None and not f.reading and not f.settling, 5)
+        await pilot.pause(0.3)
+        at = a.document.get_line(int(a.scroll_y))[:11], a.scroll_y >= a.max_scroll_y - 1
+        check(f"{key}: its {there}", ok and at == (("line 000001", False) if there == "start" else (at[0], True)) and f.head_only == (there == "start"), (at, f.chunks))
+        if key == "f":
+          with open(log, "a") as out:
+            out.write("one line more\n")
+          ok = await until(pilot, lambda: a.text.endswith("one line more\n"), 5)
+          check("…and what comes then", ok and f.following)
+        await pilot.press("escape")
+        await until(pilot, lambda: app.screen is not f)
+      await pilot.press("q")
+  asyncio.run(main())
+
+
 def test_a_followed_log_written_in_blocks(check, home, monkeypatch):
   """A program writes in blocks, which seldom end with a line: the window stays bounded all the same (what is shown was one part for as
   long). A line longer than the window is one part, and stays when the next one begins: that was all that was left for a moment"""
