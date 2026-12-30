@@ -175,7 +175,9 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
   made. It could put a file with nothing but this change, or nothing at all, in the place of all categories, also of those
   of other clusters with the same home (in all versions before). A job list that is loaded in such a moment keeps the
   categories it had, and slurp says why (it had none then, and what one wrote as the notes of a job took the place of
-  those it had). Two tabs whose clusters have one home keep both of two changes made at the same moment (one was lost).
+  those it had). What was changed while the cluster could not be reached is written before a newer change (the next load
+  wrote it over that). Two tabs whose clusters have one home keep both of two changes made at the same moment (one was
+  lost).
 - **Script view**: a script longer than 1 MB is no longer cut. Only its beginning is read, and **Save** and *Mute … in
   this script* wrote just that into the file (in the tab **Local**; over SSH they failed). It says now that it shows
   only the beginning, and **Edit** and **Fixed copy…** refuse; so for a script that is not all UTF-8 (Save wrote � for

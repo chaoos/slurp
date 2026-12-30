@@ -1,10 +1,13 @@
 """The job list kept from the last run (slurp/cluster/jobcache.py) comes with its jobs' categories at once: a browser
 may draw a tab the terminal has not drawn yet (the categories were assigned only when the terminal drew the list). And what
-the tab has of them is kept when the cluster gives no answer"""
+the tab has of them is kept when the cluster gives no answer, as are the changes made while it could not be reached, which
+go before a newer one"""
 import json
 import threading
+import time
 from datetime import datetime
 
+import pytest
 from clusterkit import Cluster
 
 from slurp.cluster import categories as cat, jobcache
@@ -71,6 +74,13 @@ def load(app, tab):
   return run_with(tab.connection, lambda: app.load_categories(tab))
 
 
+def has_come(tab, n):
+  """The last of n changes made shortly after each other waits for its turn (or has had it already)"""
+  end = time.monotonic() + 2
+  while len(cat._lines.get(("made", tab.uid), ())) < n and time.monotonic() < end:
+    time.sleep(0.001)
+
+
 def note(app, tab, jid, text):
   """A job's notes saved -> those of the cluster's file then"""
   app.over.clear()
@@ -133,3 +143,62 @@ def test_the_job_list_waits_once(check, tmp_path, monkeypatch):
   tab.connection.request = answers
   run_with(tab.connection, lambda: app.load_worker(tab, None, "me"))
   check("the next load applies the rule", tab.categories.category_of("6001") == "ci", tab.categories.to_data())
+
+
+def test_a_change_after_those_kept(check, tmp_path):
+  """A change was kept as the cluster could not be reached. It is back, the next load is still to come, and one goes on with the same notes:
+  the load wrote the older ones over them"""
+  app, tab = tab_of(tmp_path)
+  load(app, tab)
+  tab.connection.ready = False
+  change_categories(app, tab, ["job_note", "5", "line 1"], lambda *_: None)
+  change_categories(app, tab, ["job_note", "6", "other"], lambda *_: None)
+  tab.connection.ready = True
+  check("(kept)", tab.pending_categories == [["job_note", "5", "line 1"], ["job_note", "6", "other"]], tab.pending_categories)
+  written = note(app, tab, "5", "line 1\nline 2")
+  check("those kept, then the newer one", written == {"5": "line 1\nline 2", "6": "other"} and not tab.pending_categories, (written, tab.pending_categories))
+  check("said", app.said[-1] == "2 changes to the categories made while the cluster could not be reached: written to it now", app.said)
+  load(app, tab)
+  check("and so it stays", tab.categories.job_notes == {"5": "line 1\nline 2", "6": "other"}, tab.categories.job_notes)
+
+
+@pytest.mark.parametrize("a_load_at_once", [False, True])
+def test_one_kept_while_others_wait(check, tmp_path, a_load_at_once):
+  """Two changes wait for an answer, the connection is given up, and a third one is kept: it is the newest. The second wrote all that was kept by its
+  turn, and then itself"""
+  app, tab = tab_of(tmp_path)
+  load(app, tab)
+  back, answers = threading.Event(), tab.connection.request
+  tab.connection.request = lambda *a, **k: (back.wait(20), time.sleep(0.02), answers(*a, **k))[2]
+  for n, text in enumerate(("first", "second"), 1):
+    change_categories(app, tab, ["job_note", "5", text], lambda *_: None)
+    has_come(tab, n)
+  tab.connection.ready = False
+  change_categories(app, tab, ["job_note", "5", "third"], lambda *_: None)
+  tab.connection.ready = True
+  check("(kept)", tab.pending_categories == [["job_note", "5", "third"]], tab.pending_categories)
+  back.set()
+  if a_load_at_once:
+    load(app, tab)
+  while app.running("categories"):
+    time.sleep(0.005)
+  load(app, tab)
+  check("the third is the last one", tab.categories.job_notes == {"5": "third"} and not tab.pending_categories, (tab.categories.job_notes, tab.pending_categories))
+
+
+def test_two_changes_shortly_after_each_other(check, tmp_path):
+  """(three jobs into a category, then one of them into another) while what was kept is still being written: the second went ahead of the first now and then"""
+  app, tab = tab_of(tmp_path)
+  load(app, tab)
+  answers = tab.connection.request
+  tab.connection.request = lambda *a, **k: (time.sleep(0.03), answers(*a, **k))[1]
+  went = []
+  for _ in range(8):
+    tab.pending_categories = [["add", "kept meanwhile"]]
+    change_categories(app, tab, ["job_note", "5", "line 1"], lambda *_: None)
+    has_come(tab, 1)
+    went.append(note(app, tab, "5", "line 1\nline 2")["5"])
+    while app.running("categories"):
+      time.sleep(0.005)
+    went.append(tab.categories.job_notes_of("5"))
+  check("the second is the last one", set(went) == {"line 1\nline 2"}, went)

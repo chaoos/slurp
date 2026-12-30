@@ -46,6 +46,9 @@ class ChangeFor(Scheduler):
   def jobs_changed(self, cluster):
     self.app.jobs_changed(cluster)
 
+  def write_pending_categories(self, cluster, before):
+    self.app.write_pending_categories(cluster, before)
+
   def notify(self, message, *, title="", severity="information", timeout=None, markup=True):
     self.notices.append((message, severity, title, timeout))
 

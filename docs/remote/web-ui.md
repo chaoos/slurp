@@ -369,7 +369,7 @@ The categories are the tab's, kept on the cluster: a change from any view (a bro
 they are then, and every view of the tab follows at once, its categories windows and job lists. A change to a category
 that another view deleted or renamed meanwhile is not made: the page says *the category … is not there any more*,
 and a window that showed it shows the category it was in. While the cluster cannot be reached a change is kept on the
-machine slurp runs on and written with the next load, as the terminal says. What is said of a change goes to the
+machine slurp runs on and written with the next load or change, as the terminal says. What is said of a change goes to the
 page that made it, as the terminal tells no other view either.
 
 ### Rules

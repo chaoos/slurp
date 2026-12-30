@@ -2367,7 +2367,9 @@ class Slurp(TransfersTab, App):
     try:
       if cluster.slurm_cluster is None:
         cluster.slurm_cluster = categories.cluster_name()
-      self.write_pending_categories(cluster)
+      if before := list(cluster.pending_categories):
+        with categories.alone(("made", cluster.uid)): # (behind the changes that were made before them and still wait)
+          self.write_pending_categories(cluster, before)
       # (that there are none, or none any more, must be said, not only not seen. Once it was one look will do: a slow disk holds the list up)
       had = cluster.categories is not None and any(cluster.categories.to_data().values())
       cluster.categories = categories.load(cluster.slurm_cluster, sure=had or not getattr(cluster, "no_categories", False))
@@ -2400,11 +2402,12 @@ class Slurp(TransfersTab, App):
       log.info(f"category rules of {cluster.name}: {text}")
       self.call_from_thread(self.notice, cluster, f"by the rules of the categories: {text}", timeout=8)
 
-  def write_pending_categories(self, cluster):
-    """(in a worker of the tab) the changes to the categories made while the cluster could not be reached: on the
-    cluster now, in their order (one that no longer fits, e.g. a rename of a category deleted meanwhile: skipped)"""
+  def write_pending_categories(self, cluster, before):
+    """(in a worker of the tab, whose turn it is to change them) the changes to the categories made while the cluster could not
+    be reached, those of before that are still kept: on the cluster now, in their order (one that no longer fits, e.g. a rename
+    of a category deleted meanwhile: skipped)"""
     from ..cluster import categories
-    ops = list(cluster.pending_categories)
+    ops = [op for op in cluster.pending_categories if any(op is one for one in before)]
     if not ops:
       return
     def replay(store):
@@ -2416,7 +2419,7 @@ class Slurp(TransfersTab, App):
           skipped.append(f"{op[0]}: {e}")
       return skipped
     store, skipped = categories.change(cluster.slurm_cluster, replay) # (OSError, ValueError: tried again next load)
-    cluster.pending_categories = [p for p in cluster.pending_categories if p not in ops]
+    del cluster.pending_categories[:len(ops)] # (one kept meanwhile comes after them)
     cluster.categories = store
     from ..cluster import jobcache
     jobcache.save_pending(cluster)

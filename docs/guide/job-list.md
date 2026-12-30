@@ -57,8 +57,8 @@ in maintenance, no network) you can still browse it, open what is kept of a
 job, and categorize. The status line then says so: *⚠ the list from 09:12 (the
 cluster cannot be reached): it may be outdated*. Changes to the categories
 made meanwhile are kept there too and written to the cluster with the next
-load (one that no longer fits, e.g. a rename of a category someone deleted
-meanwhile, is skipped and named).
+load, or before the next change (one that no longer fits, e.g. a rename of a
+category someone deleted meanwhile, is skipped and named).
 
 ## Categories
 
