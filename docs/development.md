@@ -160,7 +160,10 @@ changes to the web UI, by hand, on an iPhone (Safari) and on an Android phone (C
    signed in.
 8. Scroll the job list fast, in both directions; open one of a job's files and go back by the subtabs (the phone's own back
    leaves slurp). Read a long file upwards; select some of its text, scroll, copy it; search in it for a word that stands
-   far right in a long line: **Next** brings it into sight. Follow a log and turn the phone: its last line stays in sight.
+   far right in a long line: **Next** brings it into sight; swipe on from there, and in a table that is wider than the screen:
+   where the lines are too short to be seen so far right, they are back where they start once the text rests. (On the iPhone
+   a finger that goes up or down takes the text to the side too: is that a nuisance in a log with long lines?) Follow a log
+   and turn the phone: its last line stays in sight.
    Download a file.
 9. Pull a view down: the job list, a log at its top and at the buttons over it, a script at its buttons while you edit it,
    Health. The arrow comes out under the header, for Health from the upper edge of its window, and the view loads again;

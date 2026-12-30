@@ -82,7 +82,8 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
       the phone is turned (on a phone it was out of sight from about column 40 on). They go on also when they are pressed
       again at once, right after **Top**, **Bottom** or **Go to**, over a slow connection too, or while the text still glides
       after a swipe (they went on from the place before until the page had said where it is), and look in a file that is not
-      there yet once it is.
+      there yet once it is. As you scroll on from such a match, and on a phone wherever you had moved the text to the side,
+      the lines are back where they start once they all end before what is in sight (there was nothing but their numbers).
     - A line or a word that takes long to find in a huge file no longer takes you away from where you have gone meanwhile
       (**Top**, **Bottom**). Nor does a part of it that you had scrolled to and that comes only then: you were 1 MB before the
       end, and a log that is followed was not followed any more. And scrolling reads on also where you came to the end of what

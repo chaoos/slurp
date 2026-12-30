@@ -8,6 +8,7 @@ const MAX_HEIGHT = 8000000; // px of the scrolled space at most (browsers cap an
 const SELECTED = 2000; // rows at most that stay drawn because something is selected in them
 const SLIP = 15; // px to the side from the lines' start, less than two letters: nobody meant them (near)
 const SAFARI = navigator.vendor.startsWith("Apple");
+const FINGER = window.matchMedia("(pointer: coarse)").matches; // (a phone, a tablet)
 const MOUSE = window.matchMedia("(hover: hover)"); // (with one there is Shift too: it and a click select from where one clicked before)
 
 function escape(text) {
@@ -37,14 +38,14 @@ export default {
     this.end = false; // it is at its end, and stays there when its box gets another height (a text that fits its box: whether it was shown from its end)
     this.high = 0; // the box's height that top and end are of
     this.still = 0; // the scroll as it was set: another one is the user's
-    this.across = 0; // (…sideways, for a match…
-    this.own = false; // …that was in sight where one had scrolled to: one's own place)
-    this.x = 0; // (where it was sideways one frame ago: scrolled)
+    this.across = 0; // (…sideways: the place…
+    this.place = "start"; // …of the lines' start, of a "match", or one's "own": where one had scrolled to, and a match was in sight)
+    this.way = { x: 0, y: 0, aside: 0, along: 0, down: 0 }; // (where the text is, and how one has moved it to the side and up or down: went)
     this.old = null; // (the match's line, a progress bar, as it was before it began to be written anew: hold)
     this.widest = 0; // (the letters of the longest line…
     this.wide = 0; // …and the px of the widest one drawn: a letter may be wider than a column)
     this.sent = ""; // (what is in sight, as it was said last, or is in a moment: view, timer)
-    this.observer = new ResizeObserver(() => this.settle());
+    this.observer = new ResizeObserver(() => { this.went(); this.settle(); });
     this.observer.observe(this.$refs.box);
     this.$emit("ready");
   },
@@ -56,8 +57,8 @@ export default {
   methods: {
     // ---- the text (each piece as the server's copy changes, in the same order)
     load(text, first, gen, where) {
-      const box = this.$refs.box, left = box.scrollLeft, there = this.there(), across = this.across, elsewhere = where && where !== "keep";
-      const keep = !elsewhere || (!where.len && (!there || this.own));
+      const box = this.$refs.box, left = box.scrollLeft, there = this.there(), { across, place } = this, elsewhere = where && where !== "keep";
+      const keep = !elsewhere || (!where.len && (!there || place === "own"));
       this.lines = text.split("\n");
       this.first = first;
       this.base = first ?? 0;
@@ -70,9 +71,9 @@ export default {
       this.measure(this.lines);
       this.show(where || "keep");
       if (keep) {
-        if (box.scrollLeft !== left) box.scrollLeft = left; // (sideways too: how wide its lines are is known once they are drawn. Else Safari would end a smooth scroll)
-        this.across = there ? box.scrollLeft : across;
-        if (elsewhere || !this.rest) this.straight(elsewhere);
+        if (box.scrollLeft !== left) this.slide(left); // (sideways too: how wide its lines are is known once they are drawn. Else Safari would end a smooth scroll)
+        [this.across, this.place] = [there ? box.scrollLeft : across, place];
+        if (elsewhere || !(SAFARI && this.rest)) this.straight(elsewhere);
       }
     },
     append(text, gen, follow, anew) {
@@ -183,14 +184,23 @@ export default {
     },
     scrollTo(row) {
       const rows = this.scrollRows(), box = this.$refs.box;
-      const y = rows > 0 ? (Math.min(Math.max(row, 0), rows) / rows) * this.maxScroll() : 0;
-      if (Math.abs(box.scrollTop - y) >= 1) box.scrollTop = y; // (else a smooth scroll that is under way would end here)
+      const y = rows > 0 ? (Math.min(Math.max(row, 0), rows) / rows) * this.maxScroll() : 0, was = box.scrollTop;
+      if (Math.abs(was - y) >= 1) box.scrollTop = y; // (else a smooth scroll that is under way would end here)
+      this.way.y += box.scrollTop - was; // (slurp moves it, not the user)
+    },
+    slide(x) {
+      const box = this.$refs.box, was = box.scrollLeft;
+      box.scrollLeft = x;
+      this.way.x += box.scrollLeft - was;
     },
     size() {
+      const box = this.$refs.box, x = box.scrollLeft, y = box.scrollTop;
       const digits = this.first === null ? 0 : String(this.first + this.lines.length).length;
       this.gutter = digits;
       this.$refs.space.style.height = `${this.height()}px`;
       this.$refs.space.style.width = `max(${this.widest + digits + 3}ch, ${this.wide}px)`;
+      this.way.x += box.scrollLeft - x; // (the browser moves it, where the text is less wide now, or less long)
+      this.way.y += box.scrollTop - y;
     },
     settle() {
       // (sizes, then the scroll asked for: once the box is shown, a hidden one has no height)
@@ -215,7 +225,7 @@ export default {
       if (this.want) return;
       // (not a match that has gone up in a followed log, its line or the most of it: it may be drawn still, above the box)
       if (this.led && this.mark?.len && (asked || there) && !(this.end && this.mark.row + 0.5 <= this.top)) this.sideways(there, moved);
-      else if (asked || !this.rest) this.straight(asked);
+      else if (asked || !(SAFARI && this.rest)) this.straight(asked);
     },
     middle(row, high) {
       return Math.max(0, row - high / this.lineHeight / 2 + 0.5);
@@ -230,18 +240,18 @@ export default {
       // (a match beyond the box's edge, as lines are longer than a phone is wide: it is in the middle, or at the line's start if it is in sight
       // there. Again when a phone is turned, or the numbers come before the lines, until one scrolls sideways. In sight where one has scrolled
       // to: nothing moves)
-      const box = this.$refs.box, left = box.scrollLeft, own = !moved && left >= SLIP && (this.own || !(there || this.near()));
+      const box = this.$refs.box, left = box.scrollLeft, own = !moved && left >= SLIP && (this.place === "own" || !(there || this.near()));
       const mark = this.$refs.rows.querySelector("mark");
       if (mark && this.reaches(this.text(this.mark.row))) {
         const m = mark.getBoundingClientRect(), x = m.left - box.getBoundingClientRect().left - box.clientLeft; // (in the box)
         const from = mark.closest("[data-r]").querySelector(".n")?.offsetWidth ?? 0, to = box.clientWidth, start = x + left, out = x < from || x + m.width > to;
-        if (start + m.width <= to && (out || !own)) box.scrollLeft = 0;
-        else if (out) box.scrollLeft = start - Math.max(from, (to - m.width) / 2);
+        if (start + m.width <= to && (out || !own)) this.slide(0);
+        else if (out) this.slide(start - Math.max(from, (to - m.width) / 2));
       } else {
         this.straight(); // (a progress bar that is gone, or was not written to there for a while)
       }
-      this.own = own && box.scrollLeft === left;
       this.across = box.scrollLeft;
+      this.place = own && this.across === left ? "own" : this.across < SLIP ? "start" : "match";
     },
     there() {
       // whether it is sideways where a match was shown, not where one has scrolled to since. (That is less far right once the lines
@@ -253,26 +263,30 @@ export default {
     },
     near() {
       // whether it is about there: what scrolls down seldom goes quite straight (two fingers on a touchpad), and one moves the text a bit to
-      // read the rest of a long line
-      const box = this.$refs.box, off = Math.abs(box.scrollLeft - Math.min(this.across, box.scrollWidth - box.clientWidth));
-      return box.scrollLeft < SLIP || (!this.own && this.across > 0 && off < box.clientWidth / 2);
+      // read the rest of a match's long line
+      const box = this.$refs.box, x = box.scrollLeft, off = Math.abs(x - Math.min(this.across, box.scrollWidth - box.clientWidth));
+      return x < SLIP || off < { start: SLIP, match: box.clientWidth / 2, own: 0 }[this.place];
     },
     straight(elsewhere) {
       // (back to where the lines start, once one leaves a match that was far right: they may all end before it, and nothing but
-      // their numbers be in sight. Not from where one has scrolled sideways, unless one goes elsewhere and nothing is there)
-      const box = this.$refs.box;
+      // their numbers be in sight. Not from where one has moved the text to the side on purpose, unless nothing is there and one goes elsewhere or,
+      // on a phone, has swiped there: once it rests)
+      const box = this.$refs.box, swiped = FINGER && !this.rest && this.way.down > 0;
+      if (!this.rest && box.clientHeight > 0) this.way.down = 0;
       if (!box.scrollLeft) return;
       this.there(); // (where the browser has moved it to)
-      if (elsewhere ? this.near() || this.blank() : this.near() && this.blank()) box.scrollLeft = this.across = 0;
+      if (elsewhere ? this.near() || this.blank() : (this.near() || swiped) && this.blank()) {
+        this.slide(0);
+        [this.across, this.place] = [0, "start"];
+      }
     },
-    blank(few = 0) {
-      // (whether nothing but the numbers of the lines is in sight, or of all but a few; a line at the box's edge counts from its half on. Not of a
-      // box that is hidden)
+    blank() {
+      // (whether nothing but the numbers of the lines is in sight; a line at the box's edge counts from its half on. Not of a box that is hidden)
       const box = this.$refs.box, b = box.getBoundingClientRect(), top = b.top + box.clientTop;
-      return box.clientHeight > 0 && [...this.$refs.rows.children].filter((e) => {
+      return box.clientHeight > 0 && ![...this.$refs.rows.children].some((e) => {
         const r = e.getBoundingClientRect(), middle = (r.top + r.bottom) / 2 - top, left = e.querySelector(".n")?.getBoundingClientRect().right ?? b.left;
         return middle > 0 && middle < box.clientHeight && e.querySelector(".t").getBoundingClientRect().right > left;
-      }).length <= few;
+      });
     },
     look() {
       // where one has scrolled to. Not how the browser rounds, nor its own move: up to the end, when where one was is not there
@@ -371,21 +385,41 @@ export default {
       this.drawing = true;
       requestAnimationFrame(() => {
         this.drawing = false;
-        const box = this.$refs.box, aside = Math.abs(box.scrollLeft - this.x) >= Math.abs(box.scrollTop - this.still);
-        this.x = box.scrollLeft;
         this.look();
-        if (box.clientHeight === this.high) this.draw();
+        const moved = this.went();
+        if (this.$refs.box.clientHeight === this.high) this.draw();
         else this.settle();
-        clearTimeout(this.rest);
-        if (SAFARI) { // (once it rests: a key's way, or a swipe's, would end with it there)
-          // (a swipe that is not quite straight is far to the side by then. Once it passes rows of which all but a few end before the match, where it
-          // goes is no place one has chosen, also where another line is as long; but where one moves more to the side than down is, unless nothing
-          // is there. Of a box that is hidden by now nobody knows where)
-          this.passed ||= this.across > 0 && this.near() && this.blank(this.high / this.lineHeight / 4);
-          if (this.passed && box.clientHeight > 0 && (!aside || this.blank())) this.across = box.scrollLeft;
-          this.rest = setTimeout(() => { this.rest = this.passed = null; this.straight(); }, 150);
-        } else this.straight();
+        if (moved) { // (not by slurp: a log that is followed may never rest)
+          clearTimeout(this.rest);
+          this.rest = setTimeout(this.rests, 150);
+        }
+        if (!SAFARI) this.straight(); // (there only once it rests: a key's way, or a swipe's, would end with it)
       });
+    },
+    went(least = 24) {
+      // -> whether one has moved the text since this was called last (slurp's own moves are in way already; in a box of another size the browser
+      // has moved it). A finger that swipes up or down takes it to the side too, on an iPhone as far as it goes. That is no place one has
+      // chosen: the match's goes along, or the lines' start. Where one moves it more to the side than up or down is one, a column of a table.
+      // Each 24 px tell which it is, not each frame: no finger is quite steady
+      if (!SAFARI && !FINGER) return false;
+      const box = this.$refs.box, was = this.way;
+      const way = (this.way = { ...was, x: box.scrollLeft, y: box.scrollTop, wide: box.clientWidth, high: box.clientHeight });
+      if (way.wide !== was.wide || way.high !== was.high) return false;
+      way.aside += way.x - was.x;
+      way.along += way.y - was.y;
+      const down = Math.abs(way.along) - Math.abs(way.aside);
+      if (Math.abs(way.along) + Math.abs(way.aside) >= least && way.high > 0) { // (hidden: nobody knows where it is)
+        if (down > 0 && way.x - way.aside < SLIP) [this.across, this.place] = [way.x, "start"];
+        else if (down > 0) this.across += way.aside;
+        way.down += down;
+        way.aside = way.along = 0;
+      }
+      return Math.abs(way.x - was.x) + Math.abs(way.y - was.y) >= 1; // (less: as the browser rounds)
+    },
+    rests() {
+      this.rest = null;
+      this.went(1);
+      this.straight();
     },
     // ---- a click on a word (not one that selects: a double click, a drag)
     clicked(e) {

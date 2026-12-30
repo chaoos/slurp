@@ -106,8 +106,9 @@ How a phone gets there and stays signed in is in [slurp on your phone](phone.md)
 - **A view** has the whole width, with its buttons over what is known of it. A text (a log, a file) and a directory's
   list fill the screen, and only they scroll; on a phone held sideways the page goes on where they end. The guides and
   the rule catalogue show their contents, or what you tapped there; a Markdown file its text, or its contents; an HDF5
-  file its tree with the chosen group under it, or the item that you tapped. **← Contents** goes back. A script's long
-  lines wrap; **Check**, **Edit**, **Test** and **Submit…** stay in its bar, the rest is in its **⋮**. A transfer's
+  file its tree with the chosen group under it, or the item that you tapped. **← Contents** goes back. The long lines of a
+  log or a file are swiped to the side; where a swipe up or down then ends at lines that are all too short to be seen there,
+  they are back where they start. A script's long lines wrap; **Check**, **Edit**, **Test** and **Submit…** stay in its bar, the rest is in its **⋮**. A transfer's
   picture goes from top to bottom, and why **Run now** or the wizard's next step has to wait is said in a line.
 - **Pull a view down to reload it**, as in any app there: from its top, until the arrow under the header is blue, then
   let go. The arrow turns until the view is loaded. This takes the place of its button, which is not shown on a phone:
