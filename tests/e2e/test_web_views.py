@@ -936,6 +936,34 @@ def test_next_as_the_text_bounces_at_its_top(views, check):
   check("the one in line 60", found[:2] == [59, True], found)
 
 
+def test_a_swipe_that_pulls_the_text_past_its_edge(views, check):
+  """In Safari a finger that goes down and a bit to the side pulls the text past its right edge, and it comes back by itself once the finger is
+  lifted (no browser of the tests does so: it is made so here). Nobody has gone to the side on purpose: Bottom and Top show how the lines begin,
+  also after the next swipe, which goes a bit to the other side"""
+  page = views.page(phone=True)
+  name = f"edge_{views.name}.log"
+  lines = [f"2030-01-01 12:{k // 60:02d}:{k % 60:02d} step {k} loss=0.{k * 37 % 1000:03d} lr=0.0003 and the rest of it" for k in range(1, 801)]
+  views.write(name, "\n".join(lines) + "\n")
+  views.open(f"file {name}")
+  text = page.locator(".slurp-pager:visible").element_handle()
+  page.wait_for_function(LINE_IN_SIGHT, arg=lines[0], timeout=8000)
+  press = lambda name: (page.get_by_role("button", name=name, exact=True).filter(visible=True).click(), page.wait_for_timeout(400))
+  edge = text.evaluate("""(e) => { const left = Object.getOwnPropertyDescriptor(Element.prototype, "scrollLeft"); let past = 0;
+    Object.defineProperty(e, "scrollLeft", {configurable: true, get() { return left.get.call(this) + past; }, set(x) { left.set.call(this, x); }});
+    window.pulled = async (down, ...px) => { for (past of px) { e.scrollBy(0, down); e.dispatchEvent(new Event("scroll")); await new Promise((done) => setTimeout(done, 30)); } };
+    return e.scrollWidth - e.clientWidth; }""")
+  for what, on in (("", []), ("then a swipe that goes back a bit, ", [[-3, 40, 8]])):
+    press("Top")
+    text.evaluate(STEPS, [[8, 40, edge // 8 + 1]])
+    page.evaluate("async () => { await pulled(40, 9, 18, 26, 32, 36); await pulled(0, 30, 24, 18, 12, 7, 6.2, 5.4, 4.6, 3.8, 3, 2.2, 1.4, .6, 0); }") # (slower and slower)
+    page.wait_for_timeout(400)
+    text.evaluate(STEPS, on)
+    page.wait_for_timeout(400)
+    left = text.evaluate("e => e.scrollLeft")
+    ends = [(press(name), text.evaluate(SEEN))[1] for name in ("Bottom", "Top")]
+    check(f"to the edge and past it, {what}Bottom, Top: the lines from their start", 40 < edge < 300 and abs(left - edge + 24 * len(on)) < 1 and [end[2] for end in ends] == [0, 0], (edge, left, ends))
+
+
 @both_sizes
 def test_the_same_error_far_right_in_many_lines(views, check, phone):
   """Next brings one far right; one scrolls on a bit, not quite straight, or moves the text to read the rest of the line, and what the next Next

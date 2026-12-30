@@ -407,11 +407,12 @@ export default {
       const box = this.$refs.box, was = this.way;
       const way = (this.way = { ...was, x: box.scrollLeft, y: box.scrollTop, wide: box.clientWidth, high: box.clientHeight });
       if (way.wide !== was.wide || way.high !== was.high) return false;
-      way.aside += way.x - was.x;
+      const inside = (x) => Math.max(0, Math.min(x, box.scrollWidth - box.clientWidth)); // (Safari's text goes beyond its edge as a finger pulls it, and back by itself)
+      way.aside += inside(way.x) - inside(was.x);
       way.along += way.y - was.y;
       const down = Math.abs(way.along) - Math.abs(way.aside);
       if (Math.abs(way.along) + Math.abs(way.aside) >= least && way.high > 0) { // (hidden: nobody knows where it is)
-        if (down > 0 && way.x - way.aside < SLIP) [this.across, this.place] = [way.x, "start"];
+        if (down > 0 && inside(way.x) - way.aside < SLIP) [this.across, this.place] = [inside(way.x), "start"];
         else if (down > 0) this.across += way.aside;
         else { // (one's own only as long as it is far from the last one: one reads on in a match's line, and comes back)
           if (this.place !== "own") this.back = this.place;
