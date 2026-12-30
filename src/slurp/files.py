@@ -259,8 +259,9 @@ def offset_of_line(path, line):
 def grep_offset(path, term, offset, forward):
   """The byte offset of the line start of the next match of term (case-insensitive) after offset (forward), or of the
   last one before it; None: none (worker; raises OSError: it could not be searched)"""
-  script = ('tail -c +"$(($2 + 1))" -- "$1" | grep -b -m1 -i -F -e "$3"' if forward else
-            'head -c "$2" -- "$1" | grep -b -i -F -e "$3" | tail -n 1')
+  # (-a: one byte that is not UTF-8 in the line, or a zero byte before it, and grep names no place: "binary file matches")
+  script = ('tail -c +"$(($2 + 1))" -- "$1" | grep -a -b -m1 -i -F -e "$3"' if forward else
+            'head -c "$2" -- "$1" | grep -a -b -i -F -e "$3" | tail -n 1')
   res = run_cmd(["sh", "-c", script, "sh", path, str(offset), term], timeout=600)
   if res.returncode not in (0, 1): # (1: grep has found none; 255: no answer, or not in time)
     raise OSError((res.stderr or "").strip().rpartition(" ... failed: ")[2] or "no answer") # (without the command)

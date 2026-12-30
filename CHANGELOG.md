@@ -203,7 +203,8 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
   end until the next line came).
 - A file that could not be read, as the cluster did not answer, is read again by **Top** and **Bottom** too (`g` and `G` in
   slurp's terminal; they did nothing, only **Reload** did). A search in the rest of a big file that gets no answer says that
-  it failed (it said that the word was not found).
+  it failed (it said that the word was not found). And it finds a word also in a line with a character that is not UTF-8 (a °
+  that an older program writes), and in a file with zero bytes before it: *not found* it said of these too.
 - A form feed in a file (`^L`, with which a Fortran program begins a page) ends no line in slurp's terminal: the lines after
   it have their right numbers (one too high for each of them), and none is there twice, or missing, once you have gone down
   and up again in a big file.

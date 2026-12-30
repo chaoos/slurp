@@ -34,6 +34,24 @@ def test_part_at(check, tmp_path, monkeypatch):
     check("a file that is not there: OSError", True)
 
 
+def test_a_search_in_a_file_that_is_not_all_text(check, tmp_path, monkeypatch):
+  """A line with a byte that is not UTF-8 (a ° of a program that writes Latin-1), and what is behind zero bytes (a log emptied while its job
+  writes on), are found as they are in the text shown; grep took such a file for a binary one, and slurp said that the word was not found"""
+  monkeypatch.setenv("LC_ALL", "C.UTF-8")
+  lines = [f"line {i:06d}\n".encode() for i in range(1, 1001)] # (12 bytes each)
+  lines[499] = b"at 21 \xb0C needle\n"
+  path = tmp_path / "latin.out"
+  path.write_bytes(b"".join(lines))
+  check("a byte of Latin-1 in the line: found, forward and back", [files.grep_offset(str(path), "Needle", 24, True),
+        files.grep_offset(str(path), "Needle", 9000, False)] == [499 * 12, 499 * 12])
+  lines[499], lines[299], lines[4] = b"a needle\n", b"\0" * 60 + b"\n", b"a needle\n"
+  path.write_bytes(b"".join(lines))
+  at = b"".join(lines[:499])
+  check("zero bytes before it: found too, and so the last one before a place", [files.grep_offset(str(path), "needle", 100, True),
+        files.grep_offset(str(path), "needle", len(at) + 200, False)] == [len(at)] * 2)
+  check("a word that is not there: none", files.grep_offset(str(path), "nowhere", 0, True) is None and files.grep_offset(str(path), "nowhere", 9000, False) is None)
+
+
 def test_a_file_read_bit_by_bit(check):
   """What is read next of a followed file goes on with its last line, or writes it anew (a progress bar)"""
   decoder = files.Decoder()
