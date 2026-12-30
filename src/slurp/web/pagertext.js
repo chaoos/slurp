@@ -56,15 +56,15 @@ export default {
     load(text, first, gen, where) {
       const box = this.$refs.box, left = box.scrollLeft, there = this.there(), across = this.across, elsewhere = where && where !== "keep";
       const keep = !elsewhere || (!where.len && (!there || this.own));
-      if (!elsewhere) this.top = this.from(this.high); // (where a match was held in sight: none is marked any more)
       this.lines = text.split("\n");
       this.first = first;
       this.base = first ?? 0;
       this.gen = gen;
-      this.mark = where && typeof where === "object" ? where : null;
+      // (the line one was brought to stays in sight, also when a phone is turned later; not marked: it may be another one now)
+      this.mark = where && typeof where === "object" ? where : !elsewhere && this.led && this.mark ? { row: this.mark.row, len: 0, unseen: true } : null;
       this.old = null;
       this.widest = this.wide = 0;
-      this.end = null; // (kept where it was: as it comes out, settle)
+      this.end = this.mark ? false : null; // (null: kept where it was, as it comes out, settle)
       this.measure(this.lines);
       this.show(where || "keep");
       if (keep) {
@@ -292,7 +292,7 @@ export default {
       const made = [];
       for (let r = from; r < to; r++) {
         let text = this.text(r);
-        const m = this.mark && this.mark.row === r ? this.mark : null;
+        const m = this.mark && this.mark.row === r && !this.mark.unseen ? this.mark : null;
         const ink = Math.max(text.trimEnd().length, m && this.reaches(text) ? m.col + m.len : 0), blanks = text.slice(ink);
         text = text.slice(0, ink); // (some programs fill each line with blanks: beyond its letters nothing is to be seen, blank)
         if (m && m.len > 0) {
