@@ -755,6 +755,41 @@ def test_a_long_swipe_from_a_match_far_right(views, check):
   check("another subtab while it glides, and back: the lines are in sight", got[0] > 10 and got[1] == got[0], got)
 
 
+def test_swipes_past_long_lines(views, check):
+  """The same where such a line is always in sight, as a warning that comes each 20 lines: some swipes further, once there is none, nothing but the
+  numbers of the lines was, for good, though each swipe was only a bit aside. But a column of a table that one has gone to on purpose, before
+  the text had come to rest, is still there after Bottom"""
+  page = views.page(phone=True)
+  if page.context.browser.browser_type.name != "webkit":
+    pytest.skip("only in Safari the text goes back to the lines' start once it rests")
+  name, long = f"past_{views.name}.log", "argument=value " * 9 + "needle " + "and the rest of it " * 3
+  row = lambda k: " ".join(f"m{c:02d}={(k * c) % 997:03d}" for c in range(1, 40)) if k > 300 else long if k in range(60, 141, 20) else ""
+  views.write(name, "".join(f"line {k} {row(k)}\n" for k in range(1, 601)))
+  views.open(f"file {name}")
+  text = page.locator(".slurp-pager:visible").element_handle()
+  page.wait_for_function(LINE_IN_SIGHT, arg="line 1", timeout=8000)
+  press = lambda name: (page.get_by_role("button", name=name, exact=True).filter(visible=True).click(), page.wait_for_timeout(400))
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
+  # ([x, y, how many]: each step once the pager has been told of the last one, WebKit without a screen tells it late)
+  move = """(e, steps) => new Promise((done) => { const on = () => { const s = steps[0]; if (!s) { done(e.scrollLeft); return; }
+    if (!--s[2]) steps.shift(); e.addEventListener("scroll", () => requestAnimationFrame(on), {once: true}); e.scrollBy(s[0], s[1]); }; on(); })"""
+  press("Next")
+  far, seen = text.evaluate("e => e.scrollLeft"), []
+  for _ in range(6):
+    text.evaluate(move, [[-6, 40, 12]])
+    page.wait_for_timeout(700)
+    seen.append(text.evaluate(SEEN))
+  check("3 px aside for 20 px down, six swipes: the lines are in sight", far > 500 and all(s[1] for s in seen) and seen[-1][1:] == [seen[-1][0], 0], (far, seen))
+  press("Top")
+  press("Next")
+  column = text.evaluate(move, [[0, 180, 28], [-50, 0, 12]])
+  text.evaluate("e => e.dispatchEvent(new Event('scroll'))") # (one that goes nowhere, as of a line that comes at the end of a followed log)
+  page.wait_for_timeout(700)
+  press("Bottom")
+  got = text.evaluate(SEEN)
+  check("a column gone to in the table: it is there at the end", column > 200 and abs(got[2] - column) < 2 and got[1] >= got[0] - 1, (far, column, got))
+
+
 def test_next_while_the_text_glides(views, check):
   """Next, pressed in the middle of a long swipe, finds the word below what is in sight there. It was looked for from where the swipe began"""
   page = views.page()

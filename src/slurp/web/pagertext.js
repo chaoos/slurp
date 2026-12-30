@@ -39,6 +39,7 @@ export default {
     this.still = 0; // the scroll as it was set: another one is the user's
     this.across = 0; // (…sideways, for a match…
     this.own = false; // …that was in sight where one had scrolled to: one's own place)
+    this.x = 0; // (where it was sideways one frame ago: scrolled)
     this.old = null; // (the match's line, a progress bar, as it was before it began to be written anew: hold)
     this.widest = 0; // (the letters of the longest line…
     this.wide = 0; // …and the px of the widest one drawn: a letter may be wider than a column)
@@ -264,13 +265,14 @@ export default {
       this.there(); // (where the browser has moved it to)
       if (elsewhere ? this.near() || this.blank() : this.near() && this.blank()) box.scrollLeft = this.across = 0;
     },
-    blank() {
-      // (whether nothing but the numbers of the lines is in sight; a line at the box's edge counts from its half on. Not of a box that is hidden)
+    blank(few = 0) {
+      // (whether nothing but the numbers of the lines is in sight, or of all but a few; a line at the box's edge counts from its half on. Not of a
+      // box that is hidden)
       const box = this.$refs.box, b = box.getBoundingClientRect(), top = b.top + box.clientTop;
-      return box.clientHeight > 0 && ![...this.$refs.rows.children].some((e) => {
+      return box.clientHeight > 0 && [...this.$refs.rows.children].filter((e) => {
         const r = e.getBoundingClientRect(), middle = (r.top + r.bottom) / 2 - top, left = e.querySelector(".n")?.getBoundingClientRect().right ?? b.left;
         return middle > 0 && middle < box.clientHeight && e.querySelector(".t").getBoundingClientRect().right > left;
-      });
+      }).length <= few;
     },
     look() {
       // where one has scrolled to. Not how the browser rounds, nor its own move: up to the end, when where one was is not there
@@ -369,15 +371,18 @@ export default {
       this.drawing = true;
       requestAnimationFrame(() => {
         this.drawing = false;
+        const box = this.$refs.box, aside = Math.abs(box.scrollLeft - this.x) >= Math.abs(box.scrollTop - this.still);
+        this.x = box.scrollLeft;
         this.look();
-        if (this.$refs.box.clientHeight === this.high) this.draw();
+        if (box.clientHeight === this.high) this.draw();
         else this.settle();
         clearTimeout(this.rest);
         if (SAFARI) { // (once it rests: a key's way, or a swipe's, would end with it there)
-          // (a swipe that is not quite straight is far to the side by then. Once it has passed lines that end before the match, where it goes is no
-          // place one has chosen, also where another line is as long. Of a box that is hidden by now nobody knows where)
-          this.passed ||= this.across > 0 && this.near() && this.blank();
-          if (this.passed && this.$refs.box.clientHeight > 0) this.across = this.$refs.box.scrollLeft;
+          // (a swipe that is not quite straight is far to the side by then. Once it passes rows of which all but a few end before the match, where it
+          // goes is no place one has chosen, also where another line is as long; but where one moves more to the side than down is, unless nothing
+          // is there. Of a box that is hidden by now nobody knows where)
+          this.passed ||= this.across > 0 && this.near() && this.blank(this.high / this.lineHeight / 4);
+          if (this.passed && box.clientHeight > 0 && (!aside || this.blank())) this.across = box.scrollLeft;
           this.rest = setTimeout(() => { this.rest = this.passed = null; this.straight(); }, 150);
         } else this.straight();
       });
