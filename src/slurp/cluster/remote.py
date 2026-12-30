@@ -2,10 +2,12 @@
 
 import collections
 import contextlib
+import errno
 import functools
 import os
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -274,6 +276,9 @@ PING_DEAD = 60     # seconds without an answer to the heartbeat, nor any other: 
 
 NO_ROOM = "no room left in /tmp (or TMPDIR) on the login node"
 NO_PROCESS = "the login node could start no more processes"
+NOT_THERE = { # why a path cannot be looked at: nothing is there. (One may not enter its folder, or its disk gives no answer: it may well be there)
+  errno.ENOENT: "No such file or directory", errno.ENOTDIR: "Not a directory", errno.ELOOP: "Too many levels of symbolic links",
+  errno.ENAMETOOLONG: "File name too long"}
 
 # In the session's shell: one result at a time to slurp. $1: the command, $2: its exit code, $3: said if there was no room for what
 # it printed: many a program (squeue) ends as if it were all there. From where the command wrote it: a copy was cut short where that
@@ -708,17 +713,20 @@ class RemoteSSH:
     return ["ssh", "-S", self.control_path, "-T", "-s", self.destination, name]
 
   def path_info(self, path):
-    source = ("p=$1; [ -e \"$p\" ] || { [ -L \"$p\" ] && ! readlink -f -- \"$p\" >/dev/null 2>&1; } || exit 0; " # (nor is what a link leads
-              # to, in a folder that is there: it is made when that is written to)
+    not_there = "|".join(f"*'{words}'" for words in NOT_THERE.values())
+    source = ("p=$1; [ -e \"$p\" ] || if [ -L \"$p\" ]; then ! readlink -f -- \"$p\" >/dev/null 2>&1; " # (what a link leads to, in a folder that
+              # is there, is not there either: it is made when that is written to)
+              f"else case $(LC_ALL=C stat -- \"$p\" 2>&1) in {not_there}) false;; esac; fi || exit 0; "
               "f=0; d=0; [ ! -f \"$p\" ] || f=1; [ ! -d \"$p\" ] || d=1; "
-              "stat -L -c \"$f $d %s %Y\" -- \"$p\"; readlink -f -- \"$p\"")
+              "LC_ALL=C stat -L -c \"$f $d %s %Y\" -- \"$p\"; readlink -f -- \"$p\"")
     result = self.run(["sh", "-c", source, "sh", path], quiet=True)
     lines = (result.stdout or "").splitlines()
     if not result.returncode and not lines:
       return {"exists": False} # (for certain; the others: it could not be asked)
     if result.returncode or len(lines) < 2:
-      # (1: a link that leads to where nothing can be made either, as its folder is gone. why: without the command, where there was no answer)
-      return {"nowhere": result.returncode == 1, "why": (result.stderr or "").strip().rpartition(" ... failed: ")[2]}
+      why = (result.stderr or "").strip().rpartition(" ... failed: ")[2] # (without the command, where there was no answer)
+      # (nowhere: a link that leads to where nothing can be made either, as its folder is gone)
+      return {"nowhere": any(line.startswith("stat: ") and line.endswith(tuple(NOT_THERE.values())) for line in why.splitlines()), "why": why}
     try:
       isfile, isdir, size, mtime = lines[0].split()
       return {"exists": True, "isfile": isfile == "1", "isdir": isdir == "1",
@@ -939,10 +947,18 @@ def fs_exists(path): return conn().exists(path) if conn() else os.path.exists(pa
 def fs_isfile(path): return conn().isfile(path) if conn() else os.path.isfile(path)
 def fs_isdir(path): return conn().isdir(path) if conn() else os.path.isdir(path)
 def local_kind(path):
-  """"dir", "file", or "": nothing is there (yet), or something else"""
-  return "dir" if os.path.isdir(path) else "file" if os.path.isfile(path) else ""
+  """"dir", "file", or "": nothing is there (yet), or something else; OSError: it cannot be looked at (for fs_isdir and fs_isfile that is False)"""
+  try:
+    mode = os.stat(path).st_mode
+  except ValueError: # (a zero byte in it)
+    return ""
+  except OSError as e:
+    if e.errno in NOT_THERE:
+      return ""
+    raise
+  return "dir" if stat.S_ISDIR(mode) else "file" if stat.S_ISREG(mode) else ""
 def fs_kind(path):
-  """The same of a path of the tab: one question to a cluster; OSError: it gave no answer (for fs_isdir and fs_isfile that is False)"""
+  """The same of a path of the tab: one question to a cluster, which may give no answer (OSError)"""
   return conn().kind(path) if conn() else local_kind(path)
 def fs_getsize(path): return conn().getsize(path) if conn() else os.path.getsize(path)
 def fs_stat(path): return conn().stat(path) if conn() else os.stat(path)

@@ -1,5 +1,6 @@
 """Which view a path opens in (slurp/files.py, both frontends): a directory, Markdown, an ELF core dump, a job script,
 text; a binary file and one that is not there are said so"""
+import os
 import subprocess
 
 import pytest
@@ -22,14 +23,20 @@ def test_path_kind(check, tmp_path):
                                       "core.123": "core", "gone": "missing", ".": "dir"}, kinds)
 
 
+class Daint(remote.RemoteSSH):
+  """A cluster whose commands run here"""
+  destination = "daint"
+
+  def __init__(self, path=""):
+    self.path = path # (where its commands are looked for first)
+
+  def run(self, command, *args, text=True, **how):
+    return subprocess.run(command, capture_output=True, text=text, env=dict(os.environ, PATH=self.path + os.environ["PATH"], LC_ALL="de_CH.UTF-8"))
+
+
 def test_a_link_that_leads_nowhere(check, tmp_path):
   """…to a folder that is not there any more (a scratch that was cleaned up), or round to itself: the cluster has answered, nothing is there
   (yet). It is the same on this computer"""
-  class Daint(remote.RemoteSSH):
-    destination = "daint"
-    def __init__(self): pass
-    def run(self, command, *args, text=True, **how):
-      return subprocess.run(command, capture_output=True, text=text)
   (tmp_path / "out.log").write_text("step 1\n")
   for name, to in (("scratch", tmp_path / "gone" / "user"), ("latest.log", tmp_path / "gone" / "user" / "out.log"), ("round", "round"),
                    ("next.log", tmp_path / "next.out"), ("here", tmp_path), ("log", tmp_path / "out.log")):
@@ -46,6 +53,48 @@ def test_a_link_that_leads_nowhere(check, tmp_path):
   except OSError as e:
     said = e
   check("(a script behind such a link cannot be saved: that is not \"not there yet\")", isinstance(said, OSError) and not isinstance(said, FileNotFoundError), said)
+
+
+def why_not(connection, paths):
+  """What is said of each path, opened and as a transfer's, where it cannot be looked at"""
+  said = []
+  for path in paths:
+    for look in (files.path_kind, lambda path: transferview.path_place(path, lambda path: True)):
+      try:
+        said.append(remote.run_with(connection, lambda: look(str(path))))
+      except OSError as e:
+        said.append(str(e))
+  return said
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root enters every folder")
+def test_a_folder_one_may_not_enter(check, tmp_path):
+  """What is in it (a colleague's) may well be there: nobody is told that it does not exist (yet), or shown the folder above it. The folder
+  itself is there"""
+  folder = tmp_path / "colleague"
+  folder.mkdir()
+  (folder / "out.log").write_text("step 1\n")
+  (tmp_path / "latest.log").symlink_to(folder / "out.log")
+  (tmp_path / "their").symlink_to(folder)
+  folder.chmod(0)
+  try:
+    paths = [folder / "out.log", folder / "gone.log", tmp_path / "latest.log", tmp_path / "their" / "out.log"]
+    there, here = why_not(Daint(), paths), why_not(None, paths)
+    kinds = [remote.run_with(connection, lambda: files.path_kind(str(folder))) for connection in (Daint(), None)]
+  finally:
+    folder.chmod(0o700)
+  check("on a cluster: why", all(isinstance(s, str) and s.startswith("cannot look at ") and s.endswith("Permission denied") for s in there), there)
+  check("on this computer: why", all(isinstance(s, str) and "Permission denied" in s for s in here), here)
+  check("the folder is one", kinds == ["dir", "dir"], kinds)
+
+
+def test_a_disk_that_gives_no_answer(check, tmp_path):
+  """(a scratch that is down: what is asked of it fails) What is on it is not said to be gone"""
+  (tmp_path / "bin").mkdir()
+  (tmp_path / "bin" / "stat").write_text("#!/bin/sh\nfor path; do :; done\necho \"stat: cannot statx '$path': Stale file handle\" >&2; exit 1\n")
+  (tmp_path / "bin" / "stat").chmod(0o755)
+  (tmp_path / "scratch").symlink_to(tmp_path / "gone" / "user")
+  said = why_not(Daint(f"{tmp_path / 'bin'}:"), [tmp_path / "scratch", tmp_path / "scratch" / "run7" / "out.log", tmp_path / "gone" / "out.log"])
+  check("why", all(isinstance(s, str) and s.startswith("cannot look at ") and s.endswith("Stale file handle") for s in said), said)
 
 
 @pytest.mark.parametrize("what", ["a file that is opened", "a path of a transfer"])

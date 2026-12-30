@@ -204,12 +204,13 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
   (lines from far below stood there, without a key pressed). **Follow** goes to its end also when more than 1 MB was written
   since it was opened (in the web UI it stood still where the first MB of that ended, in slurp's terminal some way before the
   end until the next line came).
-- A file that could not be read, as the cluster did not answer, is read again by **Top** and **Bottom** too (`g` and `G` in
-  slurp's terminal; they did nothing, only **Reload** did). One that is opened just then, or a directory, is said to have no
-  answer (it was said not to exist). A search in the rest of a big file that gets no answer, or whose file is gone, says that it failed (it
-  said that the word was not found). And it finds a word also in a line with a character that is not UTF-8 (a ° that an older
-  program writes), in a file with zero bytes before it, and where a colour begins or ends within it (a compiler's
-  `error: …`): *not found* it said of these too.
+- A file that could not be read, as the cluster did not answer, is read again by **Top** and **Bottom** too (`g` and `G`
+  in slurp's terminal; they did nothing, only **Reload** did). One that is opened just then, or a directory, is said to
+  have no answer, and one in a folder that you may not enter, or on a disk that is down, why it cannot be looked at (all
+  of these were said not to exist). A search in the rest of a big file that gets no answer, or whose file is gone, says
+  that it failed (it said that the word was not found). And it finds a word also in a line with a character that is not
+  UTF-8 (a ° that an older program writes), in a file with zero bytes before it, and where a colour begins or ends
+  within it (a compiler's `error: …`): *not found* it said of these too.
 - A file whose lines are 100 kB and longer (a matrix, JSON lines) stands still once more than 4 MB of it were shown: its parts
   were read again and again, about a megabyte each time, for as long as it was open, and the lines in sight changed by
   themselves.
