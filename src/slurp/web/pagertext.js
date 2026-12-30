@@ -39,7 +39,8 @@ export default {
     this.high = 0; // the box's height that top and end are of
     this.still = 0; // the scroll as it was set: another one is the user's
     this.across = 0; // (…sideways: the place…
-    this.place = "start"; // …of the lines' start, of a "match", or one's "own": where one had scrolled to, and a match was in sight)
+    this.place = "start"; // …of the lines' start, of a "match", or one's "own": one has gone there to the side, far from the other two…
+    this.back = "start"; // …from this one: there it is that place again)
     this.way = { x: 0, y: 0, aside: 0, along: 0, down: 0 }; // (where the text is, and how one has moved it to the side and up or down: went)
     this.old = null; // (the match's line, a progress bar, as it was before it began to be written anew: hold)
     this.widest = 0; // (the letters of the longest line…
@@ -250,8 +251,9 @@ export default {
       } else {
         this.straight(); // (a progress bar that is gone, or was not written to there for a while)
       }
-      this.across = box.scrollLeft;
-      this.place = own && this.across === left ? "own" : this.across < SLIP ? "start" : "match";
+      this.across = this.way.x = box.scrollLeft;
+      this.way.aside = this.way.along = 0; // (what one had moved it by is in there: Next, while the text still glides)
+      this.back = this.place = own && this.across === left ? "own" : this.across < SLIP ? "start" : "match";
     },
     there() {
       // whether it is sideways where a match was shown, not where one has scrolled to since. (That is less far right once the lines
@@ -261,11 +263,11 @@ export default {
       if (this.across > max) this.across = x; // (not one pixel after the other as a slow finger goes)
       return true;
     },
-    near() {
+    near(place = this.place, across = Math.min(this.across, this.$refs.box.scrollWidth - this.$refs.box.clientWidth)) {
       // whether it is about there: what scrolls down seldom goes quite straight (two fingers on a touchpad), and one moves the text a bit to
       // read the rest of a match's long line
-      const box = this.$refs.box, x = box.scrollLeft, off = Math.abs(x - Math.min(this.across, box.scrollWidth - box.clientWidth));
-      return x < SLIP || off < { start: SLIP, match: box.clientWidth / 2, own: 0 }[this.place];
+      const box = this.$refs.box, x = box.scrollLeft;
+      return x < SLIP || Math.abs(x - across) < { start: SLIP, match: box.clientWidth / 2, own: 0 }[place];
     },
     straight(elsewhere) {
       // (back to where the lines start, once one leaves a match that was far right: they may all end before it, and nothing but
@@ -411,7 +413,11 @@ export default {
       if (Math.abs(way.along) + Math.abs(way.aside) >= least && way.high > 0) { // (hidden: nobody knows where it is)
         if (down > 0 && way.x - way.aside < SLIP) [this.across, this.place] = [way.x, "start"];
         else if (down > 0) this.across += way.aside;
-        way.down += down;
+        else { // (one's own only as long as it is far from the last one: one reads on in a match's line, and comes back)
+          if (this.place !== "own") this.back = this.place;
+          this.place = this.near(this.back, this.across) ? this.back : "own";
+        }
+        way.down = Math.max(way.down, -96) + down; // (a flick to the side that the next swipe has stopped counts little)
         way.aside = way.along = 0;
       }
       return Math.abs(way.x - was.x) + Math.abs(way.y - was.y) >= 1; // (less: as the browser rounds)

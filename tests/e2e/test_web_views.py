@@ -770,12 +770,13 @@ def test_where_a_swipe_comes_to_rest(views, check):
   along is no place one has chosen, so Bottom shows how the lines begin. But a column of a table that one has gone to on purpose stays"""
   page = views.page(phone=True)
   name, long = f"rest_{views.name}.log", "argument=value " * 9 + "needle " + "and the rest of it " * 3
-  views.write(name, "".join(f"line {k} {WIDE(k) if k in range(250, 291) or k > 360 else long if k in range(60, 141, 20) else ''}\n" for k in range(1, 661)))
+  views.write(name, "".join(f"line {k} {WIDE(k) if k in range(250, 291) or k > 360 else long if k in range(60, 141, 20) else ''}{' total' * (k == 400)}\n" for k in range(1, 661)))
   views.open(f"file {name}")
   text = page.locator(".slurp-pager:visible").element_handle()
   page.wait_for_function(LINE_IN_SIGHT, arg="line 1", timeout=8000)
   press = lambda name: (page.get_by_role("button", name=name, exact=True).filter(visible=True).click(), page.wait_for_timeout(400))
-  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
+  word, line = page.get_by_placeholder("search", exact=True).filter(visible=True), page.get_by_placeholder("a line (12000)", exact=False).filter(visible=True)
+  word.fill("needle")
   def found():
     press("Top")
     press("Next")
@@ -795,6 +796,11 @@ def test_where_a_swipe_comes_to_rest(views, check):
   press("Bottom")
   end, got = text.evaluate(SEEN), swiped([0, -180, 32])
   check("…Bottom, then up: there as long as something is in sight there", far > back > 100 and end[1] >= end[0] - 1 and end[2] == back and whole(got), (far, back, end, got))
+  for back in (250, 210):
+    far, on, got = found(), swiped([25, 0, 10])[2], swiped([-back // 10, 0, 10])[2]
+    press("Bottom")
+    end = text.evaluate(SEEN)
+    check(f"250 px on in that line, to read the rest of it, and {back} back: at the end the lines from their start", (on, got, end[2]) == (far + 250, far + 250 - back, 0) and end[1] >= end[0] - 1, (far, on, got, end))
   far = found()
   column = text.evaluate(STEPS, [[0, 180, 33], *[step for _ in range(4) for step in ([50, 0, 3], [1, 2, 1])]])
   text.evaluate("e => e.dispatchEvent(new Event('scroll'))") # (one that goes nowhere, as of a line that comes at the end of a followed log)
@@ -803,13 +809,23 @@ def test_where_a_swipe_comes_to_rest(views, check):
   got = text.evaluate(SEEN)
   check("a column gone to in the table before the text had come to rest: it is there at the end", column > 500 and abs(got[2] - column) < 2 and got[1] >= got[0] - 1, (far, column, got))
   press("Top")
-  page.get_by_placeholder("a line (12000)", exact=False).filter(visible=True).fill("500")
+  line.fill("160")
+  press("Go to")
+  got = swiped([40, 0, 15], [0, 80, 6])
+  check("a flick to the side, and down before the text has come to rest: the lines are in sight", whole(got), got)
+  line.fill("500")
   for what, pan, want in (("60 px aside by a swipe: at the end the lines from their start", [], 0), ("120 px aside on purpose, then 60 by a swipe: there at the end", [[20, 0, 6]], 180)):
     press("Go to")
     panned, rests = swiped(*pan)[2], swiped([6, 40, 10])
     press("Bottom")
     got = text.evaluate(SEEN)
     check(f"nothing looked for, {what}", panned == len(pan) * 120 and rests[2] == panned + 60 and rests[1] >= rests[0] - 1 and got[2] == want, (panned, rests, got))
+  word.fill("total")
+  far, back, rests = found(), swiped([-26, 0, 10])[2], [swiped([5, 40, 12])[2] for _ in range(3)]
+  press("Bottom")
+  got = text.evaluate(SEEN)
+  check("a column 260 px before a match at the end of the longest line, three swipes that go towards it: it is there at the end", abs(far - back - 260) < 1 and rests[-1] > far - 100 and abs(got[2] - rests[-1]) < 1,
+        (far, back, rests, got))
 
 
 def test_a_column_in_a_followed_log(views, check):
@@ -871,6 +887,35 @@ def test_next_while_the_text_glides(views, check):
   page.wait_for_function("() => [...document.querySelectorAll('.slurp-pager mark')].some((e) => e.offsetParent)", timeout=8000)
   found = page.evaluate(MATCH)
   check("the one below what was in sight", row == 200 and found[0] >= 149, (row, found))
+
+
+def test_a_match_found_in_a_glide_stays_in_sight(views, check):
+  """Next, pressed while the text still glides, shows a match far right in a long line. It is in sight still once the phone is turned upright, also
+  after a swipe that was not quite straight, as none is: its last pixels to the side were counted after the match was shown, as if one had left it"""
+  page = views.page(phone=True)
+  page.set_viewport_size({"width": 844, "height": 390})
+  name = f"glide_aside_{views.name}.log"
+  line = " argument=value" * 12 + " needle" + " and the rest of it" * 6
+  views.write(name, "".join(f"line {k}{line if k % 100 == 0 else ''}\n" for k in range(1, 401)))
+  views.open(f"file {name}")
+  text = page.locator(".slurp-pager:visible").element_handle()
+  page.wait_for_function(LINE_IN_SIGHT, arg="line 1", timeout=8000)
+  button = lambda name: page.get_by_role("button", name=name, exact=True).filter(visible=True)
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
+  for step in ([2, 3], [2, 4], [3, 5]):
+    button("Top").click()
+    page.wait_for_timeout(300)
+    # (the text glides on until the match is there; it ends the glide)
+    text.evaluate("""(e, [next, x, y]) => new Promise((done) => { let n = 0; const on = () => { if (++n === 10) next.click(); if (e.querySelector("mark") || n > 600) { done(); return; }
+      e.addEventListener("scroll", () => requestAnimationFrame(on), {once: true}); e.scrollBy(x, y); }; on(); })""", [button("Next").element_handle(), *step])
+    page.wait_for_timeout(500)
+    sideways = page.evaluate(MATCH)
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.wait_for_timeout(500)
+    upright = page.evaluate(MATCH)
+    page.set_viewport_size({"width": 844, "height": 390})
+    page.wait_for_timeout(300)
+    check(f"after steps of {step} px: in sight, held sideways and upright", sideways[1] and upright[1] and upright[2] > sideways[2] > 300, (sideways, upright))
 
 
 def test_next_as_the_text_bounces_at_its_top(views, check):
