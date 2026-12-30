@@ -4,6 +4,7 @@ with the command to copy, Another port; the menu's entry; what the app does for 
 import asyncio
 import os
 import sys
+import time
 import types
 
 import pytest
@@ -127,9 +128,11 @@ def test_remove(check, monkeypatch):
     await until(lambda: len(core.calls) > asked + 2)
     check("looked at again, nothing new: not drawn anew under a click", list(screen.query("#ph-list Button")) == drawn)
     drawn[1].focus()
-    core.phone_store.phone(1)["seen"] -= 7200
-    ok = await until(lambda: "last seen 2 h ago" in text(screen, "#ph-list Static"))
-    check("…only what is said of them: that, their buttons stay, one with the keyboard", ok and list(screen.query("#ph-list Button")) == drawn
+    order = sorted((1, 2), key=lambda pid: -core.phone_store.phone(pid)["seen"])
+    for pid, ago in zip(order, (7200, 600)): # (the one that stands first is seen last now: the other one opens slurp)
+      core.phone_store.phone(pid)["seen"] = time.time() - ago
+    ok = await until(lambda: "10 min ago" in text(screen, "#ph-list Static"))
+    check("…only what is said of them, and who was seen last: that, their buttons stay in their places, one with the keyboard", ok and list(screen.query("#ph-list Button")) == drawn
           and app.focused is drawn[1], (text(screen, "#ph-list Static"), app.focused))
     row = next(b for b in screen.query("#ph-list Button").results(Button) if b.name == "1")
     row.press()

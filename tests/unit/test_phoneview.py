@@ -43,6 +43,9 @@ def test_the_list(check):
         == [("iPhone, Safari", "since 3 Jan 2027, last seen …, let in by web link ab12"), ("iPad, Safari (this one)", "since 3 Jan 2027, open now")],
         PV.rows(data, "phone-4"))
   check("open on another page", PV.rows(data)[1][1:] == ("iPad, Safari", "since 3 Jan 2027, open now"), PV.rows(data))
+  data["phones"] = [phone(5, "Mac, Safari", at=at), *reversed(data["phones"])]
+  check("one is opened, another one signs in: those that stand there keep their places, the new one is first",
+        [row[0] for row in PV.rows(data, drawn=PV.rows(told([phone(3, "iPhone, Safari"), phone(4, "iPad, Safari")])))] == [5, 3, 4] and [row[0] for row in PV.rows(data)] == [5, 4, 3], PV.rows(data))
   check("the page's own phone: open, whatever was counted yet", PV.phone_text(phone(4, "iPad, Safari", at=at, by="iPhone, Safari"), 0, True)
         == ("iPad, Safari (this one)", "since 3 Jan 2027, open now, let in by iPhone, Safari"))
   check("how long ago", [PV.ago(NOW - s, NOW) for s in (5, 600, 7200, 3 * 86400)] == ["just now", "10 min ago", "2 h ago", "3 days ago"])

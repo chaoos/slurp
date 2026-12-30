@@ -113,7 +113,7 @@ class PhonesDialog:
       self.client.run_javascript(FOCUS % self.number.id)
     self.show_command("" if here else PV.command(data["why"]))
     self.another.visible = not here and data["another"]
-    rows = PV.rows(data, self.by)
+    rows = PV.rows(data, self.by, self.rows)
     if rows == self.rows: # (a list drawn anew under a finger: the tap would hit what comes there)
       return
     same, self.rows = rows and [row[0] for row in rows] == [row[0] for row in self.rows or []], rows

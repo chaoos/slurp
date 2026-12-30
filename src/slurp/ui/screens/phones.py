@@ -127,7 +127,7 @@ class PhonesScreen(ModalScreen):
       self.look()
     if new and here or news and (data["waiting"] or (data.get("code") or {}).get("scanned")): # (typed there, whatever button was pressed last)
       self.query_one("#ph-number").focus(scroll_visible=False)
-    rows = PV.rows(data)
+    rows = PV.rows(data, drawn=self.rows)
     if rows != self.rows:
       people, says = self.query_one("#ph-list"), [Text.assemble((name, "bold"), f"  {what}") for _pid, name, what in rows]
       same, self.rows = rows and [row[0] for row in rows] == [row[0] for row in self.rows or []], rows

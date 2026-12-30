@@ -3,6 +3,7 @@
 signed in, Remove with its question (which stays while the list changes), also of the phone the page is on; why there is no
 address or no code, the command to copy, Another port; a page that is away asks nothing."""
 import asyncio
+import time
 
 import pytest
 
@@ -121,10 +122,12 @@ def test_remove(check, core, monkeypatch):
     drawn, asked = list(by_testid(d, "phones-list").default_slot.children), len(core.calls)
     await until(core, lambda: len(core.calls) > asked + 2, 2)
     check("looked at again, nothing new: not drawn anew under a finger", list(by_testid(d, "phones-list").default_slot.children) == drawn)
-    for pid in (1, 2): # (in the same order still)
-      core.phone_store.phone(pid)["seen"] -= 7200
+    order = sorted((1, 2), key=lambda pid: -core.phone_store.phone(pid)["seen"])
+    for pid, ago in zip(order, (7200, 600)): # (the one that stands first is seen last now: the other one opens slurp)
+      core.phone_store.phone(pid)["seen"] = time.time() - ago
     ok = await until(core, lambda: "last seen 2 h ago" in words(d, "phones-list"), 2)
-    check("…only what is said of one: that, its button stays", ok and list(by_testid(d, "phones-list").default_slot.children) == drawn, words(d, "phones-list"))
+    check("…only what is said of them, and who was seen last: that, their buttons stay, and in their places",
+          ok and list(by_testid(d, "phones-list").default_slot.children) == drawn, words(d, "phones-list"))
     remove = lambda row: button_in(by_testid(d, "phones-list").default_slot.children[row], "Remove")
     rows = [r for r in range(2) if "this one" in text_of(by_testid(d, "phones-list").default_slot.children[r])]
     click(remove(rows[0]))

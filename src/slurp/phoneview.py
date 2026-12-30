@@ -49,9 +49,13 @@ def phone_text(phone, open_pages=0, mine=False, now=None):
     f"since {at.day} {at:%b %Y}, " + ("open now" if open_pages or mine else f"last seen {ago(phone['seen'], now)}")
     + (f", let in by {phone['by']}" if phone.get("by") else ""))
 
-def rows(data, by=None):
-  """The list of the phones signed in: [(id, name, what is said of it)]; by: the web link of the page that shows it"""
-  return [(p["id"], *phone_text(p, data["open"].get(f"{PHONE}{p['id']}", 0), by == f"{PHONE}{p['id']}")) for p in data["phones"]]
+def rows(data, by=None, drawn=None):
+  """The list of the phones signed in: [(id, name, what is said of it)]; by: the web link of the page that shows it; drawn: the list
+  as it stands there: each stays in its place (they come the last seen first: one that opens slurp just now would change places with
+  another one under a click), a new one comes first"""
+  place = {row[0]: i for i, row in enumerate(drawn or [])}
+  return [(p["id"], *phone_text(p, data["open"].get(f"{PHONE}{p['id']}", 0), by == f"{PHONE}{p['id']}"))
+          for p in sorted(data["phones"], key=lambda p: place.get(p["id"], -1))]
 
 def command(why):
   """The command that a reason why there is no address names, to copy it ("": none). Not where Tailscale is yet to be installed"""
