@@ -746,16 +746,29 @@ def test_run_again_beside_a_match_far_right(views, check, phone):
 
 @both_sizes
 def test_a_place_sideways_chosen_by_hand(views, check, phone):
-  """One has scrolled a wide table to its later columns, and what Next finds is in sight there: they stay in sight, and are at the top, at the
-  end, at a line gone to and once the file is read again. They were taken for the match's place, and the start of the lines came"""
+  """One has scrolled a wide table to its later columns, however slowly, and what Next finds is in sight there: they stay in sight, and are at the
+  top, at the end, at a line gone to and once the file is read again. They were taken for the match's place, and the start of the lines came"""
   page = views.page(phone=phone)
   name = f"columns_{views.name}_{phone}.log"
-  line = lambda k: f"line {k:<54}{'needle' if k % 100 == 50 else 'column'} {'and more of it ' * 30}."
+  line = lambda k: f"line {k:<15}{'thread' if k % 100 == 50 else 'column':<39}{'needle' if k % 100 == 50 else 'column'} {'and more of it ' * 30}."
   views.write(name, "".join(line(k) + "\n" for k in range(1, 401)))
   views.open(f"file {name}")
   button = lambda name: page.get_by_role("button", name=name, exact=True).filter(visible=True)
-  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
+  search = page.get_by_placeholder("search", exact=True).filter(visible=True)
   text = page.locator(".slurp-pager:visible").element_handle()
+  if phone: # (a slow finger: slurp sees a move of one pixel each time)
+    search.fill("thread")
+    text.evaluate("""(e) => new Promise((done) => { let n = 0;
+      const on = () => { if (++n % 3 === 0) e.scrollLeft += 1; if (e.scrollLeft < 80) requestAnimationFrame(on); else done(); }; on(); })""")
+    page.wait_for_timeout(300)
+    button("Next").click()
+    page.wait_for_timeout(300)
+    found = page.evaluate(MATCH)
+    button("Bottom").click()
+    page.wait_for_timeout(500)
+    at = text.evaluate("e => e.scrollLeft")
+    check("a slow finger, then Next and Bottom: the same columns are in sight", found and found[1:] == [True, 80] and at == 80, (found, at))
+  search.fill("needle")
   def go_to():
     page.get_by_placeholder("a line (12000)", exact=False).filter(visible=True).fill("300")
     button("Go to").click()

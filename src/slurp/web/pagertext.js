@@ -243,9 +243,9 @@ export default {
     there() {
       // whether it is sideways where a match was shown, not where one has scrolled to since. (That is less far right once the lines
       // are shorter or the box is wider: the browser has moved it)
-      const box = this.$refs.box, x = box.scrollLeft;
-      if (box.clientWidth === 0 || Math.abs(x - Math.min(this.across, box.scrollWidth - box.clientWidth)) > 1) return false;
-      this.across = x;
+      const box = this.$refs.box, x = box.scrollLeft, max = box.scrollWidth - box.clientWidth;
+      if (box.clientWidth === 0 || Math.abs(x - Math.min(this.across, max)) > 1) return false;
+      if (this.across > max) this.across = x; // (not one pixel after the other as a slow finger goes)
       return true;
     },
     near() {
