@@ -265,9 +265,9 @@ export default {
       if (elsewhere ? this.near() || this.blank() : this.near() && this.blank()) box.scrollLeft = this.across = 0;
     },
     blank() {
-      // (whether nothing but the numbers of the lines is in sight; a line at the box's edge counts from its half on)
+      // (whether nothing but the numbers of the lines is in sight; a line at the box's edge counts from its half on. Not of a box that is hidden)
       const box = this.$refs.box, b = box.getBoundingClientRect(), top = b.top + box.clientTop;
-      return ![...this.$refs.rows.children].some((e) => {
+      return box.clientHeight > 0 && ![...this.$refs.rows.children].some((e) => {
         const r = e.getBoundingClientRect(), middle = (r.top + r.bottom) / 2 - top, left = e.querySelector(".n")?.getBoundingClientRect().right ?? b.left;
         return middle > 0 && middle < box.clientHeight && e.querySelector(".t").getBoundingClientRect().right > left;
       });
@@ -373,13 +373,9 @@ export default {
         else this.settle();
         clearTimeout(this.rest);
         if (SAFARI) { // (once it rests: a key's way, or a swipe's, would end with it there)
-          this.passed ||= this.near() && this.blank(); // (a swipe that is not quite straight is far to the side by then)
-          this.rest = setTimeout(() => {
-            const passed = this.passed && this.blank();
-            this.rest = this.passed = null;
-            if (passed) this.$refs.box.scrollLeft = this.across = 0;
-            else this.straight();
-          }, 150);
+          // (a swipe that is not quite straight is far to the side by then: where it goes is no place one has chosen)
+          if (this.across > 0 && this.near() && this.blank()) this.across = this.$refs.box.scrollLeft;
+          this.rest = setTimeout(() => { this.rest = null; this.straight(); }, 150);
         } else this.straight();
       });
     },

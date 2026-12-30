@@ -705,6 +705,48 @@ def test_from_a_match_far_right_to_elsewhere(views, check, phone):
   check("…nor from where one has scrolled sideways since", text.evaluate("e => e.scrollLeft") == 30, text.evaluate("e => e.scrollLeft"))
 
 
+def test_a_long_swipe_from_a_match_far_right(views, check):
+  """…that is not quite straight, and rests where another line is as long: the next swipe leaves that line, and the lines are in sight. So are
+  they when another subtab was opened while the text still glided. In Safari, where the text goes back to the lines' start only once it rests,
+  nothing but their numbers was, for good"""
+  page = views.page()
+  name = f"swipe_{views.name}.log"
+  long, down, frames = "argument=value " * 40 + "needle " + "and the rest of it " * 20, 40, 40
+  views.write(name, "".join(f"line {k} {long if k in (60, 60 + down * frames // 18) else ''}\n" for k in range(1, 401)))
+  views.open(f"file {name}")
+  text = page.locator(".slurp-pager:visible").element_handle()
+  page.wait_for_function(LINE_IN_SIGHT, arg="line 1", timeout=8000)
+  button = lambda name: page.get_by_role("button", name=name, exact=True).filter(visible=True)
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
+  jobs = page.locator(".slurp-subnav:visible .q-tab").filter(has_text="Jobs").first.element_handle()
+  swipe = """(e, [x, y, n, leaves]) => new Promise((done) => { let i = 0;
+    const on = () => { e.scrollBy(x, y); if (++i < n) requestAnimationFrame(on); else { leaves?.click(); done(); } }; on(); })"""
+  def seen():
+    page.wait_for_timeout(700)
+    return text.evaluate(SEEN)
+  safari = page.context.browser.browser_type.name == "webkit"
+  for x in (6, -6) if safari else (0,): # (elsewhere it goes back in the middle of the swipe, which goes on to the side then)
+    button("Top").click()
+    page.wait_for_timeout(300)
+    button("Next").click()
+    page.wait_for_timeout(300)
+    text.evaluate(swipe, [x, down, frames, None])
+    rests = seen()
+    text.evaluate(swipe, [0, down, 20, None])
+    got = seen()
+    check(f"{x} px aside at each step, and on: the lines are in sight", (rests[2] > 500 or not safari) and got[0] > 10 and got[1] == got[0], (rests, got))
+  button("Top").click()
+  page.wait_for_timeout(300)
+  button("Next").click()
+  page.wait_for_timeout(300)
+  text.evaluate(swipe, [0, down, 20, jobs])
+  page.wait_for_function("(e) => !e.offsetParent", arg=text, timeout=5000)
+  page.wait_for_timeout(500)
+  views.open(f"file {name}")
+  got = seen()
+  check("another subtab while it glides, and back: the lines are in sight", got[0] > 10 and got[1] == got[0], got)
+
+
 def test_next_while_the_text_glides(views, check):
   """Next, pressed in the middle of a long swipe, finds the word below what is in sight there. It was looked for from where the swipe began"""
   page = views.page()
