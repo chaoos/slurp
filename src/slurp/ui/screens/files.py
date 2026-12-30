@@ -1182,7 +1182,8 @@ class FileScreen(SplitScreen):
       return
     first = self.first_line
     rows = self.area.document.line_count
-    if first is not None and first <= line < first + rows: # (shown already)
+    read = self.chunks or not self.path # (else it says why the file could not be read: it is read again)
+    if read and first is not None and first <= line < first + rows: # (shown already)
       area = self.area
       area.move_cursor((line - first, 0))
       area.scroll_cursor_visible(center=True, animate=False)

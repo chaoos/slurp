@@ -526,7 +526,8 @@ class Pager:
       toast("a line number (12000) or a place in the file (50%)", type="warning")
       return
     first = self.first_line
-    if first is not None and first <= line < first + len(self.lines) and not self.stale: # (shown already)
+    read = self.chunks or self.path is None # (else it says why the file could not be read: it is read again)
+    if read and first is not None and first <= line < first + len(self.lines) and not self.stale: # (shown already)
       self.show(self.at(line - first))
     else:
       self.jump("line", max(1, line))

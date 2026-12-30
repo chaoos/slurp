@@ -486,7 +486,8 @@ def test_after_a_read_that_failed(check, core, small, tmp_path, monkeypatch):
     await until(lambda: p.file_size is not None and not p.reading)
     p.search_field.set_value("needle")
     with p.box:
-      for what, does, line in (("Bottom", p.bottom, N), ("Top", p.top, 1), ("Previous", lambda: p.find(False), 2345)):
+      p.goto_field.set_value("1")
+      for what, does, line in (("Bottom", p.bottom, N), ("Top", p.top, 1), ("Go to 1", p.goto, 1), ("Previous", lambda: p.find(False), 2345)):
         gone.append(1)
         p.reload()
         failed = await until(lambda: p.lines[0].startswith("cannot read") and not p.reading)

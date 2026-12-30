@@ -389,14 +389,14 @@ def test_after_a_read_that_failed(check, home, monkeypatch):
       open_path(app, ["Local"], str(home / "big.log"))
       await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.file_size is not None and not app.screen.reading)
       f = app.screen; a = f.area
-      for key, last in (("G", N), ("g", 1)):
+      for keys, last in ((["G"], N), (["g"], 1), (["colon", "1", "enter"], 1)):
         gone.append(1)
         await pilot.press("r")
         failed = await until(pilot, lambda: a.text.startswith("cannot read") and not f.reading)
         gone.clear()
-        await pilot.press(key)
-        ok = await until(pilot, lambda: f.file_size is not None and f.first_line is not None and not f.reading)
-        check(f"it could not be read, and then {key}: that", failed and ok and number_at_cursor(f) == (last, last), (number_at_cursor(f), a.text[:60]))
+        await pilot.press(*keys)
+        ok = await until(pilot, lambda: f.file_size is not None and f.first_line is not None and f.chunks and not f.reading, 3)
+        check(f"it could not be read, and then {keys}: that", failed and ok and number_at_cursor(f) == (last, last), (number_at_cursor(f), a.text[:60]))
       gone.append(1)
       f.term = "needle"
       await pilot.press("n")
