@@ -394,7 +394,10 @@ class Pager:
     have gone to the other one since)"""
     while files.too_long(self.chunks, self.lines):
       top, bottom = self.view
-      first, last = top <= self.chunks[0][2] + 1, self.at_end or bottom >= len(self.lines) - self.chunks[-1][2] # (one is in that part)
+      rows = len(self.lines) - self.chunks[-1][2] # (where the last part begins)
+      first, last = top <= self.chunks[0][2] + 1, self.at_end or bottom >= rows # (one is in that part)
+      if first and bottom >= rows - 2 and self.file_pos - self.start_pos <= 2 * files.WINDOW:
+        break # (lines of 100 kB: both are in sight. The one that goes would be read again at once, then the other one, for ever)
       if first != last:
         keep = "top" if first else "bottom"
       if keep == "bottom": # (the first part goes; the view stays on the same text)

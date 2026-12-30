@@ -921,6 +921,41 @@ def test_a_long_progress_bar(check, core, small, tmp_path):
   simulate(core, scenario)
 
 
+def test_lines_that_fill_what_is_shown(check, core, small, tmp_path):
+  """Lines so long that what is in sight goes from the first part shown into the last one: once more than the window was shown one of
+  the two went, was in sight and read again, the other one went then, and so on for ever (a megabyte each time, with lines of 100 kB)"""
+  log = tmp_path / "wide.txt"
+  log.write_text("".join(f"line {i:06d} " + "." * 2487 + "\n" for i in range(1, 201))) # (8 of them in a part)
+  local_tab(core)
+  async def scenario(user, server):
+    from slurp import files
+    panel, p = await opened(user, str(log))
+    await until(lambda: p.file_size is not None and not p.reading)
+    async def says(top):
+      """The browser says what is in sight: 28 rows from that one -> whether more was read for it"""
+      seq, top = p.seq, max(0, top)
+      view(p, top, min(top + 27, len(p.lines) - 1), at_top=top <= 1, at_end=top + 27 >= len(p.lines) - 1)
+      return await until(lambda: p.seq != seq and not p.reading, 0.6)
+    async def rests():
+      n = 0
+      while n < 6 and await says(p.view[0]):
+        n += 1
+      return n
+    while p.file_pos < 200000: # (to the end of what is shown, again and again)
+      await says(len(p.lines) - 28)
+    line = numbers(p, p.view[0])
+    n = await rests()
+    check("nothing is touched: no more is read, and what is in sight stays", n == 0 and numbers(p, p.view[0]) == line, (n, line, numbers(p, p.view[0]), p.chunks))
+    while p.file_pos < p.file_size and await says(len(p.lines) - 28):
+      pass
+    check("on to its end, and a bounded window", numbers(p, len(p.lines) - 2) == (200, 200) and p.file_pos - p.start_pos <= 2 * files.WINDOW, p.chunks)
+    while p.start_pos > 0 and await says(0):
+      pass
+    check("…and back to its start", numbers(p, 0) == (1, 1) and await rests() == 0 and p.file_pos - p.start_pos <= 2 * files.WINDOW, p.chunks)
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_reading_far_up_in_a_followed_log(check, core, small, tmp_path):
   """One has read up, part by part, and reads in the first part shown when lines come: what goes then is the end (it is read
   again when one gets there), not the text one reads"""

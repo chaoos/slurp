@@ -209,6 +209,9 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
   said that the word was not found). And it finds a word also in a line with a character that is not UTF-8 (a ° that an older
   program writes), in a file with zero bytes before it, and where a colour begins or ends within it (a compiler's
   `error: …`): *not found* it said of these too.
+- A file whose lines are 100 kB and longer (a matrix, JSON lines) stands still once more than 4 MB of it were shown: its parts
+  were read again and again, about a megabyte each time, for as long as it was open, and the lines in sight changed by
+  themselves.
 - A form feed in a file (`^L`, with which a Fortran program begins a page) ends no line in slurp's terminal: the lines after
   it have their right numbers (one too high for each of them), and none is there twice, or missing, once you have gone down
   and up again in a big file.

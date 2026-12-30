@@ -560,3 +560,39 @@ def test_a_long_progress_bar(check, home, monkeypatch):
             and got[-2] == "after 000100" and len(got) == 202, (f.chunks, len(got), got[100][:120], got[-2:]))
       await pilot.press("q")
   asyncio.run(main())
+
+
+@pytest.mark.parametrize("wide", [2500, 5000])
+def test_lines_that_fill_what_is_shown(check, home, monkeypatch, wide):
+  """Lines so long that what is in sight goes from the first part shown into the last one, or is all of it: once more than the window
+  was shown one of the two went, was in sight and read again, the other one went then, and so on for ever (a megabyte each time, with
+  lines of 100 kB)"""
+  small(monkeypatch)
+  log = home / "wide.txt"
+  log.write_text("".join(f"line {i:06d} " + "." * (wide - 13) + "\n" for i in range(1, 201)))
+  reads, read = [], files.read_part
+  monkeypatch.setattr(files, "read_part", lambda path, start, *a, **k: reads.append(start) or read(path, start, *a, **k))
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      await until(pilot, lambda: app.main is not None and app.cluster.loader is None)
+      open_path(app, ["Local"], str(log))
+      await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.file_size is not None and not app.screen.reading)
+      f = app.screen; a = f.area
+      for _ in range(60):
+        if f.start_pos > 0 or f.file_pos - f.start_pos > files.WINDOW:
+          break
+        await pilot.press("down"); await pilot.pause(0.02)
+      await until(pilot, lambda: not f.reading)
+      n, top = len(reads), a.scroll_y
+      await pilot.pause(1)
+      check("no key is pressed: no more is read, and what is in sight stays", len(reads) == n and a.scroll_y == top and f.file_pos - f.start_pos <= 2 * files.WINDOW,
+            (reads[n:], top, a.scroll_y, f.chunks))
+      f.action_bottom()
+      await until(pilot, lambda: f.file_pos == f.file_size and not f.reading and f.first_line is not None); await pilot.pause(0.5)
+      check("its end: there too", number_at_cursor(f) == (200, 200), number_at_cursor(f))
+      n = len(reads)
+      await pilot.pause(1)
+      check("…and no more is read then", len(reads) == n, (reads[n:], f.chunks))
+      await pilot.press("q")
+  asyncio.run(main())

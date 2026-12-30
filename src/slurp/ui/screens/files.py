@@ -943,6 +943,8 @@ class FileScreen(SplitScreen):
       return
     area = self.area
     rows = area.document.line_count
+    if area.scroll_y <= 1 and area.scroll_y >= area.max_scroll_y - 1 and sum(map(len, area.document.lines)) + CHUNK > WINDOW:
+      return # (all of it is in sight, a few lines of a megabyte: no more is read by itself)
     if self.start_pos > 0 and (area.scroll_y <= 1 or area.cursor_location[0] <= 0):
       self.read_before()
     elif self.head_only and (area.scroll_y >= area.max_scroll_y - 1 or area.cursor_location[0] >= rows - 2):
@@ -976,7 +978,7 @@ class FileScreen(SplitScreen):
         self.first_line = 1
       elif self.first_line is not None:
         self.first_line -= added
-      self.trim(keep="top")
+      self.trim(keep="top", top=y + added)
       area.move_cursor((row + added, col))
       area.scroll_to(y=y + added, animate=False)
       self.show_line_numbers()
@@ -1016,10 +1018,15 @@ class FileScreen(SplitScreen):
     area.history.clear()
     return anew
 
-  def trim(self, keep):
-    """More than WINDOW shown: the parts farthest from where one reads go (keep: "top" or "bottom", the end read)"""
+  def trim(self, keep, top=None):
+    """More than WINDOW shown: the parts farthest from where one reads go (keep: "top" or "bottom", the end read; top: the
+    row that comes to the top of the view, None: the one that is there)"""
     area = self.area
     while too_long(self.chunks, area.document.lines):
+      first = area.scroll_y if top is None else top
+      if (first <= self.chunks[0][2] + 1 and first + area.scrollable_content_region.height >= area.document.line_count - self.chunks[-1][2] - 2
+          and self.file_pos - self.start_pos <= 2 * WINDOW):
+        break # (lines of 100 kB: the first and the last part are in sight. The one that goes would be read again at once, then the other one, for ever)
       if keep == "bottom": # (the first part goes; the view stays on the same text)
         if self.file_pos - self.chunks[1][0] < CHUNK: # (…unless hardly anything would be left: it has grown long, append)
           break
