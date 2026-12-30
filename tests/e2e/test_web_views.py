@@ -662,6 +662,37 @@ def test_the_same_error_far_right_in_many_lines(views, check, phone):
       check(f"{what}, Next, {where}: the lines are in sight", far > 1000 and found == [119, True, far] and got[0] > 10 and got[1] == got[0], (far, found, *got))
 
 
+def test_lines_that_are_filled_with_blanks(views, check):
+  """Some programs fill each line with blanks (a Fortran program that writes character(len=132)). From a match far right one scrolls on: the
+  letters are in sight. The blanks beside them counted as something to see, and nothing but the numbers of the lines was"""
+  page = views.page()
+  name = f"filled_{views.name}.log"
+  views.write(name, "".join(f"{'argument=value ' * 7 + 'needle' if k == 100 else f'line {k}':<132}\n" for k in range(1, 301)))
+  views.open(f"file {name}")
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
+  page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
+  page.wait_for_timeout(300)
+  far = page.evaluate(MATCH)
+  text = page.locator(".slurp-pager:visible").element_handle()
+  text.evaluate(SCROLL, 130)
+  page.wait_for_timeout(500)
+  LETTERS = """(e) => { const b = e.getBoundingClientRect(), lines = [...e.querySelectorAll('[data-r]')].filter((r) => { const x = r.getBoundingClientRect(); return x.top >= b.top && x.bottom <= b.bottom && r.querySelector('.t').textContent.trim(); });
+    return [lines.length, lines.filter((r) => { const letters = document.createRange(); letters.setStart(r.querySelector('.t').firstChild, 0); letters.setEnd(r.querySelector('.t').firstChild, 5); return letters.getBoundingClientRect().right > b.left; }).length, e.scrollLeft]; }"""
+  got = text.evaluate(LETTERS)
+  check("their letters are in sight", far and far[1] and far[2] > 300 and got[0] > 10 and got[1] == got[0], (far, *got))
+  text.evaluate("""(e) => { const s = getSelection(), rows = [...e.querySelectorAll('[data-r]')].filter((r) => r.offsetParent), r = rows[rows.length >> 1]; s.selectAllChildren(r); }""")
+  check("…and a line is copied as it is in the file", len(page.evaluate("getSelection().toString()").strip("\n").lstrip("0123456789 ")) == 132, repr(page.evaluate("getSelection().toString()")))
+  page.evaluate("getSelection().removeAllRanges()")
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle" + " " * 21)
+  page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
+  page.wait_for_timeout(300)
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill(" " * 21)
+  page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
+  page.wait_for_timeout(300)
+  got = page.evaluate(MATCH), page.locator(".slurp-pager:visible mark").evaluate_all("all => all.map((e) => [e.textContent, e.offsetWidth > 100])")
+  check("blanks that are looked for are marked", got[0] and got[0][1] and got[1] == [[" " * 21, True]], got)
+
+
 def test_a_long_line_right_above_what_is_in_sight(views, check):
   """From a match far right one scrolls to the end of a log, where all lines are short and the one right above the box is long: they are in
   sight. That one counted, by a pixel at the box's edge, and nothing but the numbers of the lines was"""
@@ -714,7 +745,7 @@ def test_a_place_sideways_chosen_by_hand(views, check, phone):
   end, at a line gone to and once the file is read again. They were taken for the match's place, and the start of the lines came"""
   page = views.page(phone=phone)
   name = f"columns_{views.name}_{phone}.log"
-  line = lambda k: f"line {k:<54}{'needle' if k % 100 == 50 else 'column'} {'and more of it ' * 30}"
+  line = lambda k: f"line {k:<54}{'needle' if k % 100 == 50 else 'column'} {'and more of it ' * 30}."
   views.write(name, "".join(line(k) + "\n" for k in range(1, 401)))
   views.open(f"file {name}")
   button = lambda name: page.get_by_role("button", name=name, exact=True).filter(visible=True)
@@ -881,7 +912,7 @@ def test_a_last_line_that_goes_on(views, check):
 def test_a_match_in_a_progress_bar(views, check):
   """A program writes its bar in blocks, and a look brings the first half of it: the match stays in sight, as in a terminal, where the rest is as
   before until it is written over. Nothing but the numbers of the lines was in sight then. When the bar is cleared, the lines are a moment later,
-  and when it begins anew the match is again"""
+  at once where it is written over with blanks, and when it begins anew the match is again"""
   page = views.page()
   bar = lambda k: f"\r{k:>4}%|{'#' * 60}| loss=0.{k}00, and more"
   LAST = "(line) => { const e = [...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent); return [...e.querySelectorAll('.t')].at(-1).textContent === line; }"
@@ -903,7 +934,7 @@ def test_a_match_in_a_progress_bar(views, check):
         page.wait_for_timeout(250)
         ats.append(page.evaluate(MATCH))
     check(f"{size}: it stays in sight", found and found[1] and found[2] > 100 and ats == [found] * 4, (found, ats))
-    for how, cleared, within in (("cleared", "\r\x1b[Kwait", 6000),): # (as tqdm does, with leave=False)
+    for how, cleared, within in (("cleared", "\r\x1b[Kwait", 6000), ("written over with blanks", "\r" + " " * 200 + "\r", 2000)): # (as tqdm does, with leave=False)
       views.write(name, cleared)
       try:
         page.wait_for_function(f"(e) => {{ const [all, seen] = ({SEEN})(e); return all >= {min(lines, 20)} && seen === all; }}", arg=text, timeout=within)
