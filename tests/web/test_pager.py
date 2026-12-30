@@ -420,6 +420,45 @@ def test_another_word_while_a_match_is_on_its_way(check, core, small, tmp_path, 
   simulate(core, scenario)
 
 
+def test_from_what_is_in_sight_at_an_end(check, core, small, tmp_path, monkeypatch):
+  """Next right after Bottom looks from the first line in sight there, Previous right after Top from the last one, also when the browser has not
+  said yet which these are (over a slow connection), or when the log is not there yet. They looked from the end itself: a word in the last lines
+  was not found, or the end was left for a match at the start"""
+  from slurp import files
+  log = tmp_path / "words.log"
+  log.write_text("".join(f"line {i:06d} " + ("needle" if i in (5, 390) else "") + "\n" for i in range(1, 401)))
+  local_tab(core)
+  part_at, answers = files.part_at, threading.Event()
+  monkeypatch.setattr(files, "part_at", lambda *a: (answers.wait(5), part_at(*a))[1])
+  async def scenario(user, server):
+    panel, p = await opened(user, str(log), at_end=True)
+    line = lambda: numbers(p, p.mark[0])[1] if p.mark else None
+    p.search_field.set_value("needle")
+    with p.box:
+      p.find(True)
+      answers.set()
+      await until(lambda: p.file_size is not None and not p.reading)
+      view(p, 370, 400, at_end=True)
+      check("looked for before the log is there, which opens at its end: the match in sight there", line() == 390, p.mark)
+      p.top()
+      p.find(False)
+      view(p, 0, 30, at_top=True)
+      check("Top, and Previous at once: the one in sight", line() == 5, p.mark)
+      p.bottom()
+      p.find(True)
+      emit(p.area, "view", {"gen": p.seq - 1, "top": 0, "bottom": 30, "at_top": True, "at_end": False})
+      check("(what the browser says of before does not count)", line() is None, p.mark)
+      view(p, 370, 400, at_end=True)
+      check("Bottom, and Next at once: the one in sight", line() == 390, p.mark)
+      p.bottom()
+      p.find(True)
+      p.top()
+      view(p, 0, 30, at_top=True)
+      check("Bottom, Next, Top: the top", (line(), p.where) == (None, "top"), (p.mark, p.where))
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_much_written_at_once_to_a_followed_log(check, core, tmp_path, monkeypatch):
   """More than one read brings, while another subtab was shown (or a phone was locked): the end is shown, if it was in sight. The
   view stood where the first read ended, and nothing more came: that was not the end"""

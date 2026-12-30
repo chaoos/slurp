@@ -71,6 +71,7 @@ class Pager:
     self.asked = 0         # (the places one asked for: what is read for an earlier one is not shown any more)
     self.going = None      # (the one that is being read: [it, what is looked for from there, pressed meanwhile: find's arguments])
     self.searching = None  # the rest of the file is searched: (the word, forward, from where)
+    self.pressed = None    # (what is looked for once the browser has said which rows are in sight: find's arguments)
     self.stale = False     # (the file is being read, for the first time or again: that is shown wherever one goes meanwhile)
     self.mark = None       # (row, col, len) of the match shown (len 0: the line gone to)
     self.view = (0, 0)     # the rows in sight
@@ -184,6 +185,7 @@ class Pager:
     self.asked += 1
     if self.going: # (not wanted any more, a line in a huge file: what is written meanwhile is read all the same)
       self.going, self.reading = None, False
+    self.pressed = None
     if self.searching:
       self.searching = None
       self.scheduler.cancel_group("search-file")
@@ -194,7 +196,8 @@ class Pager:
     return {"row": row, "col": units(line[:col]), "len": units(line[col:col + length])}
 
   def brought(self, where):
-    """The browser is told to show it: where one reads is known before it says so (Next, pressed at once, goes on from there)"""
+    """The browser is told to show it: where one reads is known before it says so (Next, pressed at once, goes on from there; which rows are
+    in sight at the start or the end is not, find)"""
     self.where = where
     self.seq += 1
     self.since = self.seq
@@ -297,6 +300,9 @@ class Pager:
     if not all(isinstance(n, int) for n in (gen, top, bottom)) or gen < self.since: # (said before other rows were shown)
       return
     self.view, self.at_top, self.at_end, self.heard = (top, bottom), args.get("at_top") is True, args.get("at_end") is True, gen
+    if self.pressed:
+      pressed, self.pressed = self.pressed, None
+      self.find(*pressed)
     self.read_on()
 
   def read_on(self):
@@ -556,6 +562,9 @@ class Pager:
     if self.going: # (one waits for another place: from there, once it is shown. Pressed again as a match is on its way: that one)
       if not self.going[0][2]:
         self.going[1] = forward, raw
+      return
+    if self.where == ("end" if forward else "top") and self.heard < self.since: # (from the first row in sight there, or the last one: once
+      self.pressed = forward, raw                                              # the browser has said which it is)
       return
     term = raw.lower()
     top, bottom = self.view
