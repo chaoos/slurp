@@ -229,7 +229,8 @@ export default {
       // (a match beyond the box's edge, as lines are longer than a phone is wide: it is in the middle, or at the line's start if it is in sight
       // there. Again when a phone is turned, or the numbers come before the lines, until one scrolls sideways. In sight where one has scrolled
       // to: nothing moves)
-      const box = this.$refs.box, left = box.scrollLeft, own = !moved && (this.own || !(there || this.near())), mark = this.$refs.rows.querySelector("mark");
+      const box = this.$refs.box, left = box.scrollLeft, own = !moved && left >= SLIP && (this.own || !(there || this.near()));
+      const mark = this.$refs.rows.querySelector("mark");
       if (mark && this.reaches(this.text(this.mark.row))) {
         const m = mark.getBoundingClientRect(), x = m.left - box.getBoundingClientRect().left - box.clientLeft; // (in the box)
         const from = mark.closest("[data-r]").querySelector(".n")?.offsetWidth ?? 0, to = box.clientWidth, start = x + left, out = x < from || x + m.width > to;
@@ -253,7 +254,7 @@ export default {
       // whether it is about there: what scrolls down seldom goes quite straight (two fingers on a touchpad), and one moves the text a bit to
       // read the rest of a long line
       const box = this.$refs.box, off = Math.abs(box.scrollLeft - Math.min(this.across, box.scrollWidth - box.clientWidth));
-      return !this.own && off < (this.across > 0 ? box.clientWidth / 2 : SLIP);
+      return box.scrollLeft < SLIP || (!this.own && this.across > 0 && off < box.clientWidth / 2);
     },
     straight(elsewhere) {
       // (back to where the lines start, once one leaves a match that was far right: they may all end before it, and nothing but
