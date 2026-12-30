@@ -224,7 +224,9 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
   right after a file was opened at its end, counts (the end was there again a moment later). With the wheel and the
   scroll bar you get away from the end of a log that is followed (the next line took you back), and through a file of
   more than 4 MB (the fourth megabyte was the last one). One `PageDown` at the end of what is shown brings the next page
-  (it ran on to the end of the file).
+  (it ran on to the end of the file). A log that is followed goes on while the rest of it is searched (it stood still
+  until the search had ended), and `g`, `G` or a line you go to ends the search, or a *Go to* that is still being read
+  (that took you away again once it was done).
 - A file that could not be read, as the cluster did not answer, is read again by **Top** and **Bottom** too (`g` and `G`
   in slurp's terminal; they did nothing, only **Reload** did). One that is opened just then, or a directory, is said to
   have no answer, and one in a folder that you may not enter, or on a disk that is down, why it cannot be looked at (all

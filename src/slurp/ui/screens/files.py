@@ -785,7 +785,9 @@ class FileScreen(SplitScreen):
     self.chunks = []       # the parts of the file shown: [start, end, lines, whether its first line is written anew in it (a progress
                            # bar)], in order, each but the last up to a line end
     self.first_line = 1    # the number of the first line shown (None: not known yet, being counted)
-    self.reading = False   # a part is being read
+    self.reading = False   # a part is being read, or the rest of the file searched
+    self.searching = False # …the latter, for (a word, forward): what is written meanwhile is shown all the same
+    self.asked = 0         # (the places gone to: what was read, or found, for an earlier one is not shown)
     self.term = ""
     self.decoder = None    # (for what follows the end shown: a character may be split between two reads)
     self.timer = None
@@ -881,13 +883,16 @@ class FileScreen(SplitScreen):
   def jump(self, where, value=None, select="", still=None):
     """Show the part of the file at: "top", "end", "offset" (a byte), "line" (a number), "percent"; the line there
     centred (select: a term to select in it; still: whether one is still where it was read for, when nobody asked for it)"""
-    path = self.path
+    self.asked += 1
+    path, asked = self.path, self.asked
     def read():
       try:
         return part_at(path, where, value)
       except OSError as e:
         return None, 0, 0, f"cannot read {path}: {e}\n".encode(), None
     def got(result):
+      if asked != self.asked: # (one has gone to another place since)
+        return
       self.reading = False
       if result is not None and still and not still(): # (one has gone elsewhere: reading on goes on from there)
         self.update_status()
@@ -897,6 +902,13 @@ class FileScreen(SplitScreen):
     self.reading = True
     in_background(self, read, got, group="load")
     self.update_status()
+
+  def elsewhere(self):
+    """One goes to what is shown already: the place that is being read for, or searched, is not wanted any more"""
+    self.asked += 1
+    if self.reading:
+      self.reading = self.searching = False
+      self.update_status()
 
   def show_part(self, where, size, start, end, data, at, select=""):
     area = self.area
@@ -1066,7 +1078,7 @@ class FileScreen(SplitScreen):
   def poll(self):
     """Append what was written to the file since the last poll (when its end is shown). Read in a worker: on a remote
     cluster it takes round trips, which must not block the UI."""
-    if self.polling or self.reading or self.decoder is None or self.head_only:
+    if self.polling or (self.reading and not self.searching) or self.decoder is None or self.head_only:
       return
     self.polling, pos = True, self.file_pos
     def read():
@@ -1158,6 +1170,7 @@ class FileScreen(SplitScreen):
     if self.path and (self.truncated or not (self.chunks or self.reading)): # (the file's start is not shown, or it could not be read: read it)
       self.jump("top")
       return
+    self.elsewhere()
     self.area.move_cursor((0, 0))
     self.area.scroll_home(animate=False)
 
@@ -1166,6 +1179,7 @@ class FileScreen(SplitScreen):
       self.from_top = False
       self.jump("end")
       return
+    self.elsewhere()
     area = self.area
     area.move_cursor((area.document.line_count - 1, 0))
     self.show_end()
@@ -1197,8 +1211,9 @@ class FileScreen(SplitScreen):
       return
     first = self.first_line
     rows = self.area.document.line_count
-    read = self.chunks or not self.path # (else it says why the file could not be read: it is read again)
+    read = self.chunks or not self.path # (else it is just being opened, or it says why the file could not be read: it is read)
     if read and first is not None and first <= line < first + rows: # (shown already)
+      self.elsewhere()
       area = self.area
       area.move_cursor((line - first, 0))
       area.scroll_cursor_visible(center=True, animate=False)
@@ -1267,16 +1282,22 @@ class FileScreen(SplitScreen):
     if around or (forward and not self.head_only) or (not forward and not self.truncated):
       self.notify(f"'{self.term}' not found" + ("" if around else " " + ("below" if forward else "above")), severity="warning")
       return
-    path, offset, raw = self.path, (self.file_pos if forward else self.start_pos), self.term
+    if self.searching == (self.term, forward): # (pressed again: it does not start over)
+      return
+    self.asked += 1
+    path, offset, raw, asked = self.path, (self.file_pos if forward else self.start_pos), self.term, self.asked
     def found(result):
-      self.reading = False
+      if asked != self.asked:
+        return
+      self.reading = self.searching = False
       if result and result[0] is not None:
         self.jump("offset", result[0], select=raw)
         return
       if result: # (None: it failed, which is said already)
         self.notify(f"'{raw}' not found {'below' if forward else 'above'} (in the rest of the file)", severity="warning")
       self.update_status()
-    self.reading = True
+      self.read_on() # (one may have come to an end of what is shown meanwhile)
+    self.reading, self.searching = True, (raw, forward)
     self.notify(f"searching the rest of the file for '{raw}' …", timeout=3)
     in_background(self, lambda: (grep_offset(path, raw, offset, forward),), found, group="search-file", name="searching the file")
     self.update_status()

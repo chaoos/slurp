@@ -408,6 +408,43 @@ def test_a_page_down_at_the_end_of_a_part(check, home, monkeypatch):
   asyncio.run(main())
 
 
+def test_while_the_rest_is_searched(check, home, monkeypatch):
+  """A followed log goes on while the rest of it is searched, the same key pressed again does not start the search over, and where one has come to
+  the top of what is shown meanwhile, the part before is read once nothing was found"""
+  small(monkeypatch)
+  log = home / "searched.out"
+  line = lambda i: f"line {i:06d} " + "." * 88 + "\n"
+  log.write_text("".join(line(i) for i in range(1, 1001)))
+  answer, searches = threading.Event(), []
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      await until(pilot, lambda: app.main is not None and app.cluster.loader is None)
+      open_path(app, ["Jobs", "1"], str(log), follow=True)
+      await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.file_size is not None and app.screen.first_line is not None
+                  and not app.screen.reading and not app.screen.settling)
+      f = app.screen; a = f.area
+      grep = files.grep_offset
+      monkeypatch.setattr(files, "grep_offset", lambda *a: (searches.append(a), answer.wait(10), grep(*a))[2])
+      f.term = "not in it"
+      await pilot.press("N")
+      await until(pilot, lambda: searches, 5)
+      await pilot.press("N")
+      with open(log, "a") as out:
+        out.write("written meanwhile\n")
+      ok = await until(pilot, lambda: a.text.endswith("written meanwhile\n"), 5)
+      check("what is written comes; one search only", ok and not answer.is_set() and len(searches) == 1, (a.text[-30:], len(searches)))
+      a.move_cursor((0, 0))
+      a.scroll_home(animate=False)
+      await pilot.pause(0.3)
+      first = f.start_pos
+      answer.set()
+      ok = await until(pilot, lambda: f.start_pos < first and not f.reading, 5)
+      check("nothing found, one is at the top of what is shown: the part before is read", ok, (first, f.start_pos))
+      await pilot.press("q")
+  asyncio.run(main())
+
+
 def test_a_followed_log_written_in_blocks(check, home, monkeypatch):
   """A program writes in blocks, which seldom end with a line: the window stays bounded all the same (what is shown was one part for as
   long). A line longer than the window is one part, and stays when the next one begins: that was all that was left for a moment"""
