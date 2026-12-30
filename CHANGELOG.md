@@ -95,6 +95,8 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
     - A long line of Chinese, Japanese or Korean in a file can be scrolled to its end (half of it was out of reach). Where emoji
       stand in a line, what you search for after them is what is marked (it was one letter further left for each of them),
       and a click on a path after them opens it.
+    - A click on a path in a log opens the file that it names, also while the lines before it are just being read (another
+      one opened then, which another line names).
     - `End` goes to the end of a log that grows (one time in six it stopped before it, and the log was not followed).
     - A log with a progress bar of more than 4 MB (an hour of `tqdm`) shows its end, with the error after the bar. It came and
       went for as long as the log was open, and 1 MB was read each time. The bar is what it was at last (after more than 1 MB

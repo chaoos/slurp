@@ -1181,8 +1181,8 @@ def test_a_path_in_it_and_the_browser_asking(check, core, tmp_path):
     seq = p.seq
     emit(p.area, "ready", {})
     check("the browser (re)made the text: all of it sent again", p.seq == seq + 1)
-    emit(p.area, "word", {"row": 1, "col": 1}) # (on "wrote": no such file)
-    emit(p.area, "word", {"row": 1, "col": 10}) # (in run/result.txt: relative to the file's directory)
+    emit(p.area, "word", {"line": p.lines[1], "col": 1}) # (on "wrote": no such file)
+    emit(p.area, "word", {"line": p.lines[1], "col": 10}) # (in run/result.txt: relative to the file's directory)
     key = f"path {tmp_path}/run/result.txt"
     ok = await until(lambda: key in panel.views and panel.views[key][2] is not None)
     check("a click on a path in it: opened (relative to the file's directory), in its own subtab; a word that is no "
@@ -1192,7 +1192,7 @@ def test_a_path_in_it_and_the_browser_asking(check, core, tmp_path):
       p.find(True)
     check("a word after five emoji (two for a browser, one here): it is marked where the browser has it", p.where == {"row": 3, "col": 24, "len": 5}
           and p.mark == (3, 19, 5), (p.where, p.mark))
-    emit(p.area, "word", {"row": 3, "col": 31}) # (on its last letter)
+    emit(p.area, "word", {"line": p.lines[3], "col": 31}) # (on its last letter)
     key = f"path {tmp_path}/run/model.pt"
     check("…and a click on it opens it", await until(lambda: key in panel.views), list(panel.views))
   from test_pages import simulate

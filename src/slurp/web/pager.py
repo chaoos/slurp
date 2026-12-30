@@ -632,10 +632,9 @@ class Pager:
   def word_clicked(self, e):
     """A click on a word that names an existing file or directory: it opens (looked up in the background)"""
     args = e.args if isinstance(e.args, dict) else {}
-    row, col = args.get("row"), args.get("col")
-    if not isinstance(row, int) or not isinstance(col, int) or not 0 <= row < len(self.lines):
+    line, col = args.get("line"), args.get("col")
+    if not isinstance(line, str) or not isinstance(col, int):
       return
-    line = self.lines[row]
     col = column(line, col)
     word = word_at(line, col) or word_at(line, col - 1) # (also just behind the end of a word)
     if word:

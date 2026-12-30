@@ -344,6 +344,31 @@ def test_a_click_and_a_click_with_shift(views, check):
         page.locator(".slurp-pager:visible [data-r]").count())
 
 
+def test_a_click_on_a_path_as_lines_come_before_it(views, check):
+  """The file one clicks on is opened, also when slurp and the page have other rows for a moment, as a part is read on before what is shown: it was
+  the one that a line some rows further on names"""
+  page = views.page(phone=False)
+  name, path = f"names_{views.name}.log", lambda k: f"part_{k}_{views.name}.txt"
+  for k in range(10):
+    views.write(path(k), f"this is part {k}\n")
+  views.write(name, "".join(f"line {k:04} wrote {path(k % 10)}\n" for k in range(1, 301)))
+  views.open(f"file {name}")
+  text = page.locator(".slurp-pager:visible").element_handle()
+  page.wait_for_function(LINE_IN_SIGHT, arg=f"line 0001 wrote {path(1)}", timeout=8000)
+  text.evaluate("e => getElement(Number(e.id.slice(3))).prepend('before it\\n'.repeat(3), null, 10 ** 6)") # (slurp has them not)
+  page.wait_for_timeout(300)
+  page.mouse.click(*text.evaluate("""(e, word) => { const low = e.getBoundingClientRect().top + 40, r = document.createRange();
+    const n = [...e.querySelectorAll('.t')].find((t) => t.textContent.includes(word) && t.getBoundingClientRect().top > low).firstChild, i = n.data.indexOf(word);
+    r.setStart(n, i); r.setEnd(n, i + word.length); const b = r.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }""", path(4)))
+  got = "none"
+  try:
+    page.wait_for_function("() => [...document.querySelectorAll('.slurp-pager')].some((e) => e.offsetParent && e.textContent.includes('this is part'))", timeout=8000)
+    got = page.locator(".slurp-pager:visible").inner_text()
+  except Exception:
+    pass
+  check("the file that was clicked on", "this is part 4" in got, got[:60])
+
+
 def test_a_selection_out_of_sight_lasts(views, check):
   """What is selected stays selected while it is out of sight and the text around it changes, as the pager reads on in a
   file: lines before it, the first lines gone, lines after it; their numbers known, or not yet, and then come"""

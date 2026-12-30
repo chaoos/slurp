@@ -2,7 +2,7 @@
 // not known yet). Only the lines in sight are in the page (a window of a file is up to 4 MiB); the text comes in
 // pieces by runMethod (load, append, prepend, dropTop, keepRows) as the server's copy changes, each numbered (gen);
 // where one reads goes back as "view" (the rows in sight, at the top, at the end, with the number of the last piece it
-// has), a click on a word as "word" (its row and column).
+// has), a click on a word as "word" (its line, as it is drawn, and the column).
 
 const MAX_HEIGHT = 8000000; // px of the scrolled space at most (browsers cap an element's height): more lines are squeezed
 const SELECTED = 2000; // rows at most that stay drawn because something is selected in them
@@ -405,7 +405,9 @@ export default {
         }
         col += t.textContent.length;
       }
-      this.$emit("word", { row: Number(line.dataset.r), col });
+      // (the text, not its row: slurp may have put lines before it that are on their way here)
+      const from = Math.max(0, col - 5000); // (a line may have megabytes)
+      this.$emit("word", { line: span.textContent.slice(from, col + 5000), col: col - from });
     },
   },
 };
