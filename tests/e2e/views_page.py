@@ -250,7 +250,7 @@ async def serve(core, port):
 
 
 async def open_view(known, line):
-  """Open a view (a line: its name, what) in the page opened last, on the web UI's loop"""
+  """Open a view (a line: its name, what) in the page opened last, on the web UI's loop; the page counts it (window.opened) once it is drawn"""
   from nicegui import Client
   name, _, what = line.partition(" ")
   client = next(c for c in reversed(list(Client.instances.values())) if hasattr(c, "slurp_view") and c.has_socket_connection)
@@ -258,6 +258,7 @@ async def open_view(known, line):
     opened = known[name](client.slurp_view, what)
     if asyncio.iscoroutine(opened):
       await opened
+  client.run_javascript("requestAnimationFrame(() => setTimeout(() => { window.opened = (window.opened ?? 0) + 1; }))")
 
 
 async def main(port, folder):

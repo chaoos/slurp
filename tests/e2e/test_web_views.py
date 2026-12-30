@@ -56,10 +56,12 @@ class Views:
 
   def open(self, line):
     """Open a view in the page made last (views_page.py's names), once it is there"""
+    before = self.shown.evaluate("window.opened ?? 0")
     self.proc.stdin.write(line + "\n")
     self.proc.stdin.flush()
     answer = self.proc.stdout.readline().strip()
     assert answer == "ok", f"{line}: {answer}"
+    self.shown.wait_for_function("(n) => (window.opened ?? 0) > n", arg=before) # (a click right after it met the tab that was in front before)
     self.shown.wait_for_timeout(300) # (what it brings is drawn; what a test looks for it waits for)
     self.shown.wait_for_function("() => !document.querySelector('.q-dialog__inner--animating')") # (a dialog no longer moves)
 
