@@ -427,12 +427,13 @@ def file_path():
     return os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "slurp", "categories.json")
   return fs_expanduser(FILE)
 
-def read_all():
+def read_all(sure=False):
   """The whole file ({"version", "clusters": {name: store data}}); a missing one is empty. ValueError if it is not
-  valid (then it is left as it is)."""
-  from .remote import fs_exists, fs_read
+  valid (then it is left as it is). sure: one that the cluster gives no answer about is not taken for a missing one
+  (OSError)."""
+  from .remote import fs_exists, fs_kind, fs_read
   path = file_path()
-  if not fs_exists(path):
+  if not (fs_kind(path) if sure else fs_exists(path)):
     return {"version": 1, "clusters": {}}
   text = fs_read(path).decode("utf-8", errors="replace")
   try:
@@ -500,7 +501,7 @@ def change(cluster, fn):
   while not lock.acquire(timeout=0.2): # (an aborted worker stops waiting)
     check_cancelled()
   try:
-    data = read_all()
+    data = read_all(sure=True) # (what is not in it is gone once it is written)
     store = Store(cluster, data["clusters"].get(cluster))
     result = fn(store)
     data["clusters"][cluster] = store.to_data()

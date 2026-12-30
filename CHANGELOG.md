@@ -170,6 +170,9 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
   same path on that cluster, without a question; so it could when the subtab was closed in the middle of a Save. The reason
   that one gives for a cancel was kept with the job of that number there. And while a tab with a script or a followed file
   open waits for its login, the other tabs go on (after a minute or two nothing loaded in any of them).
+- **Categories**: a change of them (a new one, a rename, notes) at a moment when the cluster gives no answer, or its home
+  is on a disk that is down, says so and is not made. It could put a file with nothing but this change in the place of
+  all categories, also of those of other clusters with the same home (in all versions before).
 - **Script view**: a script longer than 1 MB is no longer cut. Only its beginning is read, and **Save** and *Mute … in
   this script* wrote just that into the file (in the tab **Local**; over SSH they failed). It says now that it shows
   only the beginning, and **Edit** and **Fixed copy…** refuse; so for a script that is not all UTF-8 (Save wrote � for

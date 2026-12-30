@@ -1,8 +1,14 @@
 """The model of the categories (slurp/cluster/categories.py): paths, jobs and arrays, rename/move, delete, the file's data,
-the numbers of a category; and the file itself (read, change, a broken one is not overwritten), isolated"""
+the numbers of a category; and the file itself (read, change, a broken one is not overwritten, nor one that the cluster
+gives no answer about), isolated"""
 import json
 import os
+import subprocess
+
+import pytest
+
 from slurp.cluster import categories as c
+from slurp.cluster import remote
 
 
 def test_categories(check, tmp_path, monkeypatch):
@@ -63,6 +69,48 @@ def test_categories(check, tmp_path, monkeypatch):
   try: c.change("daint", lambda st: st.add("x")); refused = False
   except ValueError as e: refused = "not valid JSON" in str(e)
   check("a broken file is not overwritten (and says so)", refused and open(path).read() == "{ broken")
+
+
+class Daint(remote.RemoteSSH):
+  """A cluster whose commands run here, with its home in a folder. down: what the next one gets instead of an answer"""
+  destination = "daint"
+
+  def __init__(self, home):
+    self.home, self.down = str(home), None
+
+  def request(self, requests, *args, **how):
+    answers = []
+    for argv, _, _, *given in requests:
+      if self.down:
+        answers.append(self.down)
+        self.down = None
+        continue
+      result = subprocess.run([str(a) for a in argv], input="".join(given).encode(), capture_output=True)
+      answers.append((result.returncode, result.stdout, result.stderr))
+    return answers
+
+
+@pytest.mark.parametrize("down, why", [((255, b"", b"no answer from daint within 60 s"), "no answer from daint within 60 s"),
+                                       ((1, b"", b"stat: cannot statx 'categories.json': Stale file handle"), "Stale file handle")],
+                         ids=["no answer", "a disk that is down"])
+def test_a_cluster_that_gives_no_answer(check, tmp_path, down, why):
+  """Whether there are categories was not said: that is not "there are none", which the change would write over those that are there (of the
+  other clusters with this home too)"""
+  daint = Daint(tmp_path)
+  def change(cluster, name):
+    try:
+      return sorted(remote.run_with(daint, lambda: c.change(cluster, lambda store: store.add(name)))[0].paths)
+    except OSError as e:
+      return str(e)
+  check("(the first one: there is no file yet)", change("daint", "proj A") == ["proj A"] and change("eiger", "proj E") == ["proj E"])
+  path = tmp_path / ".config" / "slurp" / "categories.json"
+  before = path.read_text()
+  daint.down = down
+  said = change("daint", "proj B")
+  check("the change says why it is not made", said == f"cannot look at {path} on daint: {down[2].decode()}" and said.endswith(why), said)
+  check("the file is as it was", path.read_text() == before, path.read_text())
+  check("and once more: added to the others", change("daint", "proj B") == ["proj A", "proj B"], path.read_text())
+  check("those of the other cluster are there", list(json.loads(path.read_text())["clusters"]["eiger"]["categories"]) == ["proj E"], path.read_text())
 
 
 def test_notes(check):
