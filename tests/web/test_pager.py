@@ -379,23 +379,23 @@ def test_pressed_while_it_is_read(check, core, small, tmp_path, monkeypatch):
 
 def test_another_word_while_a_match_is_on_its_way(check, core, small, tmp_path, monkeypatch):
   """The part with a match far below takes a second and longer to read over a slow connection. Another word looked for meanwhile is looked for,
-  from what is shown: its Enter did nothing, and the match of the first word came, with the other one in the field. A press that waits for a
-  file to be there is for the word it was pressed with, whatever is typed since"""
+  from what is shown, and so is the same one the other way (Previous): that press did nothing, and the first word's match below came. A press that
+  waits for a file to be there is for the word it was pressed with, whatever is typed since"""
   from slurp import files
   log = tmp_path / "words.log"
-  words = {10: "alpha", 20: "bravo", 1500: "alpha", 2000: "bravo"}
+  words = {10: "alpha", 20: "bravo", 40: "charlie", 50: "charlie", 1500: "alpha", 2000: "bravo", 2500: "charlie"}
   log.write_text("".join(f"line {i:06d} {words.get(i, 'x' * 5)} " + "." * 80 + "\n" for i in range(1, N + 1)))
   local_tab(core)
   part_at, answers = files.part_at, threading.Event()
   monkeypatch.setattr(files, "part_at", lambda *a: (answers.wait(5), part_at(*a))[1])
   async def scenario(user, server):
     panel, p = await opened(user, str(log))
-    async def pressed(*words):
-      """Each word and Enter, before what the first one leads to is there -> the line of the match that is shown then, how many asked for a part"""
+    async def pressed(*words, back=0):
+      """Each word and Enter (then Previous, so many times), before what is far away is there -> the line of the match that is shown then, and in the end"""
       with p.box:
-        for word in words:
+        for k, word in enumerate((*words, *[words[-1]] * back)):
           p.search_field.set_value(word)
-          p.find(True)
+          p.find(k < len(words))
           await until(lambda: p.going or not p.searching)
       line = p.mark and numbers(p, p.mark[0])[1]
       answers.set()
@@ -417,6 +417,14 @@ def test_another_word_while_a_match_is_on_its_way(check, core, small, tmp_path, 
     check("the next match is on its way, and another word: that one, at once", got == (20, 20), got)
     got = await pressed("bravo", "bravo")
     check("the same word pressed again: its match, that is on its way", got == (20, 2000), got)
+    answers.set()
+    with p.box:
+      p.top()
+    await until(lambda: p.start_pos == 0 and not p.reading)
+    view(p, 0, 30, at_top=True)
+    answers.clear()
+    got = await pressed("charlie", "charlie", "charlie", back=1)
+    check("Next, and its match is on its way: Previous goes back from the one shown", got == (40, 40), got)
   from test_pages import simulate
   simulate(core, scenario)
 

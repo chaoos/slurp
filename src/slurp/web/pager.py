@@ -557,13 +557,15 @@ class Pager:
     raw = raw or self.search_field.value or ""
     if not raw:
       return
-    if self.going and self.going[0][2] not in ("", raw): # (the match of another word is on its way: this one, from what is shown)
+    _where, at, word = self.going[0] if self.going else (None, None, "")
+    if word: # (a match is on its way. Pressed again: that one; the other way, or for another word: from what is shown)
+      if word == raw and forward == (at >= self.start_pos):
+        return
       self.elsewhere()
     if self.path and not self.chunks and not self.going: # (it could not be read)
       self.load()
-    if self.going: # (one waits for another place: from there, once it is shown. Pressed again as a match is on its way: that one)
-      if not self.going[0][2]:
-        self.going[1] = forward, raw
+    if self.going: # (one waits for another place: from there, once it is shown)
+      self.going[1] = forward, raw
       return
     if self.where == ("end" if forward else "top") and self.heard < self.since: # (from the first row in sight there, or the last one: once
       self.pressed = forward, raw                                              # the browser has said which it is)
