@@ -16,9 +16,9 @@ def config_path():
 
 _cache = {} # path: ((inode, mtime, size), the settings read): the file is read again only when it changed
 
-def load_config():
-  """The stored settings ({} if there are none or the file cannot be read); a copy of their own for the caller. The
-  file is read again only when it changed (the views ask for settings every second: on NFS a read is slow)"""
+def read_config():
+  """The stored settings ({}: there are none); a copy of their own for the caller. OSError, ValueError: the file cannot be
+  read. It is read again only when it changed (the views ask for settings every second: on NFS a read is slow)"""
   path = config_path()
   try:
     st = os.stat(path)
@@ -28,15 +28,30 @@ def load_config():
       return copy.deepcopy(cached[1])
     with open(path) as f:
       data = json.load(f)
-    data = data if isinstance(data, dict) else {}
-    _cache[path] = (key, data)
-    return copy.deepcopy(data)
   except FileNotFoundError:
     _cache.pop(path, None)
     return {}
+  if not isinstance(data, dict):
+    raise ValueError("no settings in it")
+  _cache[path] = (key, data)
+  return copy.deepcopy(data)
+
+def load_config():
+  """The stored settings ({} if there are none or the file cannot be read: logged)"""
+  try:
+    return read_config()
   except (OSError, ValueError) as e:
     log.warning(f"cannot read {config_path()}: {e}")
     return {}
+
+def set_aside(path):
+  """The file gets another name, in its folder (returned)"""
+  aside, n = f"{path}.unreadable", 1
+  while os.path.lexists(aside):
+    n += 1
+    aside = f"{path}.unreadable-{n}"
+  os.rename(path, aside)
+  return os.path.basename(aside)
 
 def update_config(**changes):
   """Store settings (the others stay); written atomically, errors only logged"""
@@ -44,12 +59,17 @@ def update_config(**changes):
 
 def modify_config(change):
   """change(data) on the stored settings as they are now, written at once (another writer of this process waits
-  meanwhile: what it wrote stays); written atomically, errors only logged"""
+  meanwhile: what it wrote stays); written atomically, errors only logged. A file that cannot be read (edited by hand, with
+  a comma too many) is kept beside the new one, which would take its place with nothing but this change"""
   with _lock:
-    data = load_config()
-    change(data)
     path = config_path()
     try:
+      try:
+        data = read_config()
+      except (ValueError, PermissionError) as e:
+        data = {}
+        log.warning(f"cannot read {path}: {e}; it is kept beside it as {set_aside(path)}, slurp goes on with new settings")
+      change(data)
       os.makedirs(os.path.dirname(path), exist_ok=True)
       fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".config.")
       with os.fdopen(fd, "w") as f:

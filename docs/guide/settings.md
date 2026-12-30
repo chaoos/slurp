@@ -28,6 +28,9 @@ checks do not report), `"link_relay"` (the relay of links), `"copy"`,
 `"progress_pace_points"` (6), `"web_theme"` (the web UI light or dark: `"light"`, `"dark"`; absent: as the
 browser's system).
 
+A `config.json` that slurp cannot read, as after a comma too many, is not lost: slurp says so, keeps it beside the new
+one as `config.json.unreadable` and goes on with new settings. Quit slurp, repair that file and give it its name back.
+
 **Options** in the ☰ Menu of the [web UI](../remote/web-ui.md#options) changes
 the same settings of slurp's work from a browser (Save writes only what was
 changed in that dialog); the terminal's look (the themes, the icons, Copy) is

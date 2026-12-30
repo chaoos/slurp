@@ -180,6 +180,10 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
   lost). A category is not moved to where those in it would be more than 8 levels deep (they were gone with the next
   change, with their jobs and notes). And a cluster whose Slurm does not answer when a new tab asks for its name is asked
   again; it was taken for one named "default" from then on, without the categories it had.
+- **Settings**: a `config.json` that cannot be read, as after a comma too many typed by hand, is kept beside the new one
+  as `config.json.unreadable`, and slurp says so. The new one took its place as slurp started, so the tabs and all
+  settings were gone (in 0.9.0 and 0.10.0; in 0.8.1 with the first change). While the disk of the home gives no answer
+  no settings are written; they could take the place of the others.
 - **Script view**: a script longer than 1 MB is no longer cut. Only its beginning is read, and **Save** and *Mute … in
   this script* wrote just that into the file (in the tab **Local**; over SSH they failed). It says now that it shows
   only the beginning, and **Edit** and **Fixed copy…** refuse; so for a script that is not all UTF-8 (Save wrote � for
