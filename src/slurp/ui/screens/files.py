@@ -922,19 +922,28 @@ class FileScreen(SplitScreen):
       area.scroll_home(animate=False)
     elif where == "end" and at is None:
       area.move_cursor((area.document.line_count - 1, 0))
-      area.scroll_end(animate=False)
+      self.show_end()
     else:
       row = min(data[:max(0, (at or 0) - start)].count(b"\n"), area.document.line_count - 1)
       line = area.document.get_line(row)
       col = line.lower().find(select.lower()) if select else -1
       area.selection = Selection((row, col), (row, col + len(select))) if col >= 0 else Selection.cursor((row, 0))
-      self.call_after_refresh(lambda: area.scroll_cursor_visible(center=True, animate=False))
+      place = area.selection, area.scroll_y
+      self.call_after_refresh(lambda: place == (area.selection, area.scroll_y) and area.scroll_cursor_visible(center=True, animate=False))
     def settled():
       self.settling = False
     self.call_after_refresh(lambda: self.call_after_refresh(settled))
     self.update_status()
 
   settling = False # (a part just shown: the view goes to its place first)
+
+  def show_end(self):
+    """The view at the end of what is shown: at once, and again once that is drawn, as its height is known only then (not if
+    one has gone elsewhere in between)"""
+    area = self.area
+    area.scroll_end(animate=False, immediate=True)
+    y = area.scroll_y
+    self.call_after_refresh(lambda: area.scroll_y == y and area.scroll_end(animate=False, immediate=True))
 
   # ---- reading on: past the ends of the part shown
   def read_on(self):
@@ -1100,7 +1109,7 @@ class FileScreen(SplitScreen):
     first = not at_end and max(area.scroll_y, area.cursor_location[0]) <= self.chunks[0][2] + 1 # (one reads in the first part: it stays)
     self.trim(keep="top" if first else "bottom")
     if at_end:
-      area.scroll_end(animate=False)
+      self.show_end()
     self.update_status()
 
   def action_back(self):
@@ -1153,7 +1162,7 @@ class FileScreen(SplitScreen):
       return
     area = self.area
     area.move_cursor((area.document.line_count - 1, 0))
-    area.scroll_end(animate=False)
+    self.show_end()
 
   def action_page(self, direction):
     (self.area.action_cursor_page_down if direction > 0 else self.area.action_cursor_page_up)()

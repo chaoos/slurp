@@ -287,6 +287,31 @@ def test_elsewhere_while_much_is_read(check, home, monkeypatch):
   asyncio.run(main())
 
 
+def test_a_key_before_the_end_is_drawn(check, home):
+  """The view goes to the end of a text once more when that is drawn: not when one has gone on by then (g, PageUp and the wheel, 0.14 s after a
+  file was opened at its end, were undone)"""
+  log = home / "short.out"
+  log.write_text("".join(f"line {i:06d}\n" for i in range(1, 301)))
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      await until(pilot, lambda: app.main is not None and app.cluster.loader is None)
+      open_path(app, ["Jobs", "1"], str(log), at_end=True)
+      await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.file_size is not None and not app.screen.reading and not app.screen.settling)
+      f = app.screen; a = f.area
+      for what, go, there in (("g", f.action_top, lambda: a.scroll_y == 0), ("PageUp", lambda: f.action_page(-1), lambda: a.max_scroll_y - 40 < a.scroll_y < a.max_scroll_y - 20),
+                              ("the wheel", lambda: a.scroll_to(y=a.max_scroll_y - 3, animate=False), lambda: a.scroll_y == a.max_scroll_y - 3)):
+        f.action_bottom()
+        go() # (in one go: nothing is drawn in between)
+        await pilot.pause(0.3)
+        check(f"{what} right after G", there(), (a.scroll_y, a.max_scroll_y))
+        await pilot.press("G")
+        await pilot.pause(0.2)
+        check("…and G alone: the end", a.scroll_y == a.max_scroll_y, (a.scroll_y, a.max_scroll_y))
+      await pilot.press("q")
+  asyncio.run(main())
+
+
 def test_a_followed_log_written_in_blocks(check, home, monkeypatch):
   """A program writes in blocks, which seldom end with a line: the window stays bounded all the same (what is shown was one part for as
   long). A line longer than the window is one part, and stays when the next one begins: that was all that was left for a moment"""
