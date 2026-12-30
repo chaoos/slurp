@@ -512,25 +512,32 @@ def test_a_tap_as_the_page_connects(way, check):
     local_tab(w)
     page = await w.open()
     dialog = "document.querySelector('.q-dialog__inner > *')"
-    button = page.locator('[data-testid^="help-"]').filter(visible=True).first
-    tap = lambda: w.browser.run(button.tap if PHONE else button.click)
+    at = await w.browser.run(page.locator('[data-testid^="help-"]').filter(visible=True).first.bounding_box)
+    x, y = at["x"] + at["width"] / 2, at["y"] + at["height"] / 2
+    tap = lambda: w.browser.run(lambda: page.touchscreen.tap(x, y) if PHONE else page.mouse.click(x, y)) # (at once: a button's own waits for it to stand still)
     dimmed = "document.body.classList.contains('slurp-down')"
     async def dropped():
       w.road.set("closed")
       await w.until("!window.socket.connected")
-    await dropped()
-    await w.js("hide(true)")
-    await asyncio.sleep(1)
-    w.road.delay = 0.15 # (three of them until it is connected: a page that is not after a second may be dimmed)
-    w.road.set("open")
-    await w.js("hide(false)")
-    await tap()
-    check("tapped before it is connected, on a page that looks as ever", not await w.js("window.socket.connected") and not await w.js(dimmed))
-    check("…it is done once it is", await w.until(f"window.socket.connected && {dialog}", 5) and await w.same())
+    await w.js(f"""window.down = 0; new MutationObserver(() => {{ window.down += {dimmed}; }}).observe(document.body, {{attributes: true, attributeFilter: ["class"]}})""")
+    for _ in range(5): # (again where all that took a second, as on a busy machine: the page is dimmed then)
+      await dropped()
+      await w.js("hide(true)")
+      await asyncio.sleep(1)
+      w.road.set("held") # (it is connected after the tap, however long that takes)
+      await w.js(f"window.down = {dimmed}; hide(false)")
+      await tap()
+      before = await w.js("!window.socket.connected && !window.down")
+      w.road.set("open")
+      await w.until("window.socket.connected", 12)
+      await asyncio.sleep(1.5)
+      if not await w.js("window.down"):
+        break
+    check("tapped before it is connected, on a page that looks as ever", before and not await w.js("window.down"))
+    check("…it is done once it is", await w.until(dialog, 5) and await w.same())
     await w.browser.run(lambda: page.locator(".q-dialog").get_by_role("button", name="Close").first.click())
     await w.until(f"!{dialog}")
-    w.road.delay = 0
-    await asyncio.sleep(1.5)
+    await asyncio.sleep(0.5)
 
     await dropped()
     await tap()

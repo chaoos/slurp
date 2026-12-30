@@ -40,12 +40,14 @@ def pointer(kind):
 class Road:
   """The way from the browser to the holder: "open"; "closed" (every connection ends at once); "sockets closed" (the
   page's address answers, its socket does not come through); "swallows" (connections are taken, and nothing comes
-  through, also of those there were: they stay dead when it is open again). delay: seconds that all takes, each way; hangs(line):
-  whether a request, by its first line, is one whose connection swallows all from then on"""
+  through, also of those there were: they stay dead when it is open again); "held" (nothing comes through before it is another one:
+  then all of it does). delay: seconds that all takes, each way; hangs(line): whether a request, by its first line, is one whose
+  connection swallows all from then on"""
   def __init__(self, target):
     self.target, self.mode = target, "open"
     self.open, self.dead, self.sockets = set(), set(), 0 # (sockets: how many were tried)
-    self.delay = 0.0
+    self.delay, self.free = 0.0, asyncio.Event() # (free: not held)
+    self.free.set()
     self.hangs = lambda line: False
 
   async def start(self):
@@ -55,9 +57,10 @@ class Road:
 
   def set(self, mode):
     self.mode = mode
+    (self.free.clear if mode == "held" else self.free.set)()
     if mode == "swallows":
       self.dead |= self.open
-    elif mode != "open":
+    elif mode not in ("open", "held"):
       for writer in list(self.open):
         writer.close()
 
@@ -73,6 +76,7 @@ class Road:
       if self.mode == "swallows" or self.hangs(first.split(b"\r\n", 1)[0]):
         self.dead.add(writer)
       up_reader, up = await asyncio.open_connection("127.0.0.1", self.target)
+      await self.free.wait()
       if writer not in self.dead:
         up.write(first)
       def then(fn, *args): # (in the order they came)
@@ -85,6 +89,7 @@ class Road:
           while data := await source.read(65536):
             if source is reader and self.hangs(data.split(b"\r\n", 1)[0]):
               self.dead.add(writer)
+            await self.free.wait()
             if writer not in self.dead:
               then(sink.write, data)
               await sink.drain()
