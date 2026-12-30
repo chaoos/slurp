@@ -2276,9 +2276,11 @@ class Slurp(TransfersTab, App):
       self.webui.publish(cluster, "notice", (title, web or message, severity))
 
   def notify(self, message, *, title="", severity="information", timeout=None, markup=True):
-    """Every notification names its tab (the active one unless the caller says which)"""
+    """Every notification names its tab (the active one unless the caller says which). It is text as it is, whatever markup
+    says (a screen's notify passes True): the words of a search, of a file and of an error are in it, and Textual took those
+    in brackets for its markup ("[100%]" was missing, "[/scratch/run1]" ended slurp)"""
     kwargs = {} if timeout is None else {"timeout": timeout}
-    super().notify(message, title=title or self.cluster.name, severity=severity, markup=markup, **kwargs)
+    super().notify(message, title=title or self.cluster.name, severity=severity, markup=False, **kwargs)
 
   def call_from_thread(self, callback, *args, **kwargs):
     """Textual's, but a call once the app's loop no longer runs (slurp ends) is dropped (ui/workers.py): Textual's left
