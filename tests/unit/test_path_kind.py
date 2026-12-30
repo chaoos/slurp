@@ -22,6 +22,32 @@ def test_path_kind(check, tmp_path):
                                       "core.123": "core", "gone": "missing", ".": "dir"}, kinds)
 
 
+def test_a_link_that_leads_nowhere(check, tmp_path):
+  """…to a folder that is not there any more (a scratch that was cleaned up), or round to itself: the cluster has answered, nothing is there
+  (yet). It is the same on this computer"""
+  class Daint(remote.RemoteSSH):
+    destination = "daint"
+    def __init__(self): pass
+    def run(self, command, *args, text=True, **how):
+      return subprocess.run(command, capture_output=True, text=text)
+  (tmp_path / "out.log").write_text("step 1\n")
+  for name, to in (("scratch", tmp_path / "gone" / "user"), ("latest.log", tmp_path / "gone" / "user" / "out.log"), ("round", "round"),
+                   ("next.log", tmp_path / "next.out"), ("here", tmp_path), ("log", tmp_path / "out.log")):
+    (tmp_path / name).symlink_to(to)
+  def looks():
+    return ({name: files.path_kind(str(tmp_path / name)) for name in ("scratch", "latest.log", "round", "next.log", "here", "log")},
+            transferview.path_place(str(tmp_path / "scratch" / "run7" / "results"), lambda path: True))
+  there, here = remote.run_with(Daint(), looks), remote.run_with(None, looks)
+  check("nothing is there, and the nearest folder is shown", there == (
+    {"scratch": "missing", "latest.log": "missing", "round": "missing", "next.log": "missing", "here": "dir", "log": "text"}, ("dir", str(tmp_path), "")), there)
+  check("as on this computer", here == there, here)
+  try:
+    said = remote.run_with(Daint(), lambda: remote.fs_stat(str(tmp_path / "latest.log")))
+  except OSError as e:
+    said = e
+  check("(a script behind such a link cannot be saved: that is not \"not there yet\")", isinstance(said, OSError) and not isinstance(said, FileNotFoundError), said)
+
+
 @pytest.mark.parametrize("what", ["a file that is opened", "a path of a transfer"])
 def test_a_cluster_that_gives_no_answer(check, what):
   """isdir and isfile are False then as well: nobody is told that a file does not exist (yet), or shown a folder above it"""

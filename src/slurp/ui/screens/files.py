@@ -26,9 +26,9 @@ from ...cluster.listing import can_read, listing, local_listing, mode_text, sear
 from ...resources import icons
 from ...files import ( # noqa: F401 (also the TUI's names: neutral, the web UI's too)
   CHUNK, DIR_COLUMNS, DIR_LIMIT, PLACE_LABELS, PREVIEW_BYTES, SEARCH_LIMIT, WINDOW, Decoder, access_marks, dir_status,
-  entry_name, entry_style, expand_path, find_in, grep_offset, home_of, is_markdown, lines_before, mtime_text, must_answer,
-  next_sort, offset_of_line, pager_status, part_at, part_before, pick_mtime, pick_shown, pick_status, preview_lines, read_part,
-  rewrites, search_status, shell_in, shown_entries, shown_results, size_text, sorted_entries, too_long
+  entry_name, entry_style, expand_path, find_in, grep_offset, home_of, is_markdown, lines_before, mtime_text, next_sort,
+  offset_of_line, pager_status, part_at, part_before, pick_mtime, pick_shown, pick_status, preview_lines, read_part, rewrites,
+  search_status, shell_in, shown_entries, shown_results, size_text, sorted_entries, too_long
 )
 from ..widgets import clean, ClickTable, crumb_title, PathArea
 from ..workers import look
@@ -82,7 +82,7 @@ def open_resolved(screen, word, crumbs, bases, env, quiet=True):
   def find():
     path = resolve_path(word, bases, env)
     if not path and not quiet:
-      must_answer(word)
+      fs_kind(word) # (OSError: it is not known, the cluster gives no answer)
     return path or ""
   def opened(path):
     if path:

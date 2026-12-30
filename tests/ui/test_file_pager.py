@@ -406,7 +406,6 @@ def test_after_a_read_that_failed(check, home, monkeypatch):
             and not any("not found" in text for text in said), said)
       no = lambda path: (_ for _ in ()).throw(OSError(f"cannot look at {path} on box: no answer from box within 60 s"))
       monkeypatch.setattr(files, "fs_kind", no)
-      monkeypatch.setattr(slurp.files, "fs_getsize", no)
       open_path(app, ["Local"], str(home / "other.log"))
       open_resolved(f, "run.out", ["Local"], [], None, quiet=False)
       ok = await until(pilot, lambda: sum("no answer from box within 60 s" in str(n.message) for n in app._notifications) == 2)

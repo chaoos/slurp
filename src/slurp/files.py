@@ -364,14 +364,6 @@ def is_job_script(path):
 # HDF5, an ELF core dump, a job script; else text (a binary file: none, said so)
 KINDS = ("missing", "dir", "markdown", "hdf5", "core", "script", "binary", "text")
 
-def must_answer(path):
-  """(a worker) A path that was not found is not there: raises OSError if that cannot be said, as the cluster gives no answer
-  (fs_isfile, fs_isdir and fs_exists are False then too)"""
-  try:
-    fs_getsize(path)
-  except (FileNotFoundError, NotADirectoryError):
-    pass
-
 def path_kind(path):
   """(a worker, with the tab's connection) Which view the path opens in: one of KINDS ("missing": it does not exist
   (yet), or is neither a directory nor a file; raises OSError when the cluster gives no answer)"""

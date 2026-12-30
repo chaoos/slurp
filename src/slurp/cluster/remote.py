@@ -717,7 +717,8 @@ class RemoteSSH:
     if not result.returncode and not lines:
       return {"exists": False} # (for certain; the others: it could not be asked)
     if result.returncode or len(lines) < 2:
-      return {"why": (result.stderr or "").strip().rpartition(" ... failed: ")[2]} # (without the command, where there was no answer)
+      # (1: a link that leads to where nothing can be made either, as its folder is gone. why: without the command, where there was no answer)
+      return {"nowhere": result.returncode == 1, "why": (result.stderr or "").strip().rpartition(" ... failed: ")[2]}
     try:
       isfile, isdir, size, mtime = lines[0].split()
       return {"exists": True, "isfile": isfile == "1", "isdir": isdir == "1",
@@ -729,14 +730,15 @@ class RemoteSSH:
   def isfile(self, path): return bool(self.path_info(path).get("isfile"))
   def isdir(self, path): return bool(self.path_info(path).get("isdir"))
   def getsize(self, path): return self.stat(path).st_size
-  def asked(self, path):
-    """path_info of a path that could be asked for (where it could not, exists, isfile and isdir say False: OSError here)"""
+  def asked(self, path, nowhere=False):
+    """path_info of a path that could be asked for (where it could not, exists, isfile and isdir say False: OSError here).
+    nowhere: what a link leads to in vain is an answer too"""
     info = self.path_info(path)
-    if "exists" not in info:
+    if "exists" not in info and not (nowhere and info.get("nowhere")):
       raise OSError(f"cannot look at {path} on {self.destination}: {info.get('why') or 'no answer'}")
     return info
   def kind(self, path):
-    info = self.asked(path)
+    info = self.asked(path, nowhere=True)
     return "dir" if info.get("isdir") else "file" if info.get("isfile") else ""
   def stat(self, path):
     info = self.asked(path)

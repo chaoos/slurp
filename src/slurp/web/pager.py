@@ -652,7 +652,7 @@ def open_resolved(panel, word, crumbs, bases, env, quiet=True):
   def find():
     path = resolve_path(word, bases, env)
     if not path and not quiet:
-      files.must_answer(word)
+      remote.fs_kind(word) # (OSError: it is not known, the cluster gives no answer)
     return path or ""
   def opened(path):
     if path:
