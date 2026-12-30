@@ -26,9 +26,9 @@ from ...cluster.listing import can_read, listing, local_listing, mode_text, sear
 from ...resources import icons
 from ...files import ( # noqa: F401 (also the TUI's names: neutral, the web UI's too)
   CHUNK, DIR_COLUMNS, DIR_LIMIT, PLACE_LABELS, PREVIEW_BYTES, SEARCH_LIMIT, WINDOW, Decoder, access_marks, dir_status,
-  entry_name, entry_style, expand_path, find_in, grep_offset, home_of, is_markdown, lines_before, mtime_text, next_sort,
-  offset_of_line, pager_status, part_at, part_before, pick_mtime, pick_shown, pick_status, preview_lines, read_part, rewrites,
-  search_status, shell_in, shown_entries, shown_results, size_text, sorted_entries, too_long
+  entry_name, entry_style, expand_path, find_in, grep_offset, home_of, is_markdown, lines_before, mtime_text, must_answer,
+  next_sort, offset_of_line, pager_status, part_at, part_before, pick_mtime, pick_shown, pick_status, preview_lines, read_part,
+  rewrites, search_status, shell_in, shown_entries, shown_results, size_text, sorted_entries, too_long
 )
 from ..widgets import clean, ClickTable, crumb_title, PathArea
 from ..workers import look
@@ -62,6 +62,7 @@ def open_path(app, crumbs, path, bases=(), env=None, follow=False, here=False, a
 
   def file_view():
     if not fs_isfile(path):
+      must_answer(path)
       return lambda: app.notify(f"{path} does not exist (yet)", severity="warning")
     for view in FILE_VIEWS:
       if view.matches(path):
@@ -80,12 +81,17 @@ def open_path(app, crumbs, path, bases=(), env=None, follow=False, here=False, a
 
 def open_resolved(screen, word, crumbs, bases, env, quiet=True):
   """Open the file or directory a word of a text names (looked up in the background)"""
+  def find():
+    path = resolve_path(word, bases, env)
+    if not path and not quiet:
+      must_answer(word)
+    return path or ""
   def opened(path):
     if path:
       open_path(screen.app, crumbs, path, bases, env)
-    elif not quiet:
+    elif path is not None and not quiet:
       screen.notify(f"no existing file or directory named {word}", severity="warning")
-  in_background(screen, lambda: resolve_path(word, bases, env) or "", opened, group="resolve")
+  in_background(screen, find, opened, group="resolve", name=f"looking up {word}")
 
 def open_markdown(app, crumbs, path, bases=(), env=None):
   """(runs in a worker)"""

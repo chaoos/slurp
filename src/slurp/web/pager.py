@@ -645,10 +645,15 @@ def open_resolved(panel, word, crumbs, bases, env, quiet=True):
   """Open the file or directory a word of a text names (looked up in the background, with the tab's connection)"""
   if not web_files.reachable(panel):
     return
+  def find():
+    path = resolve_path(word, bases, env)
+    if not path and not quiet:
+      files.must_answer(word)
+    return path or ""
   def opened(path):
     if path:
       web_files.open_path(panel, path, crumbs=crumbs, bases=bases, env=env)
     elif path is not None and not quiet:
       toast(f"no existing file or directory named {word}", type="warning")
-  remote.in_background(web_files.scheduler(panel), lambda: resolve_path(word, bases, env) or "", opened, group="resolve",
+  remote.in_background(web_files.scheduler(panel), find, opened, group="resolve",
                        name=f"looking up {word}", connection=web_files.connection(panel))

@@ -1,6 +1,9 @@
 """Which view a path opens in (slurp/files.py, both frontends): a directory, Markdown, an ELF core dump, a job script,
 text; a binary file and one that is not there are said so"""
+import subprocess
+
 from slurp import files
+from slurp.cluster import remote
 
 
 def test_path_kind(check, tmp_path):
@@ -15,3 +18,20 @@ def test_path_kind(check, tmp_path):
   kinds["."] = files.path_kind(str(tmp_path))
   check("each path's view", kinds == {"notes.md": "markdown", "job.sh": "script", "out.log": "text", "data.bin": "binary",
                                       "core.123": "core", "gone": "missing", ".": "dir"}, kinds)
+
+
+def test_a_cluster_that_gives_no_answer(check):
+  """isdir and isfile are False then as well: nobody is told that a file does not exist (yet)"""
+  class Daint(remote.RemoteSSH):
+    destination = "daint"
+    def __init__(self, *answer):
+      self.answer = answer
+    def run(self, command, *args, **how):
+      return subprocess.CompletedProcess(command, *self.answer)
+  ask = lambda *answer: remote.run_with(Daint(*answer), lambda: files.path_kind("/scratch/run.out"))
+  check("it says that nothing is there: missing", ask(0, "", "") == "missing")
+  try:
+    said = ask(255, "", "sh -c 'p=$1 …' ... failed: no answer from daint within 60 s")
+  except OSError as e:
+    said = str(e)
+  check("no answer: that", said == "cannot look at /scratch/run.out on daint: no answer from daint within 60 s", said)

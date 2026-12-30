@@ -12,7 +12,7 @@ import slurp.files
 from slurp.jobnodes import clean
 from slurp.ui.app import Slurp
 from slurp.ui.screens import files
-from slurp.ui.screens.files import FileScreen, open_path
+from slurp.ui.screens.files import FileScreen, open_path, open_resolved
 
 N = 60000 # lines of the log: "line 000001 ……" (100 bytes each), about 6 MB
 
@@ -404,6 +404,15 @@ def test_after_a_read_that_failed(check, home, monkeypatch):
       said = [str(n.message) for n in app._notifications]
       check("a search without an answer: that it failed", "searching the file failed: no answer from box within 600 s" in said
             and not any("not found" in text for text in said), said)
+      no = lambda path: (_ for _ in ()).throw(OSError(f"cannot look at {path} on box: no answer from box within 60 s"))
+      for module, name, answer in ((files, "fs_isdir", lambda path: False), (files, "fs_isfile", lambda path: False), (slurp.files, "fs_getsize", no)):
+        monkeypatch.setattr(module, name, answer)
+      open_path(app, ["Local"], str(home / "other.log"))
+      open_resolved(f, "run.out", ["Local"], [], None, quiet=False)
+      ok = await until(pilot, lambda: sum("no answer from box within 60 s" in str(n.message) for n in app._notifications) == 2)
+      said = [str(n.message) for n in app._notifications]
+      check("another file is opened then, by its path and by its name in the text: not that it is not there", ok
+            and not any("exist" in text for text in said), said)
       await pilot.press("q")
   asyncio.run(main())
 
