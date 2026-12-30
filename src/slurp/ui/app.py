@@ -2282,6 +2282,12 @@ class Slurp(TransfersTab, App):
     kwargs = {} if timeout is None else {"timeout": timeout}
     super().notify(message, title=title or self.cluster.name, severity=severity, markup=False, **kwargs)
 
+  def action_help_quit(self):
+    """Ctrl+C: Textual's words, without the markup that it has in them (notify)"""
+    key = next((key for key, active in self.active_bindings.items() if active.binding.action in ("quit", "app.quit")), None)
+    if key:
+      self.notify(f"Press {key} to quit the app", title="Do you want to quit?")
+
   def call_from_thread(self, callback, *args, **kwargs):
     """Textual's, but a call once the app's loop no longer runs (slurp ends) is dropped (ui/workers.py): Textual's left
     its coroutine never awaited (a RuntimeWarning: the transfers' threads), or waited for that loop forever"""
