@@ -775,6 +775,24 @@ def test_next_while_the_text_glides(views, check):
   check("the one below what was in sight", row == 200 and found[0] >= 149, (row, found))
 
 
+def test_next_as_the_text_bounces_at_its_top(views, check):
+  """In Safari the text goes some lines further than its top after a flick, and comes back: its scroll is below 0 then (no browser of the tests does
+  so: it is made so here). Next, pressed then, finds the first match, not the one in the last lines"""
+  page = views.page()
+  name = f"bounce_{views.name}.log"
+  views.write(name, "".join(f"line {k}{' needle' if k in (60, 400) else ''}\n" for k in range(1, 401)))
+  views.open(f"file {name}")
+  page.wait_for_function(LINE_IN_SIGHT, arg="line 1", timeout=8000)
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
+  text = page.locator(".slurp-pager:visible").element_handle()
+  text.evaluate("""(e) => { Object.defineProperty(e, "scrollTop", {configurable: true, get: () => -70, set: () => {}}); e.dispatchEvent(new Event("scroll")); }""")
+  page.wait_for_timeout(500) # (the page has said by now what is in sight)
+  text.evaluate("(e, next) => { next.click(); delete e.scrollTop; }", page.get_by_role("button", name="Next", exact=True).filter(visible=True).element_handle())
+  page.wait_for_function("() => [...document.querySelectorAll('.slurp-pager mark')].some((e) => e.offsetParent)", timeout=8000)
+  found = page.evaluate(MATCH)
+  check("the one in line 60", found[:2] == [59, True], found)
+
+
 @both_sizes
 def test_the_same_error_far_right_in_many_lines(views, check, phone):
   """Next brings one far right; one scrolls on a bit, not quite straight, or moves the text to read the rest of the line, and what the next Next

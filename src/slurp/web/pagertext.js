@@ -356,8 +356,9 @@ export default {
       return z < 0 || z - a > SELECTED || Math.min(Math.abs(a - this.top), Math.abs(z - this.top)) > SELECTED ? none : [a, z];
     },
     report(at, bottom) {
-      // (each 150 ms while one scrolls, not only once it rests: what Next finds in a long swipe is searched from what is in sight)
-      const view = { gen: this.gen, top: Math.floor(at), bottom, at_top: at <= 1, at_end: at >= this.scrollRows() - 1 };
+      // (each 150 ms while one scrolls, not only once it rests: what Next finds in a long swipe is searched from what is in sight. Not from
+      // before the first line, where Safari's text is as it bounces at its top)
+      const view = { gen: this.gen, top: Math.max(0, Math.floor(at)), bottom, at_top: at <= 1, at_end: at >= this.scrollRows() - 1 };
       const key = JSON.stringify(view);
       if (key === this.sent) return;
       [this.sent, this.view] = [key, view];
