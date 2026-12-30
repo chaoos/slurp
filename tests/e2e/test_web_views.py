@@ -707,8 +707,8 @@ def test_from_a_match_far_right_to_elsewhere(views, check, phone):
 
 def test_a_long_swipe_from_a_match_far_right(views, check):
   """…that is not quite straight, and rests where another line is as long: the next swipe leaves that line, and the lines are in sight. So are
-  they when another subtab was opened while the text still glided. In Safari, where the text goes back to the lines' start only once it rests,
-  nothing but their numbers was, for good"""
+  they when the swipe went on over that line, and further aside meanwhile than half the page is wide, and when another subtab was opened while the
+  text still glided. In Safari, where the text goes back to the lines' start only once it rests, nothing but their numbers was, for good"""
   page = views.page()
   name = f"swipe_{views.name}.log"
   long, down, frames = "argument=value " * 40 + "needle " + "and the rest of it " * 20, 40, 40
@@ -735,6 +735,14 @@ def test_a_long_swipe_from_a_match_far_right(views, check):
     text.evaluate(swipe, [0, down, 20, None])
     got = seen()
     check(f"{x} px aside at each step, and on: the lines are in sight", (rests[2] > 500 or not safari) and got[0] > 10 and got[1] == got[0], (rests, got))
+  for x in (18, -18) if safari else ():
+    button("Top").click()
+    page.wait_for_timeout(300)
+    button("Next").click()
+    page.wait_for_timeout(300)
+    text.evaluate(swipe, [x, down, frames * 2, None])
+    got = seen()
+    check(f"{x} px aside at each step, over that line and on: the lines are in sight", got == [got[0], got[0], 0] and got[0] > 10, got)
   button("Top").click()
   page.wait_for_timeout(300)
   button("Next").click()

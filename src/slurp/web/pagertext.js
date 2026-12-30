@@ -373,9 +373,11 @@ export default {
         else this.settle();
         clearTimeout(this.rest);
         if (SAFARI) { // (once it rests: a key's way, or a swipe's, would end with it there)
-          // (a swipe that is not quite straight is far to the side by then: where it goes is no place one has chosen)
-          if (this.across > 0 && this.near() && this.blank()) this.across = this.$refs.box.scrollLeft;
-          this.rest = setTimeout(() => { this.rest = null; this.straight(); }, 150);
+          // (a swipe that is not quite straight is far to the side by then. Once it has passed lines that end before the match, where it goes is no
+          // place one has chosen, also where another line is as long. Of a box that is hidden by now nobody knows where)
+          this.passed ||= this.across > 0 && this.near() && this.blank();
+          if (this.passed && this.$refs.box.clientHeight > 0) this.across = this.$refs.box.scrollLeft;
+          this.rest = setTimeout(() => { this.rest = this.passed = null; this.straight(); }, 150);
         } else this.straight();
       });
     },
