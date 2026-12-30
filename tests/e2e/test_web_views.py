@@ -13,6 +13,7 @@ pytest.importorskip("playwright")
 
 from browserkit import PULL, low_screen, phone_options, push  # noqa: E402
 from linkkit import free_port  # noqa: E402
+from pullkit import DONE  # noqa: E402
 from views_page import DEEP, LINES, LOG, SCRIPT  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1423,6 +1424,8 @@ def test_a_job_on_a_phone(views, check):
   middles = sorted((t + b) / 2 for _, t, _, b in buttons.evaluate_all(f"all => all.map({BOX})"))
   lines = 1 + sum(b - a > 15 for a, b in zip(middles, middles[1:]))
   check("what can be done with it is in two lines, also while it loads again", lines == 2, (lines, middles, buttons.all_inner_texts()))
+  page.wait_for_function(DONE)
+  page.get_by_text("file00.dat").filter(visible=True).first.wait_for()
   label, value = box("WorkDir", exact=True), box("sbatch job1.sh")
   check("a label is beside its value", box("Submitted with", exact=True)[1] == value[1] and value[0] > label[0] + 90, (label, value))
   kind, note, path = box("script", exact=True), box("300 Bytes"), page.locator(".slurp-file-path", has_text="submit_the").evaluate(BOX)
