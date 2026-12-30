@@ -47,7 +47,7 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
       On a touch screen a tap into it counts also in the moment its findings are marked (now and then the caret stayed where
       it was, and what you typed next stood there).
     - What is selected in a file's text (up to 2000 lines) stays selected while you scroll and while lines come, and is
-      copied whole. A click, and one with `Shift` further on, select all between them.
+      copied whole, with its empty lines (they were missing). A click, and one with `Shift` further on, select all between them.
     - **Copy the screen** copies what is seen of a shell, also scrolled back (it copied the end of the output), and a line
       that is wider than the terminal as one line.
     - The transfer wizard's buttons stay in its window when the browser's is low. Quota's table scrolls in its own frame,

@@ -302,8 +302,9 @@ export default {
         } else {
           text = escape(text);
         }
+        const end = blanks || (text ? "" : "<br>"); // (br: an empty line is one in what is copied, too)
         const n = this.first === null ? "" : `<span class="n" style="display: inline-block; position: sticky; left: 0; width: ${this.gutter + 1}ch; padding-right: 1ch; text-align: right; color: var(--s-muted, #9e9e9e); background: var(--slurp-pager-bg, #fff); -webkit-user-select: none; user-select: none">${this.first + r}</span>`;
-        made.push([r, n, `<div style="height: ${lh}px; line-height: ${lh}px; white-space: pre; tab-size: 8${m && !m.len ? "; background: var(--s-warn-bg, #fff3c4)" : ""}"><span class="t">${text}</span>${blanks}</div>`]);
+        made.push([r, n, `<div style="height: ${lh}px; line-height: ${lh}px; white-space: pre; tab-size: 8${m && !m.len ? "; background: var(--s-warn-bg, #fff3c4)" : ""}"><span class="t">${text}</span>${end}</div>`]);
       }
       this.$refs.rows.style.transform = `translateY(${box.scrollTop - (at - from) * lh}px)`;
       this.put(made);

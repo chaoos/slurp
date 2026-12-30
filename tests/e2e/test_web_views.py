@@ -344,6 +344,19 @@ def test_a_click_and_a_click_with_shift(views, check):
         page.locator(".slurp-pager:visible [data-r]").count())
 
 
+def test_the_empty_lines_of_what_is_copied(views, check):
+  """They are there (they were missing: what is a paragraph of its own in the file came right after the one before it)"""
+  page = views.page(phone=False)
+  name, text = f"empty_{views.name}.txt", "a heading\n\nsome words   \n\n\n   \nmore of them\n\nthe end of it"
+  views.write(name, text + "\n")
+  views.open(f"file {name}")
+  page.get_by_text("the end of it", exact=True).filter(visible=True).wait_for()
+  page.evaluate("""() => { const lines = [...[...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent).querySelectorAll('.t')].filter((e) => e.firstChild);
+    const last = lines.at(-1).firstChild; getSelection().setBaseAndExtent(lines[0].firstChild, 0, last, last.length); }""")
+  got = page.evaluate(SELECTED)
+  check("the text as it is in the file", got == text, got)
+
+
 def test_a_click_on_a_path_as_lines_come_before_it(views, check):
   """The file one clicks on is opened, also when slurp and the page have other rows for a moment, as a part is read on before what is shown: it was
   the one that a line some rows further on names"""
