@@ -6,6 +6,7 @@ directory"""
 import codecs
 import os
 import re
+import string
 from datetime import datetime
 
 import humanize
@@ -264,8 +265,10 @@ def grep_offset(path, term, offset, forward):
   script = '[ -r "$1" ] || { echo "cannot read $1" >&2; exit 2; }; ' + (
     'tail -c +"$(($2 + 1))" -- "$1" | LC_ALL=C tr "\\000" "\\n" | grep -a -b -m1 -i -E -e "$3"' if forward else
     'head -c "$2" -- "$1" | LC_ALL=C tr "\\000" "\\n" | grep -a -b -i -E -e "$3" | tail -n 1')
-  # (in the text shown a word is in one piece also where the file has a colour's code within it, as in a compiler's "error: …")
-  word = "(\x1b\\[[0-9;?]*[A-Za-z])*".join("\\" + c if c in "\\^$.[]|()*+?{}" else c for c in term)
+  # (in the text shown a word is in one piece also where the file has a colour's code within it, as in a compiler's "error: …".
+  # The letters that end a code one by one, capitals too with -i: a range of them, and grep takes ten times as long in a session with UTF-8)
+  code = f"(\x1b\\[[0-9;?]*[{string.ascii_lowercase}])*"
+  word = code.join("\\" + c if c in "\\^$.[]|()*+?{}" else c for c in term)
   res = run_cmd(["sh", "-c", script, "sh", path, str(offset), word], timeout=600)
   if res.returncode not in (0, 1): # (1: grep has found none; 255: no answer, or not in time)
     raise OSError((res.stderr or "").strip().rpartition(" ... failed: ")[2] or "no answer") # (without the command)

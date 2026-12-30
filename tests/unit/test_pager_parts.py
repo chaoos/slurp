@@ -1,6 +1,8 @@
 """What both frontends' pagers share (slurp/files.py): the part of a large file a jump reads (its start, its end, a
 byte, a line, a percentage: whole lines, never the whole file), a search in the text shown, the status line"""
 import random
+import re
+import subprocess
 
 import pytest
 
@@ -82,6 +84,15 @@ def test_the_words_of_a_search(check, tmp_path):
   at = text.index(b"\x1b[01;31m")
   check("…and so is a word with a colour's code in it", [files.grep_offset(str(path), word, 0, True) for word in ("error: no such", "OR: NO")] == [at, at])
   check("no other word is", [files.grep_offset(str(path), word, 0, True) for word in ("aXbbc", "xx", "error:no", "top$x")] == [None] * 4)
+
+
+def test_the_pattern_of_a_search_is_a_fast_one(check, monkeypatch):
+  """It names the letters that end a colour's code one by one: with a range of them ([A-Za-z]) grep takes ten times as long where the session has
+  UTF-8 and many lines have the word (2.6 s in place of 0.25 for 150 MB)"""
+  asked = []
+  monkeypatch.setattr(files, "run_cmd", lambda cmd, **how: asked.append(cmd[-1]) or subprocess.CompletedProcess(cmd, 1, "", ""))
+  files.grep_offset("/run.out", "step", 0, True)
+  check("no range but that of the digits", asked and re.findall(r"\w-\w", asked[0]) == ["0-9"] * 3, asked)
 
 
 def test_a_search_in_a_file_that_is_gone(check, tmp_path):
