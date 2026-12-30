@@ -3,9 +3,9 @@ the numbers of a category; and the file itself (read, change, a broken one is no
 gives no answer about), isolated"""
 import json
 import os
-import subprocess
 
 import pytest
+from clusterkit import Cluster
 
 from slurp.cluster import categories as c
 from slurp.cluster import remote
@@ -71,32 +71,13 @@ def test_categories(check, tmp_path, monkeypatch):
   check("a broken file is not overwritten (and says so)", refused and open(path).read() == "{ broken")
 
 
-class Daint(remote.RemoteSSH):
-  """A cluster whose commands run here, with its home in a folder. down: what the next one gets instead of an answer"""
-  destination = "daint"
-
-  def __init__(self, home):
-    self.home, self.down = str(home), None
-
-  def request(self, requests, *args, **how):
-    answers = []
-    for argv, _, _, *given in requests:
-      if self.down:
-        answers.append(self.down)
-        self.down = None
-        continue
-      result = subprocess.run([str(a) for a in argv], input="".join(given).encode(), capture_output=True)
-      answers.append((result.returncode, result.stdout, result.stderr))
-    return answers
-
-
 @pytest.mark.parametrize("down, why", [((255, b"", b"no answer from daint within 60 s"), "no answer from daint within 60 s"),
                                        ((1, b"", b"stat: cannot statx 'categories.json': Stale file handle"), "Stale file handle")],
                          ids=["no answer", "a disk that is down"])
 def test_a_cluster_that_gives_no_answer(check, tmp_path, down, why):
   """Whether there are categories was not said: that is not "there are none", which the change would write over those that are there (of the
   other clusters with this home too)"""
-  daint = Daint(tmp_path)
+  daint = Cluster(tmp_path)
   def change(cluster, name):
     try:
       return sorted(remote.run_with(daint, lambda: c.change(cluster, lambda store: store.add(name)))[0].paths)
