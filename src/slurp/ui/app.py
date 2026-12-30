@@ -2340,8 +2340,8 @@ class Slurp(TransfersTab, App):
       if accounts is None:
         accounts = slurm_accounts()
       jobs = load_jobs(since, scope, accounts)
-      self.load_categories(cluster)
-      self.apply_category_rules(cluster, jobs)
+      if self.load_categories(cluster): # (else its rules would wait for the same file once more)
+        self.apply_category_rules(cluster, jobs)
       # the list is shown now; the command, error file and progress of each job (files on the cluster) follow. Until
       # then a job keeps what the last load found, and a new one shows spinners
       known = cluster.jobs
@@ -2361,20 +2361,25 @@ class Slurp(TransfersTab, App):
       self.call_from_thread(self.jobs_loaded, cluster, worker, jobs, since, accounts)
 
   def load_categories(self, cluster):
-    """(in a worker of the tab) its categories, read with every load: another slurp may have changed them"""
+    """(in a worker of the tab) its categories, read with every load: another slurp may have changed them -> they were read (else the
+    tab keeps what it has of them, None: not read yet)"""
     from ..cluster import categories
     try:
       if cluster.slurm_cluster is None:
         cluster.slurm_cluster = categories.cluster_name()
       self.write_pending_categories(cluster)
-      cluster.categories = categories.load(cluster.slurm_cluster)
+      # (that there are none, or none any more, must be said, not only not seen. Once it was one look will do: a slow disk holds the list up)
+      had = cluster.categories is not None and any(cluster.categories.to_data().values())
+      cluster.categories = categories.load(cluster.slurm_cluster, sure=had or not getattr(cluster, "no_categories", False))
+      cluster.no_categories = not any(cluster.categories.to_data().values())
+      cluster.told_categories = False
+      return True
     except (OSError, ValueError) as e:
-      log.warning(f"categories of {cluster.name}: {e}")
-      if cluster.categories is None:
-        cluster.categories = categories.Store(cluster.slurm_cluster or "default")
-      if not getattr(cluster, "told_categories", False):
+      log.info(f"categories of {cluster.name}: {e}")
+      if not getattr(cluster, "told_categories", False): # (once, not with each load while it is so)
         cluster.told_categories = True
-        self.call_from_thread(self.notify, f"the categories cannot be read: {e}", title=cluster.name, severity="warning", timeout=12)
+        self.call_from_thread(self.notice, cluster, f"the categories cannot be read: {e}", severity="warning", timeout=12)
+      return False
 
   def apply_category_rules(self, cluster, jobs):
     """(in a worker of the tab, after the categories are read) the rules of the categories on the jobs listed: the

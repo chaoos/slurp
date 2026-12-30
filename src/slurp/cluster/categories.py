@@ -6,7 +6,8 @@ config directory), so slurp on your own machine and slurp on the login node see 
 by several clusters (whose job ids repeat): the file has one part per Slurm cluster (its ClusterName).
 
 Every change reads the file again, changes it and writes it back (another slurp may have changed it meanwhile; if it does so
-just then the change is made again, see change()); a file that is not valid JSON is never overwritten.
+just then the change is made again, see change()); a file that is not valid JSON, or that the cluster gives no answer
+about, is never overwritten.
 
 Rules put jobs in a category by their name (a regular expression that matches the whole name: ci-[0-9]+), when the
 job list loads. Each looks at a job once: it keeps the highest job id it has seen ("after"), so a job taken out of
@@ -505,8 +506,9 @@ def cluster_name():
   m = re.search(r"^\s*ClusterName\s*=\s*(\S+)", out, re.M)
   return m[1] if m else "default"
 
-def load(cluster):
-  return Store(cluster, read_all()["clusters"].get(cluster))
+def load(cluster, sure=False):
+  """The categories of a cluster (sure: as read_all)"""
+  return Store(cluster, read_all(sure)["clusters"].get(cluster))
 
 OPS = ("add", "assign", "unassign", "rename", "delete", "note", "job_note", "cancel_reason", "set_rule", "drop_rule", "apply_rules",
        "apply_rule", "hide") # (the changes, by name: kept to be done later, see jobcache)

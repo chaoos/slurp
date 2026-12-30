@@ -95,6 +95,28 @@ def test_subtabs_open_again_at_the_next_start(check, home):
   check("a subtab closed: kept so", [v["type"] for v in kept.get("views", [])] == ["rules", "path"] and len(after) == 2, kept)
 
 
+def test_categories_that_cannot_be_read(check, home, monkeypatch):
+  """(their cluster gives no answer as the tab connects) Their subtabs are there and stay kept, empty until they are read"""
+  from slurp.cluster import categories
+  from slurp.config import update_config
+  views = [{"type": "categories", "key": "categories", "path": "", "title": "Categories", "icon": "categories"},
+           {"type": "categories", "key": "category proj", "path": "proj", "title": "category proj", "icon": "categories"}]
+  update_config(tabs=[{"destination": None, "views": {"views": views, "shown": 0, "jobs_open": False}}], active=0)
+  def no_answer(*_, **__):
+    raise OSError("no answer")
+  monkeypatch.setattr(categories, "load", no_answer)
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      ok = await until(pilot, lambda: app.main is not None and app.cluster.view.views and not any(v.pending for v in app.cluster.view.views)
+                       and not app.cluster.view.restoring, 15)
+      await pilot.pause(0.3)
+      check("both are there", ok and app.cluster.categories is None and titles(app) == ["Categories", "category proj"], (titles(app), app.cluster.categories))
+  asyncio.run(main())
+  kept = (load_config()["tabs"][0].get("views") or {}).get("views", [])
+  check("and stay kept", [(v["type"], v["key"]) for v in kept] == [("categories", "categories"), ("categories", "category proj")], kept)
+
+
 def test_what_is_kept(check):
   """A shell is not kept (it ended with slurp); a subtab without a window yet neither"""
   import types

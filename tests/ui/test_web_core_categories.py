@@ -11,7 +11,7 @@ from slurp.cluster import categories as cat, remote
 from slurp.cluster.jobs import Job
 from slurp.ui.app import Slurp
 
-from test_web_core_tabs import until, web_runs
+from test_web_core_tabs import said, until, web_runs
 
 
 def job(jid, name="run", state="COMPLETED"):
@@ -79,6 +79,14 @@ def test_categories_from_a_browser(check, monkeypatch):
       check("Reload: the categories read again from the file", (await core.categories_reload(local.uid))["done"] and "elsewhere" in local.categories.paths)
       answer = await core.change_categories(local.uid, ["rename", "gone", "x"], "renaming a category")
       check("a change that no longer fits (another view deleted it): not made, said to that browser", not answer["done"] and answer["notices"], answer)
+      with open(cat.file_path(), "w") as f:
+        f.write("{")
+      why = lambda: [data for data in said(pushed, "notice") if "the categories cannot be read: " in str(data)]
+      for n in (1, 2):
+        await core.categories_reload(local.uid)
+        check(f"Reload of a file that cannot be read: said why, each time ({n})", await until(pilot, lambda n=n: len(why()) == n, 3), pushed)
+      app.load_categories(local)
+      check("…but not by a load that nobody asked for", len(why()) == 2, pushed)
   asyncio.run(main())
 
 

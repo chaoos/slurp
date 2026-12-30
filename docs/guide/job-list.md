@@ -139,4 +139,5 @@ in your home there, so slurp on your own machine and slurp on the login node
 see the same. One home is often shared by several clusters (at CSCS: daint,
 eiger, …), whose job ids repeat, so the file has one part per Slurm cluster
 (its `ClusterName`). slurp reads it with every reload and writes it back with
-each change; a file that is not valid JSON is not overwritten (slurp says so).
+each change; a file that is not valid JSON, or that the cluster gives no answer
+about, is not overwritten (slurp says so).

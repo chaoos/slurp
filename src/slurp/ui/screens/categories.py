@@ -650,6 +650,7 @@ class CategoriesScreen(SplitScreen):
       self.show_category()
       return
     def work():
+      cluster.told_categories = False # (one has asked: said again if they cannot be read)
       self.app.load_categories(cluster)
       return True
     def done(_):

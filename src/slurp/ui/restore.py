@@ -289,13 +289,12 @@ def open_spec(app, cluster, spec, done):
     app.open_array_subtab(str(spec.get("id")))
     return False
   if kind == "categories":
-    def show():
-      if cluster.categories is None or cluster is not app.cluster:
-        return
-      if spec.get("key", "").startswith("category ") and spec.get("path"):
-        app.open_category(spec["path"])
-      else:
-        app.action_categories()
+    def show(): # (also where they could not be read: empty until they are; one category that is shown meanwhile turns into all of them)
+      from .screens.categories import CategoriesScreen
+      path = (spec.get("path") or "") if spec.get("key", "").startswith("category ") else ""
+      if cluster is app.cluster:
+        app.open_view(f"category {path}" if path else "Categories", lambda: CategoriesScreen(path),
+                      key=f"category {path}" if path else "categories", icon="categories")
     if cluster.categories is not None:
       show()
       return False

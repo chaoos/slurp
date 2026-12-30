@@ -120,6 +120,7 @@ class ActionCommands:
         return CV.RELOAD_OFFLINE
       change = ChangeFor(self.app)
       def work():
+        cluster.told_categories = False # (one has asked: said again if they cannot be read)
         self.app.load_categories(cluster)
         def done():
           self.app.jobs_changed(cluster)

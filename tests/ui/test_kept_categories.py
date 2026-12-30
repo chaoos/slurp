@@ -1,10 +1,20 @@
 """The job list kept from the last run (slurp/cluster/jobcache.py) comes with its jobs' categories at once: a browser
-may draw a tab the terminal has not drawn yet (the categories were assigned only when the terminal drew the list)"""
+may draw a tab the terminal has not drawn yet (the categories were assigned only when the terminal drew the list). And what
+the tab has of them is kept when the cluster gives no answer"""
+import json
+import threading
 from datetime import datetime
+
+from clusterkit import Cluster
 
 from slurp.cluster import categories as cat, jobcache
 from slurp.cluster.jobs import Job, SACCT_FIELDS
+from slurp.cluster.remote import run_with
+from slurp.cluster.workers import ThreadScheduler
 from slurp.state import ClusterSession
+from slurp.ui import app as ui_app
+from slurp.ui.app import Slurp
+from slurp.ui.screens.categories import change_categories
 
 
 def test_kept_jobs_have_their_categories(check, tmp_path, monkeypatch):
@@ -19,8 +29,107 @@ def test_kept_jobs_have_their_categories(check, tmp_path, monkeypatch):
   kept.updated, kept.since = datetime(2026, 11, 16, 9, 12), datetime(2026, 11, 15, 9, 12)
   kept.categories = cat.Store("default"); kept.categories.assign(["100"], "proj/prod")
   jobcache.save(kept)
-  from slurp.ui.app import Slurp
   app = Slurp() # (not run: what a browser finds before the terminal has drawn anything)
   jobs = app.clusters[0].jobs
   check("the kept list, with each job's category", sorted(jobs) == ["100", "101"] and jobs["100"].category == "proj/prod"
         and jobs["101"].category == "", {j: getattr(x, "category", None) for j, x in jobs.items()})
+
+
+class App(ThreadScheduler):
+  """What the app's work on the categories of a tab needs of it"""
+  offline, load_categories, write_pending_categories = Slurp.offline, Slurp.load_categories, Slurp.write_pending_categories
+  load_worker, apply_category_rules = Slurp.load_worker, Slurp.apply_category_rules
+
+  def __init__(self):
+    super().__init__(deliver_inline=True)
+    self.said, self.over = [], threading.Event() # (over: a change was made, or was not)
+
+  def call_from_thread(self, fn, *args, **how):
+    fn(*args, **how)
+
+  def notify(self, message, **how):
+    self.said.append(message)
+
+  def notice(self, cluster, message, **how):
+    self.said.append(message)
+
+  def notify_error(self, tab, message):
+    self.said.append(message)
+    self.over.set()
+
+  def jobs_changed(self, cluster):
+    pass
+
+
+def tab_of(home):
+  tab = ClusterSession("daint", "daint")
+  tab.connection, tab.slurm_cluster = Cluster(home), "daint"
+  return App(), tab
+
+
+def load(app, tab):
+  return run_with(tab.connection, lambda: app.load_categories(tab))
+
+
+def note(app, tab, jid, text):
+  """A job's notes saved -> those of the cluster's file then"""
+  app.over.clear()
+  change_categories(app, tab, ["job_note", jid, text], lambda *_: app.over.set())
+  assert app.over.wait(20)
+  path = f"{tab.connection.home}/.config/slurp/categories.json"
+  with open(path) as f:
+    return json.load(f)["clusters"]["daint"].get("job_notes")
+
+
+def test_a_load_without_an_answer(check, tmp_path):
+  """That is not "there are no categories": a job's notes were shown empty then, and what one typed took the place of those in the file"""
+  no_answer = (255, b"", b"no answer from daint within 60 s")
+  app, tab = tab_of(tmp_path)
+  tab.connection.down = no_answer
+  read = load(app, tab)
+  check("the first time: they are not read yet (its windows say so), and why is said", not read and tab.categories is None and len(app.said) == 1, (tab.categories, app.said))
+  app, tab = tab_of(tmp_path)
+  tab.categories = cat.Store("daint") # (none in the job list kept from the last run: there may be some by now)
+  tab.connection.down = no_answer
+  read = load(app, tab)
+  check("said also where there were none the last time", not read and len(app.said) == 1, app.said)
+  app, tab = tab_of(tmp_path)
+  read = load(app, tab)
+  check("(no categories yet: nothing to say)", read and tab.categories.to_data() == {"categories": [], "jobs": {}} and not app.said, app.said)
+  note(app, tab, "5", "why this run matters")
+  for _ in range(2):
+    tab.connection.down = no_answer
+    read = load(app, tab)
+    check("the tab keeps those it had", not read and tab.categories.job_notes_of("5") == "why this run matters", tab.categories.to_data())
+    check("and says why, once", len(app.said) == 1 and app.said[0].startswith("the categories cannot be read: cannot look at ")
+          and app.said[0].endswith("no answer from daint within 60 s"), app.said)
+  (tmp_path / ".config" / "slurp" / "categories.json").unlink()
+  read = load(app, tab)
+  check("(deleted by somebody: gone)", read and tab.categories.to_data() == {"categories": [], "jobs": {}} and len(app.said) == 1, (tab.categories.to_data(), app.said))
+  note(app, tab, "5", "once more")
+  tab.connection.down = no_answer
+  load(app, tab)
+  check("another time later: said again", len(app.said) == 2 and app.said[1] == app.said[0], app.said)
+
+
+def test_the_job_list_waits_once(check, tmp_path, monkeypatch):
+  """(for a home that hangs: a minute) The rules of the categories would ask for the same file again; they are applied by a later load"""
+  app, tab = tab_of(tmp_path)
+  load(app, tab)
+  run_with(tab.connection, lambda: cat.change("daint", lambda store: store.set_rule({"id": "r1", "pattern": "ci-.*", "category": "ci"})))
+  load(app, tab)
+  rec = dict.fromkeys(SACCT_FIELDS, "") | {"JobID": "6001", "JobIDRaw": "6001", "JobName": "ci-1", "State": "PENDING"}
+  for name, answer in (("get_current_worker", "this one"), ("command_exists", True), ("slurm_accounts", []), ("annotate", None), ("scriptless", {}),
+                       ("load_jobs", [Job(rec)])):
+    monkeypatch.setattr(ui_app, name, lambda *_, answer=answer, **__: answer)
+  asked, listed, answers = [], [], tab.connection.request
+  app.jobs_listed, app.jobs_loaded = lambda *_: listed.append(len(asked)), lambda *_: None
+  def hangs(requests, *a, **k):
+    asked.append(requests)
+    return [(255, b"", b"no answer from daint within 60 s")] * len(requests)
+  tab.connection.request = hangs
+  run_with(tab.connection, lambda: app.load_worker(tab, None, "me"))
+  check("the list is there after one look", listed == [1], (listed, asked))
+  tab.connection.request = answers
+  run_with(tab.connection, lambda: app.load_worker(tab, None, "me"))
+  check("the next load applies the rule", tab.categories.category_of("6001") == "ci", tab.categories.to_data())
