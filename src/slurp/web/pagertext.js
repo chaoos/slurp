@@ -42,7 +42,7 @@ export default {
     this.old = null; // (the match's line, a progress bar, as it was before it began to be written anew: hold)
     this.widest = 0; // (the letters of the longest line…
     this.wide = 0; // …and the px of the widest one drawn: a letter may be wider than a column)
-    this.sent = "";
+    this.sent = ""; // (what is in sight, as it was said last, or is in a moment: view, timer)
     this.observer = new ResizeObserver(() => this.settle());
     this.observer.observe(this.$refs.box);
     this.$emit("ready");
@@ -354,12 +354,12 @@ export default {
       return z < 0 || z - a > SELECTED || Math.min(Math.abs(a - this.top), Math.abs(z - this.top)) > SELECTED ? none : [a, z];
     },
     report(at, bottom) {
+      // (each 150 ms while one scrolls, not only once it rests: what Next finds in a long swipe is searched from what is in sight)
       const view = { gen: this.gen, top: Math.floor(at), bottom, at_top: at <= 1, at_end: at >= this.scrollRows() - 1 };
       const key = JSON.stringify(view);
       if (key === this.sent) return;
-      this.sent = key;
-      clearTimeout(this.timer); // (at most every 150 ms while scrolling)
-      this.timer = setTimeout(() => this.$emit("view", view), 150);
+      [this.sent, this.view] = [key, view];
+      this.timer ??= setTimeout(() => { this.timer = null; this.$emit("view", this.view); }, 150);
     },
     scrolled() {
       if (this.drawing) return;

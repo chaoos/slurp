@@ -664,6 +664,26 @@ def test_from_a_match_far_right_to_elsewhere(views, check, phone):
   check("…nor from where one has scrolled sideways since", text.evaluate("e => e.scrollLeft") == 30, text.evaluate("e => e.scrollLeft"))
 
 
+def test_next_while_the_text_glides(views, check):
+  """Next, pressed in the middle of a long swipe, finds the word below what is in sight there. It was looked for from where the swipe began"""
+  page = views.page()
+  name = f"glide_{views.name}.log"
+  views.write(name, "".join(f"line {k}{' needle' if k % 50 == 0 else ''}\n" for k in range(1, 1001)))
+  views.open(f"file {name}")
+  text = page.locator(".slurp-pager:visible").element_handle()
+  page.wait_for_function(LINE_IN_SIGHT, arg="line 1", timeout=8000)
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
+  page.wait_for_timeout(300)
+  # (each step once the pager has been told of the last one: WebKit without a screen tells it late)
+  row = text.evaluate("""(e, next) => new Promise((done) => { let n = 0;
+    const on = () => { if (++n > 40) { next.click(); done(Math.floor(e.scrollTop / 18)); return; }
+      e.addEventListener("scroll", () => requestAnimationFrame(() => requestAnimationFrame(on)), {once: true}); e.scrollBy(0, 90); }; on(); })""",
+    page.get_by_role("button", name="Next", exact=True).filter(visible=True).element_handle())
+  page.wait_for_function("() => [...document.querySelectorAll('.slurp-pager mark')].some((e) => e.offsetParent)", timeout=8000)
+  found = page.evaluate(MATCH)
+  check("the one below what was in sight", row == 200 and found[0] >= 149, (row, found))
+
+
 @both_sizes
 def test_the_same_error_far_right_in_many_lines(views, check, phone):
   """Next brings one far right; one scrolls on a bit, not quite straight, or moves the text to read the rest of the line, and what the next Next
