@@ -1085,7 +1085,8 @@ class FileScreen(SplitScreen):
       self.chunks.append([pos, pos + len(data), data.count(b"\n"), anew])
     else:
       last[1:] = last[1] + len(data), last[2] + data.count(b"\n"), last[3] or (anew and not last[2])
-    self.trim(keep="bottom")
+    first = not at_end and max(area.scroll_y, area.cursor_location[0]) <= self.chunks[0][2] + 1 # (one reads in the first part: it stays)
+    self.trim(keep="top" if first else "bottom")
     if at_end:
       area.scroll_end(animate=False)
     self.update_status()

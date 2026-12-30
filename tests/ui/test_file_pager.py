@@ -331,6 +331,46 @@ def test_a_followed_log_written_in_blocks(check, home, monkeypatch):
   asyncio.run(main())
 
 
+def test_reading_at_the_start_of_a_followed_log(check, home, monkeypatch):
+  """One reads in the first part of a followed log that has grown as long as the window: what one reads stays, as in the web UI. The first
+  part went as the log grew on, and lines far below stood there, without a key pressed; Up did nothing then"""
+  small(monkeypatch)
+  log = home / "blocks.out"
+  line = lambda i: f"line {i:06d} " + "." * 88 + "\n"
+  log.write_text("".join(line(i) for i in range(1, 101)))
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      await until(pilot, lambda: app.main is not None and app.cluster.loader is None)
+      open_path(app, ["Jobs", "1"], str(log), follow=True)
+      await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.file_size is not None and not app.screen.reading)
+      f = app.screen; a = f.area
+      text = "".join(line(i) for i in range(101, 1201))
+      async def written(size):
+        """So much more of it, in blocks"""
+        nonlocal text
+        for _ in range(size // 14030):
+          with open(log, "a") as out:
+            out.write(text[:14030])
+          text = text[14030:]
+          await until(pilot, lambda: (f.poll(), f.head_only or f.file_pos == log.stat().st_size)[1], 3)
+      in_sight = lambda: a.document.get_line(round(a.scroll_y))[:11]
+      await written(56120)
+      check("(the log is nearly as long as the window)", f.start_pos == 0 and f.file_pos > files.WINDOW - files.CHUNK, f.chunks)
+      await pilot.press("g")
+      await until(pilot, lambda: a.scroll_y == 0)
+      await written(42090)
+      check("at its start, and it grows on: the start stays in sight", (in_sight(), a.cursor_location) == ("line 000001", (0, 0)), (in_sight(), a.cursor_location, f.chunks))
+      await pilot.press("G")
+      ok = await until(pilot, lambda: not f.head_only and not f.reading and a.scroll_y >= a.max_scroll_y - 1 and a.max_scroll_y > 0)
+      with open(log, "a") as out:
+        out.write("\nthe last line\n")
+      ok = ok and await until(pilot, lambda: a.document.get_line(a.document.line_count - 2) == "the last line")
+      check("…and its end again: what comes is shown there", ok and f.following, (f.chunks, a.document.line_count))
+      await pilot.press("q")
+  asyncio.run(main())
+
+
 def test_after_a_read_that_failed(check, home, monkeypatch):
   """The cluster did not answer (a laptop that slept): what went wrong stands in place of the text, until G or g is pressed once it answers
   again: they did nothing. A search that got no answer is said to have failed, not that the word is not there"""

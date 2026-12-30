@@ -195,7 +195,8 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
   in the web UI). The code of a colour that a program writes in two parts is not left in it (`INFO[0m`). A line of it is no
   longer missing, and all lines after it numbered one too low, once you have gone up and down again after more than 1 MB came
   at once. One that is followed for hours is shown 4 MB at a time too when its program writes in blocks (what was shown grew
-  without end, in the memory of slurp and of the browser). **Follow** goes to its end also when more than 1 MB was written
+  without end, in the memory of slurp and of the browser). Who reads near its beginning in slurp's terminal stays there then
+  (lines from far below stood there, without a key pressed). **Follow** goes to its end also when more than 1 MB was written
   since it was opened (in the web UI it stood still where the first MB of that ended, in slurp's terminal some way before the
   end until the next line came).
 - A file that could not be read, as the cluster did not answer, is read again by **Top** and **Bottom** too (`g` and `G` in
