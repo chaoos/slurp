@@ -582,7 +582,7 @@ def fetch_scripts(jids):
   for chunk, res in zip(chunks, results):
     if res.returncode == 255:
       log.warning(f"batch scripts of {len(chunk)} job{'s' if len(chunk) != 1 else ''} not read: {(res.stderr or '').strip()[:300]}")
-    down = re.search(r"unable to contact|timed out|zero bytes|communication|connection", res.stderr or "", re.I)
+    down = sl.NO_ANSWER.search(res.stderr or "")
     parts = res.stdout.split(marker)[1:] # ["\n<script>\n", " <exit code>\n", ...]
     answers = dict(zip((key for key, _ in chunk), zip(parts[::2], parts[1::2])))
     for key, _ in chunk:

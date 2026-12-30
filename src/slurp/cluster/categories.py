@@ -502,10 +502,15 @@ def write_all(data, read=""):
   return True
 
 def cluster_name():
-  """Slurm's name of the cluster (ClusterName), "default" if it is not known"""
-  from .remote import run
-  out = run(["scontrol", "show", "config"], timeout=30, quiet=True)
-  m = re.search(r"^\s*ClusterName\s*=\s*(\S+)", out, re.M)
+  """Slurm's name of the cluster (ClusterName), "default" where there is none to be had (no Slurm). OSError: no answer now (the name is
+  kept, so what "default" has would be the cluster's categories from then on)"""
+  from .remote import QUERY_ENV, conn, run_cmd
+  from .slurm import NO_ANSWER
+  res = run_cmd(["scontrol", "show", "config"], timeout=30, env=QUERY_ENV)
+  m = re.search(r"^\s*ClusterName\s*=\s*(\S+)", res.stdout or "", re.M)
+  said = (res.stderr or "").strip()
+  if m is None and (conn() is not None and res.returncode == 255 or NO_ANSWER.search(said)):
+    raise OSError(f"the cluster does not say its name: {said or 'no answer'}")
   return m[1] if m else "default"
 
 def load(cluster, sure=False):

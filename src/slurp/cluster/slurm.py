@@ -7,6 +7,9 @@ from datetime import datetime
 
 from dateutil.relativedelta import relativedelta
 
+# what a command of Slurm's says when its controller did not answer (not that there is none, or no such job): it is asked again
+NO_ANSWER = re.compile("unable to contact|timed out|zero bytes|communication|connection|authentication|standby", re.I)
+
 def hours(walltime):
   """Slurm walltime ([days-]hours:minutes:seconds, or fewer parts) in hours"""
   seconds = 0

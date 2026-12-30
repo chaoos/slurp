@@ -145,6 +145,45 @@ def test_the_job_list_waits_once(check, tmp_path, monkeypatch):
   check("the next load applies the rule", tab.categories.category_of("6001") == "ci", tab.categories.to_data())
 
 
+def test_a_cluster_that_does_not_say_its_name(check, tmp_path, monkeypatch):
+  """Its categories are kept by it. Asked in a moment without an answer the cluster was taken for one named "default", for good: it seemed to have
+  no categories, and a change went to those of "default" """
+  (tmp_path / "bin").mkdir()
+  scontrol, answer = tmp_path / "bin" / "scontrol", tmp_path / "answer"
+  scontrol.write_text(f'#!/bin/sh\n. "{answer}"\n')
+  scontrol.chmod(0o755)
+  answer.write_text("echo 'slurm_load_ctl_conf error: Unable to contact slurm controller (connect failure)' >&2; exit 1")
+  cat.write_all({}) # (no connection: this machine's file, not the cluster's)
+  app, tab = tab_of(tmp_path)
+  run_with(tab.connection, lambda: cat.change("daint", lambda store: store.add("proj")))
+  tab.connection.first, tab.slurm_cluster = tmp_path / "bin", None
+  load(app, tab)
+  check("the controller does not answer: said, asked again", tab.slurm_cluster is None and app.said == [
+    "the categories cannot be read: the cluster does not say its name: slurm_load_ctl_conf error: Unable to contact slurm controller (connect failure)"], (tab.slurm_cluster, app.said))
+  written = note(app, tab, "5", "why")
+  check("a change is not made", written is None and app.said[1:] == ["changing the categories failed: the cluster does not say its name: "
+        "slurm_load_ctl_conf error: Unable to contact slurm controller (connect failure)"], (written, app.said))
+  answer.write_text("echo 'Configuration data as of 2026-12-30T15:00:00'; echo 'ClusterName             = daint'")
+  tab.connection.down = (255, b"", b"no answer from daint within 60 s")
+  load(app, tab)
+  check("(nor the connection)", tab.slurm_cluster is None and len(app.said) == 2, (tab.slurm_cluster, app.said))
+  load(app, tab)
+  check("it does: its categories", tab.slurm_cluster == "daint" and tab.categories.paths == {"proj"}, (tab.slurm_cluster, tab.categories.to_data()))
+  for error in ("Zero Bytes were transmitted or received", "Socket timed out on send/recv operation", "Communication connection failure",
+                "Protocol authentication error", "Slurm backup controller in standby mode"):
+    answer.write_text(f"echo 'slurm_load_ctl_conf error: {error}' >&2; exit 1")
+    with pytest.raises(OSError, match=error): # (nor its controller, in other words of Slurm's)
+      run_with(tab.connection, cat.cluster_name)
+  answer.write_text("echo 'scontrol: not here' >&2; exit 127")
+  check("no Slurm there, or not on this machine: one name for all", run_with(tab.connection, cat.cluster_name) == "default" and here(monkeypatch, tmp_path) == "default")
+
+
+def here(monkeypatch, tmp_path):
+  """The name of this machine's cluster, where there is no scontrol"""
+  monkeypatch.setenv("PATH", str(tmp_path / "nothing"))
+  return cat.cluster_name()
+
+
 def test_a_change_after_those_kept(check, tmp_path):
   """A change was kept as the cluster could not be reached. It is back, the next load is still to come, and one goes on with the same notes:
   the load wrote the older ones over them"""
