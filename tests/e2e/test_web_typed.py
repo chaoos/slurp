@@ -521,7 +521,7 @@ def test_a_tap_as_the_page_connects(way, check):
     await dropped()
     await w.js("hide(true)")
     await asyncio.sleep(1)
-    w.road.delay = 0.3
+    w.road.delay = 0.15 # (three of them until it is connected: a page that is not after a second may be dimmed)
     w.road.set("open")
     await w.js("hide(false)")
     await tap()
