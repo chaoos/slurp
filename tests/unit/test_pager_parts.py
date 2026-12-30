@@ -2,6 +2,8 @@
 byte, a line, a percentage: whole lines, never the whole file), a search in the text shown, the status line"""
 import random
 
+import pytest
+
 from slurp import files
 from slurp.jobnodes import clean
 
@@ -50,6 +52,43 @@ def test_a_search_in_a_file_that_is_not_all_text(check, tmp_path, monkeypatch):
   check("zero bytes before it: found too, and so the last one before a place", [files.grep_offset(str(path), "needle", 100, True),
         files.grep_offset(str(path), "needle", len(at) + 200, False)] == [len(at)] * 2)
   check("a word that is not there: none", files.grep_offset(str(path), "nowhere", 0, True) is None and files.grep_offset(str(path), "nowhere", 9000, False) is None)
+
+
+def test_a_search_in_a_file_with_a_big_hole(check, tmp_path, monkeypatch):
+  """A log of 200 MB that was emptied while its job wrote on: all before its place is zero bytes, a line of 200 MB to grep, which keeps it in its memory
+  (a login node stops who takes too much of it). Here it has 100 MB"""
+  path = tmp_path / "emptied.out"
+  with open(path, "wb") as f:
+    f.write(b"a needle\n")
+    f.truncate(200_000_000)
+    f.seek(200_000_000)
+    f.write(b"step 1\na needle\n" + b"step 2\n" * 3)
+  run = files.run_cmd
+  monkeypatch.setattr(files, "run_cmd", lambda cmd, **k: run(["sh", "-c", 'ulimit -v 100000 2>/dev/null; exec "$@"', "sh", *cmd], **k))
+  got = [files.grep_offset(str(path), "needle", 20, True), files.grep_offset(str(path), "needle", 200_000_005, False)]
+  check("found behind it, and before it", got == [200_000_007, 0], got)
+
+
+def test_the_words_of_a_search(check, tmp_path):
+  """A word is looked for as it is typed, whatever a pattern makes of its signs, also where a colour begins or ends within it (a compiler's message)"""
+  path = tmp_path / "make.log"
+  words = ["a.b*c", "[100%]", "x{2}", "(a|b)", "^top$", "c:\\new", "+?", "'\"$(date)\"'", "-e", "schön", "漢字", "[/scratch/run1]"]
+  path.write_text("".join(f"step {i} {word} done\n" for i, word in enumerate(words)) + "\x1b[01;31m\x1b[Kerror: \x1b[m\x1b[Kno such file\n")
+  text = path.read_bytes()
+  for i, word in enumerate(words):
+    at = text.index(f"step {i} ".encode())
+    got = [files.grep_offset(str(path), word, 0, True), files.grep_offset(str(path), word, len(text), False)]
+    check(f"{word} is found where it is", got == [at, at], (got, at))
+  at = text.index(b"\x1b[01;31m")
+  check("…and so is a word with a colour's code in it", [files.grep_offset(str(path), word, 0, True) for word in ("error: no such", "OR: NO")] == [at, at])
+  check("no other word is", [files.grep_offset(str(path), word, 0, True) for word in ("aXbbc", "xx", "error:no", "top$x")] == [None] * 4)
+
+
+def test_a_search_in_a_file_that_is_gone(check, tmp_path):
+  """It says so (it said that the word was not found)"""
+  for forward in (True, False):
+    with pytest.raises(OSError, match="cannot read .*/gone.log"):
+      files.grep_offset(str(tmp_path / "gone.log"), "needle", 100, forward)
 
 
 def test_a_file_read_bit_by_bit(check):

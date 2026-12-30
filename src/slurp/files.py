@@ -259,10 +259,14 @@ def offset_of_line(path, line):
 def grep_offset(path, term, offset, forward):
   """The byte offset of the line start of the next match of term (case-insensitive) after offset (forward), or of the
   last one before it; None: none (worker; raises OSError: it could not be searched)"""
-  # (-a: one byte that is not UTF-8 in the line, or a zero byte before it, and grep names no place: "binary file matches")
-  script = ('tail -c +"$(($2 + 1))" -- "$1" | grep -a -b -m1 -i -F -e "$3"' if forward else
-            'head -c "$2" -- "$1" | grep -a -b -i -F -e "$3" | tail -n 1')
-  res = run_cmd(["sh", "-c", script, "sh", path, str(offset), term], timeout=600)
+  # (-a: one byte that is not UTF-8 in the line, or a zero byte before it, and grep names no place: "binary file matches".
+  # tr: a hole of zero bytes, as of a log emptied while its job writes on, is no line of its size, which grep keeps in memory)
+  script = '[ -r "$1" ] || { echo "cannot read $1" >&2; exit 2; }; ' + (
+    'tail -c +"$(($2 + 1))" -- "$1" | LC_ALL=C tr "\\000" "\\n" | grep -a -b -m1 -i -E -e "$3"' if forward else
+    'head -c "$2" -- "$1" | LC_ALL=C tr "\\000" "\\n" | grep -a -b -i -E -e "$3" | tail -n 1')
+  # (in the text shown a word is in one piece also where the file has a colour's code within it, as in a compiler's "error: …")
+  word = "(\x1b\\[[0-9;?]*[A-Za-z])*".join("\\" + c if c in "\\^$.[]|()*+?{}" else c for c in term)
+  res = run_cmd(["sh", "-c", script, "sh", path, str(offset), word], timeout=600)
   if res.returncode not in (0, 1): # (1: grep has found none; 255: no answer, or not in time)
     raise OSError((res.stderr or "").strip().rpartition(" ... failed: ")[2] or "no answer") # (without the command)
   first = res.stdout.split(":", 1)[0].strip() if res.returncode == 0 else ""
