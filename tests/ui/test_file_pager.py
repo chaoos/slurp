@@ -466,6 +466,42 @@ def test_a_read_that_ends_within_a_line(check, home, monkeypatch):
   asyncio.run(main())
 
 
+def test_a_log_with_form_feeds(check, home, monkeypatch):
+  """A program that begins each page with a form feed (Fortran's do): it ends no line. The text area took it for one: the numbers were wrong after it,
+  and once one had gone down and up again lines were there twice, and others missing"""
+  small(monkeypatch)
+  log = home / "pages.log"
+  log.write_text("".join(("\f" if i % 60 == 0 else "") + f"line {i:06d} " + "." * 87 + "\n" for i in range(1, 2001)))
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      await until(pilot, lambda: app.main is not None and app.cluster.loader is None)
+      open_path(app, ["Local"], str(log))
+      await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.file_size is not None and not app.screen.reading)
+      f = app.screen; a = f.area
+      await until(pilot, lambda: not f.settling)
+      def wrong():
+        """The lines shown whose number is not the one written in them, and how many lines are shown"""
+        lines = a.document.lines[:-1]
+        return [(a.line_number_start + k, line[:13]) for k, line in enumerate(lines) if line.strip()[5:11] != f"{a.line_number_start + k:06d}"][:3], len(lines)
+      async def read_on(down):
+        """To the end (or the start) of what is shown, and once more, until it is the file's"""
+        for _ in range(14):
+          a.move_cursor((a.document.line_count - 1 if down else 0, 0))
+          (a.scroll_end if down else a.scroll_home)(animate=False)
+          await pilot.pause(0.1)
+          await until(pilot, lambda: not f.reading)
+      got = wrong()
+      check("the lines have the file's numbers", got == ([], 199), got)
+      await read_on(True)
+      got = wrong()
+      check("…also at its end", got[0] == [] and a.line_number_start > 1 and a.line_number_start + got[1] == 2001, (got, a.line_number_start))
+      await read_on(False)
+      got = wrong()
+      check("…and at its start again: none twice, none missing", got[0] == [] and got[1] > 600 and a.line_number_start == 1, (got, a.line_number_start))
+  asyncio.run(main())
+
+
 def test_a_progress_bar_in_a_followed_log(check, home):
   """A program writes its line anew (\\r): one line, as in a terminal and as in the file read again. Each second's was put after the
   one before, a line that got longer and longer"""

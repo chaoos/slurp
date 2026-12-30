@@ -24,6 +24,7 @@ def test_clean_as_before(check):
            "\x1b[1;31mred\x1b[0m": "red", "\x1b]0;title\x07text": "text", "progress 10%\rprogress 20%\r": "",
            "keep\r": "", "no escapes here": "no escapes here",
            "one\r\r\ntwo\r\r\r\n": "one\ntwo\n", "7%\r8%\r\r\n": "8%\n", # (a terminal in a terminal; a \r stayed in each line)
-           "\x1b]0;cut\none\x07\ntwo": "\x1b]0;cut\none\x07\ntwo"} # (no title has a line's end: the pager counts them)
+           "\x1b]0;cut\none\x07\ntwo": "\x1b]0;cut\none\x07\ntwo", # (no title has a line's end: the pager counts them)
+           "page 1\n\fpage 2\v\x85\u2028.\n": "page 1\n page 2   .\n"} # (what the terminal's text area takes for a line's end: no other line)
   got = {k: clean(k) for k in cases}
   check("the same texts as before", got == cases, {k: v for k, v in got.items() if v != cases[k]})

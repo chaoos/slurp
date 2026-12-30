@@ -204,6 +204,9 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
 - A file that could not be read, as the cluster did not answer, is read again by **Top** and **Bottom** too (`g` and `G` in
   slurp's terminal; they did nothing, only **Reload** did). A search in the rest of a big file that gets no answer says that
   it failed (it said that the word was not found).
+- A form feed in a file (`^L`, with which a Fortran program begins a page) ends no line in slurp's terminal: the lines after
+  it have their right numbers (one too high for each of them), and none is there twice, or missing, once you have gone down
+  and up again in a big file.
 - Diagnostics that fail say *not measured*, or keep what was measured before (they said *measuring …* for good), and so
   does a Markdown file in the web UI that cannot be read again.
 - **Transfers** that run on a cluster: a run of thousands of files starts (its list of files was too long for one
