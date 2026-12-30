@@ -407,8 +407,9 @@ export default {
         col += t.textContent.length;
       }
       // (the text, not its row: slurp may have put lines before it that are on their way here)
-      const from = Math.max(0, col - 5000); // (a line may have megabytes)
-      this.$emit("word", { line: span.textContent.slice(from, col + 5000), col: col - from });
+      const from = Math.max(0, col - 5000); // (a line may have megabytes. An emoji that is cut in two cannot be sent)
+      const text = span.textContent.slice(from, col + 5000).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, " ");
+      this.$emit("word", { line: text, col: col - from });
     },
   },
 };

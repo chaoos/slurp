@@ -357,6 +357,34 @@ def test_the_empty_lines_of_what_is_copied(views, check):
   check("the text as it is in the file", got == text, got)
 
 
+def test_a_click_on_a_path_beside_many_emoji(views, check):
+  """Of a line of thousands of letters slurp gets those around the click. The first or the last one was the half of an emoji now and then, and
+  nothing was opened"""
+  page = views.page(phone=False)
+  name, path = f"emoji_{views.name}.jsonl", f"told_{views.name}.txt"
+  views.write(path, "this is what was told\n")
+  views.write(name, "\U0001f600" * 5001 + f" {path} " + "\U0001f600" * 6000 + "\n")
+  views.open(f"file {name}")
+  text = page.locator(".slurp-pager:visible").element_handle()
+  page.wait_for_function("(e) => e.textContent.length > 20000", arg=text, timeout=8000)
+  for k in (3, 4): # (one of two letters is so far from the emoji that one of them is cut)
+    at = text.evaluate("""(e, k) => { const t = e.querySelector('.t').firstChild, r = document.createRange(); r.setStart(t, k); r.setEnd(t, k + 1);
+      e.scrollLeft += r.getBoundingClientRect().left - e.getBoundingClientRect().left - 300;
+      const b = r.getBoundingClientRect(); return [b.x + b.width / 4, b.y + b.height / 2]; }""", 10003 + k)
+    page.wait_for_timeout(200)
+    page.mouse.click(*at)
+    try:
+      page.wait_for_function("() => [...document.querySelectorAll('.slurp-pager')].some((e) => e.offsetParent && e.textContent.includes('this is what was told'))", timeout=5000)
+      opened = True
+    except Exception:
+      opened = False
+    check(f"a click on letter {k} of the path opens it", opened)
+    if opened:
+      page.locator(".slurp-subnav:visible .q-tab--active .q-btn").click()
+      page.wait_for_function("(e) => e.offsetParent", arg=text, timeout=5000)
+      page.wait_for_timeout(300)
+
+
 def test_a_click_on_a_path_as_lines_come_before_it(views, check):
   """The file one clicks on is opened, also when slurp and the page have other rows for a moment, as a part is read on before what is shown: it was
   the one that a line some rows further on names"""
