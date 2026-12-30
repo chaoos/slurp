@@ -69,10 +69,13 @@ def change_categories(app, cluster, op, done, what="changing the categories"):
                title=cluster.name, severity="warning", timeout=8)
     done(store, result)
     return
+  before = list(cluster.pending_categories) # (one that is kept while this one still waits is newer)
   def work():
-    if cluster.slurm_cluster is None:
-      cluster.slurm_cluster = cat.cluster_name()
-    return cat.change(cluster.slurm_cluster, lambda st: cat.apply_op(st, op))
+    with cat.alone(("made", cluster.uid)): # (one after the other: two that are made shortly after each other)
+      if cluster.slurm_cluster is None:
+        cluster.slurm_cluster = cat.cluster_name()
+      app.write_pending_categories(cluster, before) # (the next load would write them over it)
+      return cat.change(cluster.slurm_cluster, lambda st: cat.apply_op(st, op))
   def changed(res):
     if res is None:
       return
@@ -650,6 +653,7 @@ class CategoriesScreen(SplitScreen):
       self.show_category()
       return
     def work():
+      cluster.told_categories = False # (one has asked: said again if they cannot be read)
       self.app.load_categories(cluster)
       return True
     def done(_):

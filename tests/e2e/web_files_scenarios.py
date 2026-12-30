@@ -11,7 +11,7 @@ import ui_scenarios as uis
 from ui_scenarios import check, until
 from browserkit import BrowserThread, HolderThread
 from web_cancel_scenarios import visible
-from web_scenarios import open_page, row, shows, to_job_list
+from web_scenarios import open_page, row, shows, tab_action, to_job_list
 from slurp.ui.screens.links import LinkSetupScreen
 
 BROWSER = "chromium"
@@ -43,7 +43,7 @@ async def t_web_files(app, pilot):
     ctx = await browser.context(accept_downloads=True)
     page, status = await open_page(browser, ctx, f"http://127.0.0.1:{h.web[1]}/?token={h.web_token}") # (the web view's token)
     check("the browser opens the web UI on the lab's tab (logged in)", status == 200 and "● SSH" in await row(browser, page, "lab", "● SSH"), status)
-    await browser.run(lambda: page.get_by_role("button", name="Open a directory…").filter(visible=True).click())
+    await tab_action(browser, page, "directory")
     dialog = lambda: page.get_by_role("dialog")
     check("Open a directory…: asks, the lab's places (home first)", await visible(browser, lambda: dialog().get_by_text("Open a directory on lab"))
           and await visible(browser, lambda: dialog().get_by_text(home, exact=True)))

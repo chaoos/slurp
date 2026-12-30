@@ -4,7 +4,7 @@ from textual import on
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
-from textual.widgets import Button, Static
+from textual.widgets import Button, Input, Static
 from ...resources import icons
 
 from ...helptexts import EVERYWHERE, VIEW_HELP # noqa: F401 (moved to slurp/helptexts.py, for both frontends)
@@ -131,15 +131,27 @@ def about_facts(app):
     cluster = None
   return about.about_facts(view, cluster, app.is_web)
 
+class HelpCorner(Button):
+  """The ? of a dialog's corner. A click on it leaves the keyboard where it is: in the field for a number, a password"""
+  FOCUS_ON_CLICK = False
+
+def help_key_in_numbers(screen):
+  """The ? key in the fields that take digits only: the help too (no other key goes on from there; in a text ? is typed)"""
+  for field in screen.query(Input):
+    if field.type != "text":
+      field._bindings.bind("question_mark", "app.view_help", show=False, priority=True)
+
 def add_help_button(screen):
-  """The ? in the top right corner of a dialog (modal windows; the windows have theirs in the top bar)"""
+  """The ? in the top right corner of a dialog (modal windows; the windows have theirs in the top bar), and its key"""
   if type(screen).__name__ in NO_HELP_BUTTON or not screen.is_attached or screen.query(".help-corner"):
     return
   container = next((c for c in screen.children if c.display), None)
   if container is None:
     return
   try:
-    container.mount(Button("?", classes="help-corner", compact=True, tooltip="about this window: what it shows, what it can do, its keys (?)"),
-                    before=0)
+    container.mount(HelpCorner("?", classes="help-corner", compact=True, tooltip="about this window: what it shows, what it can do, its keys (?)",
+                               action="app.view_help"), before=0) # (an action: the dialog's handler of its buttons does not get to stop the press)
+    screen._bindings.bind("question_mark", "app.view_help") # (a dialog has none of the app's keys)
+    help_key_in_numbers(screen)
   except Exception:
     pass

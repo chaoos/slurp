@@ -5,10 +5,12 @@ in the TUI is not shown here, nor one of another browser, nor the reverse.
 
 They belong to the browser tab, not to its page (a reload makes a new page): they are kept by the web link the page
 came through and NiceGUI's id of the browser tab (the same across reloads, a new one in a duplicated tab). When the page
-goes they keep running for "web_shell_minutes" (Options; 0: they end with their page), and a page of the same browser
-tab that comes back meanwhile gets them back: their subtabs, what they wrote meanwhile (the latest output, from a line
-start, the terminal modes set before it first), then live. An ended one keeps its screen until then. They end with
-their subtab (✕), their tab, their web link and the web UI (slurp's end).
+loses its connection (a reload, a closed browser tab, a locked phone) they keep running for "web_shell_minutes"
+(Options), a short drop's time at least (away.RECONNECT: 0 is that), and a page of the same browser tab that comes back
+meanwhile gets them back: their subtabs, what they wrote meanwhile (the latest output, from a line start, the terminal
+modes set before it first), then live. An ended one keeps its screen until then. NiceGUI may keep the page itself for
+longer than that (pages.py): when it is back, their subtabs say that they ended, with Start again. They end with their
+subtab (✕), their tab, their web link and the web UI (slurp's end).
 
 Everything here runs on NiceGUI's loop, and nothing waits on it (the shells' ends are polled, slurp/shells.py)."""
 
@@ -18,7 +20,7 @@ import itertools
 import re
 import time
 
-from . import theme
+from . import away, termkeys, theme
 from ..config import web_shell_seconds
 from ..shells import TERMINAL_HELP_KIND, Pty, closes_when_ended, node_shell, numbered, scrollback_lines, shell_argv, shell_kind, shell_place, tab_shell
 from .joblist import STYLE_CLASS
@@ -36,7 +38,6 @@ SIZE_WAIT = 5.0           # seconds a new shell waits for its terminal's size in
 CLAIM_WAIT = 5.0          # seconds a page waits for the page before it of the same browser tab to go (a reload over a
                           # relay: the old page's socket may close only after the new one's opened)
 TAB_CHECK = 2.0           # seconds between the checks that the tabs of the shells are still there
-HEIGHT = "calc(100vh - 12rem)" # the terminal's height: what the page leaves it (it is fitted to its place)
 QUESTIONS = itertools.count(1)
 
 # the terminal's private modes a replay sets first (the output that set them may be cut off): the alternate screens
@@ -104,6 +105,7 @@ class Shell:
     self.output = Replay()
     self.view = None   # its ShellView, in the page that has it
     self.size = (80, 24)
+    self.timed_out = None # the terminal that ended because the shells' time was up (BrowserTab.time_up)
 
   @property
   def done(self):
@@ -130,10 +132,11 @@ class Shell:
     if pty is not self.pty:
       return
     started = getattr(pty, "started", None)
-    if closes_when_ended(code, None if started is None else time.monotonic() - started): # (exit, Ctrl-D: its subtab goes)
+    if pty is not self.timed_out and closes_when_ended(code, None if started is None else time.monotonic() - started): # (exit, Ctrl-D: its subtab goes)
       self.owner.close(self)
     elif self.view is not None:
       self.view.show_state()
+      termkeys.rest(self.view.term)
 
   def resize(self, cols, rows):
     size = Pty.bounded(cols, rows)
@@ -151,14 +154,21 @@ class Shell:
     if self.pty is not None:
       self.pty.terminate()
 
+  def time_up(self):
+    """It ends, its subtab stays: its page may come back (it says so then, with Start again)"""
+    self.timed_out = self.pty
+    self.end()
+
 class BrowserTab:
   """The shells of one browser tab (key: the web link and NiceGUI's id of the browser tab), the page that has them now,
-  and their end once no page has them"""
+  and their end once their time without a page's connection is up. It stays in the registry as long as a page has it:
+  what ends all shells of a web link finds them there, also one opened after the page came back"""
   def __init__(self, registry, key):
     self.registry, self.key = registry, key
     self.items = []   # its shells, in the order they were opened
     self.page = None  # the ShellPage that has them (None: their page went)
-    self.timer = None # (a handle of the loop) their end, once their page went
+    self.timer = None # (a handle of the loop) their end, once their page lost its connection
+    self.over = False # their time was up while NiceGUI still keeps their page: they ended, their subtabs are still there
     self.shown = None # the shell its page showed when it went (the next page shows it again)
 
   def take(self, page):
@@ -166,21 +176,37 @@ class BrowserTab:
     if old is not None and old is not page:
       old.lose(self)
     self.page = page
+    self.back()
+
+  def back(self):
+    """A page with its connection has them: their time does not run"""
+    self.over = False
     if self.timer is not None:
       self.timer.cancel()
       self.timer = None
 
-  def left(self):
-    """No page has them any more: they end when their time is up (the setting, as it is now)"""
-    self.page = None
-    if not self.items:
-      self.registry.drop(self)
+  def wait(self):
+    """Their page lost its connection: they end when their time is up (the setting, as it is now), counted from now, not
+    from when NiceGUI gives the page up"""
+    if self.timer is None and not self.over:
+      self.timer = asyncio.get_running_loop().call_later(max(web_shell_seconds(), away.RECONNECT), self.time_up)
+
+  def time_up(self):
+    self.timer = None
+    if self.page is None:
+      self.end()
       return
-    seconds = web_shell_seconds()
-    if seconds <= 0:
+    self.over = True
+    for shell in list(self.items):
+      shell.time_up()
+
+  def left(self):
+    """No page has them any more"""
+    self.page = None
+    if self.over or not self.items:
       self.end()
     else:
-      self.timer = asyncio.get_running_loop().call_later(seconds, self.end)
+      self.wait()
 
   def close(self, shell):
     """A shell ends, its subtab goes"""
@@ -193,13 +219,14 @@ class BrowserTab:
       self.registry.drop(self)
 
   def end(self):
-    """All of them end (their time is up, their tab closed, their web link ended, the web UI stops)"""
+    """All of them end (their time is up, their web link ended, the web UI stops)"""
     if self.timer is not None:
       self.timer.cancel()
       self.timer = None
     for shell in list(self.items):
       self.close(shell)
-    self.registry.drop(self)
+    if self.page is None:
+      self.registry.drop(self)
 
 class ShellPage:
   """A page's side of its browser tab's shells: it finds them once its socket is up (only then the browser tab's id is
@@ -227,6 +254,7 @@ class ShellPage:
     from .server import socket_header
     if self.tab is not None:
       if self.tab.page is self:
+        self.tab.back()
         for view in list(self.views.values()):
           view.resume()
       return
@@ -309,15 +337,19 @@ class ShellPage:
     return view.shell.id if view is not None else None
 
   def disconnected(self):
-    """Its socket dropped (a reload, a closed browser tab; or a short drop it comes back from): nothing is sent to it
-    meanwhile"""
+    """Its socket dropped (a reload, a closed browser tab; or a drop it comes back from): nothing is sent to it
+    meanwhile, and its shells' time runs"""
+    if self.client.has_socket_connection: # (it is back already, with a new one: the old one was found dead only now)
+      return
     if self.tab is not None and self.tab.page is self:
       self.tab.shown = self.shown_shell()
       for view in self.views.values():
         view.pause()
+      self.tab.wait()
 
   def deleted(self):
-    """The page went for good: its shells run on for their time, unless another page of the browser tab has them"""
+    """The page went for good: its shells run on for the rest of their time, unless another page of the browser tab has
+    them"""
     self.registry.pages.pop(self.client.id, None)
     for view in list(self.views.values()):
       view.gone()
@@ -390,13 +422,13 @@ def text_dialog(title, text, note, parent):
   from nicegui import ui
   with parent:
     with ui.dialog() as dialog, ui.card().classes("w-full max-w-5xl"):
-      with ui.row().classes("items-center w-full no-wrap"):
+      with ui.row().classes("items-center w-full no-wrap slurp-dialog-top"):
         ui.label(title).classes("font-bold")
         ui.space()
         ui.button("✕", on_click=dialog.close).props("flat dense")
       ui.label(note).classes("text-grey-7")
-      ui.label(text).classes("w-full q-pa-sm bg-grey-2 rounded-borders") \
-        .style("white-space: pre; font-family: monospace; max-height: 70vh; overflow: auto")
+      ui.label(text).classes("w-full q-pa-sm bg-grey-2 rounded-borders slurp-dialog-body slurp-pre") \
+        .style("font-family: monospace; max-height: 70dvh; overflow: auto")
   dialog.on_value_change(lambda e: e.value or dialog.is_deleted or dialog.delete())
   dialog.open()
   return dialog
@@ -424,14 +456,16 @@ class ShellView:
       self.box = ui.column().classes("w-full gap-1")
     with self.box:
       with ui.row().classes("items-center w-full no-wrap gap-2"):
-        self.status = ui.label("")
+        with ui.element("div"): # (one text; on a phone without the second part, which is about a mouse and a browser's keys)
+          self.status = ui.label("").style("display: inline")
+          self.how = ui.label("").style("display: inline")
         ui.space()
         self.again = ui.button("Start again", icon=theme.icon("restart"), on_click=self.start_again).props("no-caps dense")
         ui.button("Help", icon=theme.icon("about"), on_click=self.help).props('no-caps dense flat data-testid="help-TerminalScreen"') \
           .tooltip("copy, paste, keys, closing") # (the ? of a shell: its own help, as the terminal's ? of a shell)
       # (all its handlers now: one added after the page has the terminal makes the page draw it anew, empty)
-      self.term = ui.xterm({"scrollback": scrollback_lines()}, on_data=self.typed, on_resize=self.resized) \
-        .classes("w-full").style(f"height: {HEIGHT}").props('data-testid="shell"').mark("shell")
+      self.term = termkeys.terminal({"scrollback": scrollback_lines()}, self.typed, copy=(COPY_SCREEN, self.bar_copied), on_resize=self.resized) \
+        .classes("w-full slurp-shell").props('data-testid="shell"').mark("shell")
       self.term.on("binary", self.typed_binary)
     panel.views[self.name] = (self.tab, self.box, self)
     self.show_state()
@@ -446,10 +480,12 @@ class ShellView:
     if shell.done:
       text = f"{shell.title} · ended (exit code {shell.code}) · Start again: a new one · ✕ of the subtab: close"
     else:
-      text = (f"{shell.title} · the keys go to the shell, but the browser's own (Ctrl+W closes the browser tab) · ✕ of "
-              "the subtab closes it · ⓘ: copy, paste")
+      text = shell.title
+    self.how.text = "" if shell.done else (" · the keys go to the shell, but the browser's own (Ctrl+W closes the browser tab) · ✕ of the subtab "
+                                           "closes it · ⓘ: copy, paste")
     self.status.text = text
     self.status.classes(replace=STYLE_CLASS["yellow" if shell.done else "bold"])
+    self.how.classes(replace=STYLE_CLASS["bold"] + " slurp-wide")
     self.again.visible = shell.done
     if self.tab.label != self.label():
       self.tab.label = self.label()
@@ -458,7 +494,7 @@ class ShellView:
   def watch(self, size=False):
     """The terminal fitted to its place whenever that changes (its subtab or tab shown, the window resized) and
     focused when it comes into view; size: and its size now (to be awaited)"""
-    script = WATCH.replace("ID", str(self.term.id)).replace("SIZE", SIZE if size else "return null;")
+    script = WATCH.replace("SIZE", SIZE if size else "return null;").replace("ID", str(self.term.id)) # (SIZE has an ID in it)
     return self.term.client.run_javascript(script, timeout=SIZE_WAIT)
 
   async def measure(self):
@@ -620,8 +656,8 @@ class ShellView:
     """How to copy and paste, the keys, closing (the TUI's terminal help, for a browser), and Copy the screen"""
     from nicegui import ui
     with ui.dialog() as dialog, ui.card().classes("w-full max-w-4xl"):
-      ui.markdown(help_text(self.shell)).classes("w-full").style("max-height: 70vh; overflow: auto")
-      with ui.row().classes("w-full justify-end"):
+      ui.markdown(help_text(self.shell)).classes("w-full slurp-dialog-body").style("max-height: 70dvh; overflow: auto")
+      with ui.row().classes("w-full justify-end slurp-dialog-buttons"):
         ui.button("Copy the screen", icon=theme.icon("copy")).props("no-caps") \
           .on("click", lambda e: self.screen_copied(e, dialog), js_handler=COPY_SCREEN.replace("ID", str(self.term.id)))
         ui.button("Close", on_click=lambda: dialog.submit(None)).props("flat no-caps")
@@ -629,8 +665,7 @@ class ShellView:
     if not dialog.is_deleted:
       dialog.delete()
     if by_hand is not None and not self.box.is_deleted: # (after the help's dialog is gone: not in it)
-      text_dialog("Copy the screen of the terminal", by_hand, "your browser did not let slurp copy it: select it here and copy it",
-                  self.box)
+      self.copy_by_hand(by_hand)
 
   def screen_copied(self, e, dialog):
     """Copy the screen: the browser copied it, or the screen is empty, or it could not (the text to copy by hand)"""
@@ -646,39 +681,70 @@ class ShellView:
     failed = result == "failed" and isinstance(args.get("text"), str)
     dialog.submit(args["text"] if failed else None) # (help shows it, once its dialog is gone)
 
+  def bar_copied(self, result):
+    """Copy of the terminal's own keys (web/termkeys.py), as Copy the screen of its help"""
+    if result.get("result") == "failed" and isinstance(result.get("text"), str):
+      self.copy_by_hand(result["text"])
+    elif result.get("result") in ("copied", "empty"):
+      toast(*(("copied the screen of the terminal",) if result["result"] == "copied" else ("the screen is empty", "warning")))
+
+  def copy_by_hand(self, text):
+    text_dialog("Copy the screen of the terminal", text, "your browser did not let slurp copy it: select it here and copy it", self.box)
+
 # (run in the page) the terminal fitted whenever its place changes size (its subtab or tab shown: after xterm.js
-# measured its font, which it does when it comes into view), focused when it comes into view; SIZE: its size now
+# measured its font, which it does when it comes into view), focused when it comes into view (not on a touch screen);
+# where it begins on the page is said to the stylesheet (on a phone its height follows from that: web/narrow.py), but
+# not while it is over the keyboard; SIZE: its size now
 WATCH = """(() => {
   const c = getElement(ID);
   if (!c || !c.terminal) return null;
   const shells = window.slurpShells = window.slurpShells || {};
   if (!shells[ID]) {
     let shown = false;
+    const frame = c.$el.parentElement;
+    const fit = c.terminal.slurpFit = () => {
+      if (!c.$el) return; // (its subtab was closed meanwhile)
+      if (getComputedStyle(frame).position !== "fixed")
+        frame.style.setProperty("--slurp-term-top", Math.round(c.$el.getBoundingClientRect().top + window.scrollY) + "px");
+      window.slurpKeys.dress(c);
+      try { c.fit(); } catch (e) {}
+    };
     const watch = new ResizeObserver(() => {
       const visible = c.$el.offsetWidth > 0 && c.$el.offsetHeight > 0;
-      if (visible) requestAnimationFrame(() => { try { c.fit(); } catch (e) {} });
-      if (visible && !shown) c.terminal.focus();
+      if (visible) requestAnimationFrame(fit);
+      if (visible && !shown) window.slurpKeys.focus(ID);
       shown = visible;
     });
     watch.observe(c.$el);
-    shells[ID] = {terminal: c.terminal, watch: watch};
+    shells[ID] = {terminal: c.terminal, watch: watch, fit: fit};
   }
   SIZE
 })()"""
-SIZE = "try { c.fit(); } catch (e) {} return [c.terminal.cols, c.terminal.rows]; /* slurp: the size of a shell */"
+SIZE = "shells[ID].fit(); return [c.terminal.cols, c.terminal.rows]; /* slurp: the size of a shell */"
 GONE = """(() => {
   const s = (window.slurpShells || {})[ID];
   if (s) { s.watch.disconnect(); s.terminal.dispose(); delete window.slurpShells[ID]; }
 })()"""
-# (a click on Copy the screen, in the page: the browser's clipboard takes text only from a click) the visible screen,
-# its lines without the blanks at their ends, without the empty lines at its end
+# (a click on Copy the screen, in the page: the browser's clipboard takes text only from a click) what is seen of the
+# terminal (also scrolled back), its lines without the blanks at their ends, without the empty lines at its end. A line that
+# is wider than the terminal goes on in the next row (isWrapped): it is one line here, with the blanks where a row ends. Of
+# one that begins above the screen, or goes on below it: what is seen. A row keeps that mark when a full-screen program
+# (vim after a jump) draws another line there: in such a one a row whose end is free does not go on
 COPY_SCREEN = """(e) => {
   const s = (window.slurpShells || {})[ID];
   if (!s) { emit({result: "empty"}); return; }
-  const b = s.terminal.buffer.active, lines = [];
-  for (let i = 0; i < s.terminal.rows; i++) {
-    const line = b.getLine(b.baseY + i);
-    lines.push(line ? line.translateToString(true) : "");
+  const b = s.terminal.buffer.active, cols = s.terminal.cols, lines = []; // (cols: a full-screen program's rows stay as long as they once were)
+  for (let i = 0, on = false; i < s.terminal.rows; i++) {
+    const line = b.getLine(b.viewportY + i), next = b.getLine(b.viewportY + i + 1), goes = on; // (goes: on from the row before)
+    if (!line) break;
+    const last = line.getCell(cols - 1), free = next?.isWrapped && !last.getChars() && last.getWidth() > 0; // (width 0: a wide letter's second half)
+    const wide = free && next.getCell(0).getWidth() === 2; // (its last cell: a wide letter had no room)
+    on = next?.isWrapped && (!free || wide || b.type === "normal");
+    let end = cols - (wide ? 1 : 0);
+    while (!on && end && !line.getCell(end - 1).getChars()) end--; // (to the last cell that was written)
+    const row = line.translateToString(false, 0, end);
+    if (goes) lines[lines.length - 1] += row;
+    else lines.push(row);
   }
   const text = lines.join("\\n").replace(/\\n+$/, "");
   if (!text) { emit({result: "empty"}); return; }
@@ -716,6 +782,11 @@ full-screen programs (less, vim, htop) the wheel sends arrow keys to them instea
 | All keys | go to the program in the terminal, including `Ctrl+C`, `Ctrl+D`, `Ctrl+Z`, `Ctrl+P`, `Esc`; not those your browser keeps for itself: `Ctrl+W` closes the browser tab, `Ctrl+T` opens one |
 | `Shift+PgUp` / `Shift+PgDn` | scroll the history (not sent to the program) |
 | `Ctrl+D` or `exit` | ends the shell and closes its subtab; one whose ssh lost the connection, or that failed at once, stays to read why, and **Start again** starts a new one |
+
+## On a phone or tablet
+
+Tap the terminal for the keyboard. The keys under it: Esc, Tab, Ctrl (for the next key), the arrows. A finger scrolls the
+history. Copy copies the screen, Paste pastes.
 """
 
 HELP_CLOSE = """
@@ -730,7 +801,7 @@ SSH connection is lost.
 ## Good to know
 
 - **It keeps running in the background**: switching subtabs or tabs does not stop it, and neither does leaving the
-  page (a reload, the browser tab closed): {kept}
+  page (a reload, the browser tab closed, a locked phone): {kept}
 - **It is this browser tab's**: slurp's terminal and other browsers have shells of their own.
 - **The history is limited** (see Scrolling back) and lost when the shell ends: for long output use `less`
   (`command | less`), write it to a file, or run `tmux` / `screen` in the shell.
@@ -742,10 +813,9 @@ SSH connection is lost.
 
 def help_text(shell):
   """The help of a browser's shell (Markdown): what it is (the TUI's words), scrolling, copying, pasting, keys, closing"""
-  seconds = web_shell_seconds()
-  minutes = f"{seconds / 60:g} minute{'s' if seconds != 60 else ''}"
-  kept = ("it ends with its page (☰ Menu → Options: Browser shells)." if seconds <= 0 else
-          f"it runs on for {minutes}, and the same browser tab gets it back meanwhile (☰ Menu → Options: "
+  seconds = max(web_shell_seconds(), away.RECONNECT)
+  time = f"{seconds:g} seconds" if seconds < 60 else f"{seconds / 60:g} minute{'s' if seconds != 60 else ''}"
+  kept = (f"it runs on for {time}, and the same browser tab gets it back meanwhile (☰ Menu → Options: "
           "Browser shells).")
   return (f"# {shell.title}\n" + TERMINAL_HELP_KIND.get(shell.kind, "") + HELP_COMMON.replace("{lines}", str(scrollback_lines()))
           + HELP_CLOSE.replace("{kept}", kept))
@@ -777,9 +847,9 @@ async def ask_where(title, nodes=None, node=None, missing="", panel=None):
     ui.label(title).classes("text-weight-bold")
     if nodes:
       ui.label(f"The node ({len(nodes)} of the job):")
-      ui.radio(nodes, value=chosen["node"], on_change=lambda e: chosen.update(node=e.value)).mark("shell-node")
+      ui.radio(nodes, value=chosen["node"], on_change=lambda e: chosen.update(node=e.value)).classes("slurp-dialog-body").mark("shell-node")
     ui.label(LV.shell_choice_text(missing or None)).style("white-space: pre-wrap")
-    with ui.row().classes("w-full justify-end"):
+    with ui.row().classes("w-full justify-end slurp-dialog-buttons"):
       ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
       ui.space() # (Cancel at the left, the actions at the right)
       own = ui.button(OWN_TERMINAL, on_click=lambda: dialog.submit("own")).props("flat no-caps")

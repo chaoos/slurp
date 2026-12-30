@@ -24,12 +24,21 @@ def add_update_button(view):
   background_tasks.create(known(), name="update known", context=view.client)
   return view.update_button
 
+def add_update_entry(view):
+  """Its twin on a phone: the first entry of ☰ (in the current slot: the menu; shown() follows for both)"""
+  from nicegui import background_tasks
+  from .menu import entry
+  view.update_entry = entry("", None, lambda: background_tasks.create(open_update(view), name="update", context=view.client), "menu-update") \
+    .classes("slurp-narrow text-primary")
+  view.update_entry.visible = False
+
 def shown(view, version):
-  """The header's ⬆ for that version (None: hidden)"""
+  """The header's ⬆ for that version, and ☰'s (None: hidden)"""
   view.update_version = version
-  view.update_button.visible = bool(version)
+  view.update_button.visible = view.update_entry.visible = bool(version)
   if version:
     view.update_button.text = f"⬆ slurp {version}"
+    view.update_entry.default_slot.children[-1].text = view.update_button.text
 
 def update_changed(view, data):
   """The app found a newer slurp, or one was skipped (in any view: said with who did it, but in the page that did,
@@ -73,7 +82,7 @@ async def open_update(view, version=None):
     ui.label(update.installed(info["how"], web=True))
     copy_box(info["command"], lambda: copy_text(info["command"], "the update command"), "copy the command", testid="update-command")
     ui.label(update.restart(web=True))
-    with ui.row().classes("w-full justify-end gap-2"):
+    with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
       async def skip():
         await view.core.update_skip(version, by=by(view), page=view.client.id)
         dialog.close()

@@ -18,23 +18,26 @@ import stat
 import threading
 import time
 
+from . import away
+
 log = logging.getLogger("slurp.web")
 
-RECONNECT = 15.0 # seconds NiceGUI keeps a page whose socket dropped: a shorter drop resumes it (the holder keeps the
-                 # browser's ticket as long, holder.WEB_GRACE)
 SESSION_ENDED = "Session ended."
 
 # A page that ends (its web link ended, the web view stopped, slurp quit) says so and stops reconnecting: else it stays on
 # the screen under NiceGUI's "Connection lost. Trying to reconnect..." for good. Its socket closes a moment later, once
-# the answer to this script is on its way.
-END_PAGE = """(() => {
+# the answer to this script is on its way. A page that was away then ends itself so, when it is back (pages.py). One with
+# edits that are not saved shows them, as it does then too
+END_PAGE = """(said) => {
+  if (window.slurpUnsaved?.().length) { window.slurpStay(true); return true; }
   window.slurpEnded = true;
   const s = window.socket;
   if (s) { s.io.reconnection(false); setTimeout(() => { try { s.off(); s.disconnect(); } catch (e) {} }, 300); }
   const box = document.createElement("div");
+  box.id = "slurp-ended";
   box.style.cssText = "font: 18px system-ui, sans-serif; margin: 20vh auto; text-align: center;";
   const text = document.createElement("p");
-  text.textContent = %s;
+  text.textContent = said;
   const again = document.createElement("button");
   again.textContent = "Restart";
   again.style.cssText = "font: inherit; padding: 4px 16px; cursor: pointer; border: 1px solid #888; border-radius: 4px; background: #f4f4f4;";
@@ -42,7 +45,7 @@ END_PAGE = """(() => {
   box.append(text, again);
   document.body.replaceChildren(box);
   return true;
-})()"""
+}"""
 
 # NiceGUI's loggers and those of what it runs on: into slurp's log file (with --log), never onto the terminal (the
 # app's output is the TUI's screen)
@@ -99,9 +102,13 @@ def configure():
   from nicegui.middlewares import RedirectWithPrefixMiddleware, SetCacheControlMiddleware
   from ..resources import logo
   run.setup = no_process_pool
-  app.config.add_run_config(reload=False, title="slurp", viewport="width=device-width, initial-scale=1",
+  # (the viewport: a phone's keyboard makes the page lower, so that a dialog's buttons stay above it (Android; Safari ignores
+  # it); a page that is wider than the screen scrolls sideways: without a minimum-scale all that stays in place is laid out as
+  # wide as that page, so the header's buttons and a dialog's are beside the screen)
+  app.config.add_run_config(reload=False, title="slurp",
+                            viewport="width=device-width, initial-scale=1, minimum-scale=1, interactive-widget=resizes-content",
                             favicon=logo.svg(boxed=True), dark=None, language=None, binding_refresh_interval=0.1,
-                            reconnect_timeout=RECONNECT, message_history_length=1000,
+                            reconnect_timeout=away.RECONNECT, message_history_length=1000, # (a page: longer, pages.py)
                             # (never "public": a cache on the way, e.g. Cloudflare's, would serve it without the holder)
                             cache_control_directives="private, max-age=31536000, immutable", tailwind=True, unocss=None,
                             prod_js=True, show_welcome_message=False, markdown=False)
@@ -170,7 +177,8 @@ class WebServer:
     self.own_dir = False  # (its directory was made for it: removed with it)
     self.version = ""     # NiceGUI's (the holder passes the paths of its own code for that version only)
     self.pages = {} # NiceGUI client id -> the web link its page came through (the holder's X-Slurp-Link)
-    self.away = set() # the pages (client ids) without a socket (not connected yet, or dropped: kept for RECONNECT seconds): open in no browser now
+    self.away = set() # the pages (client ids) without a socket (not connected yet, or dropped: kept for away.KEEP seconds): open in no browser now
+    self.browser_tabs = {} # NiceGUI client id -> (its web link, NiceGUI's id of the browser tab), of the pages that connected
     self.showing = {} # NiceGUI client id -> the tab (its uid) the page shows now (none while it shows Transfers): BrowserView keeps it
     self.downloads = {} # key -> the file a page offered its browser (web/download.py)
     self.told = (0, 0) # the last end of pages: (pages told, pages that answered)
@@ -300,6 +308,7 @@ class WebServer:
     self.server = self.thread = self.path = self.inode = None
     self.pages.clear()
     self.away.clear()
+    self.browser_tabs.clear()
     self.showing.clear()
     log.info("web UI stopped")
 
@@ -360,9 +369,10 @@ class WebServer:
     clients = [c for c in list(Client.instances.values())
                if not c.is_deleted and c.id in self.pages and (link is None or self.pages[c.id] == link)]
     told = [c for c in clients if c.has_socket_connection] if message is not None else []
-    script = END_PAGE % json.dumps(message)
+    script = f"({END_PAGE})({json.dumps(message)})"
     async def tell(client): # (NiceGUI's answer must be awaited right where it is made)
-      return await client.run_javascript(script, timeout=3) # (a slow machine's WebKit took more than 1.5 s)
+      if client.has_socket_connection: # (one that closed since: NiceGUI would wait for it to come back, whatever the timeout)
+        return await client.run_javascript(script, timeout=3) # (a slow machine's WebKit took more than 1.5 s)
     if told: # (the answer: the browser has the message; its socket closes after it)
       got = await asyncio.gather(*(tell(c) for c in told), return_exceptions=True)
       self.told = (len(told), sum(1 for g in got if g is True))
@@ -370,19 +380,37 @@ class WebServer:
                f"{sum(1 for g in got if g is True)} answered")
     if delete:
       for c in clients:
-        if not c.is_deleted:
-          for task in list(getattr(c, "_delete_tasks", {}).values()): # (NiceGUI's own deletion after a disconnect:
-            task.cancel()                                             # it would delete it a second time)
-          getattr(c, "_delete_tasks", {}).clear()
-          c.delete()
+        self.delete(c)
       self.shells.end(link) # (then the browser shells that came through the link: their pages are gone)
 
   # ---- the pages (on NiceGUI's loop)
+  def delete(self, client):
+    """The page is given up now"""
+    if not client.is_deleted:
+      for task in list(getattr(client, "_delete_tasks", {}).values()): # (NiceGUI's own deletion after a disconnect: it
+        task.cancel()                                                  # would delete it a second time)
+      getattr(client, "_delete_tasks", {}).clear()
+      client.delete()
+
+  def give_up_replaced(self, client):
+    """The browser tab of the page loaded it anew (a reload, a phone that had put the page away): nothing comes back to
+    the pages it had before, so they are kept as long as a short drop, not for away.KEEP (each reload would add one).
+    Not at once: a duplicated browser tab may have the same id"""
+    from nicegui import Client
+    key = self.browser_tabs.get(client.id)
+    pages = sorted((c for c in list(Client.instances.values()) if key is not None and self.browser_tabs.get(c.id) == key),
+                   key=lambda c: c.created)
+    newest = max((i for i, c in enumerate(pages) if c.has_socket_connection), default=0)
+    for c in pages[:newest]:
+      if away.away_for(c) > away.RECONNECT - 0.1: # (one that went only now: once its own time is up)
+        self.delete(c)
+
   def page_opened(self, client, request):
     """A page is being built: the web link it came through (the holder says so in X-Slurp-Link); its socket must come
     through the same one (else the tab loads the page again, through the holder: the token and the ticket again)"""
     link = request.headers.get("x-slurp-link", "")
     self.pages[client.id] = link
+    away.watch(client)
     if not client.has_socket_connection: # (not open in a browser before its socket is there: a GET by curl or a
       self.away.add(client.id)           # prefetch never gets one, and NiceGUI keeps its client for a while)
     def connected():
@@ -390,7 +418,11 @@ class WebServer:
       if socket_header(client, b"x-slurp-link") != link:
         log.info("a page's socket came through another web link than the page: loaded again")
         client.run_javascript("location.reload()")
+        return
+      self.browser_tabs[client.id] = (link, client.tab_id)
+      asyncio.get_running_loop().call_later(away.RECONNECT, self.give_up_replaced, client)
     client.on_connect(connected)
+    away.when_away(client, lambda: asyncio.get_running_loop().call_soon(self.give_up_replaced, client))
     def disconnected(): # (a reload, a closed tab: not counted as open while NiceGUI keeps it)
       if not client.has_socket_connection:
         self.away.add(client.id)
@@ -398,5 +430,6 @@ class WebServer:
     def deleted():
       self.pages.pop(client.id, None)
       self.away.discard(client.id)
+      self.browser_tabs.pop(client.id, None)
       self.showing.pop(client.id, None)
     client.on_delete(deleted)

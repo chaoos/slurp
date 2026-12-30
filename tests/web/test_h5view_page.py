@@ -94,7 +94,7 @@ def test_the_tree_an_item_and_a_page(check, core, monkeypatch, tmp_path, caplog)
           panel.subtabs.value == files.key_of(path) and panel.views[files.key_of(path)][0].props["label"] == "data.h5"
           and calls(core, "h5_open") == [(11, path, (user.client.id, f"hdf5 {path} /"), "/")], calls(core, "h5_open"))
     check("…the line of the file (its size, Reload)", h5v.status.text == HV.status_text(path, os.path.getsize(path), web=True)
-          and "Reload (e.g. while a job writes it)" in h5v.status.text, h5v.status.text)
+          and "reload it (e.g. while a job writes it)" in h5v.status.text, h5v.status.text)
     top = root(h5v)
     check("the tree: the file's name, its members as the terminal labels them (a group as name/, a dataset with its shape)",
           top["label"] == "data.h5" and ids(top["children"]) == ["/gone", "/notes.md", "/one", "/other", "/results"]
@@ -103,6 +103,7 @@ def test_the_tree_an_item_and_a_page(check, core, monkeypatch, tmp_path, caplog)
     check("…a group not listed yet: listed when expanded (lazy), the root open and chosen", child(top["children"], "/results").get("lazy") is True
           and "children" not in child(top["children"], "/results") and h5v.tree.props["expanded"] == ["/"] and h5v.tree.props["selected"] == "/")
     check("…the root shown: its description", "group with 5 members" in info(h5v) and calls(core, "h5_show") == [(7, "/", "group", "", 0, 0)], info(h5v))
+    check("…what a phone shows: the tree and the group under it, no way back needed", h5v.panes.shows == "both" and not h5v.panes.button.visible, h5v.panes.shows)
     check("no group listed but those it opened with", calls(core, "h5_list") == [] and out == [])
     emit(h5v.tree, "load", {"key": "/results"})
     await until(core, lambda: out, 2)
@@ -116,6 +117,18 @@ def test_the_tree_an_item_and_a_page(check, core, monkeypatch, tmp_path, caplog)
           "rows 0–199 (200 of 300, Rows ↑ ↓: page) · columns 0–49 (50 of 60, Cols ← →: page)", page_line(h5v))
     check("…the selection field, the paging: only what moves the page on", h5v.selection_row.visible and h5v.paging.visible
           and enabled(h5v) == {"Rows ↑": False, "Rows ↓": True, "Cols ←": False, "Cols →": True}, enabled(h5v))
+    back = button(h5v.box, "Contents")
+    check("…a phone shows it in the tree's place, with a way back", h5v.panes.shows == "doc" and back.visible and "slurp-narrow" in back.classes, h5v.panes.shows)
+    emit(back, "click", {})
+    n = len(core.calls)
+    check("…Contents: the tree again", h5v.panes.shows == "list" and not back.visible, h5v.panes.shows)
+    emit(h5v.tree, "pick", {"key": "/results/big"})
+    await until(core, lambda: h5v.panes.shows == "doc", 2)
+    check("…the same dataset again: it is shown, not asked for", h5v.panes.shows == "doc" and len(core.calls) == n, (h5v.panes.shows, core.calls[n:]))
+    emit(back, "click", {})
+    await pick(core, h5v, "/results")
+    check("…a group: under the tree", h5v.panes.shows == "both", h5v.panes.shows)
+    await pick(core, h5v, "/results/big")
     await press(core, h5v, "Rows ↓")
     check("Rows ↓: the next 200 rows (the last 100)", calls(core, "h5_page")[-1] == (7, "/results/big", "", 200, 0)
           and len(h5v.table.rows) == 100 and h5v.table.rows[0]["_row"] == "200" and h5v.table.rows[-1]["_row"] == "299"
@@ -253,6 +266,20 @@ def test_reload(check, core, monkeypatch, tmp_path, caplog):
           ids(results["children"]) == ["/results/big", "/results/new", "/results/table"] and h5v.tree.props["expanded"] == ["/", "/results"]
           and h5v.tree.props["selected"] == "/results/big" and calls(core, "h5_show")[-1] == (7, "/results/big", "dataset", "", 0, 0)
           and h5v.table.rows[0]["_row"] == "0", (ids(results.get("children", [])), h5v.tree.props["expanded"]))
+    real, read, old = core.h5_reload, asyncio.Event(), h5v.tree
+    async def slow(*asked):
+      answer = await real(*asked)
+      await read.wait()
+      return answer
+    monkeypatch.setattr(core, "h5_reload", slow)
+    emit(button(h5v.box, "Reload"), "click", {})
+    await until(core, lambda: len(calls(core, "h5_reload")) == 2, 3)
+    emit(h5v.tree, "pick", {"key": "/results/table"})
+    await asyncio.sleep(0.05)
+    read.set()
+    await until(core, lambda: h5v.tree is not old and "reading …" not in info(h5v) and "reading …" not in page_line(h5v), 3)
+    check("an item tapped while the file is read again is the one shown after it", h5v.tree.props["selected"] == "/results/table" and info(h5v).startswith("/results/table")
+          and calls(core, "h5_show")[-1][1] == "/results/table", (h5v.tree.props["selected"], info(h5v)[:40]))
     check("nothing raised", errors(caplog) == [], errors(caplog))
   try:
     simulate(core, scenario)
@@ -266,7 +293,7 @@ def test_a_big_group_and_what_failed(check, core, monkeypatch, caplog):
   with_categories(core)
   out = sent(monkeypatch)
   members = [item(f"/g/d{i}", "dataset", "  scalar int64") for i in range(HV.H5_MEMBERS)]
-  core.h5_answers.update(open={"handle": 3, "status": "/x/data.h5  2 MB · Reload (e.g. while a job writes it)",
+  core.h5_answers.update(open={"handle": 3, "status": "/x/data.h5  2 MB · reload it (e.g. while a job writes it)",
                                "listings": {"/": ([item("/g", "group"), item("/bad", "group")], 0)}},
                          list={"/g": (members, 17)})
   async def scenario(user, server):
@@ -340,7 +367,8 @@ def test_what_cannot_be_opened(check, core, monkeypatch, tmp_path, caplog):
     check("a file that cannot be opened: said as the terminal says it, and what failed", h5v.status.text == "/x/b.h5 · cannot open"
           and h5v.status.classes == ["text-red-8"] and info(h5v) == "cannot open /x/b.h5"
           and "opening an HDF5 file failed: cannot read the HDF5 file over SSH (bad signature)" in notes(user), (h5v.status.text, notes(user)))
-    core.h5_answers["open"] = {"handle": 5, "status": "/x/b.h5  1 kB · Reload (e.g. while a job writes it)", "listings": {"/": ([], 0)}}
+    check("…also on a phone: no tree to go back to", h5v.panes.shows == "both" and not h5v.panes.button.visible, h5v.panes.shows)
+    core.h5_answers["open"] = {"handle": 5, "status": "/x/b.h5  1 kB · reload it (e.g. while a job writes it)", "listings": {"/": ([], 0)}}
     emit(button(h5v.box, "Reload"), "click", {})
     await until(core, lambda: h5v.handle == 5, 2)
     check("…Reload: opened again", h5v.handle == 5 and h5v.status.text.startswith("/x/b.h5  1 kB") and h5v.status.classes == [], h5v.status.text)

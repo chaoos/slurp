@@ -78,7 +78,7 @@ def integer_input(label, value, **kw):
   """A field that takes only an integer, as the TUI's Input(type="integer"): what is typed that is none (2.5, two) is
   refused, the field keeps what it had"""
   from nicegui import ui
-  field = ui.input(label, value=value, **kw)
+  field = ui.input(label, value=value, **kw).props("inputmode=numeric") # (a phone's keyboard: digits)
   kept = [value]
   def typed(e):
     if INTEGER.fullmatch(e.value or ""):
@@ -109,10 +109,16 @@ async def answer_of(dialog):
     dialog.delete()
   return answer
 
+def middle():
+  """(with it) What is between a dialog's title and what is said over its buttons: on a phone it is the part that scrolls, so
+  that an error is seen beside the button it is about; on a wide page it is not there (web/narrow.py: DIALOGS)"""
+  from nicegui import ui
+  return ui.element("div").classes("slurp-contents slurp-dialog-body")
+
 def buttons(dialog, label, on_click):
   """The buttons of a dialog: Cancel, and the one that answers"""
   from nicegui import ui
-  with ui.row().classes("w-full justify-end gap-2"):
+  with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
     ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
     ui.space() # (Cancel at the left, the actions at the right)
     return ui.button(label, on_click=on_click).props("no-caps unelevated")
@@ -201,7 +207,7 @@ async def run_array_dialog(parent, args, states, ids):
     help_corner("RunArrayScreen")
     ui.label(f"Run the array of job {parent} with another range").classes("text-weight-bold")
     with ui.row().classes("items-center gap-4"):
-      fields = [ui.input(label, value=str(value), on_change=update).props("dense autofocus" if label == "start" else "dense")
+      fields = [ui.input(label, value=str(value), on_change=update).props("dense " + (theme.AUTOFOCUS if label == "start" else ""))
                 .classes("w-28") for label, value in (("start", start), ("stop", stop), ("step", 1))]
     warning = ui.element("div").classes("w-full")
     command = command_editor("")
@@ -217,7 +223,7 @@ async def notes_dialog(jid, text, what=None, shown="in the job view"):
     help_corner("NotesScreen")
     ui.label(f"Notes of {what}" if what else f"Notes of job {jid}").classes("text-weight-bold")
     ui.label(notes_note(shown, web=True)).classes("text-grey-7")
-    editor = ui.textarea(value=text).props('outlined autofocus input-style="min-height: 18rem"').classes("w-full")
+    editor = ui.textarea(value=text).props(f'outlined {theme.AUTOFOCUS} {theme.PROSE} input-style="min-height: 18rem"').classes("w-full")
     buttons(dialog, "Save", lambda: dialog.submit(editor.value))
   return await answer_of(dialog)
 
@@ -246,7 +252,7 @@ async def categorize_dialog(store, jids, describe):
     help_corner("CategorizeScreen")
     ui.label(f"Categorize {describe}").classes("text-weight-bold")
     ui.label(now).classes("text-grey-7")
-    tree = ui.tree(tree_nodes(jobactions.category_nodes(store)), on_select=picked).classes("w-full") \
+    tree = ui.tree(tree_nodes(jobactions.category_nodes(store)), on_select=picked).classes("w-full slurp-dialog-body") \
       .style("max-height: 18rem; overflow: auto")
     tree.add_slot("default-header", TREE_NODE)
     tree.expand()
@@ -254,11 +260,11 @@ async def categorize_dialog(store, jids, describe):
       tree.select(current[0])
     tree.visible = bool(store.paths)
     path = ui.input(value=current[0] if len(current) == 1 else "", placeholder=jobactions.CATEGORIZE_PLACEHOLDER) \
-      .props("autofocus").classes("w-full")
+      .props(theme.AUTOFOCUS).classes("w-full slurp-path")
     path.on("keydown.enter", ok)
     ui.label(jobactions.CATEGORIZE_NOTE).classes("text-grey-7")
     error = ui.label("").classes("text-red-8")
-    with ui.row().classes("w-full justify-end gap-2"):
+    with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
       ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
       ui.space() # (Cancel at the left, the actions at the right)
       ui.button("Take out of its category", color="warning", on_click=lambda: dialog.submit(("remove", None))) \
@@ -317,7 +323,7 @@ class ActionsBar:
     def cancelled(done): # (Cancel job: until the job shows it, no longer queued or running)
       job = view.job
       return not done or job is None or not (job.queued or job.running)
-    with ui.row().classes("items-center gap-2") as self.row:
+    with ui.row().classes("items-center gap-2 slurp-loose") as self.row:
       self.cancel = button("Cancel job", self.cancel_pressed, until=cancelled, color="negative", icon=theme.icon("cancel_job"))
       self.restart = button("Restart job", self.restart_pressed, color="primary", icon=theme.icon("restart"))
       self.run_array = button("Run array", self.run_array_pressed, "submit the array again with another range", icon=theme.icon("restart"))
@@ -458,7 +464,7 @@ class ActionsBar:
     if cluster is None or job is None:
       return
     if cluster.categories is None:
-      tell("the notes are read with the job list: load it first (Reload in the job list)", "warning", cluster.name)
+      tell("the notes are read with the job list: load it first (reload the job list)", "warning", cluster.name)
       return
     text = await notes_dialog(job.jid, cluster.categories.job_notes_of(job.jid))
     if text is None or cluster.categories is None or text.strip() == cluster.categories.job_notes_of(job.jid):

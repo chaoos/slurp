@@ -140,7 +140,7 @@ class LinkSetup:
     with asking() as self.dialog, ui.card().style(WIDE).props('data-testid="link-setup"'):
       help_corner("LinkSetupScreen")
       ui.label(data["title"]).classes("text-weight-bold")
-      with ui.column().classes("w-full gap-2").style("max-height: 72vh; overflow-y: auto; flex-wrap: nowrap"): # (the buttons stay in view)
+      with ui.column().classes("w-full gap-2 slurp-dialog-body").style("max-height: 72dvh; overflow-y: auto; flex-wrap: nowrap"): # (the buttons stay in view)
         self.intro = None
         if kind == "web":
           self.intro = ui.label(web_intro(data["intro"][0], self.address_kind(chosen))).style("white-space: pre-wrap") \
@@ -172,7 +172,7 @@ class LinkSetup:
         self.key = ui.textarea("Your public key", placeholder="ssh-ed25519 AAAA…").props(FIELD + ' autocomplete="off" spellcheck="false"') \
           .classes("w-full")
       self.result = ui.label("").classes("text-red-8").style("white-space: pre-wrap").props('data-testid="link-setup-result"')
-      with ui.row().classes("w-full justify-end gap-2"):
+      with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
         ui.space() # (Cancel at the left, the actions at the right)
         self.create_button = ui.button("Create link", on_click=self.create, color="primary").props("no-caps")

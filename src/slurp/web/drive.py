@@ -205,13 +205,13 @@ async def drive_window(view, uid):
       start = first["remote"] or home
       with ui.grid(columns="max-content 1fr").classes("w-full items-center gap-x-4 gap-y-1"):
         ui.label("Directory")
-        with ui.row().classes("w-full items-center no-wrap gap-2"):
+        with ui.row().classes("w-full items-center no-wrap gap-2 slurp-wrap"):
           place = ui.select(options, value=LV.place_of(start, places, home), on_change=place_chosen).props("dense outlined") \
-            .style("min-width: 14rem").tooltip(LV.DRIVE_FIELD_TIPS["place"])
+            .style("min-width: min(14rem, 100%)").tooltip(LV.DRIVE_FIELD_TIPS["place"])
           remote = ui.input(value=start, on_change=lambda e: match_place()).props('dense outlined data-testid="drive-remote"') \
-            .classes("col-grow").tooltip(LV.DRIVE_FIELD_TIPS["remote"])
+            .classes("col-grow slurp-path").tooltip(LV.DRIVE_FIELD_TIPS["remote"])
         ui.label("Mount at")
-        path = ui.input(value=first["path"]).props('dense outlined data-testid="drive-path"').classes("w-full").tooltip(LV.DRIVE_FIELD_TIPS["path"])
+        path = ui.input(value=first["path"]).props('dense outlined data-testid="drive-path"').classes("w-full slurp-path").tooltip(LV.DRIVE_FIELD_TIPS["path"])
         ui.label("Read only")
         read_only = ui.switch(value=bool(first["read_only"]))
         ui.label("")
@@ -229,7 +229,7 @@ async def drive_window(view, uid):
         mount.disable()
       ui.label(LV.DRIVE_OWN_TITLE).classes("slurp-section")
       ui.label(LV.DRIVE_OWN_TEXT).style("white-space: pre-wrap")
-      with ui.row().classes("w-full justify-end gap-2"):
+      with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
         ui.button("Close", on_click=lambda: dialog.submit(None)).props("flat no-caps")
         link = ui.button("Make a link…", on_click=lambda: dialog.submit("link")).props("no-caps outline")
         if data["can_link"]:

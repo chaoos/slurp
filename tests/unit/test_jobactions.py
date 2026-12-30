@@ -103,10 +103,43 @@ def test_resubmit_here(check, tmp_path, monkeypatch):
   check("the kept script and environment: env -i, the script written next to the job and submitted in its place",
         rc == 0 and out.strip() == "Submitted batch job 9100" and f"{work} {work}/.slurp-restart-9010.sh MY=42 HOME=" in call
         and "echo kept" in call and (work / ".slurp-restart-9010.sh").read_text() == "#!/bin/bash\necho kept\n", (rc, out, err, call))
+  long = "#!/bin/bash\n" + "# a comment as long as a line\n" * 10_000 + "echo kept\n" # (more than Linux takes as an argument)
+  rc, out, err = jobactions.resubmit("9010", ["sbatch", "job10.sh"], long, 1, None, str(work))
+  check("a long one: all of it", rc == 0 and (work / ".slurp-restart-9010.sh").read_text() == long, (rc, err[:200]))
+  rc, out, err = jobactions.resubmit("9010", ["sbatch", "job10.sh"], long, 1, None, str(work / "gone"))
+  check("it cannot be written: nothing is submitted, why", rc and err.startswith("cannot save the original script: ") and "gone" in err and calls.read_text().count("Submitted") == 0
+        and calls.read_text().count(str(work) + " ") == 2, (rc, err))
   calls.unlink()
   check("as submitted: the command as it is, in the job's directory", jobactions.job_command(["sbatch", "job10.sh"], str(work))[0] == 0
         and calls.read_text().startswith(f"{work} job10.sh MY= HOME={os.environ['HOME']}"), calls.read_text())
   check("a directory Slurm does not know: here", jobactions.job_command(["sbatch", "x.sh"], "(null)")[0] == 0)
+
+
+def test_the_script_that_slurm_kept(check, tmp_path, monkeypatch):
+  """…is submitted as it was, byte by byte: one that is not all UTF-8 got \N{REPLACEMENT CHARACTER} for the rest, one with a form feed (or U+2028) in a comment a line
+  break there (from sacct), so the rest of the comment was a command"""
+  from slurp.cluster.jobs import original_submission
+  bin_dir, work = tmp_path / "bin", tmp_path / "jobs"
+  bin_dir.mkdir()
+  work.mkdir()
+  (work / "job.sh").write_text("changed since\n")
+  kept = "#!/bin/bash\n#SBATCH --time=1:00\n# page 2:\x0crm -rf out \u2028 rm -rf out\n".encode() + b"cd /scratch/Z\xfcrich\r\nsrun ./a"
+  (tmp_path / "kept").write_bytes(kept)
+  (tmp_path / "env").write_bytes(b"PATH=/usr/bin\nCITY=Z\xfcrich\nTWO=1\x0c2\n3\n")
+  dump = lambda what: f"printf '%s for 9001\\n----------\\n' '{what}'; cat {tmp_path}/"
+  for name, does in (("sacct", f"case \"$*\" in *--env-vars) {dump('Environment')}env;; *) {dump('Batch Script')}kept;; esac"), ("scontrol", f"[ -e {tmp_path}/known ] && cat {tmp_path}/kept"), ("sbatch", "echo Submitted batch job 9100")):
+    (bin_dir / name).write_text(f"#!/bin/sh\n{does}\n")
+    (bin_dir / name).chmod(0o755)
+  monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+  j = job("9001")
+  j.rec["WorkDir"] = str(work)
+  for where in ("sacct's", "the controller's"):
+    original = original_submission(j, ["sbatch", "job.sh"])
+    rc, out, err = jobactions.resubmit("9001", ["sbatch", "job.sh"], original["script"], original["script_arg"], None, str(work))
+    got = (work / ".slurp-restart-9001.sh").read_bytes()
+    check(where, rc == 0 and got == kept, (rc, err, got))
+    (tmp_path / "known").touch()
+  check("…its environment: as text", original["env"].get("CITY") == "Z\N{REPLACEMENT CHARACTER}rich" and original["env"].get("TWO") == "1\x0c2\n3", original["env"])
 
 
 def test_categorize(check):

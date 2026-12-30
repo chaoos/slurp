@@ -37,10 +37,10 @@ def part_text(rules, key):
   return rules.parts[key].props.get("innerHTML", "")
 
 def went(monkeypatch):
-  """The parts scrolled to (their ids), in their order"""
+  """The parts scrolled to (their ids), in their order (back: to the one of before, as all was drawn anew)"""
   out = []
-  def scroll_to(self, part):
-    out.append(next(k for k, p in self.parts.items() if p is part))
+  def scroll_to(self, part, back=False):
+    out.append(next(k for k, p in self.parts.items() if p is part) + " again" * back)
   monkeypatch.setattr(catalogue.CatalogueView, "scroll_to", scroll_to)
   return out
 
@@ -106,6 +106,8 @@ def test_the_search(check, core, monkeypatch):
           and len(expected) > 1 and f"{len(expected)} of {len(checks.RULES)} rules match" in part_text(rules, ""),
           (shown(rules), part_text(rules, "")[-300:]))
     check("…more than one match: not moved", to == [], to)
+    check("…on a phone, which shows the contents without the document: how many match over them", rules.note.visible and "slurp-narrow" in rules.note.classes
+          and rules.note.text == f"Search: {len(expected)} of {len(checks.RULES)} rules match “uenv view”.", rules.note.text)
     n = rules.drawn
     search.value = "R07"
     ok = await drawn(core, rules, n + 1)
@@ -117,11 +119,13 @@ def test_the_search(check, core, monkeypatch):
     ok = await drawn(core, rules, n + 1)
     check("no match: said, with the web's words", ok and [k for k in shown(rules) if k in checks.RULES] == [] and "(clear the search to show all)" in part_text(rules, "")
           and "Esc" not in part_text(rules, ""), part_text(rules, "")[-200:])
+    check("…on a phone too", rules.note.visible and rules.note.text.endswith("rules match “nothing-like-this” (clear the search to show all)."), rules.note.text)
     n = rules.drawn
     emit(search, "keydown.esc", {})
     ok = await drawn(core, rules, n + 1)
     check("Esc in the field clears it: all of them again (the terminal's Esc)", ok and search.value == "" and len([k for k in shown(rules) if k in checks.RULES]) == len(checks.RULES))
     check("…the field has its ✕ too", "clearable" in search.props)
+    check("…nothing said of a search", not rules.note.visible and rules.note.text == "", rules.note.text)
   simulate(core, scenario)
 
 
@@ -137,7 +141,7 @@ def test_at_a_rule(check, core, monkeypatch):
       catalogue.open_catalogue(panel, "R01")
     rules = view_of(panel, "rules")
     ok = await drawn(core, rules, 2)
-    check("opened at a rule: there, titled with it (as the terminal's crumbs); again once drawn with the facts", ok and to == ["R01", "R01"]
+    check("opened at a rule: there, titled with it (as the terminal's crumbs); again once drawn with the facts", ok and to == ["R01", "R01 again"]
           and rules.title.text == "Rule catalogue › R01", (to, rules.title.text))
     with view.area:
       catalogue.open_catalogue(panel, "B01")
@@ -159,6 +163,28 @@ def test_at_a_rule(check, core, monkeypatch):
     with view.area:
       catalogue.open_catalogue(panel, "nonsense")
     check("an id that is no rule: the catalogue, not moved", rules.title.text == "Rule catalogue" and to[-1] == "S01")
+  simulate(core, scenario)
+
+
+def test_where_one_went_before_the_facts(check, core, monkeypatch):
+  """The facts of the tab come later than the catalogue: drawn with them it is at the part one went to last"""
+  from test_pages import simulate
+  with_categories(core)
+  event = held_facts(core, monkeypatch)
+  core.facts[11] = facts()
+  to = went(monkeypatch)
+  async def scenario(user, server):
+    view = await opened(user, server, core)
+    with view.area:
+      panel = view.show_cluster(11)
+      catalogue.open_catalogue(panel, "R01")
+    rules = view_of(panel, "rules")
+    await drawn(core, rules)
+    entry = next(e for e in rules.toc.descendants() if getattr(e, "text", "").startswith("S01"))
+    emit(entry, "click", {})
+    event.set()
+    ok = await drawn(core, rules, 2)
+    check("an entry of the contents: there again, not at the rule it was opened at", ok and to == ["R01", "S01", "S01 again"], to)
   simulate(core, scenario)
 
 

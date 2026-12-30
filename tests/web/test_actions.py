@@ -77,7 +77,8 @@ async def open_job(user, jid):
   from slurp.web.jobview import JobView
   emit(the_list(user), "rowClick", [{}, {"key": jid, "kind": "job"}, 0])
   await user.should_see(f"{jid}  ")
-  views = [o for o in gc.get_objects() if isinstance(o, JobView) and o.client is user.client and o.jid == jid]
+  # (a stand-in that an earlier test has made, test_options_page.py's, has no client)
+  views = [o for o in gc.get_objects() if isinstance(o, JobView) and getattr(o, "client", None) is user.client and o.jid == jid]
   return views[-1] if views else None
 
 
@@ -267,7 +268,7 @@ def test_notes_shown_in_every_view(check, core, no_loads):
       check("unchanged: nothing written", len(changes(core)) == 1, changes(core))
       cluster.categories = None
       emit(mine.actions.notes, "click", {})
-      ok = await until(lambda: user.notify.contains("the notes are read with the job list: load it first (Reload in the job list)"))
+      ok = await until(lambda: user.notify.contains("the notes are read with the job list: load it first (reload the job list)"))
       check("the categories not read yet: says so, with the control (the TUI: the key r)", ok, user.notify.messages)
     finally:
       await other.http_client.aclose()

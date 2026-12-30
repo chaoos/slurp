@@ -24,8 +24,9 @@ The rules, by category:
 | G | Good practice | the script sets up its own environment instead of relying on the shell it is submitted from (compared with the environment Slurm kept of the submission, `sacct --env-vars`, where the cluster stores it, and by replaying its setup after a fresh login); failures that look like successes (`echo done` after `srun`, a failed step under a COMPLETED job); array logs without both `%A` and `%a` (the tasks race on one file, or the next run overwrites them); not submitting from inside a job; task and CPU counts from Slurm, not literal; runs that overwrite each other's files; a record of what ran; no interactive commands; the script works from any directory (relative paths before it sets its directory; relative logs with a `cd` but no `--chdir`); `$0` is Slurm's copy of the script |
 
 **In the job list** the **Checks** column shows the errors (✖) and warnings
-(⚠) of each job: the scripts of queued jobs, the records of all, and the paths
-they name (checked on the cluster in one round trip, after the list is shown).
+(⚠) of each job: the records of all, the scripts of your own queued jobs (once
+[they are fetched](job-list.md)), and the paths they name (checked on the cluster,
+after the list is shown). Of the pending tasks of an array one is checked for all.
 `!` shows only the jobs with problems.
 
 **In the job window** the **Checks** section lists the findings, the most
@@ -71,7 +72,8 @@ programs on the cluster, a moment after you pause), `Ctrl+S` saves, `Ctrl+Z` und
 stops editing; **Check** checks the edited text, saved or not; unsaved changes are asked about when you stop, close the subtab
 or quit, and Save asks before it overwrites a file changed meanwhile. Bash is
 highlighted with Textual's syntax extra (`pip install "textual[syntax]"`).
-**Edit outside** opens your `$VISUAL`/`$EDITOR` instead. **Test** runs `sbatch --test-only` (accepted? when would it
+**Edit outside** opens your `$VISUAL`/`$EDITOR` instead: also for a script longer than 1 MB, or not all UTF-8, which is
+shown but not edited here (the status says so). **Test** runs `sbatch --test-only` (accepted? when would it
 start?). **Submit…** names the errors found and shows the `sbatch` command, which
 you can edit (more options, a dependency, …); **Array** makes it an array job
 (`1-100`, `0-9:2`, `1,5,7`, `%50` for at most 50 at a time): it writes the

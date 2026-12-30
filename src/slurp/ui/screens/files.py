@@ -1,6 +1,5 @@
 """Files and directories: opening a path in the fitting window, the directory browser, the text viewer"""
 
-import codecs
 import os
 from dataclasses import dataclass
 
@@ -19,19 +18,20 @@ from textual.widgets.text_area import Selection
 
 from ...state import TAIL_BYTES
 from ...cluster.remote import (
-  cluster_work, fs_getsize, fs_isdir, fs_isfile, fs_read, in_background, start_worker, tab_name
+  cluster_work, fs_getsize, fs_kind, fs_read, in_background, local_kind, start_worker, tab_name
 )
 from ...cluster.paths import is_binary, resolve_path
 from ...cluster.storage import drive_dirs
 from ...cluster.listing import can_read, listing, local_listing, mode_text, search, short_acl
 from ...resources import icons
 from ...files import ( # noqa: F401 (also the TUI's names: neutral, the web UI's too)
-  CHUNK, DIR_COLUMNS, DIR_LIMIT, PLACE_LABELS, PREVIEW_BYTES, SEARCH_LIMIT, WINDOW, access_marks, dir_status, entry_name,
-  entry_style, expand_path, find_in, grep_offset, home_of, is_markdown, lines_before, mtime_text, next_sort,
-  offset_of_line, pager_status, part_at, pick_mtime, pick_shown, pick_status, preview_lines, read_part, search_status,
-  shell_in, shown_entries, shown_results, size_text, sorted_entries
+  CHUNK, DIR_COLUMNS, DIR_LIMIT, PLACE_LABELS, PREVIEW_BYTES, SEARCH_LIMIT, WINDOW, Decoder, access_marks, dir_status,
+  entry_name, entry_style, expand_path, find_in, grep_offset, home_of, is_markdown, lines_before, mtime_text, next_sort,
+  offset_of_line, pager_status, part_at, part_before, pick_mtime, pick_shown, pick_status, preview_lines, read_part, rewrites,
+  search_status, shell_in, shown_entries, shown_results, size_text, sorted_entries, too_long
 )
 from ..widgets import clean, ClickTable, crumb_title, PathArea
+from ..workers import look
 from .base import SplitScreen
 
 @dataclass
@@ -54,15 +54,14 @@ def open_path(app, crumbs, path, bases=(), env=None, follow=False, here=False, a
   the worker and returns what to do on the UI thread. A text file opens at its top, not followed; at_end: at its end
   (a job's log, its progress file), follow: followed (the log of a running job; at its end too)."""
   def work():
-    if fs_isdir(path):
+    kind = fs_kind(path)
+    if kind == "dir":
       show = lambda: app.open_window(DirScreen(crumbs, path, bases=bases, env=env))
       return show if here else (lambda: app.in_new_subtab(show, key=f"path {os.path.normpath(path)}"))
-    show = file_view()
+    show = file_view() if kind else lambda: app.notify(f"{path} does not exist (yet)", severity="warning")
     return (lambda: app.in_new_subtab(show, key=f"path {os.path.normpath(path)}")) if show is not None else None
 
   def file_view():
-    if not fs_isfile(path):
-      return lambda: app.notify(f"{path} does not exist (yet)", severity="warning")
     for view in FILE_VIEWS:
       if view.matches(path):
         return view.open(app, crumbs, path, bases, env)
@@ -80,12 +79,17 @@ def open_path(app, crumbs, path, bases=(), env=None, follow=False, here=False, a
 
 def open_resolved(screen, word, crumbs, bases, env, quiet=True):
   """Open the file or directory a word of a text names (looked up in the background)"""
+  def find():
+    path = resolve_path(word, bases, env)
+    if not path and not quiet:
+      fs_kind(word) # (OSError: it is not known, the cluster gives no answer)
+    return path or ""
   def opened(path):
     if path:
       open_path(screen.app, crumbs, path, bases, env)
-    elif not quiet:
+    elif path is not None and not quiet:
       screen.notify(f"no existing file or directory named {word}", severity="warning")
-  in_background(screen, lambda: resolve_path(word, bases, env) or "", opened, group="resolve")
+  in_background(screen, find, opened, group="resolve", name=f"looking up {word}")
 
 def open_markdown(app, crumbs, path, bases=(), env=None):
   """(runs in a worker)"""
@@ -277,12 +281,13 @@ class FilePickScreen(ModalScreen[str | None]):
     """List a directory (in the background); a file: its directory, the file under the cursor; select: the entry to
     put the cursor on (a file or a directory of it)"""
     self.query_one("#fp-status", Static).update(Text(f"listing {path} …", style="dim"))
-    isdir, isfile, lister = (os.path.isdir, os.path.isfile, local_listing) if self.local else (fs_isdir, fs_isfile, listing)
+    kind_of, lister = (local_kind, local_listing) if self.local else (fs_kind, listing)
     def work():
       try:
-        if not isdir(path):
-          if isfile(path):
-            return os.path.dirname(path) or "/", lister(os.path.dirname(path) or "/", DIR_LIMIT)[1], os.path.basename(path)
+        kind = kind_of(path)
+        if kind == "file":
+          return os.path.dirname(path) or "/", lister(os.path.dirname(path) or "/", DIR_LIMIT)[1], os.path.basename(path)
+        if not kind:
           raise OSError(f"{path}: no such directory")
         return path, lister(path, DIR_LIMIT)[1], select
       except OSError as e:
@@ -490,7 +495,7 @@ class DirScreen(SplitScreen):
     table = self.query_one("#dir", ClickTable)
     for key, label in DIR_COLUMNS:
       table.add_column(label, key=key)
-    self.timer = self.set_interval(2.0, self.action_reload, pause=True)
+    self.timer = self.set_interval(2.0, look(self, self.action_reload), pause=True)
     if self.initial_search:
       self.query_one("#dsearch").add_class("visible")
       self.query_one("#dfilter", Input).value = self.initial_search
@@ -777,9 +782,12 @@ class FileScreen(SplitScreen):
     # (a file opens at its top; at its end a log (at_end), and one that is followed)
     self.from_top = not (self.following or at_end)
     self.watching = False
-    self.chunks = []       # the parts of the file shown: [start, end, lines], in order, each but the last up to a line end
+    self.chunks = []       # the parts of the file shown: [start, end, lines, whether its first line is written anew in it (a progress
+                           # bar)], in order, each but the last up to a line end
     self.first_line = 1    # the number of the first line shown (None: not known yet, being counted)
-    self.reading = False   # a part is being read
+    self.reading = False   # a part is being read, or the rest of the file searched
+    self.searching = False # …the latter, for (a word, forward): what is written meanwhile is shown all the same
+    self.asked = 0         # (the places gone to: what was read, or found, for an earlier one is not shown)
     self.term = ""
     self.decoder = None    # (for what follows the end shown: a character may be split between two reads)
     self.timer = None
@@ -815,8 +823,8 @@ class FileScreen(SplitScreen):
   def on_mount(self):
     self.sub_title = crumb_title(self.crumbs)
     self.load()
-    self.timer = self.set_interval(1.0, self.poll, pause=not self.following)
-    self.rerun_timer = self.set_interval(5.0, self.rerun, pause=True)
+    self.timer = self.set_interval(1.0, look(self, self.poll), pause=not self.following)
+    self.rerun_timer = self.set_interval(5.0, look(self, self.rerun), pause=True)
     self.watch(self.area, "scroll_y", lambda _: self.read_on(), init=False)
     self.query_one("#text").focus()
 
@@ -870,38 +878,53 @@ class FileScreen(SplitScreen):
       self.area.load_text(clean(self.text or ""))
       self.update_status()
       return
-    self.jump("top" if self.from_top else "end")
+    self.jump("top" if self.from_top and not self.following else "end")
 
-  def jump(self, where, value=None, select=""):
+  def jump(self, where, value=None, select="", still=None):
     """Show the part of the file at: "top", "end", "offset" (a byte), "line" (a number), "percent"; the line there
-    centred (select: a term to select in it)"""
-    path = self.path
+    centred (select: a term to select in it; still: whether one is still where it was read for, when nobody asked for it)"""
+    self.asked += 1
+    path, asked = self.path, self.asked
     def read():
       try:
         return part_at(path, where, value)
       except OSError as e:
         return None, 0, 0, f"cannot read {path}: {e}\n".encode(), None
     def got(result):
+      if asked != self.asked: # (one has gone to another place since)
+        return
       self.reading = False
-      if result is not None:
+      if result is not None and still and not still(): # (one has gone elsewhere: reading on goes on from there)
+        self.update_status()
+        self.read_on()
+      elif result is not None:
         self.show_part(where, *result, select=select)
     self.reading = True
     in_background(self, read, got, group="load")
     self.update_status()
 
+  def elsewhere(self):
+    """One goes to what is shown already: the place that is being read for, or searched, is not wanted any more"""
+    self.asked += 1
+    if self.reading:
+      self.reading = self.searching = False
+      self.update_status()
+
   def show_part(self, where, size, start, end, data, at, select=""):
     area = self.area
-    self.file_size = size
-    self.decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    self.file_size = size if where != "end" or size is None else end # (its size may be ahead of what can be read, on a network disk)
+    self.decoder = Decoder()
     if size is None: # (unreadable: what went wrong)
-      self.chunks = []
+      self.chunks, self.first_line = [], 1
       area.load_text(data.decode())
+      self.show_line_numbers()
       self.update_status()
       return
-    self.chunks = [[start, end, data.count(b"\n")]]
+    text = self.decoder.decode(data)
+    self.chunks = [[start, end, data.count(b"\n"), rewrites(text)]]
     self.first_line = 1 if start == 0 else None
     self.settling = True
-    area.load_text(clean(self.decoder.decode(data)))
+    area.load_text(clean(text))
     area.history.clear()
     self.show_line_numbers()
     if start > 0:
@@ -911,13 +934,14 @@ class FileScreen(SplitScreen):
       area.scroll_home(animate=False)
     elif where == "end" and at is None:
       area.move_cursor((area.document.line_count - 1, 0))
-      area.scroll_end(animate=False)
+      self.show_end()
     else:
       row = min(data[:max(0, (at or 0) - start)].count(b"\n"), area.document.line_count - 1)
       line = area.document.get_line(row)
       col = line.lower().find(select.lower()) if select else -1
       area.selection = Selection((row, col), (row, col + len(select))) if col >= 0 else Selection.cursor((row, 0))
-      self.call_after_refresh(lambda: area.scroll_cursor_visible(center=True, animate=False))
+      place = area.selection, area.scroll_y
+      self.call_after_refresh(lambda: place == (area.selection, area.scroll_y) and area.scroll_cursor_visible(center=True, animate=False))
     def settled():
       self.settling = False
     self.call_after_refresh(lambda: self.call_after_refresh(settled))
@@ -925,16 +949,25 @@ class FileScreen(SplitScreen):
 
   settling = False # (a part just shown: the view goes to its place first)
 
+  def show_end(self):
+    """The view at the end of what is shown: at once, and again once that is drawn, as its height is known only then (not if
+    one has gone elsewhere in between)"""
+    area = self.area
+    area.scroll_end(animate=False, immediate=True)
+    y = area.scroll_y
+    self.call_after_refresh(lambda: area.scroll_y == y and area.scroll_end(animate=False, immediate=True))
+
   # ---- reading on: past the ends of the part shown
   def read_on(self):
     """Near the top of what is shown: the part before it; near its end: the part after it (in the background)"""
     if self.path is None or self.reading or self.settling or not self.chunks or self.file_size is None:
       return
-    area = self.area
-    rows = area.document.line_count
-    if self.start_pos > 0 and (area.scroll_y <= 1 or area.cursor_location[0] <= 0):
+    area = self.area # (by what is in sight: a cursor that the mouse has left behind does not count, a key brings it into sight)
+    if area.scroll_y <= 1 and area.scroll_y >= area.max_scroll_y - 1 and sum(map(len, area.document.lines)) + CHUNK > WINDOW:
+      return # (all of it is in sight, a few lines of a megabyte: no more is read by itself)
+    if self.start_pos > 0 and area.scroll_y <= 1:
       self.read_before()
-    elif self.head_only and (area.scroll_y >= area.max_scroll_y - 1 or area.cursor_location[0] >= rows - 2):
+    elif self.head_only and area.scroll_y >= area.max_scroll_y - 1:
       self.read_after()
 
   @on(TextArea.SelectionChanged, "#text")
@@ -942,88 +975,110 @@ class FileScreen(SplitScreen):
     self.read_on()
 
   def read_before(self):
-    end, path = self.start_pos, self.path
+    end, path, area = self.start_pos, self.path, self.area
     def got(result):
+      other = 1 < area.max_scroll_y <= area.scroll_y + 1 # (one is at the end of what is shown by now)
       try:
         shown(result)
       finally: # (only now: what the insert moves would read the same part again, its answer then dropped as late)
         self.reading = False
       self.update_status()
+      if other:
+        self.call_after_refresh(self.read_on)
     def shown(result):
       if result is None or end != self.start_pos:
         return
       start, _end, data = result
-      text = clean(data.decode("utf-8", errors="replace"))
-      area = self.area
+      text, anew = part_before(data, self.chunks[0][3])
       row, col = area.cursor_location
       y = area.scroll_y
       area.insert(text, (0, 0))
       area.history.clear()
       added = data.count(b"\n")
-      self.chunks.insert(0, [start, end, added])
+      self.chunks.insert(0, [start, end, added, anew])
       if start == 0:
         self.first_line = 1
       elif self.first_line is not None:
         self.first_line -= added
-      self.trim(keep="top")
       area.move_cursor((row + added, col))
-      area.scroll_to(y=y + added, animate=False)
-      self.show_line_numbers()
+      self.trim("top", y + added)
     self.reading = True
     # (up to the part shown, whole: not cut at its last line end, which a line longer than a part has not)
     in_background(self, lambda: read_part(path, max(0, end - CHUNK), end, end), got, group="read-on")
     self.update_status()
 
   def read_after(self):
-    start, path, size = self.file_pos, self.path, self.file_size
-    partial = self.area.document.get_line(self.area.document.line_count - 1) != "" # (the last line is not whole)
+    start, path, size, area = self.file_pos, self.path, self.file_size, self.area
     def got(result):
+      other = area.scroll_y <= 1 < area.max_scroll_y # (one is at the top of what is shown by now)
       try:
         shown(result)
       finally: # (only now: the insert moves the cursor, which would read the same part again, its answer then dropped as
         self.reading = False # late, and the view stuck at the end shown: nothing moves any more there to read on)
       self.update_status()
+      if other:
+        self.call_after_refresh(self.read_on)
     def shown(result):
       if result is None or start != self.file_pos:
         return
       _start, end, data = result
-      area = self.area
-      area.insert(clean(self.decoder.decode(data)), area.document.end, maintain_selection_offset=True)
-      area.history.clear()
-      self.chunks.append([start, end, data.count(b"\n")])
-      self.trim(keep="bottom")
+      if not data: # (its end: it was cut meanwhile, or its size was ahead)
+        self.file_size = start
+        return
+      kept, y = area.selection, area.scroll_y
+      anew = self.append_text(data)
+      area.selection = kept # (an insert at the end takes a cursor that is there along, and so on to the file's end: PageDown)
+      self.chunks.append([start, end, data.count(b"\n"), anew])
+      self.trim("bottom", y)
     self.reading = True
-    in_background(self, lambda: read_part(path, start, min(size, start + CHUNK), size, align=not partial), got,
-                  group="read-on")
+    # (from where the text shown ends, also within a line)
+    in_background(self, lambda: read_part(path, start, min(size, start + CHUNK), size, align=False), got, group="read-on")
     self.update_status()
 
-  def trim(self, keep):
-    """More than WINDOW shown: the parts farthest from where one reads go (keep: "top" or "bottom", the end read)"""
+  def append_text(self, data):
+    """What follows the text shown: its last line goes on, or is written anew (a progress bar) -> whether it is"""
+    text, area = self.decoder.decode(data), self.area
+    end, anew = area.document.end, rewrites(text)
+    area.replace(clean(text), (end[0], 0) if anew else end, end, maintain_selection_offset=True)
+    area.history.clear()
+    return anew
+
+  def trim(self, keep, y):
+    """More than WINDOW shown: the parts farthest from where one reads go (keep: "top" or "bottom", the end read), and row y
+    is at the top of the view"""
     area = self.area
-    while len(self.chunks) > 1 and self.file_pos - self.start_pos > WINDOW:
+    while too_long(self.chunks, area.document.lines):
+      first = y <= self.chunks[0][2] + 1
+      last = y + area.scrollable_content_region.height >= area.document.line_count - self.chunks[-1][2] - 2
+      if first and last and self.file_pos - self.start_pos <= 2 * WINDOW:
+        break # (lines of 100 kB: the first and the last part are in sight. The one that goes would be read again at once, then the other one, for ever)
+      if first != last: # (one has gone to the first or to the last part meanwhile: what is in sight stays)
+        keep = "top" if first else "bottom"
       if keep == "bottom": # (the first part goes; the view stays on the same text)
+        if self.file_pos - self.chunks[1][0] < CHUNK: # (…unless hardly anything would be left: it has grown long, append)
+          break
         lines = self.chunks.pop(0)[2]
         row, col = area.cursor_location
-        y = area.scroll_y
         area.delete((0, 0), (lines, 0))
         area.move_cursor((max(0, row - lines), col))
-        area.scroll_to(y=max(0, y - lines), animate=False)
+        y -= lines
         if self.first_line is not None:
           self.first_line += lines
       else: # (the last part goes: what follows the end shown is read again when needed)
         self.chunks.pop()
         rows = sum(c[2] for c in self.chunks)
         area.delete((rows, 0), area.document.end)
-        self.decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        self.decoder = Decoder()
     area.history.clear()
     self.show_line_numbers()
+    area.scroll_to(y=max(0, y), animate=False) # (last, what was in sight: each insert scrolls to the cursor, which the mouse leaves behind)
 
   polling = False
 
   def poll(self):
     """Append what was written to the file since the last poll (when its end is shown). Read in a worker: on a remote
     cluster it takes round trips, which must not block the UI."""
-    if self.polling or self.reading or self.decoder is None or self.head_only:
+    if self.polling or (self.reading and not self.searching) or self.decoder is None or self.head_only:
       return
     self.polling, pos = True, self.file_pos
     def read():
@@ -1032,36 +1087,47 @@ class FileScreen(SplitScreen):
         size = fs_getsize(self.path)
         if size > pos:
           data = fs_read(self.path, pos, TAIL_BYTES)
-      except OSError:
-        pass
+      except OSError: # (the next poll)
+        size = None
       finally:
         self.app.call_from_thread(self.append, pos, size, data)
     start_worker(self, read, "poll", exclusive=False)
 
   def append(self, pos, size, data):
     self.polling = False
-    if size is None or pos != self.file_pos or not self.is_mounted or self.decoder is None or not self.chunks: # unreadable, reloaded
+    if size is None or pos != self.file_pos or not self.is_mounted or self.decoder is None: # unreadable, reloaded
       return
-    self.file_size = size
+    if not self.chunks: # (it could not be read when it was loaded again)
+      if data: # (it can now)
+        self.load()
+      return
+    self.file_size = size if size < pos or len(data) >= TAIL_BYTES else pos + len(data) # (less than its size said: that is its end)
     if size < pos: # truncated or replaced
       self.load()
       return
     if not data:
       return
     area = self.area
-    at_end = area.scroll_y >= area.max_scroll_y - 1
-    whole = area.document.get_line(area.document.line_count - 1) == "" # (the text shown ends with a whole line)
-    area.insert(clean(self.decoder.decode(data)), area.document.end, maintain_selection_offset=True)
-    area.history.clear()
-    last = self.chunks[-1]
-    if whole and last[1] - last[0] >= CHUNK: # (a new part: the parts before can go when it all gets too long)
-      self.chunks.append([pos, pos + len(data), data.count(b"\n")])
+    here = lambda: area.scroll_y >= area.max_scroll_y - 1
+    at_end = here()
+    if size > pos + TAIL_BYTES and not self.reading and at_end:
+      self.jump("end", still=here) # (more than one read brings: its end at once, as it opens; not while one is on the way
+      return                       # elsewhere, or when one has gone there by then)
+    last, whole = self.chunks[-1], self.decoder.whole # (whole: the text shown ends with a line's end)
+    full, more = last[1] - last[0] >= CHUNK, pos + len(data) < self.file_size # (more: than one read brings)
+    if more or (full and not whole): # (up to a line's end, where another part can begin)
+      data = data[:data.rfind(b"\n") + 1] or data
+    if not more: # (…the line begun after it comes with the next look)
+      self.file_size = pos + len(data)
+    y = area.scroll_y
+    anew = self.append_text(data)
+    if whole and full: # (a new part: the parts before can go when it all gets too long)
+      self.chunks.append([pos, pos + len(data), data.count(b"\n"), anew])
     else:
-      last[1] += len(data)
-      last[2] += data.count(b"\n")
-    self.trim(keep="bottom")
+      last[1:] = last[1] + len(data), last[2] + data.count(b"\n"), last[3] or (anew and not last[2])
+    self.trim("bottom", y)
     if at_end:
-      area.scroll_end(animate=False)
+      self.show_end()
     self.update_status()
 
   def action_back(self):
@@ -1086,35 +1152,37 @@ class FileScreen(SplitScreen):
 
   def action_follow(self):
     self.following = not self.following
-    if self.following and self.head_only: # (the end is read, then followed)
+    if self.following and (self.head_only or not self.chunks): # (the end is read, then followed; also of a file that is just being opened)
       self.from_top = False
       self.jump("end")
       self.timer.resume()
       self.update_status()
       return
     if self.following:
-      self.poll()
       self.action_bottom()
+      self.poll()
       self.timer.resume()
     else:
       self.timer.pause()
     self.update_status()
 
   def action_top(self):
-    if self.path and self.truncated: # (the file's start is not shown: read it)
+    if self.path and (self.truncated or not self.chunks): # (the file's start is not shown, also while it is being opened: read it)
       self.jump("top")
       return
+    self.elsewhere()
     self.area.move_cursor((0, 0))
     self.area.scroll_home(animate=False)
 
   def action_bottom(self):
-    if self.path and self.head_only: # (the file's end is not shown: read it)
+    if self.path and (self.head_only or not self.chunks): # (the file's end is not shown, also while it is being opened: read it)
       self.from_top = False
       self.jump("end")
       return
+    self.elsewhere()
     area = self.area
     area.move_cursor((area.document.line_count - 1, 0))
-    area.scroll_end(animate=False)
+    self.show_end()
 
   def action_page(self, direction):
     (self.area.action_cursor_page_down if direction > 0 else self.area.action_cursor_page_up)()
@@ -1143,7 +1211,9 @@ class FileScreen(SplitScreen):
       return
     first = self.first_line
     rows = self.area.document.line_count
-    if first is not None and first <= line < first + rows: # (shown already)
+    read = self.chunks or not self.path # (else it is just being opened, or it says why the file could not be read: it is read)
+    if read and first is not None and first <= line < first + rows: # (shown already)
+      self.elsewhere()
       area = self.area
       area.move_cursor((line - first, 0))
       area.scroll_cursor_visible(center=True, animate=False)
@@ -1212,17 +1282,24 @@ class FileScreen(SplitScreen):
     if around or (forward and not self.head_only) or (not forward and not self.truncated):
       self.notify(f"'{self.term}' not found" + ("" if around else " " + ("below" if forward else "above")), severity="warning")
       return
-    path, offset, raw = self.path, (self.file_pos if forward else self.start_pos), self.term
-    def found(at):
-      self.reading = False
-      if at is None:
-        self.notify(f"'{raw}' not found {'below' if forward else 'above'} (in the rest of the file)", severity="warning")
-        self.update_status()
+    if self.searching == (self.term, forward): # (pressed again: it does not start over)
+      return
+    self.asked += 1
+    path, offset, raw, asked = self.path, (self.file_pos if forward else self.start_pos), self.term, self.asked
+    def found(result):
+      if asked != self.asked:
         return
-      self.jump("offset", at, select=raw)
-    self.reading = True
+      self.reading = self.searching = False
+      if result and result[0] is not None:
+        self.jump("offset", result[0], select=raw)
+        return
+      if result: # (None: it failed, which is said already)
+        self.notify(f"'{raw}' not found {'below' if forward else 'above'} (in the rest of the file)", severity="warning")
+      self.update_status()
+      self.read_on() # (one may have come to an end of what is shown meanwhile)
+    self.reading, self.searching = True, (raw, forward)
     self.notify(f"searching the rest of the file for '{raw}' …", timeout=3)
-    in_background(self, lambda: grep_offset(path, raw, offset, forward), found, group="search-file")
+    in_background(self, lambda: (grep_offset(path, raw, offset, forward),), found, group="search-file", name="searching the file")
     self.update_status()
 
 register_file_view("Markdown", is_markdown, open_markdown)

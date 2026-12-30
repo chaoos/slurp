@@ -6,28 +6,34 @@ import asyncio
 import json
 import os
 
+from clusterkit import Cluster
 from textual.app import App
 
 from slurp import joblist
 from slurp.cluster import categories as cat
 from slurp.state import ClusterSession
+from slurp.ui import app as slurp_app
 from slurp.ui.webui import WebCore
 
 
 class Slurp(App):
   """The app, as a browser's change needs it: its tabs (the one it shows), its job list, what it tells the web UI"""
+  write_pending_categories = slurp_app.Slurp.write_pending_categories
 
   def __init__(self, clusters):
     super().__init__()
     self.clusters, self.cluster = clusters, clusters[0]
     self.main = object() # (its job list is there)
-    self.published, self.drawn = [], 0
+    self.published, self.told, self.drawn = [], [], 0
 
   def offline(self, cluster):
     return joblist.offline(cluster)
 
   def jobs_changed(self, cluster):
     self.published.append(cluster.name)
+
+  def notice(self, cluster, message, **how):
+    self.told.append(message)
 
   def populate(self):
     self.drawn += 1
@@ -38,7 +44,7 @@ def read(path):
     return f.read()
 
 
-def test_a_browsers_change_of_the_categories(check):
+def test_a_browsers_change_of_the_categories(check, tmp_path):
   here = ClusterSession("Local") # (this machine: its categories in $XDG_CONFIG_HOME, the test's own)
   here.slurm_cluster, here.categories = "lab", cat.Store("lab")
   down = ClusterSession("down", "down.invalid") # (an SSH tab that cannot be reached, its categories kept from before)
@@ -64,6 +70,13 @@ def test_a_browsers_change_of_the_categories(check):
             and answer["notices"] == [("the cluster cannot be reached: the change is kept on the machine slurp runs on and written to the cluster with the next load",
                                        "warning", "down", 8)], answer)
       check("…its views told; the TUI's list (another tab's) not drawn", app.published[-1] == "down" and app.drawn == 1, (app.published, app.drawn))
+      down.connection = Cluster(tmp_path / "far", "down.invalid")
+      answer = await core.change_categories(down.uid, ["assign", ["9001"], "offline/newer", {}], "categorizing jobs")
+      far = json.loads(read(tmp_path / "far" / ".config" / "slurp" / "categories.json"))["clusters"]["far"]
+      check("it is back: the change that was kept is written before the newer one, and every view is told of it", answer["done"] and not answer["notices"]
+            and far["categories"] == ["offline", "offline/newer", "offline/test"] and far["jobs"]["9001"]["category"] == "offline/newer"
+            and not down.pending_categories and [t.partition(":")[0] for t in app.told] == ["1 change to the categories made while the cluster could not be reached"],
+            (answer, far, app.told))
       answer = await core.change_categories(never.uid, ["assign", ["9001"], "x", {}], "categorizing jobs")
       check("…and none of its categories kept: not made, said", not answer["done"]
             and answer["notices"] == [("the cluster cannot be reached, and no categories of it are kept on the machine slurp runs on yet", "error", "", None)], answer)

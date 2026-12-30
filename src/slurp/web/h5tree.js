@@ -24,7 +24,16 @@ export default {
   },
   mounted() {
     this.pending = {}; // key -> Quasar's {done, fail} of a group being listed
-    this.$nextTick(() => this.$el.querySelector(".q-tree__node--selected")?.scrollIntoView({ block: "nearest" }));
+    this.seen = new ResizeObserver(() => {
+      // (the item chosen in sight, once the tree is: a phone shows the item in its place, and it may come while another subtab is shown)
+      if (this.$el.offsetParent === null) return;
+      this.seen.disconnect();
+      this.$el.querySelector(".q-tree__node--selected")?.scrollIntoView({ block: "nearest" });
+    });
+    this.seen.observe(this.$el);
+  },
+  unmounted() {
+    this.seen?.disconnect();
   },
   methods: {
     lazyLoad({ key, done, fail }) {

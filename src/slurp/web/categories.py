@@ -14,11 +14,13 @@ said of a category's jobs (known, asked), the category chosen, the row chosen an
 import time
 from types import SimpleNamespace
 
-from . import theme
+from . import pull, theme
 from .. import categoryview as CV
 from .joblist import parts, state_part
 from .help import help_button, help_corner
 from .busy import busy_click
+from .away import away
+from .view import PathLabel
 
 # where the TUI's texts name its keys or have none, the web's (drafts, for Roman's OK)
 GONE = "the category {} was deleted or moved meanwhile (elsewhere)"
@@ -74,7 +76,7 @@ def open_categories(panel, path=""):
   if name not in panel.views and cluster.categories is None: # (as the terminal: they come with the job list)
     tell(CV.not_read(web=True), "warning", cluster.name)
     return
-  panel.open_view(name, lambda box: CategoriesView(panel, box, path, name), name if path else "Categories", icon="categories")
+  panel.open_view(name, lambda box: CategoriesView(panel, box, path, name), PathLabel(name, name) if path else "Categories", icon="categories")
 
 
 async def name_dialog(title, value, note, label):
@@ -93,7 +95,7 @@ async def name_dialog(title, value, note, label):
   with asking() as dialog, ui.card().classes("w-full max-w-2xl").props('data-testid="category-name"'):
     help_corner("NameScreen")
     ui.label(title).classes("text-weight-bold")
-    field = ui.input(value=value, placeholder=CV.NAME_PLACEHOLDER).props("autofocus").classes("w-full")
+    field = ui.input(value=value, placeholder=CV.NAME_PLACEHOLDER).props(theme.AUTOFOCUS).classes("w-full")
     field.on("keydown.enter", ok)
     ui.label(note).classes("text-grey-7")
     error = ui.label("").classes("text-red-8")
@@ -116,6 +118,7 @@ class CategoriesView:
     self.known = {}            # job id -> [Job] (an array: its tasks), as Slurm reported them
     self.asked = set()         # job ids asked of Slurm (also those it no longer knows)
     self.fetching, self.started = False, 0.0
+    self.waits = False         # jobs came into the category while the page was away: asked when it is back (tick)
     self.loose = {}            # the jobs in no category, {job or array id: [jobs]}
     self.marked = set()        # the job ids marked: Categorize… and Take job out work on them
     self.chosen, self.index = None, 0 # the row chosen, and where it was (gone: the row there)
@@ -131,10 +134,10 @@ class CategoriesView:
     self.scheduler = PageScheduler(self.client, self.box) # (the paths of the notes looked up)
     flat = "no-caps dense outline"
     with self.box:
-      with ui.row().classes("w-full no-wrap items-start gap-4"):
+      with ui.row().classes("w-full no-wrap items-start gap-4 slurp-split"): # (a phone: the tree over what it chooses)
         with ui.column().classes("gap-1").style("width: 24rem; min-width: 14rem"):
           self.tree = ui.tree([], on_select=self.tree_chosen).props('no-selection-unset dense data-testid="categories-tree"') \
-            .classes("w-full").style("max-height: calc(100vh - 260px); overflow: auto")
+            .classes("w-full").style("max-height: calc(100dvh - 260px); overflow: auto")
           self.tree.add_slot("default-header", TREE_NODE)
           with ui.row().classes("gap-1"):
             self.new = ui.button(CV.BUTTONS["new"][0], on_click=busy_click(self.new_pressed)).props(flat).tooltip(CV.tip("new", web=True))
@@ -145,12 +148,13 @@ class CategoriesView:
           self.info = ui.element("div").classes("w-full").props('data-testid="categories-info"')
           with ui.card().classes("w-full q-pa-sm").props('flat bordered data-testid="categories-notes"') as self.notes_box:
             self.notes_title = ui.label("").classes("text-grey-7 text-caption")
-            self.notes = ui.markdown("").classes("w-full").style("max-height: 30vh; overflow: auto")
+            self.notes = ui.markdown("").classes("w-full").style("max-height: 30dvh; overflow: auto")
             self.notes.on("click", self.note_link, js_handler=NEW_TAB)
           self.notes_box.visible = False
           with ui.row().classes("items-center gap-2"):
             self.reload = ui.button(CV.BUTTONS["reload"][0], icon=theme.icon("reload"), on_click=busy_click(self.reload_pressed), color="primary") \
               .props("no-caps dense").tooltip(CV.tip("reload", web=True))
+            pull.reloads(self.reload, self.reload_pressed, lambda: self.fetching)
             self.in_list = ui.button(CV.BUTTONS["list"][0], on_click=self.in_list_pressed).props(flat).tooltip(CV.tip("list", web=True))
             self.categorize = ui.button(CV.categorize_label(0), on_click=busy_click(self.categorize_pressed)).props(flat) \
               .tooltip(CV.tip("categorize", web=True))
@@ -162,10 +166,12 @@ class CategoriesView:
           with ui.row().classes("items-center gap-2"):
             self.hide = ui.button(CV.BUTTONS["hide"][0], on_click=busy_click(self.hide_pressed)).props(flat).tooltip(CV.tip("hide", web=True))
           columns = [{"name": key, "label": label, "field": key, "align": "left", "sel": None} for key, label in CV.COLUMNS]
+          columns = theme.row_classes(columns, "name", "state", last=("cancelled",), labels=("nodes", "elapsed", "node_h", "gpu_h", "submit", "end"))
           self.table = ui.table(columns=columns, rows=[], row_key="key", selection="multiple", pagination={"rowsPerPage": 0},
                                 on_select=lambda e: self.marks_changed()) \
-            .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 360px)" '
-                                     'data-testid="categories-jobs"')
+            .classes("w-full slurp-rows").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 360px)" '
+                                                'data-testid="categories-jobs"')
+          theme.row_height(self.table, 84)
           theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
           self.table.add_slot("body-cell", TEXT_CELL)
           for key in PARTS_KEYS:
@@ -276,7 +282,8 @@ class CategoriesView:
     if not self.shown or self.fetching or facts is None or facts["offline"] or self.path == CV.NONE:
       return
     missing = [jid for jid in self.ids() if jid not in self.asked]
-    if missing:
+    self.waits = bool(missing) and away(self.client)
+    if missing and not self.waits:
       self.asks += 1
       self.fetching, self.started = True, time.monotonic()
       self.show_info()
@@ -309,6 +316,8 @@ class CategoriesView:
     self.ask_missing()
 
   def tick(self):
+    if self.waits and not away(self.client):
+      self.ask_missing()
     if self.fetching and self.shown and self.facts is not None:
       self.show_info()
 

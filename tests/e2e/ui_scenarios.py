@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timedelta
 import collections
@@ -580,8 +581,8 @@ def fv_ids(screen, sel):
 
 async def t_checks_ui(app, pilot):
   await until(pilot, lambda: app.cluster.loader is None, 30)
-  ok = await until(pilot, lambda: app.cluster.jobs.get("9005") and app.cluster.jobs["9005"].checks is not None
-                   and not getattr(app.cluster, "checking", False), 30); await pilot.pause(0.3)
+  ok = await until(pilot, lambda: app.cluster.jobs.get("9005") and any(f.severity == "error" for f in app.cluster.jobs["9005"].checks or [])
+                   and not getattr(app.cluster, "checking", False), 30); await pilot.pause(0.3) # (what needs no script is there before)
   check("the checks of the list follow the load", ok)
   t = app.screen.query_one("#jobs"); keys = [k.value for k in t.columns]
   check("the job list has a Checks column", "checks" in keys, keys)
@@ -673,21 +674,22 @@ async def t_checks_ui(app, pilot):
         and "--job-name=edited" in last, last)
   await until(pilot, lambda: isinstance(app.screen, ScriptScreen), 5)
   check("one Check button (no separate Check environment)", not sc.query("#sc-env") and sc.query("#sc-check"))
-  real_replay = environment.replay_environment
+  real_replay, go_on = environment.replay_environment, threading.Event()
   def slow_replay(ctx):
-    time.sleep(1.5); return real_replay(ctx)
+    go_on.wait(60); return real_replay(ctx)
   environment.replay_environment = slow_replay
   try:
     await pilot.click("#sc-check")
     ok1 = await until(pilot, lambda: sc.ctx is not None and sc.ctx.replay is None and "checking its environment" in str(sc.query_one("#sc-findings").query_one(".fv-summary").render()), 10)
     check("Check shows the quick results at once, saying the environment check follows", ok1)
     await pilot.pause(0.4) # (the entries of the quick results drawn: what a person could click)
-    first = sc.query("#sc-findings Collapsible").first(); first.collapsed = False; key = first.finding_key
+    first = sc.query("#sc-findings Collapsible").first(); first.collapsed = False; key = first.finding_key; await pilot.pause(0.2)
+    go_on.set()
     ok2 = await until(pilot, lambda: sc.ctx is not None and sc.ctx.replay is not None, 20); await pilot.pause(0.5)
     still = [c for c in sc.query("#sc-findings Collapsible") if getattr(c, "finding_key", None) == key]
     check("an entry opened meanwhile stays open when the environment results come", ok2 and still and not still[0].collapsed)
   finally:
-    environment.replay_environment = real_replay
+    go_on.set(); environment.replay_environment = real_replay
   ok = await until(pilot, lambda: sc.ctx is not None and sc.ctx.replay is not None and (sc.ctx.replay or {}).get("module_errors"), 30)
   ids = [f.rule.id for f in sc.findings]
   # (the lab is a uenv cluster without a module system, its sbatch has --uenv: E08 instead of the module rule E04)
@@ -839,6 +841,11 @@ async def t_view_help(app, pilot):
     check("its ? explains it", ok and "# Options" in app.screen.markdown, app.screen.markdown[:100] if ok else "")
     app.save_screenshot(filename="help_ci.svg", path=OUT)
     await pilot.press("escape"); await pilot.pause(0.2)
+    app.screen.query_one(".help-corner").focus(); await pilot.press("question_mark")
+    ok = await until(pilot, lambda: isinstance(app.screen, ViewHelpScreen) and "# Options" in app.screen.markdown, 5)
+    check("the ? key in a dialog too", ok, app.screen)
+    await pilot.press("question_mark"); await pilot.pause(0.3)
+    check("…and closes it", isinstance(app.screen, OptionsScreen), app.screen)
   await pilot.press("escape"); await pilot.pause(0.3)
   await pilot.press("t"); await pilot.pause(0.3); await pilot.press("enter")
   ok = await until(pilot, lambda: isinstance(app.screen, TerminalScreen), 15)
@@ -2091,12 +2098,13 @@ async def t_subtabs(app, pilot):
   check("a job opens as a subtab", ok and app.current_mode != "_default" and vtabs(app) == ["Jobs", "job 9001"], vtabs(app))
   js = app.screen
   before = js.details
-  await pilot.click("#reload-job"); await pilot.pause(0.05)
-  button = js.query_one("#reload-job")
-  busy = button.disabled and "Reloading" in str(button.label)
+  button, said = js.query_one("#reload-job"), []
+  js.watch(button, "disabled", lambda off: said.append((off, str(button.label))), init=False) # (a quick reload is over before one could look)
+  await pilot.click("#reload-job")
   ok = await until(pilot, lambda: js.details is not before and not button.disabled, 15)
+  busy = said and said[0][0] and "Reloading" in said[0][1]
   check("Reload: the job and its files from the cluster again; the button says so meanwhile, then is back",
-        ok and busy and "Reloading" not in str(button.label) and js.job.jid == "9001", (busy, str(button.label)))
+        ok and busy and "Reloading" not in str(button.label) and js.job.jid == "9001", (said, str(button.label)))
   out = next(e for e in js.details["files"] if e.kind == "stdout"); js.open_entry(out)
   ok = await until(pilot, lambda: isinstance(app.screen, FileScreen) and len(vtabs(app)) == 3, 10)
   file_view = app.cluster.view.views[-1]

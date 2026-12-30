@@ -82,14 +82,18 @@ Without the font the icons are boxes; **Options** → **Icons** switches them of
 pipx puts `slurp` on your PATH; from a virtual environment, activate it first or run its `bin/slurp`. To update:
 `pipx upgrade slurp-ui`, or `python -m pip install -U "slurp-ui[all]"` in the environment. To update a clone:
 `git pull`, then `python -m pip install ".[all]"` again (not needed for an editable install, `-e`, see
-[Development](development.md)). After an update, quit the slurp that runs (`q`) and start
-it again, or start a separate one with `slurp --new`: a new slurp that finds an older one running says so before it
-attaches.
+[Development](development.md)).
+
+**Quit the slurp that runs before you update** (`q`; closing its terminal does not end it), and start it again
+afterwards. One that runs on takes what it has not opened yet, a dialog for example, from the new files, and can end
+with an error, with its shells, links and drives. A new slurp that finds one with another version number running says
+so before it attaches. A clone that is updated between two releases keeps its number: then nothing is said, and you are
+in the old one.
 
 slurp tells you itself when there is a newer version: at the start it asks PyPI (at most once a day, in the
 background; offline nothing happens), says so, and the title bar shows **⬆ slurp <version>** until it quits. A click
 shows what changed, how slurp is installed (pipx, uv tool, pip, or a git checkout) and the command
-that updates it, to copy; then quit slurp and start it again. **Skip this version** stops the reminder until a newer
+that updates it, to copy; quit slurp before you run it. **Skip this version** stops the reminder until a newer
 one; `"update_check": false` in the config stops the check. **☰ Menu → Check for updates** asks PyPI right away
 (also with the check at the start off): a newer version shows how to update, as above (a skipped one too); otherwise
 it says that this is the newest, or that PyPI did not answer. The [web UI](remote/web-ui.md#updates) has the same

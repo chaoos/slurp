@@ -99,6 +99,7 @@ def test_editing_with_an_end_that_is_not_connected(check, core, tmp_path, monkey
     await until(core, lambda: not w.dst_path.enabled, 3)
     check("it is gone again: a destination that was changed needs it (Save waits and says so)", not w.save.button.enabled
           and tip(w.save) == "first: 2 Destination: connect jureca first", tip(w.save))
+    check("…on a phone in a line over the buttons", w.why.visible and w.why.text == tip(w.save) and "slurp-narrow" in w.why.classes, w.why.text)
     w.dest_path = "/scratch/in" # (as the transfer has it)
     w.update_next()
     click(w.save)
@@ -216,6 +217,7 @@ def test_globus_and_rclone(check, core, tmp_path, monkeypatch):
           and w.paths == ["/~/data/run0", "/~/data/run1", "/~/data/run2"], (picks, w.paths))
     click(w.next)
     check("the destination: not connected: Next waits with its words", not w.next.button.enabled and tip(w.next) == "archive: its login expired", tip(w.next))
+    check("…on a phone in a line over the buttons", w.why.visible and w.why.text == tip(w.next), w.why.text)
     click(w.dst_row["connect"])
     await until(core, lambda: forms, 2)
     check("Log in: the endpoints' own dialog", forms == [("connect", "g2")], forms)

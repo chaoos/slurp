@@ -6,7 +6,7 @@ Go to line).
 A job's check is shared by its views (ui/webcore_checks.py): this view shows the latest one, its own (on open and on
 Check, with the tab's connection) or another view's (the TUI's job window, another browser: the tab's topic "checks")."""
 
-from . import theme
+from . import pull, theme
 from .. import findings
 from ..checks import engine as checks
 from ..checks import placement
@@ -204,16 +204,20 @@ class ChecksSection:
     """Fixed copy…: the fixes that are safe to make, as a diff of the script and its copy next to it; Write writes the
     copy (with the tab's connection)"""
     from ..checks import fixes
+    from ..scriptview import cannot_copy
     checked = self.shown
     ctx = checked.ctx if checked is not None else None
     if ctx is None or ctx.script is None:
       toast("no batch script known for this job", type="warning", caption=self.caption())
       return
+    base, target = fixes.fixed_copy_paths(self.view.job)
+    if ctx.lacks: # (the file on disk, not read whole)
+      toast(cannot_copy(base, ctx.lacks), type="warning", timeout=10000, caption=self.caption())
+      return
     new, done = fixes.apply_fixes(ctx.script.text, checked.findings)
     if not done:
       toast("none of the findings can be fixed automatically: see How to fix in each", timeout=6000, caption=self.caption())
       return
-    base, target = fixes.fixed_copy_paths(self.view.job)
     write = await fix_preview(base, target, ctx.script.text, new, done)
     if write and self.reachable():
       self.write_copy(target, new)
@@ -253,15 +257,16 @@ class PlacementDialog:
     with ui.dialog() as self.dialog, ui.card().classes("w-full max-w-6xl"):
       help_corner("PlacementScreen")
       ui.label(f"Placement of job {job.jid}: where its tasks and threads run").classes("font-bold")
-      with ui.column().classes("w-full gap-2 no-wrap").style("max-height: 70vh; overflow: auto"):
+      with ui.column().classes("w-full gap-2 no-wrap slurp-dialog-body").style("max-height: 70dvh; overflow: auto"):
         self.problems = ui.element("div").classes("w-full")
-        self.map = ui.element("div").classes("w-full")
+        self.map = ui.element("div").classes("w-full slurp-map")
         with ui.row().classes("items-baseline gap-0"):
           ui.label(placement.LEGEND + ". ").classes("text-grey-6").style("white-space: pre-wrap")
           ui.label("NUMA guide").classes("text-primary cursor-pointer underline").props('data-testid="numa-guide"') \
             .on("click", self.numa_guide).tooltip("the guides at NUMA placement, in a subtab of the tab")
-      with ui.row().classes("w-full justify-end"):
-        ui.button("Refresh", icon=theme.icon("reload"), on_click=self.probe).props("no-caps flat")
+      with ui.row().classes("w-full justify-end slurp-dialog-buttons"):
+        pull.reloads(ui.button("Refresh", icon=theme.icon("reload"), on_click=self.probe).props("no-caps flat"), self.probe,
+                     lambda: self.scheduler.running("placement"))
         ui.button("Close", on_click=self.dialog.close).props("no-caps")
     self.scheduler = PageScheduler(view.client, self.dialog)
     self.dialog.open()

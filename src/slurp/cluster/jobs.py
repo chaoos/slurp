@@ -1,5 +1,6 @@
 """Slurm queries, the jobs of the job list, their progress and the estimates when they finish, array jobs"""
 
+import functools
 import getpass
 import os
 import re
@@ -12,7 +13,7 @@ from datetime import datetime
 from . import slurm as sl
 
 from ..state import log, OLD_STEP_NAMES, PROGRESS_PATTERN, PROGRESS_PERCENT, PROGRESS_SETTINGS
-from .remote import conn, fs_getsize, fs_read, fs_scandir, run, run_cmd, run_many, SLURM_ENV, tab_name
+from .remote import brief, conn, fs_getsize, fs_read, fs_scandir, run, run_cmd, run_many, SLURM_ENV, tab_name
 from .paths import existing_files, expand_vars, job_vars, read_text
 
 def parsable(out, fields):
@@ -30,8 +31,9 @@ SQUEUE_FMT = "%i|%j|%u|%a|%P|%T|%r|%D|%M|%l|%S|%V|%Z|%N"
 def sacct_cmd(args):
   return ["sacct", *args, "-P", "-n", f"--format={','.join(SACCT_FIELDS)}"]
 
-def squeue_cmd(args):
-  return ["squeue", *args, "-r", "-h", f"--format={SQUEUE_FMT}"]
+def squeue_cmd(args, each=True):
+  """each: the pending tasks of an array one by one (else in one row: each_task)"""
+  return ["squeue", *args, *(["-r"] if each else []), "-h", f"--format={SQUEUE_FMT}"]
 
 def sacct(args):
   return parsable(run(sacct_cmd(args)), SACCT_FIELDS)
@@ -328,7 +330,7 @@ class Job:
   err: tuple = (None, 0)                 # ("file"|"merged"|"missing"|None, size)
   progress: JobProgress | None = None      # latest n/N progress entry from a running job's output
   annotated: bool = True                 # False while command, error file and progress are still being read
-  script: str | None = None              # the batch script as submitted (queued jobs, fetched by annotate)
+  script: str | None = None              # the batch script as submitted (queued jobs, once it was needed: fetch_scripts)
   checks: list | None = None             # findings of the checks (None: not checked yet)
   category: str = ""                     # its category (categories.py), set when the list is drawn
 
@@ -399,37 +401,110 @@ def slurm_accounts():
   out = run(["sacctmgr", "-nP", "show", "associations", f"user={current_user()}", "format=account"])
   return sorted({line.strip() for line in out.splitlines() if line.strip()})
 
+def each_task(rows):
+  """squeue's rows with the pending tasks of an array one by one: squeue lists them in one row, 123_[4-7,9%2] (one by one
+  with -r: 143,000 of them are 40 MB). Tasks that wait for different reasons are in one row too ("Priority,JobHeldUser"):
+  these arrays are asked for with -r, as is one whose tasks squeue does not name in full. (A task changed by itself, e.g.
+  its time limit, is in the row too, with the array's values: its own come from the accounting, if there is one)"""
+  out, again = {}, []
+  for row in rows:
+    m = re.fullmatch(r"(\d+)_\[(.*)", row["JobID"])
+    if m is None:
+      out[row["JobID"]] = row
+      continue
+    array, spec = m.groups()
+    try:
+      if not spec.endswith("]"):
+        raise ValueError("cut")
+      out.update((jid, {**row, "JobID": jid}) for jid in (f"{array}_{task}" for task in expand_array_spec(spec[:-1])))
+      complete = True
+    except ValueError:
+      complete = False
+    if not complete or re.search(r",[A-Z][A-Za-z]+(?:,|$)", row["Reason"]):
+      again.append(array)
+  if again:
+    out.update((row["JobID"], row) for row in squeue(["-j", ",".join(dict.fromkeys(again))]))
+  return list(out.values())
+
+SACCT_CHUNK = 1000 # ids per sacct command
+
+def ask_accounting(ids, *args):
+  """The rows of sacct for these ids"""
+  cmds = [sacct_cmd([*args, "-j", ",".join(ids[i:i + SACCT_CHUNK])]) for i in range(0, len(ids), SACCT_CHUNK)]
+  rows = []
+  for cmd, res in zip(cmds, run_many(cmds) if cmds else []):
+    if res.returncode:
+      log.warning(f"{brief(cmd)} ... failed: {(res.stderr or '').strip()[:300]}")
+    rows += parsable(res.stdout, SACCT_FIELDS)
+  return rows
+
+def of_this_run(rows, queued):
+  """sacct's rows without those of the run before of a job that was requeued and waits again: sacct -S leaves out its new
+  record until it is eligible, and has the old one (when it ended, its steps) instead"""
+  waits = ("PENDING", "SPECIAL_EXIT", "REQUEUE_HOLD") # (scontrol requeuehold: squeue says so while it is held)
+  old = {row["JobID"] for row in rows if is_time(row["End"]) and queued.get(row["JobID"], {}).get("State") in waits}
+  return [row for row in rows if row["JobID"].partition(".")[0] not in old] if old else rows
+
+def missing_accounting(queued, known, since):
+  """The queued jobs sacct is still to be asked for, after its rows since `since` (known) -> (ids of jobs that began, ids
+  of pending jobs and arrays). Slurm leaves out the pending ones that are not eligible yet (held, waiting for a
+  dependency); of a job that began before since the steps that ended before it are missing."""
+  here = {row["JobID"] for row in known} | {script_id(row["JobID"]) for row in known if "[" in row["JobID"]}
+  first = since.isoformat() if since else ""
+  began, pending = [], set()
+  for jid, row in queued.items():
+    if row["State"] == "PENDING":
+      if jid not in here and script_id(jid) not in here:
+        pending.add(script_id(jid))
+    elif jid not in here or not is_time(row["Start"]) or row["Start"] < first:
+      began.append(jid)
+  return sorted(began), sorted(pending)
+
 def load_jobs(since, scope="me", accounts=(), jids=None):
   """Queued jobs plus jobs that finished after `since` (datetime or None), or only the given job ids.
   scope: "me" (the user's jobs), "all" (the jobs of all the user's accounts) or the name of one account."""
   accts = ",".join(accounts) if scope == "all" else scope
   by_account = scope != "me" and bool(accts)
-  # squeue and the finished jobs together (one round trip on a remote cluster), then the accounting of the queued jobs
-  cmds = [squeue_cmd(["-j", ",".join(jids)] if jids else ["-A", accts] if by_account else ["--me"])]
-  if since and not jids:
-    cmds.append(sacct_cmd([*(["-a", "-A", accts] if by_account else ["-u", current_user()]), "-S", since.isoformat(), "-E", "now"]))
-  results = run_many(cmds)
+  # squeue and the finished jobs together (one round trip on a remote cluster), then what is missing of the accounting
+  if jids:
+    cmds = [squeue_cmd(["-j", ",".join(jids)])]
+  else:
+    cmds = [squeue_cmd(["-A", accts] if by_account else ["--me"], each=False)]
+    if since:
+      cmds.append(sacct_cmd([*(["-a", "-A", accts] if by_account else ["-u", current_user()]), "-S", since.isoformat(), "-E", "now"]))
+  results = run_many(cmds, timeout=60 if jids else 300) # (sacct for many users can take a while)
   for cmd, res in zip(cmds, results):
     if res.returncode and not (jids and cmd[0] == "squeue"): # finished jobs are unknown to squeue
-      log.warning(f"{shlex.join(cmd[:3])} ... failed: {(res.stderr or '').strip()[:300]}")
+      log.warning(f"{brief(cmd)} ... failed: {(res.stderr or '').strip()[:300]}")
   if results[0].returncode and not jids:
     raise RuntimeError(f"squeue failed: {(results[0].stderr or '').strip()[:300]}")
-  queued = {row["JobID"]: row for row in parsable(results[0].stdout, SQUEUE_FIELDS)}
+  if len(results) > 1 and results[1].returncode == 255 and (conn() is not None or "timed out" in (results[1].stderr or "")):
+    # (no answer in time: the list as it was is better than one without the jobs that finished. A sacct that fails, on a
+    # cluster without accounting: the queue alone)
+    raise RuntimeError(f"sacct failed: {(results[1].stderr or '').strip()[:300]}")
+  queued = {row["JobID"]: row for row in each_task(parsable(results[0].stdout, SQUEUE_FIELDS))}
+  rows = parsable(results[1].stdout, SACCT_FIELDS) if len(results) > 1 else []
+  rows = of_this_run(ask_accounting(sorted(set(jids))) if jids else rows, queued)
+  began, pending = missing_accounting(queued, rows, since)
+  if not jids:
+    rows = ask_accounting(began) + rows
+  # (an array once, for all its pending tasks; not its tasks that ended, and of those that run only what is known above)
+  rows += of_this_run([row for row in ask_accounting(pending, "-X", "-S", "now-5minutes")
+                       if "[" in row["JobID"] or row["JobID"] in queued], queued)
 
-  rows = []
-  ids = set(queued) | set(jids or [])
-  if ids:
-    rows += sacct(["-j", ",".join(sorted(ids))])
-  if len(results) > 1:
-    rows += parsable(results[1].stdout, SACCT_FIELDS)
-
-  jobs, steps = {}, {}
+  jobs, steps, arrays = {}, {}, {}
   for row in rows:
     base, dot, _ = row["JobID"].partition(".")
     if dot:
-      steps.setdefault(base, {})[row["JobID"]] = row
-    elif "[" not in base: # pending array tasks like 123_[4-7]: squeue -r lists them one by one
+      steps.setdefault(base, {}).setdefault(row["JobID"], row)
+    elif "[" in base: # the pending tasks of an array, in one row: 123_[4-7]
+      arrays.setdefault(base.partition("_")[0], row)
+    else:
       jobs.setdefault(base, Job(row))
+  for jid, row in queued.items(): # (a pending task: what the row of its array says)
+    if jid not in jobs and (common := arrays.get(script_id(jid))) is not None:
+      rec = record_from_squeue(row)
+      jobs[jid] = Job({k: rec[k] or common[k] for k in SACCT_FIELDS})
 
   for jid, row in queued.items():
     job = jobs.setdefault(jid, Job(record_from_squeue(row)))
@@ -453,26 +528,92 @@ def step_commands(job):
     cmds = [job.rec["SubmitLine"]]
   return cmds
 
-def command_of(job, cache):
+@functools.lru_cache(maxsize=256)
+def srun_lines(script):
+  return tuple(sl.srun_lines(script))
+
+def command_of(job):
   """srun line of the latest step, the job's own srun line, the srun lines of
-  the batch script of a queued job or the sbatch/salloc line"""
+  the batch script of a queued job (if it was fetched) or the sbatch/salloc line"""
   cmds = step_commands(job)
-  if not cmds and job.queued:
-    cmds = [expand_vars(line, job_vars(job)) for line in sl.srun_lines(batch_script(job.jid, cache))]
+  if not cmds and job.queued and job.script and (lines := srun_lines(job.script)):
+    env = job_vars(job)
+    cmds = [expand_vars(line, env) for line in lines]
   cmds = list(dict.fromkeys(cmds))
   if cmds:
     return cmds[-1] + (f"  [+{len(cmds)-1} more]" if len(cmds) > 1 else "")
   return job.rec["SubmitLine"]
 
-def batch_script(jid, cache=None):
+# ---- batch scripts: Slurm gives one per command, only to the job's owner (or an administrator), and only while the job
+# is known to the controller. So the job list does not ask for them; a view asks for those of the user's jobs it shows
+# (fetch_scripts), once for all tasks of an array and once for all time: a submitted script does not change.
+SCRIPTS = {}       # (tab, id of the job or array) -> its script
+NO_SCRIPT = {}     # (tab, id) -> when Slurm had none to give (time.monotonic())
+SCRIPT_AGAIN = 600 # s: until it is asked for one of those again
+SCRIPT_CHUNK = 20  # scripts per command: it asks for one after the other
+# (for each id: a marker, the script, the marker with scontrol's exit code)
+SCRIPTS_COMMAND = 'for j; do printf "%s\\n" "$0"; scontrol write batch_script "$j" -; printf "\\n%s %s\\n" "$0" "$?"; done'
+
+def script_id(jid):
+  return jid.split("_")[0] # (all tasks of an array share the script)
+
+def needs_script(job):
+  """Its script is what tells the job's command, and it is not here: queued, no srun step yet, not an salloc or srun"""
+  return job.queued and not job.script and not step_commands(job) and not (job.rec.get("SubmitLine") or "").startswith("salloc")
+
+def scriptless(jobs):
+  """(worker) The user's jobs whose script is not here -> {id of the job or array: id of a job to ask for}; without
+  those Slurm had none for lately"""
+  user, tab, now = current_user(), tab_name(), time.monotonic()
+  out = {}
+  for job in jobs:
+    if job.rec.get("User") == user and needs_script(job):
+      out.setdefault(script_id(job.jid), job.jid)
+  return {key: jid for key, jid in out.items() if now - NO_SCRIPT.get((tab, key), -SCRIPT_AGAIN) >= SCRIPT_AGAIN}
+
+def fetch_scripts(jids):
+  """(worker) Ask Slurm for the batch scripts of jobs (SCRIPTS, NO_SCRIPT), in one round trip and few commands"""
+  tab = tab_name()
+  wanted = {script_id(jid): jid for jid in jids if (tab, script_id(jid)) not in SCRIPTS}
+  ids = list(wanted.items())
+  chunks = [ids[i:i + SCRIPT_CHUNK] for i in range(0, len(ids), SCRIPT_CHUNK)]
+  marker = f"==slurp-script-{os.urandom(6).hex()}=="
+  results = run_many([["sh", "-c", SCRIPTS_COMMAND, marker, *(jid for _, jid in chunk)] for chunk in chunks]) if chunks else []
+  for chunk, res in zip(chunks, results):
+    if res.returncode == 255:
+      log.warning(f"batch scripts of {len(chunk)} job{'s' if len(chunk) != 1 else ''} not read: {(res.stderr or '').strip()[:300]}")
+    down = sl.NO_ANSWER.search(res.stderr or "")
+    parts = res.stdout.split(marker)[1:] # ["\n<script>\n", " <exit code>\n", ...]
+    answers = dict(zip((key for key, _ in chunk), zip(parts[::2], parts[1::2])))
+    for key, _ in chunk:
+      text, code = answers.get(key, ("", ""))
+      if code.strip() == "0" and text[1:-1]:
+        SCRIPTS[(tab, key)] = text[1:-1]
+      elif key in answers and not down: # (no answer: asked for again after the next load)
+        NO_SCRIPT[(tab, key)] = time.monotonic()
+
+def give_scripts(jobs):
+  """The scripts that are here to the queued ones of jobs, with the command they tell -> the jobs that got one"""
+  tab, got = tab_name(), []
+  for job in jobs:
+    script = SCRIPTS.get((tab, script_id(job.jid))) if job.queued else None
+    if script and script != job.script:
+      job.script = script
+      job.command = command_of(job)
+      got.append(job)
+  return got
+
+def batch_script(jid):
   """Batch script as submitted, only available while the job is known to the controller"""
-  key = jid.split("_")[0] # all tasks of an array share the script
-  if cache is not None and key in cache:
-    return cache[key]
-  out = run(["scontrol", "write", "batch_script", jid, "-"]) if jid else ""
-  if cache is not None:
-    cache[key] = out
-  return out
+  if not jid:
+    return ""
+  key = (tab_name(), script_id(jid))
+  if key not in SCRIPTS:
+    out = run(["scontrol", "write", "batch_script", jid, "-"])
+    if not out:
+      return ""
+    SCRIPTS[key] = out
+  return SCRIPTS[key]
 
 def array_task_id(job):
   """Array task index from a selected Slurm array element ID (for example 12345_7)"""
@@ -614,7 +755,7 @@ def restart_args(job):
 
 def sacct_dump(text):
   """The content of sacct --env-vars / --batch-script output: what follows the line of dashes under its title"""
-  lines = text.splitlines()
+  lines = text.split("\n") # (splitlines would make one of a form feed in a script, or U+2028)
   for i, line in enumerate(lines[:4]):
     if line.strip() and set(line.strip()) == {"-"}:
       return "\n".join(lines[i + 1:]).strip("\n")
@@ -625,7 +766,7 @@ ENV_NAME = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*(?:%%)?)=")
 def parse_env(text):
   """NAME=value lines (a value may go on over several lines, e.g. exported bash functions) -> dict"""
   env, name = {}, None
-  for line in text.splitlines():
+  for line in text.split("\n"):
     m = ENV_NAME.match(line)
     if m:
       name = m.group(1)
@@ -645,10 +786,10 @@ def original_submission(job, args):
   jid = job.jid
   cmds = [["sacct", "-j", jid, "--env-vars"], ["sacct", "-j", jid, "--batch-script"],
           ["scontrol", "write", "batch_script", jid, "-"]]
-  env_res, script_res, scontrol_res = run_many(cmds)
-  env = parse_env(sacct_dump(env_res.stdout)) if env_res.returncode == 0 else {}
-  script = scontrol_res.stdout if scontrol_res.returncode == 0 and scontrol_res.stdout.startswith("#!") else \
-           sacct_dump(script_res.stdout) if script_res.returncode == 0 else ""
+  env_res, *kept = run_many(cmds, text=False)
+  env = parse_env(sacct_dump(env_res.stdout.decode(errors="replace"))) if env_res.returncode == 0 else {}
+  sacct, scontrol = (res.stdout.decode(errors="surrogateescape") if res.returncode == 0 else "" for res in kept) # (written byte by byte)
+  script = scontrol if scontrol.startswith("#!") else sacct_dump(sacct)
   script = script if script.lstrip().startswith("#!") else ""
   script_arg = None
   if script and "--wrap" not in " ".join(args):
@@ -870,52 +1011,65 @@ def parse_progress_tails(chunks, results, marker):
       tails[path] = text
   return tails
 
-ERR_SIZES = {} # (tab, path) -> size of the error file of an ended job: it no longer changes, it is not asked again
+# (tab, path) -> (size, when the last job that writes it ended) of the error file of an ended job: it no longer changes, it
+# is not asked again (until another job that writes it ended)
+ERR_SIZES = {}
 STAT_CHUNK = 200 # paths per stat command
 
-def annotate(jobs):
-  """Command, error file and progress of the jobs. On a remote cluster the sizes of the error files, the tails of
-  the output files and the batch scripts are fetched together, in one round trip."""
+def annotate(jobs, scripts="all"):
+  """Command, error file and progress of the jobs; on a remote cluster the sizes of the error files and the tails of the
+  output files are fetched together, in one round trip. scripts: fetch the batch scripts of "all" the jobs that need
+  one (a job that is opened), of the user's "own", or of none (None: the job list, see fetch_scripts). What cannot be
+  asked (a command that failed) stays as it is."""
   guess_array_progress(jobs) # progress files of array tasks, from the pattern of their array
+  if scripts:
+    fetch_scripts(list(scriptless(jobs).values()) if scripts == "own" else [job.jid for job in jobs if needs_script(job)])
+  give_scripts(jobs)
+  for job in jobs:
+    job.script = job.script if job.queued else None
+    job.command = command_of(job)
   if conn() is None:
-    cache = {}
     for job in jobs:
-      job.command = command_of(job, cache)
-      job.script = cache.get(job.jid.split("_")[0]) if job.queued else None
       job.err = err_status(job)
       job.progress = record_progress(job, output_progress(progress_path(job), job=job)) if job.running else None
       job.annotated = True
     return jobs
   tab = tab_name()
-  ended = {p for job in jobs if not job.queued and (p := job.stderr_path())} # (not one a queued job writes too)
-  ended -= {p for job in jobs if job.queued and (p := job.stderr_path())}
-  sizes = {p: ERR_SIZES[(tab, p)] for p in ended if (tab, p) in ERR_SIZES}
+  ended = {} # error file: when the last job that writes it ended (not one a job that runs writes too)
+  for job in jobs:
+    if not job.queued and (p := job.stderr_path()):
+      ended[p] = max(ended.get(p, ""), job.rec["End"])
+  for job in jobs:
+    if job.queued and job.state != "PENDING" and (p := job.stderr_path()):
+      ended.pop(p, None)
+  sizes = {p: known[0] for p, end in ended.items() if (known := ERR_SIZES.get((tab, p))) and known[1] == end}
   err_paths = sorted({p for job in jobs if err_status(job, {})[0] == "missing" and (p := job.stderr_path())} - set(sizes))
   out_paths = sorted({p for job in jobs if job.running and (p := progress_path(job))})
-  scripts = sorted({job.jid.split("_")[0]: job.jid for job in jobs if job.queued and not step_commands(job)}.items())
   chunks = [err_paths[i:i + STAT_CHUNK] for i in range(0, len(err_paths), STAT_CHUNK)]
   out_chunks, progress_cmds, marker = progress_tails(out_paths)
-  cmds = ([["stat", "-L", "-c", "%s|%n", "--", *chunk] for chunk in chunks] + progress_cmds +
-          [["scontrol", "write", "batch_script", jid, "-"] for _, jid in scripts])
+  cmds = [["stat", "-L", "-c", "%s|%n", "--", *chunk] for chunk in chunks] + progress_cmds
   results = run_many(cmds) if cmds else [] # (all in one round trip)
-  for p in err_paths:
-    sizes[p] = None
-  for res in results[:len(chunks)]: # (stat says on stderr what it cannot read, and reports the others)
+  unknown = set() # (error files nobody could look at)
+  for chunk, res in zip(chunks, results): # (stat says on stderr what it cannot read, and reports the others)
+    if res.returncode not in (0, 1):
+      unknown.update(chunk)
+      continue
+    sizes.update(dict.fromkeys(chunk))
     for line in res.stdout.splitlines():
       size, _, path = line.partition("|")
       if path in sizes and size.isdigit():
         sizes[path] = int(size)
-  for p in ended & set(err_paths):
-    if sizes[p] is not None:
-      ERR_SIZES[(tab, p)] = sizes[p]
-  results = results[len(chunks):]
-  tails = parse_progress_tails(out_chunks, results[:len(progress_cmds)], marker)
-  cache = {key: res.stdout for (key, _), res in zip(scripts, results[len(progress_cmds):])}
+  for p in ended.keys() & set(err_paths):
+    if sizes.get(p) is not None:
+      ERR_SIZES[(tab, p)] = (sizes[p], ended[p])
+  tails = parse_progress_tails(out_chunks, results[len(chunks):], marker)
   for job in jobs:
-    job.command = command_of(job, cache)
-    job.script = cache.get(job.jid.split("_")[0]) if job.queued else None
-    job.err = err_status(job, sizes)
-    path = progress_path(job)
-    job.progress = record_progress(job, output_progress(path, tails.get(path), job=job)) if job.running and tails.get(path) is not None else None
+    if job.stderr_path() not in unknown:
+      job.err = err_status(job, sizes)
+    path = progress_path(job) if job.running else None
+    if path in tails:
+      job.progress = record_progress(job, output_progress(path, tails[path], job=job))
+    elif path is None:
+      job.progress = None
     job.annotated = True
   return jobs

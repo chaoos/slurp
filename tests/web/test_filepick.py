@@ -10,6 +10,7 @@ from nicekit import emit
 
 pytest.importorskip("nicegui")
 
+from slurp.cluster import remote  # noqa: E402
 from slurp.state import ClusterState  # noqa: E402
 
 
@@ -19,6 +20,10 @@ async def until(cond, t=3):
       return True
     await asyncio.sleep(0.05)
   return cond()
+
+
+def no_answer(path):
+  raise OSError(f"cannot look at {path} on box: no answer from box within 60 s")
 
 
 def press(picker, label):
@@ -84,6 +89,11 @@ def test_choosing_a_file(check, core, tmp_path, monkeypatch):
     emit(picker.path_field, "keydown.enter", {})
     ok = await until(lambda: picker.status.text == "/no/such/dir: no such directory")
     check("…a path that is not there: said so, it stays", ok and picker.path == str(work), picker.status.text)
+    with monkeypatch.context() as m:
+      m.setattr(remote, "fs_kind", no_answer)
+      emit(picker.path_field, "keydown.enter", {})
+      ok = await until(lambda: picker.status.text == "cannot look at /no/such/dir on box: no answer from box within 60 s")
+      check("…one of which the cluster says nothing: that", ok and picker.path == str(work), picker.status.text)
     (work / "new.log").write_text("new\n")
     press(picker, "Reload")
     ok = await until(lambda: "new.log" in keys())

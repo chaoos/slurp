@@ -20,7 +20,7 @@ from slurp.config import load_config, update_config
 from web_cancel_scenarios import visible
 from web_endpoints_scenarios import absent
 from web_link_window_scenarios import DOTS, KEEP_COPIES, KEEP_HELPER
-from web_scenarios import open_page, row, shows, to_job_list
+from web_scenarios import header_action, open_page, row, shows, tab_action, to_job_list
 from web_shells_scenarios import web_link
 
 BROWSER = "chromium"
@@ -72,7 +72,7 @@ async def t_web_links_flow(app, pilot):
     check("the header's control says the terminal's footer's words: the web link", await visible(browser, lambda: control().filter(has_text="1 link")))
 
     # ---- Shell on the cluster → From your own terminal… → the setup → Create link → the link's window
-    await browser.run(lambda: page.get_by_role("button", name="Shell on the cluster").filter(visible=True).click())
+    await tab_action(browser, page, "shell")
     where = lambda: dialog("From your own terminal: slurp makes a one-time link")
     await browser.run(lambda: where().get_by_role("button", name="From your own terminal…").click())
     setup = lambda: dialog("Shell from your own terminal: shell on")
@@ -170,7 +170,7 @@ async def t_web_links_flow(app, pilot):
     check("both closed", await absent(browser, found))
 
     # ---- Map a directory… → Make a link… → the setup of a drive
-    await browser.run(lambda: page.get_by_role("button", name="Map a directory…").filter(visible=True).click())
+    await tab_action(browser, page, "drive")
     drive = lambda: dialog("Map a directory: lab")
     import socket
     check("Map a directory…: its window says where Mount here mounts: the machine slurp runs on", await visible(browser, drive)
@@ -183,7 +183,7 @@ async def t_web_links_flow(app, pilot):
     check("…Cancel: no link", await absent(browser, drive_setup) and made("drive") == [])
 
     # ---- This slurp in your browser… → a web link made in the page, opened in a second browser
-    await browser.run(lambda: page.get_by_role("button", name="This slurp in your browser…").click())
+    await header_action(browser, page, "web_view")
     web = lambda: dialog("Remote web access: this slurp on")
     check("This slurp in your browser…: the setup of a web link, with the relay the terminal's web link used",
           await visible(browser, web) and await browser.run(lambda: web().get_by_label("Relay host", exact=True).input_value()) == "lab-relay")
@@ -257,8 +257,12 @@ async def t_web_links_flow(app, pilot):
     await pilot.pause(0.5)
     narrow = await browser.run(header)
     await browser.run(lambda: page.screenshot(path=os.path.join(uis.OUT, f"web_links_flow_narrow-{BROWSER}.png")))
-    check("a narrow window: the header wraps, its entries for links (This slurp in your browser…, the countdown, the control) and its tabs stay inside the window",
-          narrow == {"scroll": False, "out": []} and await visible(browser, control) and await visible(browser, lambda: page.get_by_role("button", name="This slurp in your browser…")), narrow)
+    check("a narrow window: the header of a phone: the countdown, the control and the tabs stay inside the window", narrow == {"scroll": False, "out": []}
+          and await visible(browser, control), narrow)
+    await browser.run(lambda: page.get_by_test_id("menu").click())
+    check("…This slurp in your browser… is in ☰", await visible(browser, lambda: page.get_by_test_id("menu-web_view"))
+          and await absent(browser, lambda: page.locator("header").get_by_role("button", name="This slurp in your browser…").filter(visible=True)))
+    await browser.run(lambda: page.keyboard.press("Escape"))
   finally:
     if client is not None:
       client.send("exit\r")

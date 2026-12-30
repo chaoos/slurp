@@ -13,10 +13,10 @@ import time
 
 import ui_scenarios as uis
 from ui_scenarios import check, until
-from browserkit import BrowserThread, HolderThread
+from browserkit import PHONE, BrowserThread, HolderThread
 from web_cancel_scenarios import visible
 from web_endpoints_scenarios import absent
-from web_scenarios import open_page, row, shows, to_job_list
+from web_scenarios import header_action, open_page, row, shows, tab_action, to_job_list
 from web_shells_scenarios import web_link
 from web_stage4_lab import h5_file, old_files
 
@@ -95,6 +95,8 @@ async def t_web_stage4_flow(app, pilot):
 
     # ---- the guides, a rule's link, the catalogue's search
     await choose(page, "guides")
+    if PHONE: # (its contents come first there)
+      await browser.run(lambda: page.get_by_text("NUMA placement", exact=True).filter(visible=True).first.click())
     check("☰ Menu → Guides: the lab's guides", await visible(browser, lambda: page.get_by_role("tab", name="Guides"))
           and await shows(browser, page, "How to use lab well"))
     await shot(page, "guides")
@@ -107,7 +109,7 @@ async def t_web_stage4_flow(app, pilot):
     await shot(page, "catalogue")
 
     # ---- About
-    await browser.run(lambda: page.get_by_test_id("about").click())
+    await header_action(browser, page, "about")
     check("? slurp: About, with the host name of the machine slurp runs on", await visible(browser, lambda: page.get_by_test_id("about-dialog"))
           and await shows(browser, page, socket.getfqdn()))
     await shot(page, "about")
@@ -116,7 +118,7 @@ async def t_web_stage4_flow(app, pilot):
 
     # ---- the files: an HDF5 file, paged
     await browser.run(lambda: page.get_by_role("tab", name="Jobs").first.click())
-    await browser.run(lambda: page.get_by_role("button", name="Open a directory…").filter(visible=True).click())
+    await tab_action(browser, page, "directory")
     await browser.run(lambda: dialog().get_by_placeholder("or a path", exact=False).fill(where))
     await browser.run(lambda: dialog().get_by_role("button", name="Open", exact=True).click())
     entry = lambda name: page.get_by_role("row").filter(has_text=name).filter(visible=True)

@@ -461,6 +461,7 @@ class LinkScreen(ModalScreen):
   #lv-body { height: 1fr; }
   #lv-state { height: auto; margin: 1 0; }
   #lv-warning { height: auto; padding: 0 1; border: round $warning; margin-bottom: 1; }
+  #lv-commands, .lv-commands { height: auto; }
   .lv-command { height: auto; margin-bottom: 1; }
   .lv-command-title { text-style: bold; }
   .lv-command-text { background: $boost; padding: 0 1; width: 1fr; }
@@ -543,7 +544,8 @@ class LinkScreen(ModalScreen):
                                            if link.local and what.startswith("command ") else []),
                                          Button(icons.label("copy", "Copy"), classes="lv-copy", name=what, compact=True)),
                               *([] if what == "password" else [Static(note, classes="lv-command-note", markup=False)]), classes="lv-command"))
-    box.mount_all(widgets)
+    box.mount(Vertical(*widgets, classes="lv-commands")) # (in a box of their own: those of before are there for a moment more, and two of
+    # one name in a box ended slurp, at New password)
 
   @on(Button.Pressed, ".lv-copy")
   def copy_pressed(self, event):
@@ -602,7 +604,7 @@ class LinkScreen(ModalScreen):
       if yes:
         self.app.link_manager.revoke(self.link)
         self.refresh_view()
-    title, message, button = LV.revoke_question(self.link, self.app.this_view_link(self.link))
+    title, message, button = LV.revoke_question(self.link, self.app.this_view_link(self.link), phones=self.app.webui.core.phones_known())
     self.app.push_screen(ConfirmScreen(title, Text.assemble(*message), button), done)
 
   @on(Button.Pressed, "#lv-close")

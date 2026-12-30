@@ -127,6 +127,10 @@ class SplitScreen(Screen):
     event.stop()
     self.action_back()
 
+  def own_tab(self):
+    """The tab in one of whose subtabs this window is, also while another one is shown (None: there is no tab)"""
+    return self.app.tab_of(self) or (self.app.cluster if self.app.clusters else None)
+
   def compose_left(self):
     return []
 

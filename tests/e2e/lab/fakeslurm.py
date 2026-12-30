@@ -94,6 +94,24 @@ def xfer_rows():
                      StdOut="/dev/null", StdErr="/dev/null", MaxRSS="", AveRSS="", TRESUsageInMax="", AllocCPUS="1",
                      AllocTRES="billing=1,cpu=1,node=1", SubmitLine="sbatch job.sh", Reason="None"))
   return rows
+def in_one_row(rows):
+  """The pending tasks of an array in one row, 9600_[141-150], as Slurm lists them (squeue without -r, sacct)"""
+  out = {}
+  for j in rows:
+    array, _, task = j["JobID"].partition("_")
+    if task and j["State"] == "PENDING":
+      out.setdefault((array, "PENDING"), []).append(j)
+    else:
+      out[j["JobID"]] = [j]
+  def spec(tasks):
+    ranges = []
+    for t in sorted(int(j["JobID"].partition("_")[2]) for j in tasks):
+      if ranges and ranges[-1][1] == t - 1:
+        ranges[-1][1] = t
+      else:
+        ranges.append([t, t])
+    return ",".join(str(a) if a == b else f"{a}-{b}" for a, b in ranges)
+  return [dict(tasks[0], JobID=f"{key[0]}_[{spec(tasks)}]", JobIDRaw=key[0]) if isinstance(key, tuple) else tasks[0] for key, tasks in out.items()]
 if prog == "squeue" and opt("-o") and opt("-j") in xfer_jobs(): # (how slurp follows a transfer job)
   if alive(xfer_jobs()[opt("-j")]):
     print((opt("-o") or "%T").replace("%T", "RUNNING").replace("%r", "None"))
@@ -102,10 +120,11 @@ elif prog == "squeue":
   codes = {"%i": "JobID", "%j": "JobName", "%u": "User", "%a": "Account", "%P": "Partition", "%T": "State", "%r": "Reason",
            "%D": "NNodes", "%M": "Elapsed", "%l": "Timelimit", "%S": "Start", "%V": "Submit", "%Z": "WorkDir", "%N": "NodeList"}
   ids = opt("-j").split(",") if opt("-j") else None
-  for j in jobs + (xfer_rows() if ids else []):
-    if j["State"] in ("RUNNING", "PENDING") and (ids is None or j["JobID"] in ids or j["JobID"].split("_")[0] in ids):
-      print("|".join(j[codes[c]] for c in fmt.split("|")))
-      found = True
+  listed = [j for j in jobs + (xfer_rows() if ids else [])
+            if j["State"] in ("RUNNING", "PENDING") and (ids is None or j["JobID"] in ids or j["JobID"].split("_")[0] in ids)]
+  for j in listed if "-r" in args else in_one_row(listed):
+    print("|".join(j[codes[c]] for c in fmt.split("|")))
+    found = True
   if ids is not None and not globals().get("found"): # as Slurm: no queued job with these ids
     print("slurm_load_jobs error: Invalid job id specified", file=sys.stderr)
     sys.exit(1)
@@ -120,9 +139,8 @@ elif prog == "sacct" and "--batch-script" in args:
 elif prog == "sacct":
   fields = next(a for a in args if a.startswith("--format=")).split("=", 1)[1].split(",")
   ids = opt("-j").split(",") if opt("-j") else None
-  for j in jobs + (xfer_rows() if ids else []):
-    if ids is not None and j["JobID"] not in ids and j["JobID"].split("_")[0] not in ids: # an array id: all its tasks
-      continue
+  for j in in_one_row([j for j in jobs + (xfer_rows() if ids else [])
+                       if ids is None or j["JobID"] in ids or j["JobID"].split("_")[0] in ids]): # (an array id: all its tasks)
     print("|".join(j.get(f, "") for f in fields))
     if j["State"] != "PENDING" and "-X" not in args:
       for step in ("batch", "0"):

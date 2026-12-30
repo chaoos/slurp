@@ -46,6 +46,9 @@ class ChangeFor(Scheduler):
   def jobs_changed(self, cluster):
     self.app.jobs_changed(cluster)
 
+  def write_pending_categories(self, cluster, before):
+    self.app.write_pending_categories(cluster, before)
+
   def notify(self, message, *, title="", severity="information", timeout=None, markup=True):
     self.notices.append((message, severity, title, timeout))
 
@@ -120,6 +123,7 @@ class ActionCommands:
         return CV.RELOAD_OFFLINE
       change = ChangeFor(self.app)
       def work():
+        cluster.told_categories = False # (one has asked: said again if they cannot be read)
         self.app.load_categories(cluster)
         def done():
           self.app.jobs_changed(cluster)

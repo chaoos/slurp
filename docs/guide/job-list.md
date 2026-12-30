@@ -22,7 +22,15 @@ The list shows as soon as Slurm answers; the command, error file and progress of
 each job (files on the cluster) follow, with spinners in those cells for jobs
 not seen before (the others keep their values meanwhile). The sizes of the error
 files of ended jobs are kept, and asked in one `stat` for many files; the progress
-of all running jobs is read by one command that sends back only the `n/N` and `M%` lines. An array with two or more tasks in the list is
+of all running jobs is read by one command that sends back only the `n/N` and `M%` lines.
+
+The batch scripts of queued jobs are not loaded with the list: Slurm gives them one by one, and only to their owner.
+slurp fetches those of your own jobs when their row is in sight, once for all tasks of an array, and keeps them. (While
+the list shows only problems or a filter's jobs, or is sorted by Command or Checks: all of yours.) Until a queued job's
+script is there, **Command** shows its `sbatch` line instead of the `srun` line in the script, and **Checks** has no
+findings about the script; for other users' jobs it stays like that.
+
+An array with two or more tasks in the list is
 one row (`9600_[1-150] ▸ 150 tasks`) whose state is the mix of its tasks' states
 in Slurm's short codes, coloured: `30R 10PD 100CD 10F` (running, pending,
 completed, failed; CA cancelled, TO timeout, …); clicking ▸ (or Space) lists
@@ -49,8 +57,8 @@ in maintenance, no network) you can still browse it, open what is kept of a
 job, and categorize. The status line then says so: *⚠ the list from 09:12 (the
 cluster cannot be reached): it may be outdated*. Changes to the categories
 made meanwhile are kept there too and written to the cluster with the next
-load (one that no longer fits, e.g. a rename of a category someone deleted
-meanwhile, is skipped and named).
+load, or before the next change (one that no longer fits, e.g. a rename of a
+category someone deleted meanwhile, is skipped and named).
 
 ## Categories
 
@@ -131,4 +139,5 @@ in your home there, so slurp on your own machine and slurp on the login node
 see the same. One home is often shared by several clusters (at CSCS: daint,
 eiger, …), whose job ids repeat, so the file has one part per Slurm cluster
 (its `ClusterName`). slurp reads it with every reload and writes it back with
-each change; a file that is not valid JSON is not overwritten (slurp says so).
+each change; a file that is not valid JSON, or that the cluster gives no answer
+about, is not overwritten (slurp says so).

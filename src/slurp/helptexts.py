@@ -31,7 +31,7 @@ and the array window (kept). `r` reloads at once.
 - **☰ Menu** (`F10`, at the left of the header, the top line), what slurp does for the tab, each with its key: the job list (`j`), Health (`C`), Quota (`Q`), old files in
   scratch (`X`, what the purge would take), Shell (`t`, in slurp or from your own terminal), Open a directory (`d`: home,
   scratch, project, … or a path), Map a directory (`F`: the login directory as a drive, on the machine slurp runs on or on yours), Interactive job (`i`), New job script (`n`), Categories (`K`), this
-  slurp in your browser (`W`, from anywhere, through a link), the guides, the rule catalogue, Options, About, Quit.
+  slurp in your browser (`W`, from anywhere, through a link), Open on a phone, the guides, the rule catalogue, Options, About, Quit.
 - **Categories**, like folders (`project X/production runs`): `m` marks a row (again: unmarks it; `M`: all or none),
   `c` puts the marked jobs (or the one under the cursor) in a category, an existing one or a new one. The
   **Category** column shows it (sort by it with a click); `/` with `cat:project X` lists only that category
@@ -155,7 +155,8 @@ A batch script with the findings of the checks below it.
   paths and programs on the cluster), Go to line jumps into it, `Ctrl+S` saves, `Ctrl+Z` undoes, **Reload**
   (`Ctrl+R`) reads the file into the editor again (asking about unsaved changes), `Esc` or **Done** stops editing (asking about unsaved changes, as do closing the subtab and quitting).
   Save asks before it overwrites a file that something else changed meanwhile. Bash is highlighted when Textual's
-  syntax extra is installed (`pip install "textual[syntax]"`). **Edit outside** opens your own `$VISUAL`/`$EDITOR`.
+  syntax extra is installed (`pip install "textual[syntax]"`). **Edit outside** opens your own `$VISUAL`/`$EDITOR`: also
+  for a script that is longer than 1 MB or not all UTF-8, which is not edited here (the status says so).
 - **Reload** (`Ctrl+R`) reads the script from the file again and checks it, also while you edit (the editor gets the
   file, and you go on editing).
 - **Test** asks Slurm whether it accepts it and when it would start (`sbatch --test-only`). **Fixed copy…** writes a copy with the safe fixes.
@@ -196,7 +197,7 @@ given days: red, close to it: yellow. An exclude regex leaves paths out.
 What slurp does for the tab, each with the key that does the same from the job list or the overview: the job list (`j`),
 the health of the cluster (`C`), your quotas (`Q`), your oldest files in scratch (`X`), a shell on the cluster (`t`), a directory
 (`d`: home, scratch, project, … or a path; each time in a new subtab) and Map a directory (`F`: the login directory as a drive), a transfer of data between two tabs (`T`), an interactive job (`i`), a new job script (`n`), the
-categories (`K`), this slurp in your browser (`W`), the guides (`F1`), the rule catalogue (`F2`), the options (`F3`),
+categories (`K`), this slurp in your browser (`W`) or on your phone, the guides (`F1`), the rule catalogue (`F2`), the options (`F3`),
 about slurp, and quit (`q`). Enter or a click does the item; `Esc` or a click elsewhere closes the menu.
 """),
   "TransfersScreen": ("Transfers", """
@@ -538,6 +539,25 @@ cluster); empty: no notes.
 The name of a category: `a/b` is b in the category a (made too, if it is new). Renaming to another path moves it
 with all it has; into a category that exists, the two are merged.
 """),
+  "PhonesScreen": ("Open on a phone", """
+slurp on your phone, through your tailnet: the same slurp as here, as long as it runs. The phone needs the Tailscale app,
+logged in to your tailnet and switched on. The machine slurp runs on needs Tailscale too, with you as its operator, and
+the tailnet MagicDNS and HTTPS certificates; if something is missing, it is said here.
+
+1. Scan the QR code with the phone's camera and open the link. The code is good for two minutes and for one phone.
+2. Tap **Open slurp** there: the phone shows a number.
+3. Type the number here. The phone opens slurp.
+
+From then on the phone opens slurp by its address (a bookmark, or an icon on its home screen), without a code, until you
+**Remove** it here. A phone signed in can do all that you can do here, so remove one that you lost, and what it let in:
+**Remove** says what that was. A phone that was let in through a web link stays signed in when that link ends. While a
+phone is signed in, slurp opens its way in by itself when it starts. Only one slurp on a machine lets phones in.
+
+- **Without the camera**: open the address on the phone. It shows a number at once.
+- **An icon on an iPhone's home screen** signs in for itself: it asks for a number once more, and has its own entry here.
+- **Another port** (only when another program has taken the one of the phones' address): the phones must then open the
+  new address; they stay signed in. An icon on a home screen must be made again.
+"""),
   "AboutScreen": ("About slurp", """
 slurp in general (how it works, where to find what), its version (and the commit it runs from), the site packs it reads
 (with their versions; the active tab's pack), and the machine it runs on: host, system, CPUs, memory, load, user; how this slurp runs (in the background, its views), the active tab,
@@ -594,9 +614,10 @@ closes.
   "UpdateScreen": ("A newer slurp", """
 slurp asks PyPI (`slurp-ui`) at the start, at most once a day, whether there is a newer version; then the title bar has
 **⬆ slurp <version>**, which opens this. It says what changed (the changelog), how slurp is installed (pipx, uv
-tool, pip, or a git checkout) and the command that updates it (**Copy the command**), to run in a terminal. Then
-start slurp again: quit it (`q`) and run `slurp`; the running one stays as it is until then. **Skip this version**:
-no reminder until a newer one. No check at all: `"update_check": false` in the config.
+tool, pip, or a git checkout) and the command that updates it (**Copy the command**), to run in a terminal. Before you
+run it, quit slurp (`q`), and start it again after it: one that runs on meanwhile takes parts of the new version, and can
+end with an error. **Skip this version**: no reminder until a newer one. No check at all: `"update_check": false` in the
+config.
 """),
   "WebEndingScreen": ("A web link ends soon", """
 A web link (slurp in your browser) ends in a few minutes; the title bar counts down to it (⏱, left of ?).
@@ -715,8 +736,8 @@ The settings slurp keeps in `config.json` (the path is shown at the bottom), to 
   active: when a browser takes over, its theme is used, when a terminal does, the terminal's. **At the start a tab
   shows** its overview (the cluster at a glance; no subtab open) or its job list.
 - **Shells:** how many lines a shell keeps above its screen (scrolled back with the mouse wheel), and how many
-  minutes a shell of the web UI keeps running after its page went (a reload, a closed browser tab), so that the same
-  browser tab gets it back (0: it ends with its page).
+  minutes a shell of the web UI keeps running after its page lost the connection (a reload, a closed browser tab, a
+  locked phone), so that the same browser tab gets it back (0: 15 seconds).
 - **Copying:** for a terminal and for a browser: when copying cannot be confirmed (no clipboard tool on the machine slurp runs on; in a
   browser always), ask how to get the text, or only send it (OSC 52) without asking.
 - **Links:** the relay of links for your own terminal and browser.

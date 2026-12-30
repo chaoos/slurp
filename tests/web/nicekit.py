@@ -11,6 +11,7 @@ from fake_diagnostics import FakeDiagnosticCommands
 from fake_endpoints import FakeEndpointCommands
 from fake_links import FakeLinkCommands
 from fake_options import FakeOptionCommands
+from fake_phones import FakePhoneCommands
 from fake_shells import FakeShellCommands
 from fake_stage4 import FakeStage4Commands
 from fake_tabs import FakeTabCommands
@@ -29,7 +30,7 @@ TABS = [tab(10, "Local", "this machine", "● local", "good"),
 
 class FakeCore(FakeCheckCommands, FakeDiagnosticCommands, FakeActionCommands, FakeCategoryCommands, FakeCancelCommands, FakeShellCommands,
                FakeTabCommands, FakeLinkCommands, FakeTransferCommands, FakeTransferWizardCommands, FakeEndpointCommands, FakeOptionCommands,
-               FakeStage4Commands):
+               FakeStage4Commands, FakePhoneCommands):
   """What the app gives the web UI (ui/webui.py's WebCore): the tabs as plain data, the commands (recorded), a login
   (login_view's answer: login; its sink: sinks)"""
   def __init__(self, rows=()):
@@ -55,6 +56,9 @@ class FakeCore(FakeCheckCommands, FakeDiagnosticCommands, FakeActionCommands, Fa
 
   async def refresh_due(self, uid):
     self.calls.append(("refresh_due", uid))
+
+  async def fetch_scripts(self, uid, ids):
+    self.calls.append(("fetch_scripts", uid, ids))
 
   async def abort(self, uid):
     self.calls.append(("abort", uid))
@@ -197,3 +201,23 @@ def emit(element, kind, args):
   for listener in list(element._event_listeners.values()):
     if listener.type == kind: # (as NiceGUI calls a handler: in the sender's slot, with the arguments if it takes them)
       handle_event(listener.handler, GenericEventArguments(sender=element, client=element.client, args=args))
+
+
+def document(client):
+  """What a page says of itself at each of its connections: (its id of the browser tab, its own id)"""
+  return client.tab_id, next(iter(client._socket_to_document_id.values()))
+
+
+def disconnect(client):
+  """The page's socket closes (a reload, a closed browser tab, a drop it comes back from) -> document(client), for back"""
+  was = document(client)
+  client.page.reconnect_timeout = 300 # (it is kept, as long as a test takes: the simulated server gives a page up after 3 s)
+  for sid in list(client._socket_to_document_id):
+    client.handle_disconnect(sid)
+  return was
+
+
+async def back(client, was, sid="back"):
+  """The page's socket is up again (a new one, as after a drop)"""
+  await client.handle_handshake(sid, was[0], None, was[1], None)
+  await asyncio.sleep(0.05) # (its handlers are tasks)

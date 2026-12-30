@@ -37,6 +37,19 @@ def test_the_page_has_the_theme_and_the_pill(check):
   check("…the page's script says it and its return", json.dumps(pages.DOWN) in script and json.dumps(pages.BACK) in script
         and "slurp-down" in script and "Quasar.Notify.create" in script)
 
+def test_a_phones_page_has_its_own_script(check, core):
+  """A page left open on a phone comes back by itself (test_web_phones.py: in a browser); one of a web link does not try:
+  its link may be gone for good"""
+  from test_pages import simulate
+  async def scenario(user, server):
+    page = lambda link: user.http_client.get("/", headers={"x-slurp-link": link} if link else {})
+    phone, web, none = [(await page(link)).text for link in ("phone-3", "ab12", "")]
+    check("a phone's page: it waits for slurp by itself, and says what to look at", json.dumps(pages.GONE_PHONE) in phone and json.dumps(pages.WAITS) in phone)
+    app = ("/slurp.webmanifest", "/slurp-app-180.png", "/slurp-worker.js", 'name="theme-color"')
+    check("... it is an app: its manifest, its icon, its service worker, the colour of the phone's bar", all(x in phone for x in app))
+    check("a web link's, one without: nothing of that", not [x for x in (pages.GONE_PHONE, pages.WAITS, *app) if x in web + none])
+  simulate(core, scenario)
+
 def test_the_config_is_read_again_only_when_it_changed(check, tmp_path, monkeypatch):
   monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
   check("none: {}", config.load_config() == {})

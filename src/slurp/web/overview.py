@@ -11,9 +11,10 @@ when the last answer is older than overviewview.STALE), followed from the tab's 
 end), "jobs" (Jobs' counts) and the tab's row (its connection, its login: TabPanel.update). Nothing is asked while it is
 hidden."""
 
-from . import theme
+from . import pull, theme
 from .. import overviewview as OV
 from ..clusterinfo import HEALTH_STYLES
+from .away import away
 from .help import help_button
 from .busy import busy_click
 
@@ -91,7 +92,8 @@ class OverviewView:
             self.name_icon = ui.icon(theme.icon("cluster"), size="20px").classes("text-grey-7")
             self.name = ui.label("").classes("text-weight-bold text-center").props('data-testid="overview-name"')
             ui.space()
-            ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props('no-caps dense flat data-testid="overview-reload"').tooltip(RELOAD_TIP)
+            reload = ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props('no-caps dense flat data-testid="overview-reload"').tooltip(RELOAD_TIP)
+            pull.reloads(reload, self.reload, lambda: (self.snap or {}).get("loading"))
             help_button("OverviewScreen")
           self.lines, self.keys = {}, {}
           # (its facts as a grid: a muted key, its value; a fact with nothing to say goes with its key)
@@ -156,7 +158,7 @@ class OverviewView:
 
   def tick(self):
     """(each second while shown) Drawn (the login this page shows comes and goes); every few seconds asked"""
-    if self.done or self.client.is_deleted:
+    if self.done or self.client.is_deleted or away(self.client):
       return
     self.ticks += 1
     self.draw()

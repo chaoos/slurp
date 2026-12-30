@@ -64,6 +64,24 @@ def test_detached_run(check, tmp_path):
   check("the log has the statistics", "Number of regular files transferred" in last["log"], last["log"][-500:])
 
 
+def test_a_run_of_thousands_of_files(check, tmp_path):
+  """(its command was too long for an argument of the one that wrote it: it did not start)"""
+  src, dst = tmp_path / "src", tmp_path / "dst"
+  src.mkdir()
+  dst.mkdir()
+  names = [f"a_file_with_quite_a_long_name_{i:04}.dat" for i in range(2500)]
+  for name in names:
+    (src / name).write_text(name)
+  end = local()
+  t = transfer(src, dst)
+  t.source["paths"] = [str(src / name) for name in names]
+  command = RN.command(t, "same-fs", None, (3, 2, 7))
+  folder = RN.prepare(end, t, command)
+  RN.start_detached(end, folder)
+  done = until(lambda: RN.status(end, folder)["result"] if RN.status(end, folder)["result"] and not RN.status(end, folder)["lock"] else None, 60)
+  check("each of them is there", len(command) > 131_072 and done and done["exit"] == 0 and sorted(os.listdir(dst)) == names, (len(command), done, len(os.listdir(dst))))
+
+
 def test_progress_of_rsync_352(check, tmp_path):
   """rsync 3.5.2 labels the bytes and a rate without a unit with B ("1,048,576B  3%  113,295B/s"): progress.json has them
   while it copies, not only at the end"""

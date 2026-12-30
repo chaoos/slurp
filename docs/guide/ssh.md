@@ -30,7 +30,7 @@ says the same, with the link).
 The session runs a shell on the cluster that the app sends its commands to:
 a reload (or opening a file, a directory, the job details) only sends lines
 into the open session and costs a round trip; no ssh process is started for
-it. Several commands can run at the same time, so a slow `sacct` does not hold
+it. Several commands can run at the same time (at most 20 of one request), so a slow `sacct` does not hold
 up browsing, and aborting one stops only that command. The login scripts of
 the cluster run once, when the session starts, and what they print is
 ignored. Interactive shells (Shell, node shells, GDB) open as extra channels
@@ -67,7 +67,9 @@ point: all commands and remote file access run in the background.
 
 The remote host needs Slurm commands, a POSIX shell, and standard Linux file
 tools; it does not need Python, a copy of this repository, or Textual
-installed.
+installed. What a command prints is kept there until it is sent, in a folder of
+the session's own in `/tmp` (or `$TMPDIR`); when that has no room left, slurp
+says so.
 
 Each tab keeps its own job list, shell, and session. Switching tabs shows the
 list as it was loaded; `r` (or **Reload**) loads it again. While a list

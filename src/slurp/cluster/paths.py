@@ -131,11 +131,27 @@ def script_lines(text):
       lines.append(stripped)
   return lines
 
-def read_text(path, limit=1024*1024):
+SCRIPT_LIMIT = 1024*1024 # bytes of a script that are read, shown and checked
+
+def read_text(path, limit=SCRIPT_LIMIT):
   try:
     return fs_read(path, size=limit).decode("utf-8", errors="replace")
   except OSError:
     return ""
+
+ONLY_ITS_BEGINNING = "it is longer than 1 MB, only its beginning is shown and checked" # (SCRIPT_LIMIT)
+NOT_ALL_UTF8 = "some of it is not UTF-8 text and shown as \N{REPLACEMENT CHARACTER}"
+
+def read_shown(path):
+  """A script as it is shown and checked -> (its text, why that is not all that is in the file: written into one, the
+  rest would be lost; "": it is all). Raises OSError"""
+  data = fs_read(path, size=SCRIPT_LIMIT + 1)
+  text = data[:SCRIPT_LIMIT].decode("utf-8", errors="replace")
+  if len(data) > SCRIPT_LIMIT:
+    return text, ONLY_ITS_BEGINNING
+  if text.encode() != data:
+    return text, NOT_ALL_UTF8
+  return text, ""
 
 HDF5_SIGNATURE = b"\x89HDF\r\n\x1a\n"
 

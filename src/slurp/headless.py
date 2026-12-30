@@ -233,7 +233,7 @@ def load_jobs(cluster, since=None, scope=None, checks=True, hub=None):
   def work():
     accounts = cluster.accounts if cluster.accounts is not None else slurm_accounts()
     jobs = slurm_jobs(since, scope, accounts)
-    annotate(jobs)
+    annotate(jobs, scripts="own")
     if checks:
       from .checks.engine import check_jobs
       check_jobs(jobs)

@@ -8,7 +8,7 @@ it goes when another view closes its tab."""
 
 import html
 
-from . import theme
+from . import pull, theme
 from .. import storageview as SV
 from . import tabs as T
 from .help import help_corner
@@ -46,14 +46,15 @@ class QuotaWindow:
       T.tell(T.GONE, "warning")
       return
     with self.view.area: # (the page's: not the overview's box, which may be hidden)
-      with ui.dialog() as self.dialog, ui.card().classes("gap-2").style("width: min(130ch, 98vw); max-width: 98vw; max-height: 85vh") \
+      with ui.dialog() as self.dialog, ui.card().classes("gap-2").style("width: min(130ch, 98vw); max-width: 98vw; max-height: 85dvh") \
           .props('data-testid="quota-window"'):
         help_corner("QuotaScreen")
         self.title = ui.label("").classes("text-weight-bold q-pr-lg").props('data-testid="quota-title"')
-        with ui.scroll_area().style("height: min(60vh, 40rem)"):
+        with ui.scroll_area().classes("slurp-dialog-body slurp-dialog-fill").style("height: min(60dvh, 40rem)"):
           self.body = ui.column().classes("w-full gap-1").props('data-testid="quota-info"')
-        with ui.row().classes("w-full justify-end gap-2"):
-          ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props('no-caps data-testid="quota-reload"')
+        with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
+          reload = ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props('no-caps data-testid="quota-reload"')
+          pull.reloads(reload, self.reload, lambda: self.fetching)
           ui.button("Close", on_click=self.dialog.close).props("no-caps flat")
     ends = [T.closes_with_tab(self.view, self.uid, self.dialog),
             when_gone(self.client, lambda: background_tasks.create(self.stop(), name="quota gone"))]
@@ -143,7 +144,7 @@ def quota_table(columns, rows):
   right = [justify == "right" for _, justify in columns]
   # (a long path of a filesystem wraps, as the terminal's table: the bars stay in sight)
   with ui.element("div").style(f"display: grid; grid-template-columns: minmax(10ch, 36ch) repeat({len(columns) - 1}, max-content); column-gap: 1.5ch; "
-                               "align-items: center; overflow-x: auto").props('data-testid="quota-table"'):
+                               "align-items: center; max-width: 100%; overflow-x: auto").props('data-testid="quota-table"'):
     for (column, _), r in zip(columns, right):
       ui.label(column).classes("text-weight-bold" + (" text-right" if r else ""))
     for row in rows:
@@ -168,7 +169,7 @@ def space_table(columns, rows):
   from nicegui import ui
   right = [justify == "right" for _, justify in columns]
   with ui.element("div").style(f"display: grid; grid-template-columns: minmax(10ch, 36ch) repeat({len(columns) - 1}, max-content); column-gap: 1.5ch; "
-                               "align-items: center; overflow-x: auto").props('data-testid="quota-space"'):
+                               "align-items: center; max-width: 100%; overflow-x: auto").props('data-testid="quota-space"'):
     for (column, _), r in zip(columns, right):
       ui.label(column).classes("text-weight-bold" + (" text-right" if r else ""))
     for row in rows:

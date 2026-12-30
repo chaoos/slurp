@@ -21,9 +21,16 @@ def output_title(cmd, node):
   """The title of a run's output (the last of its crumbs)"""
   return f"{cmd} @ {node or 'all nodes'}"
 
+# (a colour and the like; a title up to its BEL, the next ESC or the line's end: clean)
+SEQUENCES = re.compile(r'\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b\n]*\x07')
+# (what ends a line for the terminal's text area, and not for wc, an editor or slurp: a page's end, as Fortran programs write, U+2028 …)
+BREAKS = re.compile("[\v\f\x1c-\x1e\x85\u2028\u2029]")
+
 def clean(text):
-  """Remove terminal escape sequences and lines overwritten with carriage returns"""
+  """Remove terminal escape sequences and lines overwritten with carriage returns; only \\n ends a line (BREAKS)"""
   # (linear in the text: from a line's start only, an OSC up to its BEL or the next ESC; a line of MBs without \r took
   # minutes, quadratic, holding the UI's loop: the web UI's for every browser)
-  text = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*\x07', '', text)
-  return re.sub(r'(?m)^[^\n]*\r(?!\n)', '', text.replace("\r\n", "\n"))
+  text = SEQUENCES.sub("", text).replace("\r\n", "\n")
+  if "\r\n" in text: # (a terminal in a terminal ends its lines with \r\r\n)
+    text = re.sub(r'(?<!\r)\r+\n', '\n', text)
+  return BREAKS.sub(" ", re.sub(r'(?m)^[^\n]*\r', '', text))

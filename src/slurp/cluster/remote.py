@@ -1,10 +1,14 @@
 """Running commands and reading files: locally or on the cluster of a tab, over its SSH session, in workers"""
 
 import collections
+import contextlib
+import errno
 import functools
 import os
+import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -23,6 +27,11 @@ ssh_connection = None # RemoteSSH of the active tab, None: the local machine
 # running commands, locally or on the cluster of a tab
 
 SLURM_ENV = {"SLURM_TIME_FORMAT": "standard"}
+QUERY_ENV = SLURM_ENV | {"SLURM_BITSTR_LEN": "0"} # (squeue, sacct: the tasks of an array in full, 123_[1,3,5,…], not cut after 64
+                                                  # characters; not for sbatch: the job would inherit it)
+
+AT_ONCE = 20 # commands of one request that run at the same time: each is a process on the login node and waits for its
+             # turn to write its result (200 at once took 6 s, 800 had not ended after 80 s)
 
 class Cancelled(BaseException):
   """The user aborted the work of a worker (a BaseException, so that `except Exception` on the way lets it pass)"""
@@ -52,7 +61,7 @@ def check_cancelled():
   if event is not None and event.is_set():
     raise Cancelled()
 
-CURRENT = object() # start_worker(connection=CURRENT): the connection of the active tab
+CURRENT = object() # start_worker(connection=CURRENT): the connection of the receiver's tab, or of the active one (Scheduler.connection)
 
 # The receiver of a worker is a Scheduler (cluster/workers.py), or a frontend's object that an adapter makes one of:
 # register_scheduler(type, make) (ui/workers.py: a Textual widget or app). This module knows no frontend.
@@ -72,11 +81,11 @@ def scheduler_of(target):
 
 def start_worker(target, fn, group, exclusive=True, connection=CURRENT, name=""):
   """Run fn() in a thread worker of target (a Scheduler, or a receiver with an adapter, e.g. a Textual widget). The
-  worker keeps the connection of the tab that was active when it was started (or the given one), so switching tabs
-  does not redirect its commands; worker.abort stops the command it is waiting for; an error is logged and shown
-  instead of ending the app."""
+  worker keeps the connection of the target's tab (or the given one), so switching tabs does not redirect its
+  commands, nor those of the worker that comes after it; worker.abort stops the command it is waiting for; an error
+  is logged and shown instead of ending the app."""
   sched = scheduler_of(target)
-  bound = ssh_connection if connection is CURRENT else connection
+  bound = sched.connection(ssh_connection) if connection is CURRENT else connection
   abort = threading.Event()
   if exclusive:
     sched.cancel_group(group)
@@ -142,7 +151,7 @@ def cluster_work(group, exclusive=True):
 def run_local(cmd, timeout=60, env=None, cwd=None, text=True):
   """subprocess.run with capture_output that the abort of the worker stops"""
   proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=text,
-                          env=env, cwd=cwd or None)
+                          errors="replace" if text else None, env=env, cwd=cwd or None)
   deadline = time.monotonic() + timeout
   while True:
     try:
@@ -180,22 +189,27 @@ def run_cmd(cmd, timeout=60, env=None, cwd=None, text=True, retry=True):
   except (OSError, subprocess.TimeoutExpired) as e:
     return subprocess.CompletedProcess(cmd, 255, "" if text else b"", str(e) if text else str(e).encode())
 
+def brief(cmd):
+  """A command for a message: its first words (an argument may list thousands of ids)"""
+  text = shlex.join(map(str, cmd[:3]))
+  return text if len(text) <= 200 else text[:200] + "…"
+
 def run(cmd, timeout=60, quiet=False):
   """Run a command, return its stdout ('' on failure, with a warning unless quiet)"""
   log.debug(f"running command: {shlex.join(cmd)}")
-  res = run_cmd(cmd, timeout, SLURM_ENV)
+  res = run_cmd(cmd, timeout, QUERY_ENV)
   if res.returncode != 0 and not quiet:
-    log.warning(f"{shlex.join(cmd[:3])} ... failed: {(res.stderr or '').strip()[:300]}")
+    log.warning(f"{brief(cmd)} ... failed: {(res.stderr or '').strip()[:300]}")
   return res.stdout or ""
 
-def run_many(cmds, timeout=60):
+def run_many(cmds, timeout=60, text=True):
   """Run several commands; on a remote cluster all of them in a single round trip. CompletedProcess list."""
   for cmd in cmds:
     log.debug(f"running command: {shlex.join(cmd)}")
   c = conn()
   if c is not None:
-    return c.run_many([(cmd, SLURM_ENV, None) for cmd in cmds], timeout=timeout, quiet=True)
-  return [run_cmd(cmd, timeout, SLURM_ENV) for cmd in cmds]
+    return c.run_many([(cmd, QUERY_ENV, None) for cmd in cmds], timeout=timeout, quiet=True, text=text)
+  return [run_cmd(cmd, timeout, QUERY_ENV, text=text) for cmd in cmds]
 
 class RemoteDirEntry:
   """Small os.DirEntry-compatible record returned by remote scandir."""
@@ -259,7 +273,33 @@ PRE_LOGIN = (
   "os.execvpe(sys.argv[2], sys.argv[2:], env)\n")
 PING_INTERVAL = 15 # seconds without an answer from the cluster before a heartbeat is sent
 PING_SLOW = 5      # seconds without an answer to the heartbeat: shown as not responding
-PING_DEAD = 60     # seconds without an answer to the heartbeat: the session is given up and reconnected
+PING_DEAD = 60     # seconds without an answer to the heartbeat, nor any other: the session is given up and reconnected
+
+NO_ROOM = "no room left in /tmp (or TMPDIR) on the login node"
+NO_PROCESS = "the login node could start no more processes"
+NOT_THERE = { # why a path cannot be looked at: nothing is there. (One may not enter its folder, or its disk gives no answer: it may well be there)
+  errno.ENOENT: "No such file or directory", errno.ENOTDIR: "Not a directory", errno.ELOOP: "Too many levels of symbolic links",
+  errno.ENAMETOOLONG: "File name too long"}
+OS_ERROR = re.compile(r" \(os error \d+\)$", re.M) # what stat of Ubuntu 26.04 (uutils 0.8.0, in Rust) says after such words; its update, 0.10.0, does not
+
+# In the session's shell: one result at a time to slurp. $1: the command, $2: its exit code, $3: said if there was no room for what
+# it printed: many a program (squeue) ends as if it were all there. From where the command wrote it: a copy was cut short where that
+# disk was almost full, and the results after it were read as its rest. No more of it than counted: what the command left running may
+# write there still. Nothing of one that nobody waits for any more (abandon). Whoever gets the file "turn" is the one: a file that is
+# renamed needs no room and no inode, which a full disk has not. It is a new one each time if it can be (what cleans /tmp takes old ones).
+# None comes any more once the session's shell has ended, also if it could not remove the folder
+OUT = f"""out() {{
+n=$(wc -c 2>/dev/null <"$d/$1.o") m=$(wc -c 2>/dev/null <"$d/$1.e") r=$2 s=$3
+[ "$n" ] && [ "$m" ] || [ "$s" ] || r=255 s='{NO_PROCESS}'
+""" + """until mv "$d/turn" "$d/$1.l" 2>/dev/null; do [ -d "$d" ] && kill -0 $$ 2>/dev/null || exit 1; sleep 0.01; done
+if [ -e "$d/$1.no" ]; then n=0 m=0 s=; elif [ "$s" ]; then n=0 m=${#s}; fi
+printf '%s %s %s %s %s\\n%s' TOKEN "$1" $r $n $m "$s"
+[ $n = 0 ] || head -c $n "$d/$1.o"
+[ "$s" ] || [ $m = 0 ] || head -c $m "$d/$1.e"
+{ printf '' >"$d/turn"; } 2>/dev/null || mv "$d/$1.l" "$d/turn"
+rm -f "$d/$1.o" "$d/$1.e" "$d/$1.no" "$d/$1.l"
+}
+"""
 
 class RemoteSSH:
   """The SSH session of a tab. One ssh process is the login (its prompts appear in the terminal pane) and then the
@@ -285,7 +325,9 @@ class RemoteSSH:
     self.user, self.groups, self.home = "", [], ""
     self.error = ""              # why the last session ended
     self.connecting_since = 0.0
-    self.last_answer = 0.0       # time.monotonic() of the last result from the cluster
+    self.last_answer = 0.0       # time.monotonic() when something came from the cluster (a long result: some of it)
+    self.carried = 0.0           # seconds in which results were on their way, of all that are there (carried_so_far)
+    self.carries = None          # since when one is
     self.ping_sent = None        # time.monotonic() of the heartbeat waiting for its answer
     self.latency = None          # seconds of the last heartbeat
     self.wanted = True           # reconnect when the session breaks (False after the user closed the login)
@@ -326,9 +368,9 @@ class RemoteSSH:
     return self.ready
 
   def responding(self):
-    """Seconds the heartbeat waits for its answer (None: it is not waiting)"""
+    """Seconds the heartbeat waits for its answer, or for any after it (what was sent before it may be long); None: it is not waiting"""
     sent = self.ping_sent
-    return None if sent is None else time.monotonic() - sent
+    return None if sent is None else time.monotonic() - max(sent, self.last_answer)
 
   # ---- the session
   def spawn(self, tty):
@@ -366,11 +408,15 @@ class RemoteSSH:
     proc = subprocess.Popen([*launcher, *argv], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=tty, start_new_session=True, env=os.environ | {"TERM": "xterm-256color"})
     self.proc = proc
-    # the shell keeps the results in a temporary directory, out() writes one result at a time (mkdir is the lock)
+    # the shell keeps the results in a temporary directory; without it the shell has ended: so does what still waited for a command (it is
+    # renamed first, to what nobody can guess: rm leaves a directory in which such a one has just written something). A signal ended the
+    # shell before the first command of its EXIT trap (dash, bash), or in the middle of it: the directory goes first now, whatever comes
     setup = ('d=$(mktemp -d "${TMPDIR:-/tmp}/slurp.XXXXXX") || exit 1\n'
-             "trap 'rm -rf \"$d\"' EXIT\n"
-             "trap 'exit 1' HUP INT TERM PIPE\n"
-             'out() { until mkdir "$d/l" 2>/dev/null; do sleep 0.01; done; cat "$1"; rm -f "$1"; rmdir "$d/l"; }\n'
+             f"gone() {{ trap '' HUP INT TERM PIPE; mv \"$d\" \"$d.{self.token}\" 2>/dev/null; rm -rf \"$d\" \"$d.{self.token}\"; }}\n"
+             "trap gone EXIT\n"
+             "trap 'gone; exit 1' HUP INT TERM PIPE\n"
+             "printf '' >\"$d/turn\" || exit 1\n"
+             + OUT.replace("TOKEN", self.token) +
              f"printf '\\n%s ready\\n%s\\n%s\\n%s\\n%s\\n' {self.token} \"$(id -un)\" \"$(id -Gn)\" \"$HOME\" \"$(hostname)\"\n")
     try:
       proc.stdin.write(setup.encode())
@@ -383,33 +429,41 @@ class RemoteSSH:
 
   def reader(self, proc, generation, token):
     """Thread: wait for the shell (what the login scripts print before is dropped), then hand out the results"""
-    fd, buf = proc.stdout.fileno(), b""
+    fd, buf, tok = proc.stdout.fileno(), bytearray(), token.encode() # (it grows in place: bytes would be copied whole with every chunk of a big result)
     def more():
-      nonlocal buf
       chunk = os.read(fd, 1 << 16)
       if not chunk:
         raise EOFError("the session ended")
       self.bytes_received += len(chunk)
-      buf += chunk
+      self.last_answer = time.monotonic()
+      buf.extend(chunk)
+    def take(n):
+      data = bytes(buf[:n])
+      del buf[:n]
+      return data
     def line():
-      nonlocal buf
       while b"\n" not in buf:
         more()
-      head, _, buf = buf.partition(b"\n")
-      return head
+      head = take(buf.index(b"\n") + 1)
+      return head[:-1]
     def exact(n):
-      nonlocal buf
-      while len(buf) < n:
+      """A result; one within which the next one begins was cut short there (a process that could not be started, say)"""
+      looked = 0
+      while True:
+        if 0 <= buf.find(tok, looked) < n:
+          raise ValueError("unexpected output in the session: a result was cut short on the way")
+        if len(buf) >= n:
+          return take(n)
+        looked = max(0, len(buf) - len(tok))
         more()
-      data, buf = buf[:n], buf[n:]
-      return data
     error = "the session ended"
     try:
       marker = f"\n{token} ready\n".encode()
       while marker not in buf:
-        buf = buf[-len(marker):] if len(buf) > 1 << 20 else buf
+        if len(buf) > 1 << 20:
+          del buf[:-len(marker)]
         more()
-      buf = buf.partition(marker)[2]
+      del buf[:buf.index(marker) + len(marker)]
       user, groups, home, hostname = (line().decode(errors="replace").strip() for _ in range(4))
       with self.lock:
         if generation != self.generation or self.state == "closed":
@@ -419,15 +473,17 @@ class RemoteSSH:
         self.pre_login_due = False # (logged in: the next login tries without the command first again)
       self.event(f"session {generation}: connected as {user} on {hostname} "
                  f"after {time.monotonic() - self.connecting_since:.1f} s")
-      tok = token.encode()
       while True:
         head = line().split()
         if len(head) != 5 or head[0] != tok:
           raise ValueError(f"unexpected output in the session: {b' '.join(head)[:100]!r}")
         cid, code, nout, nerr = map(int, head[1:])
-        out, err = exact(nout), exact(nerr)
+        self.carries = time.monotonic()
+        try:
+          out, err = exact(nout), exact(nerr)
+        finally:
+          self.carried, self.carries = self.carried_so_far(), None
         with self.lock:
-          self.last_answer = time.monotonic()
           entry = self.pending.pop(cid, None)
         if entry is not None:
           entry["result"] = (code, out, err)
@@ -472,25 +528,42 @@ class RemoteSSH:
 
   def send(self, text):
     data = text.encode()
-    with self.write_lock:
+    if not self.write_lock.acquire(timeout=PING_DEAD): # (what is written before it waits for a line that is dead)
+      raise TimeoutError(f"nothing can be sent to {self.destination}")
+    try:
       self.proc.stdin.write(data)
       self.proc.stdin.flush()
       self.bytes_sent += len(data)
+    finally:
+      self.write_lock.release()
 
-  def wrap(self, cid, argv, env=None, cwd=None):
-    """Shell code that runs a command in the background and writes its result as one frame"""
-    f = f'"$d/{cid}'
+  def wrap(self, cid, argv, env=None, cwd=None, stdin=None):
+    """Shell code that runs a command in the background and writes its result as one frame. stdin: its input, a text (it has
+    none else), as a here-document: when the connection ends in the middle of it the command gets what has arrived, so it
+    has to see that it is not all; such a command knows the session's folder ($d), for one that is longer (write_text)"""
+    f, end = f'"$d/{cid}', f"{self.token}.{cid}"
     parts = [f"cd {shlex.quote(cwd)} || exit 125"] if cwd else []
+    parts += ["export d"] if stdin is not None else []
     parts += [f"export {k}={shlex.quote(str(v))}" for k, v in (env or {}).items()]
     parts.append(f"exec sh -c 'echo $$ >\"$0\"; exec \"$@\"' {f}.pid\" " + shlex.join(map(str, argv)))
-    return (f"{{ ( {'; '.join(parts)} ) >{f}.o\" 2>{f}.e\" </dev/null; r=$?; "
-            f"{{ printf '%s %s %s %s %s\\n' {self.token} {cid} \"$r\" $(wc -c <{f}.o\") $(wc -c <{f}.e\"); "
-            f"cat {f}.o\" {f}.e\"; }} >{f}.f\"; rm -f {f}.o\" {f}.e\" {f}.pid\"; out {f}.f\"; }} &\n")
+    given = "/dev/null" if stdin is None else f"<'{end}'"
+    done = "" if stdin is None else "[ $r = 0 ] || " # (such a one prints nothing: it has done what it should, room or not)
+    return (f"{{ ( {'; '.join(parts)} ) >{f}.o\" 2>{f}.e\" <{given}; r=$?; s=; {done}{{ echo >{f}.t\"; }} 2>/dev/null || r=255 s='{NO_ROOM}'; "
+            f"rm -f {f}.pid\" {f}.t\"; out {cid} $r \"$s\"; }} &\n"
+            + ("" if stdin is None else f"{stdin}\n{end}\n"))
 
-  def request(self, requests, timeout=60, retry=True):
-    """[(argv, env, cwd)] -> [(exit code, stdout bytes, stderr bytes)], all sent in one go. Waits for the session
-    while it (re)connects; with retry, commands lost with a broken session are sent again after the reconnect (only
-    for commands that may run twice). Raises TimeoutError, EOFError (session lost) or Cancelled (worker aborted)."""
+  def carried_so_far(self):
+    """Seconds in which results were on their way: no command's time limit counts them, whether it is its own that comes or one before it (they
+    share one line). Of one that comes now, until the last of it that is there: a line that dies in the middle of it is given up as any other"""
+    since = self.carries
+    return self.carried + (0 if since is None else max(self.last_answer - since, 0))
+
+  def request(self, requests, timeout=60, retry=True, partial=False):
+    """[(argv, env, cwd)], or with its input as the fourth (wrap) -> [(exit code, stdout bytes, stderr bytes)], sent in one
+    go; of many, at most AT_ONCE run at a time (the next ones are sent as those end). Waits for the session while it
+    (re)connects; with retry, commands lost with a broken session are sent again after the reconnect (only for commands
+    that may run twice). Raises TimeoutError (partial: None instead for each command that did not answer in time),
+    EOFError (session lost) or Cancelled (worker aborted)."""
     if threading.current_thread() is threading.main_thread() or threading.get_ident() in ui_threads:
       ui_thread_remote_calls.append(requests[0][0])
       log.warning(f"remote command on the UI thread (blocks it): {shlex.join(map(str, requests[0][0][:4]))}")
@@ -502,47 +575,69 @@ class RemoteSSH:
       if time.monotonic() > wait_until:
         raise TimeoutError(f"not connected to {self.destination}")
       time.sleep(0.1)
-    deadline = time.monotonic() + timeout
+    end, carried = time.monotonic() + timeout, self.carried_so_far()
+    def left():
+      return end + self.carried_so_far() - carried - time.monotonic()
     entries = []
     with self.lock:
-      for argv, env, cwd in requests:
+      for _ in requests:
         cid, self.next_id = self.next_id, self.next_id + 1
         entries.append((cid, {"event": threading.Event()}))
         self.pending[cid] = entries[-1][1]
-      script = "".join(self.wrap(cid, *r) for (cid, _), r in zip(entries, requests))
       self.commands += len(requests)
     log.debug(f"round trip with {len(requests)} command(s): {shlex.join(map(str, requests[0][0][:4]))} ...")
+    sent = 0
     try:
-      try:
-        self.send(script)
-      except (OSError, ValueError): # the session broke before: nothing ran, wait for the reconnect and send again
-        self.abandon([cid for cid, _ in entries])
-        time.sleep(0.1)
-        return self.request(requests, max(1, deadline - time.monotonic()), retry)
-      for cid, entry in entries:
-        while not entry["event"].wait(0.1):
+      while True:
+        running = [entry for _, entry in entries[:sent] if not entry["event"].is_set()]
+        if any("error" in entry for _, entry in entries): # (the session ended: below)
+          break
+        if sent < len(entries) and len(running) <= AT_ONCE // 2:
+          n = AT_ONCE - len(running)
+          script = "jobs >/dev/null 2>&1\n" # (dash, the sh of Debian and Ubuntu, keeps each command that has ended as a process until it is asked)
+          script += "".join(self.wrap(cid, *r) for (cid, _), r in zip(entries[sent:sent + n], requests[sent:sent + n]))
+          try:
+            self.send(script)
+          except TimeoutError: # (an OSError too)
+            raise
+          except (OSError, ValueError): # the session broke before: nothing of these ran, wait for the reconnect and send again
+            if not retry and (sent or any(r[3:] for r in requests)): # (or it broke while an input was sent: some of it may have been)
+              raise EOFError(f"connection to {self.destination} lost")
+            self.abandon([cid for cid, _ in entries])
+            time.sleep(0.1)
+            return self.request(requests, max(1, left()), retry, partial)
+          sent += n
+          continue
+        if not running:
+          break
+        if not running[0]["event"].wait(0.1):
           check_cancelled()
-          if time.monotonic() > deadline:
-            raise TimeoutError(f"no answer from {self.destination} within {timeout} s")
+          if left() < 0:
+            if not partial:
+              raise TimeoutError(f"no answer from {self.destination} within {timeout} s")
+            self.abandon([cid for cid, _ in entries])
+            break
     except BaseException:
       self.abandon([cid for cid, _ in entries])
       raise
     results = []
     for cid, entry in entries:
       if "error" in entry:
-        if retry and self.state != "closed" and time.monotonic() < deadline:
+        if retry and self.state != "closed" and (rest := left()) > 0:
           log.debug(f"{self.destination}: {entry['error']}, sending again after the reconnect")
-          return self.request(requests, deadline - time.monotonic(), retry)
+          return self.request(requests, rest, retry, partial)
         raise EOFError(entry["error"])
-      results.append(entry["result"])
+      results.append(entry.get("result")) # (None: partial, no answer in time)
     return results
 
   def abandon(self, cids):
-    """Forget commands nobody waits for any more and stop them on the cluster (without blocking the caller)"""
+    """Forget commands nobody waits for any more and stop them on the cluster (without blocking the caller). What they have printed is
+    not sent, unless some of it is on its way: the answers of all others would wait for it"""
     with self.lock:
       open_ids = [cid for cid in cids if self.pending.pop(cid, None) is not None]
     if open_ids and self.ready:
-      script = "".join(f'kill $(cat "$d/{cid}.pid" 2>/dev/null) 2>/dev/null\n' for cid in open_ids)
+      script = "".join(f'[ ! -e "$d/{cid}.o" ] || {{ printf "" >"$d/{cid}.no"; }} 2>/dev/null; kill $(cat "$d/{cid}.pid" 2>/dev/null) 2>/dev/null\n'
+                       for cid in open_ids)
       threading.Thread(target=lambda: self.send_quietly(script), daemon=True).start()
 
   def send_quietly(self, text):
@@ -564,7 +659,7 @@ class RemoteSSH:
         self.latency = time.monotonic() - sent
         self.latencies.append(self.latency)
       except TimeoutError:
-        if generation == self.generation and self.ready:
+        if generation == self.generation and self.ready and time.monotonic() - self.last_answer >= PING_DEAD: # (else it answers)
           log.warning(f"session {self.destination}: no answer for {PING_DEAD} s, reconnecting", extra={"tab": self.destination})
           self.event(f"session {generation}: no answer to the heartbeat for {PING_DEAD} s, giving it up")
           self.error = f"no answer for {PING_DEAD} s"
@@ -584,21 +679,23 @@ class RemoteSSH:
 
   # ---- commands
   def run_many(self, requests, timeout=60, quiet=False, text=True, retry=True):
-    """[(argv, env, cwd)] in one round trip -> [CompletedProcess]"""
+    """[(argv, env, cwd)] in one round trip -> [CompletedProcess]; one that did not run or did not answer in time: code
+    255, why in its stderr (the others keep their results)"""
     try:
-      results = self.request(requests, timeout, retry)
+      results = self.request(requests, timeout, retry, partial=True)
     except (OSError, EOFError, TimeoutError, ValueError) as e:
-      msg = f"{shlex.join(map(str, requests[0][0][:3]))} ... failed: {e}"
+      msg = f"{brief(requests[0][0])} ... failed: {e}"
       if not quiet:
         log.warning(f"SSH {self.destination}: {msg}")
       return [subprocess.CompletedProcess(argv, 255, "" if text else b"", msg if text else msg.encode())
               for argv, _, _ in requests]
     out = []
-    for (argv, _, _), (code, stdout, stderr) in zip(requests, results):
+    for (argv, _, _), result in zip(requests, results):
+      code, stdout, stderr = result or (255, b"", f"no answer from {self.destination} within {timeout} s".encode())
       if text:
         stdout, stderr = stdout.decode(errors="replace"), stderr.decode(errors="replace")
       if code and not quiet:
-        log.warning(f"{shlex.join(map(str, argv[:3]))} ... failed: {(stderr if text else stderr.decode(errors='replace')).strip()[:300]}")
+        log.warning(f"{brief(argv)} ... failed: {(stderr if text else stderr.decode(errors='replace')).strip()[:300]}")
       out.append(subprocess.CompletedProcess(argv, code, stdout, stderr))
     return out
 
@@ -617,14 +714,25 @@ class RemoteSSH:
     """ssh command line for a new channel of the connection that runs a subsystem of the cluster's sshd (sftp)"""
     return ["ssh", "-S", self.control_path, "-T", "-s", self.destination, name]
 
-  def path_info(self, path):
-    source = ("p=$1; [ -e \"$p\" ] || [ -L \"$p\" ] || exit 0; "
-              "f=0; d=0; [ ! -f \"$p\" ] || f=1; [ ! -d \"$p\" ] || d=1; "
-              "stat -L -c \"$f $d %s %Y\" -- \"$p\"; readlink -f -- \"$p\"")
+  def path_info(self, path, why=False):
+    """What is there: exists, isfile, isdir, size, mtime, realpath; {}: it could not be asked. why: one that is not seen is looked at once more
+    (a process on the login node), as it may be there all the same, in a folder one may not enter or on a disk that gives no answer: then no
+    exists, but why. nowhere: it is a link that leads to where nothing can be made either, as its folder is gone"""
+    not_there = "|".join(f"*'{words}'" for words in NOT_THERE.values())
+    seen = "[ -e \"$p\" ] || exit 0; " if not why else (
+      "if [ -e \"$p\" ]; then :; elif [ -L \"$p\" ]; then ! readlink -f -- \"$p\" >/dev/null 2>&1 || exit 0; " # (what a link leads to, in a folder
+      # that is there, is not there either: it is made when that is written to)
+      "elif w=$(LC_ALL=C stat -- \"$p\" 2>&1); then :; "
+      f"else case ${{w%' (os error '*')'}} in {not_there}) exit 0;; esac; printf '%s\\n' \"$w\" >&2; exit 1; fi; ") # (as OS_ERROR)
+    source = ("p=$1; " + seen + "f=0; d=0; [ ! -f \"$p\" ] || f=1; [ ! -d \"$p\" ] || d=1; "
+              "LC_ALL=C stat -L -c \"$f $d %s %Y\" -- \"$p\"; readlink -f -- \"$p\"")
     result = self.run(["sh", "-c", source, "sh", path], quiet=True)
     lines = (result.stdout or "").splitlines()
+    if not result.returncode and not lines:
+      return {"exists": False} # (why: for certain; the others: it could not be asked)
     if result.returncode or len(lines) < 2:
-      return {}
+      said = OS_ERROR.sub("", (result.stderr or "").strip().rpartition(" ... failed: ")[2]) # (without the command, where there was no answer)
+      return {"nowhere": any(line.startswith("stat: ") and line.endswith(tuple(NOT_THERE.values())) for line in said.splitlines()), "why": said}
     try:
       isfile, isdir, size, mtime = lines[0].split()
       return {"exists": True, "isfile": isfile == "1", "isdir": isdir == "1",
@@ -635,15 +743,21 @@ class RemoteSSH:
   def exists(self, path): return bool(self.path_info(path).get("exists"))
   def isfile(self, path): return bool(self.path_info(path).get("isfile"))
   def isdir(self, path): return bool(self.path_info(path).get("isdir"))
-  def getsize(self, path):
-    info = self.path_info(path)
-    if not info.get("exists"):
-      raise OSError(f"remote path does not exist: {path}")
-    return info["size"]
+  def getsize(self, path): return self.stat(path).st_size
+  def asked(self, path, nowhere=False):
+    """path_info of a path that could be asked for (where it could not, exists, isfile and isdir say False: OSError here).
+    nowhere: what a link leads to in vain is an answer too"""
+    info = self.path_info(path, why=True)
+    if "exists" not in info and not (nowhere and info.get("nowhere")):
+      raise OSError(f"cannot look at {path} on {self.destination}: {info.get('why') or 'no answer'}")
+    return info
+  def kind(self, path):
+    info = self.asked(path, nowhere=True)
+    return "dir" if info.get("isdir") else "file" if info.get("isfile") else ""
   def stat(self, path):
-    info = self.path_info(path)
-    if not info.get("exists"):
-      raise OSError(f"remote path does not exist: {path}")
+    info = self.asked(path)
+    if not info["exists"]:
+      raise FileNotFoundError(f"remote path does not exist: {path}")
     return type("Stat", (), {"st_size": info["size"], "st_mtime": info["mtime"]})()
   def realpath(self, path): return self.path_info(path).get("realpath", path)
 
@@ -700,11 +814,14 @@ class RemoteSSH:
       entry["event"].set()
     proc = self.proc
     if proc is not None and proc.poll() is None:
-      try:
-        proc.stdin.close()
-        proc.wait(timeout=1)
-      except (OSError, ValueError, subprocess.TimeoutExpired):
-        pass
+      if self.write_lock.acquire(timeout=1): # (else something waits there for a line that is dead, and closing would wait for it)
+        try:
+          proc.stdin.close()
+          proc.wait(timeout=1)
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+          pass
+        finally:
+          self.write_lock.release()
       if proc.poll() is None:
         proc.terminate()
     shutil.rmtree(self.socket_dir, ignore_errors=True)
@@ -835,6 +952,20 @@ class RemoteFile:
 def fs_exists(path): return conn().exists(path) if conn() else os.path.exists(path)
 def fs_isfile(path): return conn().isfile(path) if conn() else os.path.isfile(path)
 def fs_isdir(path): return conn().isdir(path) if conn() else os.path.isdir(path)
+def local_kind(path):
+  """"dir", "file", or "": nothing is there (yet), or something else; OSError: it cannot be looked at (for fs_isdir and fs_isfile that is False)"""
+  try:
+    mode = os.stat(path).st_mode
+  except ValueError: # (a zero byte in it)
+    return ""
+  except OSError as e:
+    if e.errno in NOT_THERE:
+      return ""
+    raise
+  return "dir" if stat.S_ISDIR(mode) else "file" if stat.S_ISREG(mode) else ""
+def fs_kind(path):
+  """The same of a path of the tab: one question to a cluster, which may give no answer (OSError)"""
+  return conn().kind(path) if conn() else local_kind(path)
 def fs_getsize(path): return conn().getsize(path) if conn() else os.path.getsize(path)
 def fs_stat(path): return conn().stat(path) if conn() else os.stat(path)
 def fs_scandir(path): return conn().scandir(path) if conn() else os.scandir(path)
@@ -848,16 +979,101 @@ def fs_read(path, offset=0, size=None):
 def fs_realpath(path): return conn().realpath(path) if conn() else os.path.realpath(path)
 
 def fs_write(path, text, exclusive=False):
-  """Write a (small) text file; exclusive: fail if it exists. Raises OSError."""
-  if conn() is None:
-    with open(path, "x" if exclusive else "w") as f:
-      f.write(text)
+  """Write a text file (what fs_read gave, decoded with surrogateescape, byte by byte); exclusive: fail if it exists. All
+  of the text or, when it does not arrive or there is no room for it, the file as it was. Raises OSError"""
+  write_text(conn(), path, text, exclusive)
+
+PART = 64 << 10 # characters of a long text that are sent as one command: each is answered, so a line that is slow is seen to live (the
+                # heartbeat's own answer comes after what was sent before it); and what is under way (AT_ONCE of them) is less than ssh
+                # takes in even if the line is dead: nothing waits to be sent, and the heartbeat sees that it is
+
+def write_text(connection, path, text, exclusive=False, mode=None):
+  """fs_write over a connection (None: here); mode: the file's, before the text is in it. The text is no argument of a command: it
+  may be longer than Linux takes there, or a secret, which the list of processes would show"""
+  data = text.encode(errors="surrogateescape") # (before the file is opened: one that cannot be encoded does not touch it)
+  if connection is None:
+    write_over(path, data, exclusive, mode)
     return
   import base64
-  script = ('set -C; ' if exclusive else '') + 'printf "%s" "$2" | base64 -d > "$1"'
-  res = conn().run(["sh", "-c", script, "sh", path, base64.b64encode(text.encode()).decode()], quiet=True, retry=False)
-  if res.returncode:
-    raise OSError((res.stderr or "").strip() or f"cannot write {path}")
+  encoded = base64.b64encode(data).decode()
+  def answer(*requests):
+    """The first that says why not, else the last"""
+    answers = connection.request(requests, timeout=300 + len(encoded) // 10_000, retry=False)
+    return next((a for a in answers if a[0]), answers[-1])
+  argv = ["sh", "-c", WRITE_OVER, "sh", path, str(len(data)), "new" if exclusive else "", "" if mode is None else f"{mode:o}"]
+  try:
+    if len(encoded) <= PART:
+      code, _, error = answer((argv, None, None, encoded))
+    else: # (its parts into the session's folder; from there they are taken, and removed, also when one of them failed)
+      name = f"text.{os.urandom(8).hex()}"
+      parts = [encoded[i:i + PART] for i in range(0, len(encoded), PART)]
+      failed, _, why = answer(*((["sh", "-c", 'cat > "$d/$1"', "sh", f"{name}.{n:06d}"], None, None, part) for n, part in enumerate(parts)))
+      code, _, error = answer(([*argv, name], None, None, ""))
+      error = why if failed else error # (a shell may say something about the login's language each time it starts)
+  except EOFError as e: # (the connection is lost: a reason as any other)
+    raise OSError(f"{path}: {e}") from e
+  if code:
+    raise OSError(error.decode(errors="replace").strip() or f"cannot write {path}")
+
+def write_over(path, data, exclusive=False, mode=None):
+  """The bytes over what is in the file, which gives none of its room back before they are in it: where there is none for
+  what is longer (a full disk, a quota) the old ones are put back, and need none (but on a file system that writes nothing in
+  its old place, as ZFS and btrfs: it is said if they are not there)"""
+  there = os.path.exists(path)
+  with open(os.open(path, os.O_RDWR | os.O_CREAT | (os.O_EXCL if exclusive else 0), 0o666 if mode is None else mode), "r+b", buffering=0) as f:
+    was = os.fstat(f.fileno())
+    if mode is not None:
+      os.fchmod(f.fileno(), mode)
+    old = f.read()
+    def put(data):
+      f.seek(0)
+      rest = memoryview(data)
+      while rest:
+        rest = rest[f.write(rest):]
+      f.truncate()
+      os.fsync(f.fileno()) # (a network's file system says only now that a quota is reached)
+    try:
+      put(data)
+    except OSError as e:
+      if not there:
+        os.unlink(path)
+        raise
+      with contextlib.suppress(OSError):
+        put(old)
+      f.seek(0)
+      if f.read() != old:
+        raise OSError(f"{e}\n{path}: {MIXED}") from e
+      with contextlib.suppress(OSError): # (with its time: nobody changed it; the file of another user keeps the new one)
+        os.utime(path, ns=(was.st_atime_ns, was.st_mtime_ns))
+      raise
+
+MIXED = "what was in it could not be put back, it has parts of both texts now"
+
+# The same on the cluster (write_over): $1: the file, $2: its new size, $3: it has to be a new one, $4: its mode, $5: the name of the
+# parts of a long text in the session's folder. The text is the command's input, else those, as base64: a connection that ends in the
+# middle ends the input too, so first all of it. From there on nothing stops it half way (abandon: the script view was closed).
+# (unset: a variable that the login exports stays exported, and a long text in one is too much for every command)
+WRITE_OVER = f"""unset text old
+mixed={shlex.quote(MIXED)}
+""" + """\
+f=$1 there= was= when=$d/$$.when
+if [ "$5" ]; then text=$(cat "$d/$5".* 2>/dev/null); rm -f "$d/$5".*; else text=$(cat); fi
+[ "$(printf %s "$text" | base64 -d | wc -c)" -eq "$2" ] || { echo "not all of the text arrived" >&2; exit 1; }
+trap '' HUP INT TERM
+put() { printf %s "$1" | base64 -d | dd of="$f" bs=64k conv=notrunc status=none && dd of="$f" bs=1 count=0 seek=$2 status=none; }
+[ -e "$f" ] && there=1
+[ "$4" ] && umask 077
+if [ "$3" ]; then set -C; : > "$f"; else : >> "$f"; fi || exit 1
+[ ! "$4" ] || chmod "$4" "$f" || exit 1
+[ "$there" ] && touch -r "$f" "$when" 2>/dev/null
+[ "$there" ] && old=$(base64 < "$f") && was=$(wc -c < "$f")
+put "$text" "$2" && { rm -f "$when"; exit 0; }
+if [ "$was" ]; then
+  put "$old" $was
+  if [ "$(base64 < "$f")" = "$old" ]; then touch -r "$when" "$f" 2>/dev/null; else echo "$f: $mixed" >&2; fi
+elif [ ! "$there" ]; then rm -f -- "$f"; fi
+rm -f "$when"
+exit 1"""
 
 def fs_expanduser(path):
   if conn() and str(path).startswith("~"):

@@ -21,4 +21,4 @@ def page():
       ui.xterm({"cols": 60, "rows": 8}).style("height: 8rem; width: 40rem").classes("login")
   ui.timer(0.5, login, once=True)
 
-ui.run(port=int(sys.argv[1]), show=False, reload=False)
+ui.run(host="127.0.0.1", port=int(sys.argv[1]), show=False, reload=False) # (without host NiceGUI listens on every network interface)

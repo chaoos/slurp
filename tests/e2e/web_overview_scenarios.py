@@ -14,7 +14,7 @@ from ui_scenarios import check, slurm_calls, until
 from browserkit import BrowserThread, HolderThread
 from web_cancel_scenarios import visible
 from web_endpoints_scenarios import absent
-from web_scenarios import table_filled, open_page, row, to_job_list
+from web_scenarios import table_filled, open_page, reload_view, row, to_job_list
 from web_shells_scenarios import web_link
 
 BROWSER = "chromium"
@@ -70,7 +70,7 @@ async def t_web_overview(app, pilot):
           and await visible(browser, lambda: card().get_by_test_id("overview-config")), (jobs, await text(lambda: card().get_by_test_id("overview-jobs"))))
     await shot(page, "overview")
     open(os.path.join(uis.LAB, "slurm_calls"), "w").close()
-    await browser.run(lambda: card().get_by_test_id("overview-reload").click())
+    await reload_view(browser, page)
     ok = await until(pilot, lambda: any(c.startswith("sinfo") for c in slurm_calls()), 30)
     check("Reload: the lab's Slurm asked again (its record of the calls)", ok, slurm_calls())
     await until(pilot, lambda: not OV.data(lab).get("loading"), 30)

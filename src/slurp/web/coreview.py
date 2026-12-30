@@ -3,6 +3,7 @@ slurp/coreview.py decides what it reads and says): what the core is from (gdb --
 the tab's connection), its size and date, and Open with GDB: the command, editable, then GDB in a shell of this
 browser's (a subtab of its own, where the TUI runs it in its terminal pane)."""
 
+from . import pull, theme
 from .. import coreview
 from ..cluster import remote
 from .files import connection, reachable
@@ -23,10 +24,10 @@ async def gdb_dialog(default_args):
   with asking() as dialog, ui.card().classes("w-full max-w-4xl"):
     help_corner("GdbCommandScreen")
     ui.label(coreview.GDB_TITLE).classes("text-weight-bold")
-    command = ui.input(coreview.GDB_LABEL, value=shlex.join(default_args)).props("autofocus").classes("w-full")
+    command = ui.input(coreview.GDB_LABEL, value=shlex.join(default_args)).props(theme.AUTOFOCUS).classes("w-full")
     command.on("keydown.enter", run)
     ui.label(coreview.GDB_HELP).classes("text-grey-7")
-    with ui.row().classes("w-full justify-end gap-2"):
+    with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
       ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
       ui.space() # (Cancel at the left, the actions at the right)
       ui.button("Run in a shell", on_click=run).props("no-caps")
@@ -52,6 +53,7 @@ class CoreView:
       self.info = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline")
       ui.button("Open with GDB", on_click=self.open_gdb).props("no-caps dense")
       help_button("CoreScreen")
+      pull.without_button(self.inspect, lambda: self.scheduler.running("core-metadata"))
     self.show_info()
     self.inspect()
 

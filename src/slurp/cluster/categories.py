@@ -5,8 +5,9 @@ They are kept on the cluster, in ~/.config/slurp/categories.json of the home the
 config directory), so slurp on your own machine and slurp on the login node see the same. One home is often shared
 by several clusters (whose job ids repeat): the file has one part per Slurm cluster (its ClusterName).
 
-Every change reads the file again, changes it and writes it back (another slurp may have changed it meanwhile); a
-file that is not valid JSON is never overwritten.
+Every change reads the file again, changes it and writes it back (another slurp may have changed it meanwhile; if it does so
+just then the change is made again, see change()); a file that is not valid JSON, or that the cluster gives no answer
+about, is never overwritten.
 
 Rules put jobs in a category by their name (a regular expression that matches the whole name: ci-[0-9]+), when the
 job list loads. Each looks at a job once: it keeps the highest job id it has seen ("after"), so a job taken out of
@@ -14,10 +15,13 @@ its category by hand is not put back. What it takes (its scope): new jobs (submi
 no category (those of the job list then, and the new ones), or all (also moved out of other categories). The first
 rule that matches a job (in their order) has it."""
 
+import contextlib
+import hashlib
 import json
 import os
 import re
 import threading
+import time
 from collections import Counter
 from datetime import datetime
 
@@ -390,6 +394,8 @@ class Store:
       raise ValueError(f"{new} is in {old}: a category cannot go into itself")
     def moved(p):
       return new + p[len(old):] if within(p, old) else p
+    if any(len(moved(p).split("/")) > MAX_DEPTH for p in self.paths): # (it would not be read again, with its notes and jobs)
+      raise ValueError(f"at most {MAX_DEPTH} levels, with the categories in {old}")
     self.paths = {moved(p) for p in self.paths}
     self.paths.update(lineage(new))
     notes = {}
@@ -427,27 +433,41 @@ def file_path():
     return os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "slurp", "categories.json")
   return fs_expanduser(FILE)
 
-def read_all():
-  """The whole file ({"version", "clusters": {name: store data}}); a missing one is empty. ValueError if it is not
-  valid (then it is left as it is)."""
-  from .remote import fs_exists, fs_read
+def read_file(sure=False):
+  """The file as it is, in bytes (None: there is none). sure: one that the cluster gives no answer about is not taken for a
+  missing one (OSError)"""
+  from .remote import fs_exists, fs_kind, fs_read
   path = file_path()
-  if not fs_exists(path):
-    return {"version": 1, "clusters": {}}
-  text = fs_read(path).decode("utf-8", errors="replace")
+  return fs_read(path) if (fs_kind(path) if sure else fs_exists(path)) else None
+
+def checksum(raw):
+  """The one of read_file's bytes, as sha256sum has it ("none": there is no file)"""
+  return "none" if raw is None else hashlib.sha256(raw).hexdigest()
+
+def parse(raw):
+  """What is in read_file's bytes ({"version", "clusters": {name: store data}}); a missing file is empty. ValueError if it is
+  not valid (then it is left as it is)"""
+  text = (raw or b"").decode("utf-8", errors="replace")
   try:
     data = json.loads(text) if text.strip() else {}
   except ValueError as e:
-    raise ValueError(f"{path} is not valid JSON ({e}): fix or remove it, slurp does not overwrite it") from None
+    raise ValueError(f"{file_path()} is not valid JSON ({e}): fix or remove it, slurp does not overwrite it") from None
   if not isinstance(data, dict):
-    raise ValueError(f"{path} is not what slurp writes: fix or remove it")
+    raise ValueError(f"{file_path()} is not what slurp writes: fix or remove it")
   data.setdefault("version", 1)
   if not isinstance(data.get("clusters"), dict):
     data["clusters"] = {}
   return data
 
-def write_all(data):
-  """Written whole and then moved into place (a reader never sees half a file)"""
+def read_all(sure=False):
+  """The whole file, as parse gives it (sure: as read_file)"""
+  return parse(read_file(sure))
+
+def write_all(data, read=""):
+  """Written whole and then moved into place (a reader never sees half a file), under a name of its own until then: with one
+  name for all, the mv of one writer (another tab, another slurp) took away what another was just writing, which then
+  made a file of zero bytes and moved that into place. read: the checksum of the file that data was made from ("": of any):
+  where there is another by now it stays -> whether data was written"""
   from .remote import conn, fs_write, run_cmd
   path = file_path()
   text = json.dumps(data, indent=1, ensure_ascii=False) + "\n"
@@ -456,26 +476,46 @@ def write_all(data):
     tmp = path + f".{os.getpid()}.tmp"
     with open(tmp, "w") as f:
       f.write(text)
-    os.replace(tmp, path)
-    return
+    with alone(("into place", path), OTHER_TAB):
+      if read and checksum(read_file()) != read:
+        os.unlink(tmp)
+        return False
+      os.replace(tmp, path)
+    return True
   res = run_cmd(["mkdir", "-p", os.path.dirname(path)], retry=False)
   if res.returncode:
     raise OSError((res.stderr or "").strip() or f"cannot create {os.path.dirname(path)}")
-  tmp = path + ".slurp.tmp"
+  tmp = f"{path}.{os.urandom(8).hex()}.tmp"
   fs_write(tmp, text)
-  res = run_cmd(["mv", "-f", tmp, path], retry=False)
+  # compared (where there is a sha256sum) and moved; and what is left of a write that was given up or cut off half way is taken
+  # away: an hour later nobody writes it any more
+  move = ('if [ "$3" ]; then now=none; [ ! -e "$2" ] || now=$(sha256sum < "$2") || now=$3; '
+          '[ "${now%% *}" = "$3" ] || { rm -f -- "$1"; exit 75; }; fi; '
+          'mv -f -- "$1" "$2" || { rm -f -- "$1"; exit 1; }; '
+          'find "${2%/*}/" -maxdepth 1 -name "${2##*/}.*.tmp" -mmin +60 -exec rm -f {} + 2>/dev/null; exit 0')
+  with alone(("into place", path), OTHER_TAB): # (two tabs that stood still go on in step: each would see the file as it was, and then move its own there)
+    res = run_cmd(["sh", "-c", move, "sh", tmp, path, read], retry=False)
+  if res.returncode == 75:
+    return False
   if res.returncode:
     raise OSError((res.stderr or "").strip() or f"cannot write {path}")
+  return True
 
 def cluster_name():
-  """Slurm's name of the cluster (ClusterName), "default" if it is not known"""
-  from .remote import run
-  out = run(["scontrol", "show", "config"], timeout=30, quiet=True)
-  m = re.search(r"^\s*ClusterName\s*=\s*(\S+)", out, re.M)
+  """Slurm's name of the cluster (ClusterName), "default" where there is none to be had (no Slurm). OSError: no answer now (the name is
+  kept, so what "default" has would be the cluster's categories from then on)"""
+  from .remote import QUERY_ENV, conn, run_cmd
+  from .slurm import NO_ANSWER
+  res = run_cmd(["scontrol", "show", "config"], timeout=30, env=QUERY_ENV)
+  m = re.search(r"^\s*ClusterName\s*=\s*(\S+)", res.stdout or "", re.M)
+  said = (res.stderr or "").strip()
+  if m is None and (conn() is not None and res.returncode == 255 or NO_ANSWER.search(said)):
+    raise OSError(f"the cluster does not say its name: {said or 'no answer'}")
   return m[1] if m else "default"
 
-def load(cluster):
-  return Store(cluster, read_all()["clusters"].get(cluster))
+def load(cluster, sure=False):
+  """The categories of a cluster (sure: as read_all)"""
+  return Store(cluster, read_all(sure)["clusters"].get(cluster))
 
 OPS = ("add", "assign", "unassign", "rename", "delete", "note", "job_note", "cancel_reason", "set_rule", "drop_rule", "apply_rules",
        "apply_rule", "hide") # (the changes, by name: kept to be done later, see jobcache)
@@ -487,26 +527,57 @@ def apply_op(store, op):
     raise ValueError(f"no change {name!r}")
   return getattr(store, name)(*args)
 
-_changing = {} # the destination of a file's machine ("": this machine) -> its lock: one change at a time
-_changing_lock = threading.Lock()
+_lines = {} # what is done by one at a time -> the one who does it, and those who wait for it, as they came
+_line_moves = threading.Condition()
+OTHER_TAB = 5 # seconds that a change waits for the one of another tab to the same file (no longer: its cluster may give no answer for minutes,
+              # and the job list of this one is not shown before its rules are applied; that one is made again then, see change())
+
+@contextlib.contextmanager
+def alone(key, longest=None):
+  """What is done with this key is done by one at a time, in the order they came (longest: one that takes more seconds than that is
+  not waited for any longer, also not by those who come later)"""
+  from .remote import check_cancelled
+  me = first = object()
+  with _line_moves:
+    line = _lines.setdefault(key, [])
+    line.append(me)
+  try:
+    with _line_moves:
+      while me in line and line[0] is not me:
+        if line[0] is not first:
+          first, since = line[0], time.monotonic()
+        elif longest is not None and time.monotonic() - since >= longest:
+          del line[0]
+          _line_moves.notify_all()
+          continue
+        _line_moves.wait(0.2)
+        check_cancelled() # (an aborted worker stops waiting)
+    yield
+  finally:
+    with _line_moves:
+      if me in line:
+        line.remove(me)
+      _line_moves.notify_all()
 
 def change(cluster, fn):
   """Apply fn(store) to the categories as the file has them now and write them back; returns (store, fn's result).
-  One change at a time per file (in a worker: the file of its tab's machine): two at once (two views, a reason and a
-  category, a load writing the changes kept meanwhile) each wrote back the file without the other's change."""
-  from .remote import check_cancelled, conn
-  with _changing_lock:
-    lock = _changing.setdefault(getattr(conn(), "destination", None) or "", threading.Lock())
-  while not lock.acquire(timeout=0.2): # (an aborted worker stops waiting)
-    check_cancelled()
-  try:
-    data = read_all()
-    store = Store(cluster, data["clusters"].get(cluster))
-    result = fn(store)
-    data["clusters"][cluster] = store.to_data()
-    write_all(data)
-  finally:
-    lock.release()
+  One change at a time per file (in a worker: the file of its tab's machine; the clusters of two tabs may have one
+  home): two at once (two views, a reason and a category, a load writing the changes kept meanwhile) each wrote back
+  the file without the other's change. Where another slurp has written it since it was read, or a tab that did not wait
+  any longer, the change is made again, with the file as it is then (the fifth time without a look: it must end)."""
+  from .remote import conn
+  with alone(getattr(conn(), "destination", None) or ""):
+    for n in range(1, 6):
+      # in the line (also Local and a cluster's: a login node) each time anew: a tab that the others did not wait for any
+      # longer has lost its place there, and they may have many changes in a row
+      with alone(file_path(), OTHER_TAB):
+        raw = read_file(sure=True) # (what is not in it is gone once it is written)
+        data = parse(raw)
+        store = Store(cluster, data["clusters"].get(cluster))
+        result = fn(store)
+        data["clusters"][cluster] = store.to_data()
+        if write_all(data, checksum(raw) if n < 5 else ""):
+          break
   log.info(f"categories of {cluster}: {len(store.paths)} categories, {len(store.jobs)} jobs")
   return store, result
 

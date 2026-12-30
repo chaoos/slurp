@@ -6,12 +6,13 @@ the ? of each view), never the terminal's (the pane on the right, the footer). E
 REFRESH = """It refreshes by itself every 60 s (`"refresh_seconds"` in the config): **⟳ 0:42** at the right of its bar counts
 down to it; a click there switches automatic refreshing off (**⟳ off**) and on again, for the job list, the job view
 and the array view (kept).""" # (the job list's, the job's and the array's: the terminal's says it in each)
+RELOAD = "**↻ Reload** (on a phone: pull the view down)" # (web/pull.py)
 
 WEB_HELP = { # view key (helptexts.VIEW_HELP's, or helptexts.WEB_VIEWS') -> (title, Markdown)
   # ---- the job list and a job
   "MainScreen": ("Job list", f"""
 Your queued and running jobs and those that ended recently, of the tab's cluster.
-{REFRESH} **↻ Reload** reloads at once.
+{REFRESH} {RELOAD} reloads at once.
 
 - **Columns:** a click on a header sorts by it (again: the other way). **Progress** comes from `n/N` lines in the
   output (or `M%`, 0 to 100, in lines without one); **Done: current pace** estimates the end at the recent rate (the
@@ -21,15 +22,15 @@ Your queued and running jobs and those that ended recently, of the tab's cluster
   **▸** lists the tasks under it, a click on its row opens the array view. **group arrays** switches grouping off and
   on.
 - **Loading:** the list shows as soon as Slurm answers; commands, error files, progress and checks follow (spinners).
-  **↻ Reload** reloads; while a load runs it is **⊘ Abort**, which aborts it. **finished since** chooses how far back
-  ended jobs are listed (or a time typed beside it, `3d12h`), the list next to it whose jobs (yours, an account's, all
-  your accounts').
+  **↻ Reload** reloads; while a load runs, **⊘ Abort** is there instead (on a phone too) and aborts it. **finished
+  since** chooses how far back ended jobs are listed (or a time typed beside it, `3d12h`), the list next to it whose
+  jobs (yours, an account's, all your accounts').
 - **☰ Menu** at the left of the header has what slurp does for the tab: the job list, Health, Quota, old files in
-  scratch (what the purge would take), Interactive job, New job script, Categories, the guides, the rule catalogue,
-  Options, Check for updates, About. Beside the subtabs: **Shell on the cluster** (in this page, or from your own
-  terminal), **Open a directory…** (home, scratch, project, … or a path), **Map a directory…** (the login directory as
-  a drive, on the machine slurp runs on or on yours); at the right of the header **This slurp in your browser…**
-  (from anywhere, through a link).
+  scratch (what the purge would take), Interactive job, New job script, Categories, Open on a phone, the guides, the
+  rule catalogue, Options, Check for updates, About. Beside the subtabs (on a phone: in **⋮** there): **Shell on the cluster** (in
+  this page, or from your own terminal), **Open a directory…** (home, scratch, project, … or a path), **Map a
+  directory…** (the login directory as a drive, on the machine slurp runs on or on yours); at the right of the header
+  (on a phone: in ☰ Menu) **This slurp in your browser…** (from anywhere, through a link).
 - **Categories**, like folders (`project X/production runs`): the checkbox of a row marks it (the header's: all or
   none), **Categorize…** puts the marked jobs in a category, an existing one or a new one. The **Category** column
   shows it (sort by it with a click); the filter with `cat:project X` lists only that category (`cat:-`: the jobs in
@@ -39,10 +40,15 @@ Your queued and running jobs and those that ended recently, of the tab's cluster
   still works, the changes go to the cluster with the next load.
 - **New job script…** writes a new job script from a template; **Only problems** shows only the jobs with problems;
   the filter field filters by any text.
+- **On a phone** a job has two lines: its name and its state, under them the rest. The columns' names over the list are
+  swiped, a tap on one sorts by it; the nodes, the start, the end and the command of a job show while it is sorted by
+  them. **finished since**, whose jobs, **group arrays** and **Only problems** are behind the button beside the filter
+  field (coloured while one of the first three is not as usual; **Only problems** stays beside it while it is on);
+  **New job script** is in ☰ Menu.
 """),
   "JobScreen": ("Job view", f"""
 Everything about one job.
-{REFRESH} **↻ Reload** reloads at once.
+{REFRESH} {RELOAD} reloads at once.
 
 - **Category:** a click on it opens the categories view at that category, in a subtab of its own.
 - **Cancel job** asks why (a list of the usual reasons, or your own words); the reason is kept with the job and shown
@@ -76,7 +82,7 @@ Everything about one job.
 """),
   "ArrayScreen": ("Array view", f"""
 One job array as a whole.
-{REFRESH} **↻ Reload** reloads at once.
+{REFRESH} {RELOAD} reloads at once.
 
 - **Overview:** what it is, how many tasks in which state, node hours, queue waits and run times.
 - **By state:** the task ids of every state (ended ones also by exit code, pending ones by reason), compressed for
@@ -123,11 +129,12 @@ Where the tasks and threads of the running job are, node by node and NUMA domain
 CPUs a task may run on, **now** where its threads are at the moment; letters are tasks, `#` means several tasks share
 a CPU, `·` none. The GPUs of each domain and who uses them are listed under it. Problems (shared cores, unbound
 tasks, tasks spread over domains, GPUs of another domain) are named at the top and become findings of the job's
-checks. **↻ Refresh** asks the nodes again. The **NUMA guide** (the link under the map) explains the background.
+checks. **↻ Refresh** (on a phone: pull it down) asks the nodes again. The **NUMA guide** (the link under the map)
+explains the background.
 """),
   "DiagnosticsScreen": ("Runtime diagnostics", """
 What a running job does now on a node (or all its nodes), measured over one second by a step of the job (`srun
---overlap`): **↻ Again** measures again.
+--overlap`): **↻ Again** (on a phone: pull it down) measures again.
 
 - **Memory:** the job's cgroup (what Slurm counts against `--mem`) and its limit, with the page cache in it;
   out-of-memory kills (red) and how often it hit its limit; its processes' PSS and RSS; the node as `free` shows it;
@@ -147,11 +154,11 @@ does nothing.
   "FilePickScreen": ("Choose a file", """
 A directory of the cluster, to choose a file from (the progress file of a job, …), or of the machine slurp runs on (an
 identity file of an SSH connection: nothing of it is shown). A click goes into a directory, or selects the file;
-**↑ Up** goes up; the path at the top can be typed, to go there (`~` is your home); **↻ Reload** lists the directory
-again (new files, ones gone; the file selected stays); the filter keeps the files whose names contain what you type, or
-match a pattern (`run_123*.log`, `step_??.out`, `*.[oe]*`); directories stay listed, and the filter stays when you
-change directory. Under the list: the end of the file selected, and (the progress file) whether slurp finds progress in
-it (`n/N` or `M%`). **Choose** takes it, **Cancel** does not.
+**↑ Up** goes up; the path at the top can be typed, to go there (`~` is your home); **↻ Reload** (on a phone: pull it
+down) lists the directory again (new files, ones gone; the file selected stays); the filter keeps the files whose
+names contain what you type, or match a pattern (`run_123*.log`, `step_??.out`, `*.[oe]*`); directories stay listed,
+and the filter stays when you change directory. Under the list: the end of the file selected, and (the progress file)
+whether slurp finds progress in it (`n/N` or `M%`). **Choose** takes it, **Cancel** does not.
 """),
   # ---- the files of a tab, scripts
   "FileScreen": ("Text file", """
@@ -167,9 +174,10 @@ runs; everything else (the directory view, a path in a text, files of the script
 - The search field searches (in the part shown, then the rest of the file, on the cluster), **Next** / **Previous**
   the next and previous match.
 - **Follow** shows what is appended, like `tail -f` (**Stop following** ends it); a command's output has **Run again**
-  and **Watch** (it runs again every 5 s).
+  (on a phone: pull it down from its top; a command you typed is asked about first) and **Watch** (it runs again every
+  5 s).
 - Paths and `file:line` references in the text open with a click.
-- **↻ Reload** reads it again; **Download** saves the file on this computer.
+- **↻ Reload** (on a phone: pull it down from its top) reads it again; **Download** saves the file on this computer.
 """),
   "DirScreen": ("Directory", """
 A directory of the cluster.
@@ -179,7 +187,8 @@ A directory of the cluster.
   **Shell here** opens a shell in a subtab that starts in this directory (your login shell, on the cluster).
 - A click opens an entry: folders here (**← Back** goes back), files in a subtab of their own (the directory stays),
   in the matching view (text, Markdown, HDF5, core dumps, batch scripts in the script view with their checks). A file
-  open already: its subtab. **Download** in a file's row saves it on this computer.
+  open already: its subtab. **Download** in a file's row (on a phone an icon at its right edge) saves it on this
+  computer.
 - The columns: size, time, the permissions as `ls -l` shows them (a `+` when there are extended ACL entries), owner
   and group, **You**: what you cannot do (**no read** in red: you cannot read the file or list and enter the
   directory; **no write** in yellow), as the cluster answers for you (groups and ACLs count), and the extended ACL
@@ -190,7 +199,8 @@ A directory of the cluster.
   with **Subdirectories** in all directories below, in the background: the results come in as they are found (with
   their paths from here), the view stays usable, and it stops at 5000. **Stop** stops a search that runs; an empty
   field shows the directory again.
-- `../` (the first row) goes to the parent; **Follow** lists it again every few seconds; **Reload** reloads.
+- `../` (the first row) goes to the parent; **Follow** lists it again every few seconds; **Reload** (on a phone: pull
+  the view down) reloads.
 """),
   "OpenDirScreen": ("Open a directory", """
 Which directory of the tab's cluster to open, in a new subtab (each time another one): your home (the default),
@@ -198,8 +208,9 @@ your scratch, project, … (`$SCRATCH`, `$PROJECT`, `$STORE`, `$WORK`, those set
 field below (`~/…` and relative paths are in your home). **Open** opens it, **Cancel** does not.
 """),
   "MarkdownScreen": ("Markdown", """
-A Markdown file, rendered, with its table of contents on the left (click a heading to go there). Links to other
-files open them; web addresses open in a new browser tab. **↻ Reload** reads it again.
+A Markdown file, rendered, with its table of contents beside it (click a heading to go there; on a phone:
+**Contents**). Links to other files open them; web addresses open in a new browser tab. **↻ Reload** (on a phone:
+pull it down from its top) reads it again.
 """),
   "CoreScreen": ("Core dump", """
 A core dump: which program crashed, with which signal, when, on which node (from the ELF notes, read with GDB), and
@@ -220,15 +231,17 @@ A batch script with the findings of the checks below it.
   edited text, saved or not.
 - **Edit** makes the script editable right here: the checks follow as you type (the script, and its paths and programs
   on the cluster), Go to line jumps into it, **Save** saves, **Reload** reads the file into the editor again (asking
-  about unsaved changes), **Done** stops editing (asking about unsaved changes, as does closing the subtab; leaving the
-  page, the browser asks). Save asks before it overwrites a file that something else changed meanwhile. **Edit
-  outside** opens your own `$VISUAL`/`$EDITOR`, in a shell subtab.
-- **Reload** reads the script from the file again and checks it, also while you edit (the editor gets the file, and
-  you go on editing).
+  about unsaved changes), **Done** stops editing (asking about unsaved changes, as does closing the subtab; leaving
+  the page, the browser asks, but not an iPhone's: save first). Save asks before it overwrites a file that something
+  else changed meanwhile. **Edit outside** opens your own `$VISUAL`/`$EDITOR`, in a shell subtab: also for a script
+  that is longer than 1 MB or not all UTF-8, which is not edited here (the status says so).
+- **Reload** (on a phone: pull the view down, while you edit at the buttons over the text) reads the script from the
+  file again and checks it, also while you edit (the editor gets the file, and you go on editing).
 - **Test** asks Slurm whether it accepts it and when it would start (`sbatch --test-only`). **Fixed copy…** writes a
   copy with the safe fixes. **Submit…** shows the `sbatch` command to edit (after naming the errors found); **Array**
   makes it an array job (`1-100`, `0-9:2`, `1,5,7`, `%50`: at most 50 at a time), written into the command's
   `--array`. **Rule catalogue** opens the catalogue.
+- On a phone **Explain**, **Edit outside**, **Fixed copy…** and **Rule catalogue** are in **⋮**.
 """),
   "SubmitScriptScreen": ("Submit a job script", """
 The `sbatch` command that submits the script, in its directory: edit it as you like (more options, a dependency,
@@ -260,9 +273,10 @@ and +n), what moves the data (rsync, rclone, Globus), its route and where it run
 and the time left, and when it runs next (or when it ran last). A click selects a row; the lines below say more of it
 (why it waits, how it failed, its full paths). **Endpoints** (the subtab beside it) lists where data can come from
 and go to. **Open** (or a click on its name) opens its subtab with everything about it. A click on a column's header
-sorts the list by it (▲), another click the other way (▼); by State the running ones come first. **Reload** asks again
-now (also automatically, counted down at the right of the bar as in the other views; a click there turns it off and
-on): the runs on the clusters and at Globus, and the S3, SMB, WebDAV and Globus endpoints.
+sorts the list by it (▲), another click the other way (▼); by State the running ones come first. **Reload** (on a
+phone: pull the list down) asks again now (also automatically, counted down at the right of the bar as in the other
+views; a click there turns it off and on): the runs on the clusters and at Globus, and the S3, SMB, WebDAV and Globus
+endpoints.
 
 **New transfer** sets one up in a wizard. For the row selected: **Pause** (a transfer job is cancelled for it: slurp
 asks first), **Continue** (rsync goes on where it stopped: what is there is not copied again), **Run now**,
@@ -286,7 +300,8 @@ both sides, the routes; not while a run goes on), and its log.
 
 **Pause** stops the run; rsync keeps the half-copied file in `.slurp-partial` and the next run goes on from it.
 **Continue** is there only for a transfer paused mid-run: it goes on where it stopped. A transfer runs when you click
-**Run now**, which waits until every endpoint it needs is connected (its tooltip names what is missing).
+**Run now**, which waits until every endpoint it needs is connected (its tooltip names what is missing; on a phone a
+line under it).
 A transfer job is cancelled for it (it loses its place in the queue): slurp asks first, and **Continue** submits a
 new one. **Edit…**, **Its job** (the job view of its transfer job), **Copy as a command** (the rsync line of a run, or
 its `sbatch --wrap`, to put into scrontab or cron yourself: slurp has no schedules), **Delete**. A transfer is
@@ -308,12 +323,13 @@ errors rsync reported for single files, and the events of the run. **Its job**: 
 **← Back** goes back to the list of runs.
 """),
   "TransferWizard": ("Transfer data", """
-Sets up a transfer in five steps; **Next →** waits until a step is complete (its tooltip says what is missing). The
-steps at the top can be clicked: any step whose steps before it are complete. Editing a transfer (**Edit…**), every
-step is a click away and the buttons are **Cancel** and **Save**: Save keeps the changes (nothing starts now) once
-every step is complete; its tooltip says what is missing. An endpoint that is not connected does not hold it up: its
-paths stay as they are (they can be changed once it is connected), the options, the route and where it runs can be
-changed, and the check is not run again (what the last one found stays; Run now checks first).
+Sets up a transfer in five steps; **Next →** waits until a step is complete (its tooltip says what is missing; on a
+phone a line over it). The steps at the top can be clicked: any step whose steps before it are complete. Editing a
+transfer (**Edit…**), every step is a click away and the buttons are **Cancel** and **Save**: Save keeps the changes
+(nothing starts now) once every step is complete; its tooltip says what is missing. An endpoint that is not connected
+does not hold it up: its paths stay as they are (they can be changed once it is connected), the options, the route
+and where it runs can be changed, and the check is not run again (what the last one found stays; Run now checks
+first).
 
 1. **Source**: an endpoint (the machine slurp runs on, or a tab, with its state; **Connect** or **Log in in its tab**
    when it needs it) and one or more files or folders there (**Browse…**: the checkboxes mark several; or type a path),
@@ -436,8 +452,8 @@ runs on (its state; **Mount…**, **Unmount**, **Remount**, **Force unmount**). 
   (after asking).
 - **Health** is as for the SSH login: healthy (a heartbeat's round trip), slow or unstable (reconnects in the last 10
   minutes), no answer or relay lost. A drive lists the folders its clients mounted, one row each, with their
-  reconnects. The link this browser came through is marked **◀ this view**; disconnecting its session (or revoking
-  it) ends this page, and slurp warns first.
+  reconnects. The link this page came through is marked **◀ this page**; revoking it, or disconnecting a
+  session of it, may end this page, and slurp warns first.
 - On the Transfers tab it lists the web links, without a drive. **Close** (or a click beside it) closes it.
 """),
   "LinkScreen": ("Link", """
@@ -509,12 +525,11 @@ wrong, with ssh's verbose log.
 
 - **⇄ Reconnect** logs in again; **⊘ Disconnect** ends the session until you click **Connect** (overview, job list).
   When the login fails, the cluster may be down or in maintenance: a site's status page (from its rule pack, e.g.
-  status.cscs.ch) shows as a link here and at the right of the header; a click opens it in a new browser tab.
+  status.cscs.ch) shows as a link here and in the header; a click opens it in a new browser tab.
 - **SSH settings…**: how the tab logs in. **Links…**: the tab's drive on the machine slurp runs on (state,
   Mount/Unmount/Remount/Force unmount) and its links (shells and drives made for your own terminal: their state and
-  sessions, health; a new password, more time or Revoke). When you use slurp in a browser through a web link, its
-  session is marked **◀ this view**; disconnecting it (or revoking its link) ends the view you are in, and slurp warns
-  first.
+  sessions, health; a new password, more time or Revoke). The web link this page came through is marked **◀ this
+  page** there; revoking it, or disconnecting a session of it, may end this page, and slurp warns first.
 """),
   "AddClusterScreen": ("A new SSH connection", """
 A new tab, as the forms of the endpoints. **Name**: the tab's name, shown everywhere (empty: the destination; no two
@@ -579,8 +594,8 @@ check that runs).
 """),
   # ---- the categories and their rules
   "CategoriesScreen": ("Categories", """
-Your jobs in categories, like folders (`project X/production runs`): the tree on the left (with how many jobs each
-has, the ones in the categories in it counted too), and for the one selected its numbers and its jobs.
+Your jobs in categories, like folders (`project X/production runs`): the tree (with how many jobs each has, the
+ones in the categories in it counted too), and for the one selected its numbers and its jobs.
 
 - **Numbers:** jobs (arrays once, with their tasks), by state, how many of those that ended completed; node, CPU
   and GPU hours (from Slurm's accounting: nodes, CPUs, GPUs times run time); from the first submit to the last end;
@@ -593,7 +608,7 @@ has, the ones in the categories in it counted too), and for the one selected its
   are in no category, with their numbers; **Categorize…** sorts them in.
 - **New** (in the category selected), **Rename** (another path moves it, with all it has), **Delete** (its jobs go to
   the category it is in). **In the job list** filters the job list to the category (`cat:` in the filter).
-  **Reload** reads the categories and asks Slurm again.
+  **Reload** (on a phone: pull the view down) reads the categories and asks Slurm again.
 - **Notes…**: notes of the category, in Markdown (what it is for, how the runs differ, links); shown under its
   numbers. A rename takes them along, a delete removes them.
 - **Hide jobs in this category in the job list**: the job list leaves out its jobs (and those of the categories in
@@ -647,9 +662,9 @@ you changed here.
 - **Appearance:** the theme of a terminal and the one of the terminal page in a browser (or the same): shown here,
   changed in slurp's terminal; this page keeps the browser's own look. **At the start a tab shows** its overview (the cluster at a
   glance; no subtab open) or its job list.
-- **Shells:** how many lines a shell keeps above its screen (scrolled back with the mouse wheel), and how many
-  minutes a shell of the web UI keeps running after its page went (a reload, a closed browser tab), so that the same
-  browser tab gets it back (0: it ends with its page).
+- **Shells:** how many lines a shell keeps above its screen (scrolled back with the mouse wheel or a finger), and how many
+  minutes a shell of the web UI keeps running after its page lost the connection (a reload, a closed browser tab, a
+  locked phone), so that the same browser tab gets it back (0: 15 seconds).
 - **Copying:** for a terminal and for the terminal page in a browser: when copying cannot be confirmed (no clipboard
   tool on the machine slurp runs on; on the terminal page always), ask how to get the text, or only send it (OSC 52)
   without asking: shown here, changed in slurp's terminal; this page copies with the browser's clipboard.
@@ -686,9 +701,9 @@ tab). Not connected: **Connect**, and what happened to the connection (slurp doe
 added with **+** logs in right away); connected: **Disconnect**. While it connects or reconnects (its session does not
 answer yet) it is not shown as connected: no Jobs and no health, what ssh printed last (a host key that changed: said
 plainly), and **Abort** gives up the login. **SSH settings…**: how the tab logs in, its destination or full SSH
-settings, what `~/.ssh/config` and `ssh -G` make of it, **Test**; saved, the next login uses them. **Reload** asks the
-cluster again (it does by itself after 5 minutes). *At the start a tab shows* in **Options** (☰ Menu → Options) can open the
-job list instead.
+settings, what `~/.ssh/config` and `ssh -G` make of it, **Test**; saved, the next login uses them. **Reload** (on a
+phone: pull the view down) asks the cluster again (it does by itself after 5 minutes). *At the start a tab shows* in
+**Options** (☰ Menu → Options) can open the job list instead.
 """),
   "ClusterInfoScreen": ("Health", """
 The state of the cluster (a window; **Close** or a click beside it closes it): health (nodes down, drained, in
@@ -696,15 +711,16 @@ maintenance, not responding, with the reasons), reservations, occupancy (busy an
 and why they wait), the partitions, and the node topology of every partition (CPUs, sockets × cores × threads, NUMA
 domains, GPUs, memory), and **This login node**: the machine you are logged in to (its load, CPU use, memory,
 pressure, your limits, how many users, the busiest processes, how full / and /tmp are). Without Slurm only **This
-machine**: its health is then the overview's. The title says healthy, degraded or unhealthy and why. **Reload** asks
-again.
+machine**: its health is then the overview's. The title says healthy, degraded or unhealthy and why. **Reload** (on a
+phone: pull it down) asks again.
 """),
   "QuotaScreen": ("Quota", """
 Your quotas (and those of your groups where they use space or have a limit) on every filesystem: space and files,
 used, soft limit, limit, and a bar coloured by how full it is (lfs quota, quota, mmlsquota, beegfs-ctl, zfs, ceph:
 those that are there); also what the site's own quota commands say (its site pack's), and under it the space of
 the filesystems your directories are on (df: the whole filesystem, not your quota). A full quota (space *or* files)
-makes writes fail. **Reload** asks again, **Close** (or a click beside it) closes the window.
+makes writes fail. **Reload** (on a phone: pull it down) asks again, **Close** (or a click beside it) closes the
+window.
 """),
   "ScratchScreen": ("Old files in scratch", """
 Your files in `$SCRATCH` (or the **directory** typed) with the oldest access (or modification: **by**) time: the ones
@@ -714,27 +730,31 @@ below them) leaves paths out.
 - A click on a row selects it (again: not), **Select all** selects all listed (again: none); **Touch selected / Touch
   all listed / Touch all my files there** set their access time to now (after asking). Many sites do not allow keeping
   files this way: move what you keep to permanent storage.
-- **Search** searches again (**Abort** stops it; the tab has one search, shown by every view of it).
+- **Search** (on a phone also: pull the view down) searches again (**Abort** stops it; the tab has one search, shown by
+  every view of it).
 """),
   "H5Screen": ("HDF5 file", """
 An HDF5 file, read in place (only the parts you look at are fetched).
 
 - The tree: groups and datasets (a click shows one, its arrow opens a group: its members are listed then); beside it
   the one shown: attributes, shape, type, and the data in pages of 200 rows (**Rows ↑**, **Rows ↓**) and of columns
-  (**Cols ←**, **Cols →**). An external link opens its file in a subtab of its own.
+  (**Cols ←**, **Cols →**). An external link opens its file in a subtab of its own. On a phone a group is shown under
+  the tree, any other item in its place: **Contents** goes back to the tree.
 - The selection field takes numpy slicing like `0:10, 3` (**Apply**). A string dataset named `*.md` is rendered as
   Markdown.
-- **Reload** reads it again.
+- **Reload** (on a phone: pull the view down) reads it again.
 """),
   # ---- the documents and the updates
   "GuidesScreen": ("Guides", """
 How to use the cluster well, with this cluster's numbers: Slurm basics, job scripts, common mistakes, arrays and
 dependencies, software, filesystems and quotas, NUMA placement, GPUs, failed jobs. Rule ids are links into the
-rule catalogue; the contents on the left go to a section (a click); web addresses open in a new browser tab.
+rule catalogue; the contents beside it go to a section (a click; on a phone they come first, and **Contents** goes
+back to them); web addresses open in a new browser tab.
 """),
   "RuleCatalogueScreen": ("Rule catalogue", """
 All rules of the checks, by category: what each finds, why it matters, how to fix it, often with an example.
-The contents on the left go to a rule (a click); rule ids in the text are links. Findings everywhere link here.
+The contents beside it go to a rule (a click; on a phone they come first, and **Contents** goes back to them); rule
+ids in the text are links. Findings everywhere link here.
 
 The search field at the top shows only the rules that contain all its words (in the id, title, texts or example; an id
 like E01 or a word like memory, uenv, error), as you type; a single match is shown at once; its **✕** shows all
@@ -743,13 +763,32 @@ again.
 Some rules are about one software stack: environment modules (E01, E04) or uenv (E05 to E08). Those that do not
 apply on this tab's cluster (it has no modules, or no uenv) are greyed out, here and in the contents.
 """),
+  "PhonesScreen": ("Open on a phone", """
+slurp on your phone, through your tailnet: the same slurp as here, as long as it runs. The phone needs the Tailscale app,
+logged in to your tailnet and switched on. The machine slurp runs on needs Tailscale too, with you as its operator, and
+the tailnet MagicDNS and HTTPS certificates; if something is missing, it is said here.
+
+1. Scan the QR code with the phone's camera and open the link. The code is good for two minutes and for one phone.
+2. Tap **Open slurp** there: the phone shows a number.
+3. Type the number here. The phone opens slurp.
+
+From then on the phone opens slurp by its address (a bookmark, or an icon on its home screen), without a code, until you
+**Remove** it here. A phone signed in can do all that you can do here, so remove one that you lost, and what it let in:
+**Remove** says what that was. A phone that was let in through a web link stays signed in when that link ends. While a
+phone is signed in, slurp opens its way in by itself when it starts. Only one slurp on a machine lets phones in.
+
+- **Without the camera**: open the address on the phone. It shows a number at once.
+- **An icon on an iPhone's home screen** signs in for itself: it asks for a number once more, and has its own entry here.
+- **Another port** (only when another program has taken the one of the phones' address): the phones must then open the
+  new address; they stay signed in. An icon on a home screen must be made again.
+"""),
   "UpdateScreen": ("A newer slurp", """
 slurp asks PyPI (`slurp-ui`) at the start, at most once a day, whether there is a newer version (☰ Menu → **Check for
-updates** asks now); then the header has **⬆ slurp <version>**, which opens this. It says what changed (the
-changelog), how slurp is installed (pipx, uv tool, pip, or a git checkout) and the command that updates it (⧉ beside it
-copies it), to run on the machine slurp runs on. Then start slurp again: quit it in slurp's terminal and run `slurp`
-there; the running one stays as it is until then. **Skip this version**: no reminder until a newer one. No check at
-all: `"update_check": false` in the config.
+updates** asks now); then the header (on a phone: ☰ Menu) has **⬆ slurp <version>**, which opens this. It says what
+changed (the changelog), how slurp is installed (pipx, uv tool, pip, or a git checkout) and the command that updates it (⧉ beside it
+copies it), to run on the machine slurp runs on. Before you run it, quit slurp in its terminal, and start it again there
+after it: one that runs on meanwhile takes parts of the new version, and can end with an error. **Skip this version**: no
+reminder until a newer one. No check at all: `"update_check": false` in the config.
 """),
 }
 
@@ -759,9 +798,15 @@ them the subtabs of the tab: **Overview** (always there), **Jobs** and every vie
 close it (the subtab shown before comes back); beside them **Shell on the cluster**, **Open a directory…** and **Map a
 directory…**. **☰ Menu** at the left of the header has what slurp does for the tab; at its right the links and the
 drive of the tab (a click: their list), **This slurp in your browser…**, and the state of the tab's connection (a
-click: the connection window). **? slurp** in the header is about slurp in general: how it works, its version, the
-machine it runs on. A reload of this page keeps the tabs (they are slurp's), not the subtabs opened in it; its
-shells come back for a while (Options: Browser shells).
+click: the connection window). **ⓘ** in the header (on a phone **About slurp** in ☰ Menu) is about slurp in general:
+how it works, its version, the machine it runs on. A reload of this page keeps the tabs (they are slurp's), not the
+subtabs opened in it; its shells come back for a while (Options: Browser shells). A page that lost its connection (a
+locked phone, a computer that slept) goes on where it was within 5 minutes; later it is loaded anew.
+
+On a phone the same is laid out for its screen: what is beside the subtabs is in **⋮**; **This slurp in your
+browser…**, **About slurp** and **⬆ slurp <version>** are in **☰ Menu**; a tab has its **✕** once it is chosen; a finger
+swipes the rows of tabs. **Pull a view or a window down** to load it again (it has no **Reload** button there): from
+its top, until the arrow is blue, then let go. In a shell a finger scrolls the lines.
 """
 WEB_ABOUT = """
 slurp shows the jobs, files and nodes of Slurm clusters, in a terminal or in a browser. It runs on one machine
@@ -781,6 +826,7 @@ one SSH connection each, with its jump hosts and keys from your `~/.ssh/config`)
   browser…**) to your own computer; the links' words at the right of the header list them.
 - **Sessions**: slurp keeps running in the background (like tmux); `slurp` again attaches to it, from another
   terminal or a browser: this page is one of its views. It is quit in slurp's terminal, not in a browser.
-- **Help**: the **?** of each view explains that view; this page (**? slurp**) is about slurp in general. **☰ Menu**
-  at the left of the header has what slurp does for the tab, and **Options**, the settings.
+- **Help**: the **?** of each view explains that view; this page (**ⓘ** in the header, on a phone
+  **About slurp** in ☰ Menu) is about slurp in general. **☰ Menu** at the left of the header has what slurp does for the
+  tab, and **Options**, the settings.
 """

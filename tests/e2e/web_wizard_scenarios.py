@@ -11,7 +11,7 @@ import re
 
 import ui_scenarios as uis
 from ui_scenarios import check, same_tree, until, xfer_tree
-from browserkit import BrowserThread, HolderThread
+from browserkit import FLOW, BrowserThread, HolderThread
 from web_cancel_scenarios import visible
 from web_scenarios import row, shows, to_job_list
 from slurp.ui.screens.links import LinkSetupScreen
@@ -106,7 +106,7 @@ async def t_web_wizard(app, pilot):
           and await visible(browser, lambda: wizard().get_by_role("radio").filter(has_text="✓ relay through slurp")))
     chosen = await browser.run(lambda: best().get_attribute("aria-checked"))
     check("…and chosen; its flow drawn", chosen == "true"
-          and await visible(browser, lambda: wizard().get_by_test_id("flow").filter(visible=True).locator("svg")), chosen)
+          and await visible(browser, lambda: wizard().get_by_test_id(FLOW).filter(visible=True).locator("svg")), chosen)
     await browser.run(lambda: page.screenshot(path=os.path.join(uis.OUT, f"web_wizard_route-{BROWSER}.png")))
     await browser.run(lambda: nxt().click())
     check("the summary: what happens if slurp closes", await visible(browser, lambda: wizard().get_by_text("If slurp closes:")))
@@ -123,7 +123,7 @@ async def t_web_wizard(app, pilot):
     check("…the terminal stayed where it was", app.cluster is shown and not app.in_transfers)
     if t is not None:
       await browser.run(lambda: page.get_by_role("tab", name="All transfers").click())
-      await browser.run(lambda: page.get_by_role("row").filter(has_text="from the browser").filter(visible=True).first.click())
+      await browser.run(lambda: page.get_by_role("row").filter(has_text="from the browser").filter(visible=True).first.locator("td").nth(2).click()) # (From: the name is a link)
       await browser.run(lambda: page.get_by_role("button", name="Run now").filter(visible=True).click())
       check("Run now: it copies what the wizard set up", await until(pilot, lambda: t.state == "done", 90) and same_tree(src, os.path.join(dst, "src")),
             (t.state, t.message))

@@ -5,7 +5,9 @@ import shutil
 
 import pytest
 
+from slurp.cluster import remote
 from slurp.ui.app import Slurp
+from slurp.ui.screens import files
 from slurp.ui.screens.files import DirScreen, FileScreen, OpenDirScreen
 
 
@@ -65,7 +67,7 @@ def test_a_file_from_a_directory_opens_in_a_subtab(check, home):
   asyncio.run(main())
 
 
-def test_open_a_directory_asks_which_and_opens_a_new_subtab_each_time(check, home, tmp_path):
+def test_open_a_directory_asks_which_and_opens_a_new_subtab_each_time(check, home, tmp_path, monkeypatch):
   async def main():
     app = Slurp()
     async with app.run_test(size=(140, 40)) as pilot:
@@ -96,6 +98,22 @@ def test_open_a_directory_asks_which_and_opens_a_new_subtab_each_time(check, hom
       await until(pilot, lambda: isinstance(app.screen, OpenDirScreen)); await pilot.press("escape")
       await pilot.pause(0.2)
       check("Esc: nothing opens", app.screen is second and len(app.cluster.view.views) == 2)
+
+      with monkeypatch.context() as m: # (a cluster that gives no answer: it was said that the directory does not exist)
+        def no_answer(path):
+          raise OSError(f"cannot look at {path} on box: no answer from box within 60 s")
+        m.setattr(remote, "fs_kind", no_answer); m.setattr(files, "fs_kind", no_answer); m.setattr("slurp.ui.app.fs_kind", no_answer)
+        app.action_login_dir()
+        await until(pilot, lambda: isinstance(app.screen, OpenDirScreen)); await pilot.press("enter")
+        said = lambda: [str(n.message) for n in app._notifications]
+        ok = await until(pilot, lambda: any("failed: cannot look at" in text for text in said()))
+        check("no answer: that, and nothing opens", ok and not any("not exist" in text for text in said()) and app.screen is second, said())
+        picker = files.FilePickScreen("Choose a file", str(home / "sub"))
+        app.push_screen(picker)
+        status = lambda: "".join(str(line.render()) for line in picker.query("#fp-status"))
+        ok = await until(pilot, lambda: app.screen is picker and status().startswith("cannot look at"))
+        check("…and in the file chooser", ok, status())
+        await pilot.press("escape"); await until(pilot, lambda: app.screen is second)
 
       path = second.query_one("#dpath"); path.focus(); path.value = str(tmp_path / "scratch" / "run1")
       await pilot.press("enter")

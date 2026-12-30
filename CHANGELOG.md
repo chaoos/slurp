@@ -6,6 +6,291 @@ version may need the helper of the same version).
 
 ## Unreleased
 
+**Before you update, quit slurp** (`q`), and start it again afterwards. One that runs on takes what it has not opened
+yet, a dialog for example, from the new files, and ended with an error at a click, with its shells, links and drives. The
+window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update changes nothing in the running slurp. See
+[Running and updating](install.md#later-running-and-updating).
+
+- **slurp on your phone.** **Open on a phone…** (☰ menu, in the terminal and in the web UI) shows a QR code: scan it
+  with the phone's camera, type the number the phone shows, and the phone is signed in to this slurp until you
+  **Remove** it there. It goes through Tailscale, at an address that stays, also after slurp was quit and started again;
+  added to the home screen it opens in a window of its own. While a phone is signed in slurp opens its way in by itself
+  when it starts; without one nothing listens, as before. See [slurp on your phone](remote/phone.md).
+- **The web UI on a phone**: every view and every dialog fits its screen. The page was up to 583 pixels wide on a screen
+  of 390, with buttons beyond its edge. See [On a phone](remote/web-ui.md#on-a-phone).
+    - Lists have two lines for each row instead of a row of columns. The buttons of a dialog are always in view. A log or
+      a directory's list fills the screen and is all that scrolls. A finger moves no tab: it swipes their row. A path that
+      is too long shows its end, which says which one it is.
+    - A view or a dialog that is pulled down loads again, as in any app there; its Reload button is not shown.
+    - A terminal has the keys that a phone's keyboard lacks (Esc, Tab, Ctrl, ^C, the arrows), Paste and Copy; a finger
+      scrolls it; while the keyboard is there it has all the room that is left. What is typed with an Android keyboard is
+      there letter by letter (a word came with the space after it, so `q` alone did not leave `less`; in Firefox some
+      keyboards' words of one letter came twice), and a backspace into a word, or a word that the keyboard corrects, is in
+      the terminal what it is on the phone.
+    - Copy works on an iPhone (Safari lets a page write to the clipboard only during the tap), and a Globus folder of a
+      transfer opens there.
+- **The web UI: a page that was away** (a locked phone, a computer that slept, a network that changed) goes on where it was
+  for 5 minutes, with its subtabs, unsaved edits and forms; it was 15 seconds. After that it is loaded anew, but edits of a
+  script that are not saved are shown first, to copy (the browser asked whether to leave the page, again and again, and the
+  page was dimmed for good). It connects at once when it is looked at, and asks the clusters nothing while it is away. On a
+  phone that is signed in it also comes back by itself after slurp was quit and started again. The end of its web link
+  still ends it at once, but such edits are shown to copy then too (they were gone), and in the notice that is over the
+  page after a minute without slurp (its **Reload** lost them). The time a browser's shells are kept (Options: *Browser
+  shells*) counts from the lost connection now, and 0 means 15 seconds. See
+  [A page that was away](remote/web-ui.md#a-page-that-was-away).
+- **The web UI**, for every browser:
+    - A view opens at its top and comes back where it was left (a job was opened where the view before it was scrolled to).
+    - A page that loses its connection while it is still loading says so, with **Reload** (it stayed white).
+    - A script edited over a slow connection stays as you typed it: letters were lost or went to the wrong place while its
+      lines were marked, and **Save** wrote it so. What you type into it, or into a field, as the connection goes is there
+      when it is back (the last seconds were lost). Undo stops at the text of the file (once more, and the editor was empty).
+      On a touch screen a tap into it counts also in the moment its findings are marked (now and then the caret stayed where
+      it was, and what you typed next stood there).
+    - What is selected in a file's text (up to 2000 lines) stays selected while you scroll and while lines come, and is
+      copied whole, with its empty lines (they were missing). A click, and one with `Shift` further on, select all between them.
+    - **Copy the screen** copies what is seen of a shell, also scrolled back (it copied the end of the output), and a line
+      that is wider than the terminal as one line.
+    - The transfer wizard's buttons stay in its window when the browser's is low. Quota's table scrolls in its own frame,
+      not the whole window.
+    - The click after a tab was dragged counts, and the chosen tab stays in view. The connection has one dot, in its
+      colour.
+    - The countdown to the next automatic reload says *off* once it is switched off, and that it waits (it stood at the last
+      time it had counted to). **Reload** of a job whose tab is not connected says so (it did nothing).
+    - A shell no longer stands still after the network changed, and has the size of its terminal then.
+    - A page that is back after its connection went says what is so now (a transfer that was done could go on saying
+      *RUNNING 28 %*).
+    - A tab's login stays in sight while slurp logs in again with the command before the login (now and then it was gone
+      for a second).
+    - No empty strip is left under every view once a transfer's picture was drawn.
+    - A second browser tab that is closed before it has loaded no longer costs the open page its place in slurp.
+    - Nothing typed into a shell while slurp does not answer, and nothing tapped once the page is dimmed for it, is done
+      when it answers again (a **Submit** given up meanwhile was; so was the second of two commands, where the first was
+      lost).
+    - On a tablet the notifications and *slurp not reachable* are over the on-screen keyboard (they were behind it).
+    - A long path in a notification stays in its box (in Chrome, Edge and Safari its end was beyond the window's edge).
+    - A list has all its rows also when they changed while the page was in the background (a locked phone, another tab in
+      front), or came just as the list was opened. Now and then its last rows were missing, or all of them, until a row came
+      or went, or you scrolled; and one that was scrolled went back to its top, its last rows out of reach.
+    - A list fills its window also when that gets much higher (it had an empty part until you scrolled).
+    - A log that is followed stays at its end when there is less room for it (a phone that is turned, its keyboard, a
+      lower window) and after another subtab was shown for a moment. It stood still then, and its button still said
+      **Stop following**. So it did when more than 1 MB was written while the phone was locked or another subtab was
+      shown: its end is there then, with the numbers of its lines.
+    - What you read in a file stays where it is when there is more room for a moment (the keyboard closed and opened again, a
+      phone turned and back). Near the end it went out of sight, and a search then passed over up to four matches.
+    - **Next** and **Previous** in a file bring a match into sight that stands far right in a long line, and it stays there when
+      the phone is turned (on a phone it was out of sight from about column 40 on). They go on also when they are pressed
+      again at once, right after **Top**, **Bottom** or **Go to**, over a slow connection too, or while the text still glides
+      after a swipe (they went on from the place before until the page had said where it is), and look in a file that is not
+      there yet once it is. As you scroll on from such a match, and on a phone wherever you had moved the text to the side,
+      the lines are back where they start once they all end before what is in sight (there was nothing but their numbers).
+    - A line or a word that takes long to find in a huge file no longer takes you away from where you have gone meanwhile
+      (**Top**, **Bottom**). Nor does a part of it that you had scrolled to and that comes only then: you were 1 MB before the
+      end, and a log that is followed was not followed any more. And scrolling reads on also where you came to the end of what
+      is shown during a search that finds nothing (it did nothing there until you had gone up a bit), and up in a log that is
+      written to each second when the way to slurp and back takes longer than that.
+    - A log that is followed goes on while the rest of it is searched (it stood still until the search had ended, up to 10
+      minutes for many GB). **Bottom** or **Top** ends the search, and **Next** or **Previous** pressed again does not begin it
+      anew.
+    - A match in a file, or the line you went to, stays in sight when a phone's keyboard comes (it was below the edge then,
+      and Enter found one of those before it again).
+    - A long line of Chinese, Japanese or Korean in a file can be scrolled to its end (half of it was out of reach). Where emoji
+      stand in a line, what you search for after them is what is marked (it was one letter further left for each of them),
+      and a click on a path after them opens it.
+    - A click on a path in a log opens the file that it names, also while the lines before it are just being read (another
+      one opened then, which another line names).
+    - `End` goes to the end of a log that grows (one time in six it stopped before it, and the log was not followed).
+    - A log with a progress bar of more than 4 MB (an hour of `tqdm`) shows its end, with the error after the bar. It came and
+      went for as long as the log was open, and 1 MB was read each time. The bar is what it was at last (after more than 1 MB
+      several of its states stood in its line, also in slurp's terminal).
+    - Who has read up through more than 3 MB of a log that is followed keeps the place when lines come (it was up to 1 MB
+      further down then).
+    - A big log opens at its end also when another subtab is shown before it is there (it was somewhere in its middle), and a
+      search that goes on in the file meanwhile shows what it found.
+    - An HDF5 file that is opened at an item, by a link in another file, has its tree at that item, also on a phone (behind
+      **Contents**) and where another subtab was shown meanwhile. The tree was at its top.
+    - A guide that is opened at a heading, and the catalogue at a rule, is there also where another subtab was shown for
+      longer before it had loaded (it was at its top).
+    - The catalogue that was opened at a rule stays where you are when the cluster has said what it has (some seconds later
+      it went back to that rule, from where you had scrolled or from another rule you had chosen).
+    - The catalogue is at the rule it was opened at also over a slow connection (the first time it was at its top, or
+      some lines off).
+    - A heading that a guide, a Markdown file or the catalogue was opened at stays in sight when a phone is turned (in the last
+      part of a long text it was gone in Safari, and in every browser if another subtab was shown meanwhile).
+    - A search in the catalogue shows its matches from the first one on (typed further down, or in a catalogue that was opened
+      at a rule, it showed the last ones).
+    - **Reload** of an HDF5 file stays in that file when a link to another one is chosen in it (it opened the other one again).
+    - An item of an HDF5 file that you choose while the file is loaded again is shown (the one before came back).
+- **Web links**:
+    - Two of them at the machine's name in the tailnet (two HTTPS ports, or one over HTTPS and one plain) no longer get in
+      each other's way in one browser.
+    - Two of them at the machine's name in the tailnet that are made at the same moment get a port each (both took 443, and
+      the second did not open as long as the first was there).
+    - Who reaches the port of a link without its token can no longer keep others out: a thousand connections that said
+      nothing did, and filled `holder.log` with 8 MB a second. The web view has 400 at a time (100 on a Mac), and a silent
+      stranger's goes first. Strangers leave nothing in the log any more, and it has an end: at 5 MB it becomes
+      `holder.log.1`, in place of the one before. Nor can they fill the memory (80 connections with large requests took
+      1.5 GB in 3 seconds).
+    - On a Mac the `tailscale serve` of a link by the machine's name ends with slurp also when slurp was killed; it went
+      on, to a port of the Mac that another program could take.
+    - Where Tailscale's service does not run, slurp says how to start it (`sudo systemctl start tailscaled`); it said
+      `sudo tailscale up`, which does not start it.
+- In the terminal the `?` key opens the help of a dialog too, as its **?** does (it did nothing there; in a text field
+  it is typed, as before), and that of **Old files in scratch** also from its field for the days. A click on the **?**
+  leaves the keyboard to the field one types in.
+- A backspace over é, ü or 한 takes the whole letter also where a program leaves the line to the terminal (`read`, `cat`,
+  a passphrase), on the cluster too: in the shells and logins of slurp's terminal and of the web UI, in a shared shell, and
+  in the editor of **Edit outside**. It took a part of the letter, and what was typed came out broken. (In a shell on a
+  job's node it still does: Slurm makes that terminal.)
+- In slurp's own terminal a wide letter (한, 漢, 😀) goes from the screen with the backspace that takes it; it stayed
+  there, and **Copy the screen** could end slurp then. One for which a single column is left at the end of a line stands
+  on the next line; it was not shown at all.
+- In slurp's own terminal a line goes on behind ⚠️ or ❤️, behind a vowel sign in Thai or Hindi, and in Korean names of files
+  from a Mac: the rest of it was missing.
+- In slurp's own terminal a shell keeps its lines when the window gets lower: those that no longer fit are in the
+  history, come back when it gets higher, and the prompt is in sight. They were gone, also with room below them, and
+  what was typed was not shown before Enter. In a narrower window they keep their ends, which are there again when it is
+  wider. Columns made with tabs stay in line in a window that got wider, the bar of `apt` stays at the bottom, so does
+  what a script draws again and again in one place (`tput sc`, then `tput rc`), and what was there before a full-screen
+  program is back also where one before it had never ended (a connection that broke while `less` ran). GNU `screen` and
+  `tput init` no longer clear the lines that were there, and `tmux` no longer has `6c` typed at its prompt as it starts.
+- In slurp's own terminal `tmux`, `nano` and `htop` show the right lines: where several moved at once the old ones
+  stayed (a script pasted into `nano` was shown with other lines than those it saved, `clear` in `tmux` cleared
+  nothing). In a shell that is not set to UTF-8 `watch` shows whole numbers (20000000 was 20), and a box has lines (they
+  were the letters `l`, `q` and `x`).
+- In slurp's own terminal two quick clicks on tabs, another one and back while slurp is busy, no longer end slurp and
+  all its shells, nor does **New password** in the window of a link, nor a search for a word like `[/scratch/run1]` that
+  the file does not have. A word in brackets (`[error]`, `[100%]`) is no longer missing in what slurp says. The window of a
+  link scrolls to all of its commands: in a terminal of 40 lines the address to open, or the `ssh` command, was cut off
+  below its edge. **Options** shows the **Forget** of what slurp remembers: it lay beyond the window's right edge. And after
+  a start the buttons of the kept subtabs stand in their order (with several files they often stood in another one, such as
+  1 3 5 2 4 6).
+- **Several clusters** in slurp's terminal: what a view does goes to its own cluster, also once another tab is shown.
+  **Save** in a script, and a click on another cluster's tab before it was written: the text went into the file of the
+  same path on that cluster, without a question; so it could when the subtab was closed in the middle of a Save. The reason
+  that one gives for a cancel was kept with the job of that number there. And while a tab with a script or a followed file
+  open waits for its login, the other tabs go on (after a minute or two nothing loaded in any of them).
+- **Categories**: a change of them (a new one, a job put into one, notes, the reason of a cancel, what a rule does as the
+  job list loads) at a moment when the cluster gives no answer, or its home is on a disk that is down, says so and is not
+  made. It could put a file with nothing but this change, or nothing at all, in the place of all categories, also of those
+  of other clusters with the same home (in all versions before). A job list that is loaded in such a moment keeps the
+  categories it had, and slurp says why (it had none then, and what one wrote as the notes of a job took the place of
+  those it had). What was changed while the cluster could not be reached is written before a newer change (the next load
+  wrote it over that). Two tabs whose clusters have one home keep both of two changes made at the same moment (one was
+  lost). A category is not moved to where those in it would be more than 8 levels deep (they were gone with the next
+  change, with their jobs and notes). And a cluster whose Slurm does not answer when a new tab asks for its name is asked
+  again; it was taken for one named "default" from then on, without the categories it had.
+- **Settings**: a `config.json` that cannot be read, as after a comma too many typed by hand, is kept beside the new one
+  as `config.json.unreadable`, and slurp says so. The new one took its place as slurp started, so the tabs and all
+  settings were gone (in 0.9.0 and 0.10.0; in 0.8.1 with the first change). While the disk of the home gives no answer
+  no settings are written; they could take the place of the others. And a slurp that started without the tabs of the file,
+  as it could not be read just then, leaves them in it once it can (it wrote its own over them).
+- **Script view**: a script longer than 1 MB is no longer cut. Only its beginning is read, and **Save** and *Mute … in
+  this script* wrote just that into the file (in the tab **Local**; over SSH they failed). It says now that it shows
+  only the beginning, and **Edit** and **Fixed copy…** refuse; so for a script that is not all UTF-8 (Save wrote � for
+  the rest) and one that could not be read (an empty editor). *Mute … in this script* works for the first two, writes a
+  rule once, and where slurp reads it, also in a comment with words after its rules. Over SSH a text of any length is
+  saved (from about 96 KB on it was "Argument list too long"), and so is the script of a job that is started again with
+  the one Slurm kept, byte by byte (what is not UTF-8 in it became �, a form feed a line break).
+- **Script view**: **Save** writes all of the text or, where the disk is full, a quota is reached or the connection
+  ends, leaves the file as it was (it was empty then, or had the beginning), or says that it could not. It asks before
+  it writes over a change of the file that slurp was just reading when **Edit** was pressed. In slurp's terminal
+  **Edit** refuses a script with a form feed or another character of which its editor makes a line break: Save wrote it
+  so, and the rest of a comment was a command. The check P08 (*the script file was changed after submission*) no longer
+  says that of every script longer than 1 MB.
+- **Script view** on a slow cluster: **Explain** before the checks are done leaves the text as it is in the file (it
+  went back to the one before, and **Save** wrote that). **Save** pressed twice is not held for a change by something
+  else, and it writes nothing while the cluster does not say whether something else has changed the file. What you type
+  while **Reload** reads the file stays (it was gone). What you typed and took back does not come back: when a check of
+  it ended after **Done**, it was shown as the file's text, and the next **Edit** and **Save** wrote it. **Done** asks
+  also when all of the text was deleted (it showed an empty script), and not about what **Save** is just writing, nor
+  does the ✕ of the subtab. What is asked once another tab is shown says of which tab the script is. **Submit** says when
+  the checks are not done yet, also when you typed while they ran, or what they found so far (it said that they found
+  nothing). In slurp's terminal a subtab that is closed while its script is checked no longer shows an error (*No nodes
+  match …*).
+- A file that is followed shows its end when it is loaded again, also one that was opened at its beginning (it went back
+  there, and what was written then was not seen), and goes on by itself after it could not be read for a while, also when
+  the connection went just as it was read, or the file was emptied just then (a job that starts again), or its size was
+  ahead of what could be read (a network disk): it stood still then. A progress bar in it is one line: each second what
+  was new of it was put after what was there, on one line that got longer and longer (and could not be scrolled to its end
+  in the web UI). The code of a colour that a program writes in two parts is not left in it (`INFO[0m`). A line of it is no
+  longer missing, and all lines after it numbered one too low, once you have gone up and down again after more than 1 MB came
+  at once. One that is followed for hours is shown 4 MB at a time too when its program writes in blocks (what was shown grew
+  without end, in the memory of slurp and of the browser). Who reads near its beginning in slurp's terminal stays there then
+  (lines from far below stood there, without a key pressed). **Follow** goes to its end also when more than 1 MB was written
+  since it was opened (in the web UI it stood still where the first MB of that ended, in slurp's terminal some way before the
+  end until the next line came).
+- **The file window in slurp's own terminal** goes where you lead it. `g`, `PageUp` or the wheel right after `G`, or
+  right after a file was opened at its end, counts (the end was there again a moment later). With the wheel and the
+  scroll bar you get away from the end of a log that is followed (the next line took you back), and through a file of
+  more than 4 MB (the fourth megabyte was the last one). One `PageDown` at the end of what is shown brings the next page
+  (it ran on to the end of the file). A log that is followed goes on while the rest of it is searched (it stood still
+  until the search had ended), and `g`, `G` or a line you go to ends the search, or a *Go to* that is still being read
+  (that took you away again once it was done). `f`, `G` and `g` count also while a big file is still opening (they were
+  lost).
+- A file that could not be read, as the cluster did not answer, is read again by **Top** and **Bottom** too (`g` and `G`
+  in slurp's terminal; they did nothing, only **Reload** did). One that is opened just then, or a directory, is said to
+  have no answer, and one in a folder that you may not enter, or on a disk that is down, why it cannot be looked at (all
+  of these were said not to exist). A search in the rest of a big file that gets no answer, or whose file is gone, says
+  that it failed (it said that the word was not found). And it finds a word also in a line with a character that is not
+  UTF-8 (a ° that an older program writes), in a file with zero bytes before it, and where a colour begins or ends
+  within it (a compiler's `error: …`): *not found* it said of these too.
+- A file whose lines are 100 kB and longer (a matrix, JSON lines) stands still once more than 4 MB of it were shown: its parts
+  were read again and again, about a megabyte each time, for as long as it was open, and the lines in sight changed by
+  themselves.
+- A form feed in a file (`^L`, with which a Fortran program begins a page) ends no line in slurp's terminal: the lines after
+  it have their right numbers (one too high for each of them), and none is there twice, or missing, once you have gone down
+  and up again in a big file.
+- Diagnostics that fail say *not measured*, or keep what was measured before. Why Slurm gave none took its place, under
+  *measured at …*, and where slurp itself failed they said *measuring …* for good. So did a Markdown file in the web UI
+  that could be read but not drawn (*reading …*); it says now that it was not read, or keeps what it showed.
+- **Transfers** that run on a cluster: a run of thousands of files starts (its list of files was too long for one
+  command, "Argument list too long"), and what `rclone` logs in with (the keys of an S3 endpoint, the password of an SMB
+  one, the password or token of a WebDAV one) is no longer in the login node's list of processes. It was there for a
+  moment (in 0.9.0 and 0.10.0), in a form that anybody can turn back, in the command that wrote it into the run's
+  folder: other users of that node could have read it, unless the cluster hides the processes of others. Whoever ran
+  such a transfer on a cluster with other users should take new keys, or a new password. The file that it was written
+  into is removed from that folder in any case now, once the cluster's tab is connected again (it stayed when a run could
+  not be started or its connection was lost, also after **Delete**). slurp does not know of one that 0.9.0 or 0.10.0
+  left: look on the login node for `~/.cache/slurp/transfers/*/keys` (below `$XDG_CACHE_HOME` if that is set there), and
+  delete it once no job of that transfer waits any more. `rsync` begins at once also with 10,000 files, named or the
+  matches of a pattern (after half a minute or more).
+- **Over a slow connection** a long answer (a file that the web UI downloads, a very long job list) is waited for as
+  long as it comes. After a minute slurp took the connection for dead, in the middle of it and each time again, and
+  every shell of that cluster ended with it. What a command has printed that was stopped at its time limit is not sent
+  (the whole tab waited for it).
+- **Where the login node's `/tmp` is almost full** (or `$TMPDIR`, or a quota there), a file that is shown or downloaded
+  is the one on the cluster, or slurp says *no room left*. An answer for which there was no room twice was cut short,
+  and what other commands printed came in the place of its end, without a word; once the disk was full there was no
+  answer at all.
+- **A search in the subdirectories** of a directory on a cluster no longer ends the connection when it is stopped (with
+  Esc, or by the next search as one types on): half of the time it did, and every shell of that cluster ended with it.
+- **A connection that ends** while slurp has a command run on the login node leaves nothing there once that command has
+  ended. A shell of slurp's went on for good then, looking 100 times a second for a folder that was gone (in all
+  versions before). On the login node `ps -u $USER -o pid,ppid,etime,args | grep '/bin/sh$'` shows those that are left:
+  the ones with the parent 1 (the second number) and nothing but `/bin/sh` at the end; `kill` with the first number ends
+  them. While a connection lasts, a command that has ended is gone also where the login node's `sh` is dash (Debian,
+  Ubuntu): each stayed there as a process, some 5,500 a day in a tab that does nothing, and once they were as many as a
+  user may have the connection ended.
+- The tab **Local** has its job list also when a job runs in a folder whose name is not UTF-8: one such job, and nothing
+  was loaded (over SSH it was).
+- **Edit outside** with vim 9.1 shows all of vim's first screen; the end of it was missing (the lines after the text, the
+  line at the bottom, the cursor's place). slurp opened again while vim runs shows the first line of the text, not what vim
+  asks the terminal (`+q436f+q6b75…`).
+- **Long job lists** (thousands of jobs, big arrays) load much faster and ask far less of Slurm:
+    - The batch scripts are no longer loaded with the list (one `scontrol` for each queued job). Those of your own jobs
+      are fetched when their row is in sight, once per array, and kept. Until then a queued job shows its `sbatch` line
+      and has no findings about its script; other users' jobs stay like that. See
+      [The job list](guide/job-list.md).
+    - The pending tasks of an array come from `squeue` in one line, and `sacct` is asked again only for the jobs its first
+      answer leaves out. Pending tasks now have their accounting too (their `sbatch` line, their log's path).
+    - The checks of the list take seconds instead of hours for very long lists, and a new load stops those of the load
+      before. The pending tasks of an array that differ only in their id are checked once: a path with the task's id in
+      it is looked up, and what is found there said, for the first of them only (the job window checks its own task).
+    - Over SSH, big answers are read much faster, at most 20 commands of one request run at a time, and one that does not
+      answer in time no longer costs the others their results (error files were shown as missing, progress was gone).
+- The check G05 (each run in its own directory) no longer takes `> out_$SLURM_ARRAY_TASK_ID.txt` for a fixed file name.
+
 ## 0.10.0 (beta), 2026-12-18
 
 - **The web UI**: This slurp in your browser (`W`) and its web links open slurp as a web page, beside the terminal:

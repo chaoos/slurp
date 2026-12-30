@@ -7,10 +7,17 @@ runs Textual (with eager tasks, which aiohttp does not take).
 - BrowserThread: Chromium, Firefox or WebKit through Playwright (headless; --headed with SLURP_HEADED=1). Its steps are
   coroutines run on its loop and awaited from the app's: run(lambda: page.goto(url)); its events too: on(page, ...).
 - tunnel(): the user's ssh -L of a web link through the lab's relay, with the link's password (as the link window
-  shows it)."""
+  shows it).
+
+SLURP_PHONE=1: every browser is a phone's (its size, its touch screen, its user agent) and every click is a tap in the
+middle of the element, as a finger does it. context(phone=True): one such browser in an ordinary run (its clicks are the
+mouse's: tap() there)."""
 import asyncio
+import atexit
 import os
+import re
 import shlex
+import shutil
 import tempfile
 import threading
 
@@ -21,10 +28,120 @@ from slurp.links import holder as holder_module
 os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "ms-playwright"))
 
 
+PHONE = os.environ.get("SLURP_PHONE") == "1"
+
+# a phone's keyboard, which no browser of a test has: a page's script that says of the page what the browser says when one
+# comes (it is seen less of it: the visual viewport). keyboard(px): one that high; 0: it goes
+KEYBOARD = """(() => {
+  const view = window.visualViewport, height = Object.getOwnPropertyDescriptor(VisualViewport.prototype, "height").get;
+  let up = 0;
+  window.keyboard = (px) => { up = px; view.dispatchEvent(new Event("resize")); };
+  Object.defineProperty(view, "height", {get: () => height.call(view) - up, configurable: true});
+})()"""
+
+
+FLOW = re.compile("^flow(-narrow)?$") # (the test id of a transfer's picture: a wide page's, a phone's)
+
+def phone_options(pw, name):
+  """What a context of a phone gets: Playwright's own descriptions (their user agents follow its browsers' versions:
+  Quasar looks at them), at two pixels per px (three make the traces' pictures large)"""
+  if name == "firefox": # (it knows no is_mobile)
+    return {"viewport": {"width": 390, "height": 844}, "has_touch": True}
+  options = dict(pw.devices["iPhone 15" if name == "webkit" else "Pixel 7"])
+  options.pop("default_browser_type", None)
+  if name == "chromium":
+    options["viewport"] = {"width": 390, "height": 844}
+  return options | {"device_scale_factor": 2}
+
+def low_screen(name):
+  """A phone held sideways, for a test that pushes something (push()) -> (whether as a phone, its page's size). Only Chromium takes a finger's
+  moves; the others get a desktop's low window, which is laid out as a phone too: WebKit has no wheel as a phone"""
+  phone = name == "chromium"
+  return phone, {"width": 844, "height": 390} if phone else {"width": 667, "height": 375}
+
+def push(page, name, e, up):
+  """A finger on e (its part in sight) moves up by so many px, down if below 0: e scrolls, or what is around it if e is at its end and lets it
+  (overscroll-behavior). In WebKit the mouse's wheel does the same; Firefox's, in a test, goes on whatever e says"""
+  box, height = e.bounding_box(), page.viewport_size["height"]
+  x, y = box["x"] + box["width"] / 2, (max(box["y"], 0) + min(box["y"] + box["height"], height)) / 2
+  if name == "chromium":
+    cdp = page.context.new_cdp_session(page)
+    touch = lambda kind, *at: cdp.send("Input.dispatchTouchEvent", {"type": f"touch{kind}", "touchPoints": [{"x": x, "y": to} for to in at]})
+    touch("Start", y)
+    for k in range(1, 11):
+      touch("Move", y - up * k / 10)
+    touch("End")
+    cdp.detach()
+  else:
+    page.mouse.move(x, y)
+    page.mouse.wheel(0, up)
+  page.wait_for_timeout(500) # (it glides)
+
+# a finger from the middle of the screen, or (x, y), that rests there for so many ms, none, goes by so many px, 200 down, and is lifted, or ends as said
+# (anew: what is under it is drawn anew meanwhile): a view that is pulled down loads again (slurp/web/pull.py). page.evaluate(PULL, {…}) of either API, in
+# every browser: its events are the page's own making
+PULL = """async (how) => {
+  const {x, y, by, ends, fingers, rest, anew} = {x: innerWidth / 2, y: innerHeight / 2, by: [0, 200], ends: "touchend", fingers: 1, rest: 0, ...how};
+  const on = document.elementFromPoint(x, y);
+  const say = (type, part) => {
+    const at = [...Array(fingers).keys()].map((n) => ({identifier: n, target: on, clientX: x + 40 * n + by[0] * part, clientY: y + by[1] * part}));
+    on.dispatchEvent(Object.assign(new Event(type, {bubbles: true, cancelable: true}), {touches: type === ends ? [] : at, targetTouches: type === ends ? [] : at, changedTouches: at}));
+  };
+  say("touchstart", 0);
+  if (rest) await new Promise((done) => setTimeout(done, rest));
+  for (let k = 1; k <= 10; k++) {
+    say("touchmove", k / 10);
+    await new Promise((done) => setTimeout(done, 10));
+    if (anew && k === 3) on.replaceWith(on.cloneNode(true)); // (its events go on, but no longer to the page)
+  }
+  say(ends, 1);
+}"""
+
+def finger(page, name, x, y, by=(0, 200), ends="touchend"):
+  """The same with Chromium's own touches, which also scroll what lets them (sync API); in the other browsers PULL"""
+  if name != "chromium":
+    page.evaluate(PULL, {"x": x, "y": y, "by": by, "ends": ends})
+    return
+  cdp = page.context.new_cdp_session(page)
+  touch = lambda kind, *at: cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": x + by[0] * part, "y": y + by[1] * part} for part in at]})
+  touch("touchStart", 0)
+  for k in range(1, 11):
+    touch("touchMove", k / 10)
+    page.wait_for_timeout(10)
+  touch("touchEnd" if ends == "touchend" else "touchCancel")
+  cdp.detach()
+
+# a tap that opens a tooltip empties the selection (Quasar), and a browser that is driven is given the focus again with each
+# touch: it then shows the caret of the field in focus, i.e. scrolls to it. If that one is out of sight, the page moved between
+# the finger's down and up, and the tap was of nothing (no phone does that): the caret of a field in focus stays
+KEEP_CARET = """(() => {
+  const empty = Selection.prototype.empty;
+  Selection.prototype.empty = function() { if (!document.activeElement?.matches("input, textarea")) empty.call(this); };
+})()"""
+
+# what slurp says lets a tap through for its first half second (slurp/web/narrow.py): a tap at its end would go to the notice, no longer to what it was for
+SAID = "() => !document.getAnimations().some((a) => a.animationName === 'slurp-said')"
+
+def clicks_are_taps():
+  """Locator.click of the async API taps (once per process), but a right or a double click"""
+  from playwright.async_api import Locator
+  if getattr(Locator, "slurp_click", None) is not None:
+    return
+  Locator.slurp_click = click = Locator.click
+  async def tapped(self, **options):
+    if options.get("button", "left") != "left" or options.get("click_count", 1) != 1:
+      return await click(self, **options)
+    known = ("force", "modifiers", "no_wait_after", "position", "timeout", "trial")
+    await self.page.wait_for_function(SAID)
+    await self.tap(**{name: value for name, value in options.items() if name in known})
+  Locator.click = tapped
+
+
 class HolderThread:
   """A session holder on a thread of its own, its socket in a short directory of its own"""
   def __init__(self):
     self.folder = tempfile.mkdtemp(prefix="slurp-h-")
+    atexit.register(shutil.rmtree, self.folder, ignore_errors=True)
     self.path = os.path.join(self.folder, "h.sock")
     self.loop = self.holder = self.server = None
 
@@ -75,11 +192,12 @@ class HolderThread:
 
 class BrowserThread:
   """A browser through Playwright on a thread of its own. Every context records a trace; finish() keeps them when a
-  check failed (playwright show-trace), next to the session's screenshots. resolve: host names this browser finds at
-  127.0.0.1 (a Cloudflare address in the lab; not in WebKit)."""
+  check failed (playwright show-trace), next to the session's screenshots, and checks that no script of a page failed.
+  resolve: host names this browser finds at 127.0.0.1 (a Cloudflare address in the lab; not in WebKit)."""
   def __init__(self, name, out, resolve=()):
     self.name, self.out = name, out
     self.contexts = []
+    self.errors = [] # what the scripts of its pages threw
     self.options = {}
     if resolve and name == "chromium":
       self.options["args"] = ["--host-resolver-rules=" + ",".join(f"MAP {h} 127.0.0.1" for h in resolve)]
@@ -89,6 +207,8 @@ class BrowserThread:
       raise ValueError(f"{name} cannot map a host name to this machine")
 
   def start(self):
+    if PHONE:
+      clicks_are_taps()
     ready = threading.Event()
     failed = []
     def run():
@@ -133,25 +253,41 @@ class BrowserThread:
       target.on(event, handler)
     await self.run(subscribe)
 
-  async def collect_errors(self, page, errors):
-    """The page's errors into errors, but the browser's notice that a ResizeObserver's notifications waited for the next
-    frame ('ResizeObserver loop completed with undelivered notifications'): the spec's, not an error of the page (WebKit
-    reports it as one)"""
-    await self.on(page, "pageerror", lambda e: None if str(e).startswith("ResizeObserver loop") else errors.append(str(e)))
+  @staticmethod
+  def failed_script(error, errors):
+    """What a page's script threw into errors, but the browser's notice that a ResizeObserver's notifications waited for
+    the next frame ('ResizeObserver loop completed with undelivered notifications'): the spec's, not an error of the page
+    (WebKit reports it as one)"""
+    if not error.startswith("ResizeObserver loop"):
+      errors.append(error)
 
-  async def context(self, **options):
-    """A new browser (its own cookies): a context of this browser, its trace recorded"""
+  async def collect_errors(self, page, errors):
+    """The page's errors into errors (all pages' are in self.errors)"""
+    await self.on(page, "pageerror", lambda e: self.failed_script(str(e), errors))
+
+  async def context(self, phone=False, **options):
+    """A new browser (its own cookies): a context of this browser, its trace recorded; phone: a phone's (as each with
+    SLURP_PHONE=1)"""
+    if PHONE or phone:
+      options = phone_options(self.pw, self.name) | options
     async def make():
       ctx = await self.browser.new_context(**options)
       ctx.set_default_timeout(20000)
+      ctx.on("weberror", lambda e: self.failed_script(e.error.stack or str(e.error), self.errors))
+      if PHONE or phone:
+        await ctx.add_init_script(KEEP_CARET)
       await ctx.tracing.start(screenshots=True, snapshots=True, sources=False)
       return ctx
     ctx = await self.run(make)
     self.contexts.append(ctx)
     return ctx
 
-  async def finish(self, keep, label):
-    """Close the contexts, keeping their traces (keep: a check failed) as <out>/<label>-<n>.zip"""
+  async def finish(self, keep, label, check=None):
+    """No script of its pages failed (check: the test's, else the UI session's). The contexts closed, their traces kept
+    (keep: a check failed) as <out>/<label>-<n>.zip"""
+    if check is None:
+      from ui_scenarios import check
+    keep = not check("no script of the page failed", not self.errors, self.errors) or keep
     for i, ctx in enumerate(self.contexts):
       path = os.path.join(self.out, f"{label}-{self.name}-{i}.zip") if keep else None
       async def end(ctx=ctx, path=path):
@@ -219,26 +355,33 @@ class TlsEdge:
   async def start(self):
     import ssl
     context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
-    context.load_cert_chain(*self.certificate())
-    async def relay(reader, writer):
-      try:
-        up_reader, up_writer = await asyncio.open_connection("127.0.0.1", self.target)
-      except OSError:
-        writer.close()
-        return
-      async def pipe(a, b):
-        try:
-          while data := await a.read(65536):
-            b.write(data)
-            await b.drain()
-        except Exception:
-          pass
-        finally:
-          b.close()
-      await asyncio.gather(pipe(reader, up_writer), pipe(up_reader, writer))
-    self.server = await asyncio.start_server(relay, "127.0.0.1", 0, ssl=context)
+    files = self.certificate()
+    context.load_cert_chain(*files)
+    shutil.rmtree(os.path.dirname(files[0]))
+    self.server = await asyncio.start_server(self.relay, "127.0.0.1", 0, ssl=context)
     self.port = self.server.sockets[0].getsockname()[1]
     return self.port
+
+  async def relay(self, reader, writer):
+    try:
+      up_reader, up_writer = await asyncio.open_connection("127.0.0.1", self.target)
+    except OSError:
+      writer.close()
+      return
+    await self.pipes(reader, writer, up_reader, up_writer)
+
+  @staticmethod
+  async def pipes(reader, writer, up_reader, up_writer):
+    async def pipe(a, b):
+      try:
+        while data := await a.read(65536):
+          b.write(data)
+          await b.drain()
+      except Exception:
+        pass
+      finally:
+        b.close()
+    await asyncio.gather(pipe(reader, up_writer), pipe(up_reader, writer))
 
   async def stop(self):
     if self.server is not None:

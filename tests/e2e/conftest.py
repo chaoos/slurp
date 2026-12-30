@@ -3,7 +3,9 @@ once per session in pytest's temporary directory), with real ssh, sshfs and pseu
 
 Every test here is marked ``lab``. On Python before 3.12, or without sshd/ssh/ssh-keygen, they are skipped, unless SLURP_REQUIRE_LAB=1 (as in the
 CI), where that is an error. Their logs, screenshots and the like go to <basetemp>/lab0/out/ (pytest --basetemp=DIR
-keeps them where you want)."""
+keeps them where you want).
+
+SLURP_PHONE=1: the web UI's scenarios at a phone's size, each click a tap (browserkit.py); the others are skipped."""
 
 import os
 import sys
@@ -13,6 +15,10 @@ import pytest
 from lab import Lab, missing_tools
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# (not at a phone's size: what only a mouse does, pages of their own, a real cluster's; and those that make their own
+# phones)
+NOT_ON_A_PHONE = ("test_web_tabmove", "test_web_shell_background", "test_web_real", "test_web_smoke",
+                  "test_web_phones", "test_web_dialogs", "test_web_tables", "test_web_views", "test_web_termkeys", "test_web_pull")
 
 
 def pytest_collection_modifyitems(config, items):
@@ -23,8 +29,22 @@ def pytest_collection_modifyitems(config, items):
   for item in items:
     if str(item.path).startswith(HERE + os.sep):
       item.add_marker(pytest.mark.lab)
+      if os.environ.get("SLURP_PHONE") == "1" and (not item.path.stem.startswith("test_web_") or item.path.stem in NOT_ON_A_PHONE):
+        item.add_marker(pytest.mark.skip(reason="not at a phone's size (SLURP_PHONE=1)"))
       if skip:
         item.add_marker(skip)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def own_folders(tmp_path_factory):
+  """No test here reads or writes the settings and the state of the user's own slurp, also one that runs a part of slurp in
+  its own process and says nothing of folders (a session holder keeps the phones it lets in); most set theirs over these"""
+  import browserkit  # noqa: F401 (it looks where Playwright's browsers are: under $XDG_CACHE_HOME too)
+  base = tmp_path_factory.mktemp("xdg")
+  with pytest.MonkeyPatch.context() as mp:
+    for name in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME"):
+      mp.setenv(name, str(base / name.lower()))
+    yield
 
 
 @pytest.fixture(scope="session")
@@ -109,3 +129,15 @@ def page(browser_name):
       yield browser.new_page()
     finally:
       browser.close()
+
+
+@pytest.fixture
+def way(browser_name, out_dir, tmp_path, monkeypatch, check):
+  """run(scenario, times={…}): scenario(way), a browser with slurp's web UI over a way that can be cut (roadkit.Way);
+  times: what the page's script waits for, in place of its own (ms)"""
+  from roadkit import run_way
+  for name in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME"):
+    monkeypatch.setenv(name, str(tmp_path / name.lower()))
+  out = os.path.join(out_dir, "web_away")
+  os.makedirs(out, exist_ok=True)
+  return lambda scenario, times=None: run_way(browser_name, out, monkeypatch, check, scenario, times)

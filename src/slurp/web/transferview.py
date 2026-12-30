@@ -12,10 +12,12 @@ move); what acts on the transfer is the app's command, with its id, and what tha
 import asyncio
 import time
 
-from . import theme
+from . import pull, theme
 from .. import joblist, transferlist as TL, transferview as TV
 from ..diagnostics import plot_note
+from .away import away
 from .transfers import subtab_of
+from .clipboard import on_copy
 from .help import help_button
 from .busy import busy_click
 
@@ -28,8 +30,6 @@ BORDER = {"green": "var(--s-ok)", "cyan": "var(--s-cyan)", "yellow": "var(--s-wa
 BOX = "border: 1px solid var(--s-line); border-radius: 6px; padding: 2px 10px" # (the terminal's round border)
 LINK = "text-primary cursor-pointer"
 RATE_COLOR = "#2e7d32" # (the terminal's plot: green)
-# (a page of another site, in a new tab of this browser: it does not get at this page (window.opener), nor its address)
-OPEN_ELSEWHERE = 'window.open(%s, "_blank", "noopener,noreferrer");'
 TEXT = "white-space: pre-wrap; font-family: monospace; margin: 0" # (lines as they came: errors, the check's columns, the log)
 
 
@@ -42,7 +42,7 @@ def rate_options(points):
   from .job_diagnostics import unit_of
   scale, unit = unit_of(max((v for _, v in points), default=0))
   return {"animation": False, "grid": {"left": 64, "right": 16, "top": 28, "bottom": 24}, "tooltip": {"trigger": "axis"},
-          "xAxis": {"type": "time"}, "yAxis": {"type": "value", "min": 0, "name": f"{unit}/s"},
+          "xAxis": {"type": "time", "axisLabel": {"hideOverlap": True}}, "yAxis": {"type": "value", "min": 0, "name": f"{unit}/s"},
           "series": [{"type": "line", "step": "end", "showSymbol": False, "color": RATE_COLOR, "areaStyle": {"opacity": 0.15},
                       "data": [[t * 1000, round(v / scale, 2)] for t, v in points]}]}
 
@@ -67,22 +67,30 @@ class TransferView:
     self.reloading = False
     self.buttons, self.cards = {}, {}
     def button(name, label, icon, on_click, color=None, tip=None):
-      b = ui.button(label, icon=theme.icon(icon), on_click=busy_click(on_click), color=color).props("no-caps dense" + (" outline" if color is None else "")).classes("q-px-sm")
+      b = ui.button(label, icon=theme.icon(icon), color=color).props("no-caps dense" + (" outline" if color is None else "")).classes("q-px-sm")
+      if name == "copy":
+        on_copy(b, on_click)
+      else:
+        b.on_click(busy_click(on_click))
       with b:
         b.tip = ui.tooltip(tip or TV.tip(name))
       self.buttons[name] = b
       return b
+    def why(testid): # (a phone: why a button is off, which its tooltip says: a finger sees that only while it is held there)
+      label = ui.label("").classes("w-full text-grey-7 slurp-narrow slurp-late").style("white-space: pre-line").props(f'data-testid="transfer-{testid}"')
+      label.visible = False
+      return label
     with box:
       self.box = ui.column().classes("w-full gap-2")
       runs_box = ui.column().classes("w-full gap-2")
-    with self.box: # (the terminal's transfer window, in its order)
-      with ui.row().classes("items-center gap-2 no-wrap"):
+    with self.box.classes("slurp-transfer"): # (the terminal's transfer window, in its order; a phone: its buttons right under its name)
+      with ui.row().classes("items-center gap-2 no-wrap slurp-transfer-head"):
         self.status_spin = ui.spinner(size="1.2em").props('data-testid="transfer-status-spin"') # (what goes on: turning, not a frame a second)
         self.status = ui.element("div").classes("text-subtitle1 text-weight-bold").props('data-testid="transfer-status"')
-      self.head = ui.element("div").props('data-testid="transfer-head"')
+      self.head = ui.element("div").classes("slurp-transfer-head").props('data-testid="transfer-head"')
       with ui.row().classes("w-full gap-2 items-stretch"):
         for side in ("src", "dst"):
-          with ui.card().props("flat bordered").classes("col q-pa-sm gap-1").style("min-width: 18rem"):
+          with ui.card().props("flat bordered").classes("col q-pa-sm gap-1").style("min-width: min(18rem, 100%)"):
             text = ui.element("div")
             paths = ui.column().classes("gap-0")
             connect = ui.button("Connect", icon=theme.icon("connect"), on_click=lambda side=side: self.connect_end(side)).props("no-caps dense outline") \
@@ -93,7 +101,7 @@ class TransferView:
       with ui.row().classes("items-center gap-2 no-wrap").style(BOX):
         self.sync_spin = ui.spinner(size="1em").props('data-testid="transfer-sync-spin"')
         self.sync = ui.element("div").props('data-testid="transfer-sync"')
-      with ui.row().classes("items-center gap-2 w-full") as self.actions:
+      with ui.row().classes("items-center gap-2 w-full slurp-transfer-bar") as self.actions:
         button("pause", "Pause", "suspended", self.pause, "warning")
         button("resume", "Continue", "running", self.resume, "primary")
         button("run", "Run now", "reload", self.run_now)
@@ -101,14 +109,15 @@ class TransferView:
         button("logout", "Disconnect", "disconnect", self.log_out)
         button("edit", "Edit…", "edit", self.edit)
         button("job", "Its job", "jobs", self.open_job)
-        button("reload", "Reload", "reload", self.reload)
+        pull.reloads(button("reload", "Reload", "reload", self.reload), self.reload)
         button("verify", "Verify", "check", self.verify)
-        button("copy", "Copy as a command", "copy", self.copy_command)
-        button("delete", "Delete", "cancel_job", self.delete, "negative")
+        button("copy", "Copy as a command", "copy", self.copy_command).classes("slurp-late")
+        button("delete", "Delete", "cancel_job", self.delete, "negative").classes("slurp-late")
         ui.space()
-        self.countdown = ui.button("", icon=theme.icon("reload"), on_click=panel.list.toggle_auto_refresh).props("flat dense no-caps").classes("slurp-countdown") \
+        self.countdown = ui.button("", icon=theme.icon("reload"), on_click=panel.list.toggle_auto_refresh).props("flat dense no-caps").classes("slurp-countdown slurp-late") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
         help_button("TransferScreen")
+        self.why = why("why")
       with ui.row().classes("items-center gap-3 w-full"):
         self.bar = ui.linear_progress(value=0, show_value=False, size="10px").style("width: 20rem")
         self.progress = ui.element("div").props('data-testid="transfer-progress"')
@@ -128,6 +137,7 @@ class TransferView:
       ui.label("The check").classes(SECTION)
       with ui.row():
         button("recheck", "Check again", "reload", self.recheck)
+        self.why_check = why("why-check")
       with ui.row().classes("items-start gap-2 no-wrap"):
         self.check_spin = ui.spinner(size="1em").classes("q-mt-xs")
         self.check = ui.element("div").style(TEXT).props('data-testid="transfer-check"')
@@ -219,6 +229,10 @@ class TransferView:
       if b.enabled != enabled:
         b.set_enabled(enabled)
       self.say(b.tip, rule["tip"])
+    for label, names in ((self.why, ("resume", "run")), (self.why_check, ("recheck",))):
+      words = "\n".join(f"{self.buttons[name].text}: {rules[name]['tip']}" for name in names if rules[name]["shown"] and not rules[name]["enabled"])
+      if label.text != words:
+        label.text, label.visible = words, bool(words)
     self.say(self.buttons["runs"], TV.runs_label(t))
     percent, words = TV.progress_view(t)
     if self.bar.visible != (percent is not None):
@@ -253,14 +267,20 @@ class TransferView:
     from nicegui import ui
     text, paths, connect = self.cards[side]
     self.put(text, TV.card_parts(t, side, e))
-    rows = TV.card_paths(t, side)
+    rows = [(path, index, *(self.target_of(t, index, e) or ("", ""))) for path, index in TV.card_paths(t, side)]
     if self.drawn.get(paths.id) != rows:
       self.drawn[paths.id] = rows
       paths.clear()
       with paths:
-        for path, index in rows:
-          ui.label(path).classes(LINK).style("text-decoration: underline; word-break: break-all") \
-            .on("click", lambda _, index=index: self.open_end(index))
+        for path, index, how, what in rows:
+          click = lambda index=index: self.open_end(index)
+          if how == "url": # (a link: the browser opens the tab itself; opened by slurp's answer it is a popup, which e.g. an iPhone's blocks)
+            link = ui.link(path, what, new_tab=True).props('rel="noopener noreferrer"') # (it does not get at this page, nor its address)
+          elif how == "copy":
+            link = on_copy(ui.label(path), click)
+          else:
+            link = ui.label(path).on("click", click, [])
+          link.classes(LINK).style("text-decoration: underline; word-break: break-all")
     label = TV.card_button(t, e)
     connect.visible = label is not None
     if label:
@@ -269,7 +289,7 @@ class TransferView:
   def tick(self):
     """Each second while this subtab is the one shown: drawn again (the times in its texts move), the countdown to its
     automatic reload, and the reload when it is due (shared: one that another view made within the time counts)"""
-    if self.box.is_deleted or not self.panel.shows(self.name):
+    if self.box.is_deleted or not self.panel.shows(self.name) or away(self.client):
       return
     self.refresh()
     entry = self.entry()
@@ -435,26 +455,28 @@ class TransferView:
     if tab is not None:
       open_asked_job(tab, jid, t.name)
 
+  @staticmethod
+  def target_of(t, index, e, tab_open=False):
+    """What a click on a path of the endpoint e (the details') does (TV.path_target)"""
+    d = e["definition"]
+    return TV.path_target(t, index, d["kind"] if d else "", d["settings"] if d else None, tab_open)
+
   async def open_end(self, index):
     """A click on a path (index: a source's, -1: the destination): it opens in the tab of its cluster; the address of
-    an S3, SMB or WebDAV endpoint is copied, a Globus collection's folder opens in Globus's web app"""
-    from nicegui import ui
+    an S3, SMB or WebDAV endpoint is copied (a Globus collection's folder is a link to Globus's web app)"""
     from .clipboard import copy_text
     from .files import open_transfer_path
     entry = self.entry()
     if entry is None or self.details is None:
       return
     t, side = entry["t"], 1 if index < 0 else 0
-    end, d = entry["ends"][side], self.details["endpoints"][side]["definition"]
-    target = TV.path_target(t, index, d["kind"] if d else "", d["settings"] if d else None, end is not None and end["uid"] is not None)
+    end = entry["ends"][side]
+    target = self.target_of(t, index, self.details["endpoints"][side], end is not None and end["uid"] is not None)
     if target is None:
       return
     how, what = target
     if how == "copy":
       await copy_text(what, "its address", caption=t.name, parent=self.outer)
-    elif how == "url":
-      import json
-      ui.run_javascript(OPEN_ELSEWHERE % json.dumps(what))
     elif how == "closed":
       self.tell(TV.tab_closed(what), "warning", t)
     else:

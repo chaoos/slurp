@@ -8,10 +8,11 @@ ran (core.scratch_view: one starts, with $SCRATCH looked up, when none is there)
 "scratch"); Search starts it again for every view, Abort stops it for every view (the find on the cluster too; the
 others say who did it), a touch is the tab's (logged with who did it, said to every view: the app's "tab-notice").
 The view leaving (its subtab closed, its tab closed, its page gone: core.scratch_unview) stops nothing another view
-shows; the last one gone, the find stops. What a page typed, marked and chose is its own."""
+shows; the last one gone, the find stops. What a page typed, marked and chose is its own. On a phone a pull searches
+again, as the terminal's r (web/pull.py: a search or a touch that runs is waited for, never aborted)."""
 
 from .. import storageview as SV
-from . import theme
+from . import pull, theme
 from .help import help_button
 
 NAME = "scratch" # (its subtab's name: one per tab)
@@ -23,10 +24,12 @@ SELECT_ALL_TIP = "selects all files listed; again: none"
 
 # a cell: the age and the path coloured by how old the file is, as the terminal's
 CELL = ('<q-td :props="props" :class="[\'age\', \'path\'].includes(props.col.name) ? props.row.c : \'\'" '
-        'style="white-space: pre">{{ props.value }}</q-td>')
+        'class="slurp-pre">{{ props.value }}</q-td>')
 
-# the mark of a file: a check, where the column's marks have its key (a click sends the column, not every row again)
-MARK_CELL = '<q-td :props="props"><q-icon v-if="(props.col.marks || []).includes(props.row.key)" name="sym_o_check" size="18px" class="text-primary"/></q-td>'
+# the mark of a file: a check, where the column's marks have its key (a click sends the column, not every row again); on a
+# phone in a box, an empty one while it is not marked: that a tap marks a file is said nowhere else there
+MARK_CELL = ('<q-td :props="props"><q-icon v-if="(props.col.marks || []).includes(props.row.key)" name="sym_o_check" size="18px" class="text-primary slurp-mark"/>'
+             '<span v-else class="slurp-narrow slurp-mark"/></q-td>')
 
 
 def open_scratch(panel):
@@ -63,21 +66,25 @@ class ScratchView:
     with box:
       self.box = ui.column().classes("w-full gap-2").props('data-testid="scratch-view"')
     with self.box:
-      with ui.row().classes("w-full items-center no-wrap gap-2"):
-        ui.label("directory")
-        self.directory = ui.input(placeholder=SV.DIR_PLACEHOLDER).props('dense data-testid="scratch-dir"').classes("col")
-        ui.label("by")
-        self.by = ui.select({value: label for label, value in SV.BY}, value="atime", on_change=self.by_changed) \
-          .props('dense data-testid="scratch-by"').style("min-width: 12rem")
-        ui.label("older than")
-        self.days_field = integer_input(None, SV.DAYS).props('dense data-testid="scratch-days"').style("width: 5rem")
-        self.days_field.on("keydown.enter", lambda: self.show())
-        ui.label("days")
-        self.search = ui.button("Search", on_click=self.search_pressed, color="primary") \
-          .props('no-caps dense data-testid="scratch-search"').style("min-width: 6rem")
-        help_button("ScratchScreen")
-      with ui.row().classes("w-full items-center no-wrap gap-2"):
-        self.exclude_field = ui.input(placeholder=SV.EXCLUDE_PLACEHOLDER).props('dense data-testid="scratch-exclude"').classes("col")
+      pull.without_button(self.search_again, self.busy) # (Search stays: it is the way to another directory)
+      with ui.row().classes("w-full items-center no-wrap gap-2 slurp-bar"): # (its groups are lines on a phone, nothing when wide)
+        with ui.element("div").classes("slurp-group"):
+          ui.label("directory")
+          self.directory = ui.input(placeholder=SV.DIR_PLACEHOLDER).props('dense data-testid="scratch-dir"').classes("col")
+        with ui.element("div").classes("slurp-group"):
+          ui.label("by")
+          self.by = ui.select({value: label for label, value in SV.BY}, value="atime", on_change=self.by_changed) \
+            .props('dense data-testid="scratch-by"').style("min-width: 12rem")
+        with ui.element("div").classes("slurp-group"):
+          ui.label("older than")
+          self.days_field = integer_input(None, SV.DAYS).props('dense data-testid="scratch-days"').style("width: 5rem")
+          self.days_field.on("keydown.enter", lambda: self.show())
+          ui.label("days")
+          self.search = ui.button("Search", on_click=self.search_pressed, color="primary") \
+            .props('no-caps dense data-testid="scratch-search"').style("min-width: 6rem")
+          help_button("ScratchScreen")
+      with ui.row().classes("w-full items-center no-wrap gap-2 slurp-bar"):
+        self.exclude_field = ui.input(placeholder=SV.EXCLUDE_PLACEHOLDER).props('dense data-testid="scratch-exclude"').classes("col slurp-full")
         self.exclude_field.tooltip(SV.tip(SV.EXCLUDE_TIP, web=True))
         self.exclude_field.on("keydown.enter", self.exclude_changed)
         self.touch_buttons = {}
@@ -91,9 +98,11 @@ class ScratchView:
       columns = [{"name": key, "label": label, "field": key, "align": "right" if key in ("age", "size") else "left"}
                  for key, label in SV.COLUMNS]
       self.table = ui.table(columns=columns, rows=[], row_key="key", pagination={"rowsPerPage": 0}) \
-        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 300px)" '
-                                 'data-testid="scratch-files"')
+        .classes("w-full slurp-rows").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 300px)" '
+                                            'data-testid="scratch-files"')
       theme.sortable(self.table, skip=("mark",)) # (a click on a header sorts; the order slurp gives first)
+      theme.row_height(self.table, 82)
+      self.show_time("atime")
       self.table.add_slot("body-cell", CELL)
       self.table.add_slot("body-cell-mark", MARK_CELL)
       self.table.on("rowClick", lambda e: self.toggle((e.args[1] or {}).get("key") if len(e.args) > 1 else None))
@@ -141,6 +150,7 @@ class ScratchView:
       self.selected.clear()
       if self.result is not None:
         self.set_field(self.by, self.result["by"])
+        self.show_time(self.result["by"])
       self.show()
     elif before is not None and before["touching"] and not snap["touching"] and snap["state"] == "done":
       self.show() # (a touch ended and no search follows, e.g. it failed: the result says it again, not "touching …")
@@ -165,8 +175,16 @@ class ScratchView:
     self.status.text = text.replace("press Search", "click Search") # (the terminal's words: a button is pressed there)
     self.status.classes(replace=STYLES.get(style, ""))
 
+  def show_time(self, by):
+    """On a phone a row has the time searched by, not the other one"""
+    self.table.columns = theme.row_classes(self.table.columns, "path", wrap=("path",), mark="mark", more=("mtime" if by == "atime" else "atime",))
+
   def running(self):
     return self.snap is not None and self.snap["running"]
+
+  def busy(self):
+    """What a pull waits for: the search that runs, or a touch, which searches again itself when it is done"""
+    return self.snap is not None and bool(self.snap["running"] or self.snap["touching"])
 
   def days(self):
     return SV.days(self.days_field.value)

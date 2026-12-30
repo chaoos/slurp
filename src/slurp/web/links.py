@@ -19,7 +19,8 @@ GONE = "that link is gone"
 # Where a page says what happens to links and drives (what the app says of them to every browser, a Copy, a refusal,
 # how a mount went): at the bottom left. Their dialogs are tall, with their buttons at the bottom right; NiceGUI puts
 # a notification at the bottom centre, where it lay over New password, Extend lifetime…, Revoke until it went (at the
-# top it would lie over the header's own controls).
+# top it would lie over the header's own controls). On a phone each is at the top all the same (web/narrow.py): there a
+# dialog is a sheet at the bottom, and a tap goes through what is said to the control under it.
 SAID = "bottom-left"
 
 
@@ -128,6 +129,7 @@ class LinksControl:
       self.button.text = text
     self.button.classes(add="text-red-8" if self.alarming() else "", remove="" if self.alarming() else "text-red-8")
     self.web.visible = not self.view.core.links()["can_web"]
+    self.view.narrow_items["web_view"].visible = self.web.visible # (its twin in ☰, on a phone)
     self.tick()
 
   def deadline(self):

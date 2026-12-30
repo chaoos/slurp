@@ -374,15 +374,19 @@ class TabCommands:
   def connections_update(self, pages=None):
     """(on Textual's loop: each second while the web UI runs, and when a window opens) The snapshots of the tabs whose
     window some page shows, each published (its tab's topic "connection") when it differs. pages: the client ids of
-    the pages open now (None: not known): a page that went without saying so shows nothing any more"""
+    the pages open now (None: not known): a page that went without saying so shows nothing any more. A window that only
+    pages show that are away stays as it is until one is back"""
     try:
       if pages is not None:
         self.conn_viewers = {v: uid for v, uid in self.conn_viewers.items() if v[0] in pages}
       shown = set(self.conn_viewers.values())
+      looked_at = {uid for v, uid in self.conn_viewers.items() if v[0] not in self.pages_away}
       for uid in [u for u in self.conn_data if u not in shown]:
         self.conn_data.pop(uid, None)
         self.conn_facts.pop(uid, None)
       for uid in shown:
+        if uid not in looked_at and uid in self.conn_data:
+          continue
         cluster = self.cluster(uid)
         new = self.connection_snapshot(cluster) if cluster is not None else None
         if uid not in self.conn_data or self.conn_data[uid] != new:

@@ -6,7 +6,7 @@ directory, or a file: its directory, the file chosen), Reload lists the director
 whose name matches (directories stay, to go on); a click on a file chooses it and Choose takes it: the identity files'
 field with it (core.ssh_browse_chosen)."""
 
-from . import theme
+from . import pull, theme
 from .. import files, sshform as SF
 from .help import help_corner
 
@@ -52,17 +52,19 @@ class Browse:
     with asking() as self.dialog, ui.card().classes("w-full max-w-3xl").props('data-testid="ssh-browse"'):
       help_corner("FilePickScreen")
       ui.label(SF.BROWSE_TITLE).classes("text-weight-bold")
-      with ui.row().classes("items-center w-full no-wrap gap-2"):
+      with ui.row().classes("items-center w-full no-wrap gap-2 slurp-path-bar"):
         self.up_button = ui.button("↑ Up", on_click=self.up).props("no-caps dense flat").tooltip(UP_TIP)
-        self.path = ui.input(value="").props('dense data-testid="ssh-browse-path"').classes("col-grow").tooltip(PATH_TIP)
+        self.path = ui.input(value="").props('dense data-testid="ssh-browse-path"').classes("col-grow slurp-path").tooltip(PATH_TIP)
         self.path.on("keydown.enter", self.path_submitted)
-        ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat").tooltip(RELOAD_TIP)
+        reload = ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat aria-label=Reload").classes("slurp-icon").tooltip(RELOAD_TIP)
+        pull.reloads(reload, self.reload, lambda: self.busy)
       self.filter = ui.input(placeholder=FILTER, on_change=lambda: self.populate()).props('dense clearable data-testid="ssh-browse-filter"').classes("w-full")
       self.table = ui.table(columns=[{"name": "shown", "label": "Name", "field": "shown", "align": "left"}], rows=[], row_key="name",
                             pagination={"rowsPerPage": 0}) \
-        .classes("w-full").props('flat dense virtual-scroll hide-bottom hide-header table-style="height: 50vh"')
+        .classes("w-full slurp-dialog-body slurp-dialog-fill").props('flat dense virtual-scroll hide-bottom hide-header table-style="height: 50dvh"')
+      theme.row_height(self.table, 40)
       self.status = ui.label("").classes("text-grey-7").props('data-testid="ssh-browse-status"')
-      with ui.row().classes("w-full justify-end gap-2"):
+      with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
         ui.space() # (Cancel at the left, the actions at the right)
         self.ok = ui.button("Choose", on_click=self.choose, color="primary").props("no-caps")

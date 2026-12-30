@@ -14,24 +14,18 @@ from urllib.parse import unquote
 
 from ..checks import engine as checks
 from ..state import log
+from . import panes, pull
 from .help import help_button
+from .viewbox import FILL
 
 NAME = "guides" # (its subtab's, one per tab)
 LABEL = "Guides" # (the terminal's subtab: its title; its icon: the subtab's)
 ASKING = "asking the cluster for its numbers …"
-HEADINGS = "h1, h2, h3, h4, h5, h6"
 # a click on a link: a web address in a new browser tab, any other to slurp (a heading of the document, a rule, a guide)
 LINK = """(e) => { const a = e.target.closest('a'); if (!a) return; e.preventDefault();
   const href = a.getAttribute('href') || '';
   if (/^https?:/i.test(href)) { window.open(a.href, '_blank', 'noopener'); return; }
   if (href) emit(href); }"""
-# (to the i-th heading of a document once the browser shows it: its HTML comes after the script that asks)
-TO_HEADING = ('(function go(n) { const d = document.getElementById("ID"); const h = d && d.querySelectorAll("HEADINGS")[I]; '
-              'if (h && h.offsetParent !== null) h.scrollIntoView({block: "start"}); else if (n > 0) setTimeout(() => go(n - 1), 100); })(50);'
-              ).replace("HEADINGS", HEADINGS)
-# (to an element once the browser shows it)
-TO_ELEMENT = ('(function go(n) { const e = document.getElementById("ID"); if (e && e.offsetParent !== null) '
-              'e.scrollIntoView({block: "start"}); else if (n > 0) setTimeout(() => go(n - 1), 100); })(50);')
 # slurp's own links: the browser's sanitizer drops a link of a scheme it does not know (rule:, guides:): as #rule:…
 OWN = re.compile(r"\]\((rule|guides):")
 GUIDES_KEY = " (F1)" # (the terminal's key of the guides in the texts of the checks)
@@ -90,26 +84,29 @@ class GuidesView:
     from nicegui import background_tasks, ui
     self.panel, self.anchor = panel, anchor
     self.headings = None # [(level, text)] once shown
+    self.panes = panes.Panes() # (a phone shows the contents first, then what one taps)
     with box:
-      with ui.column().classes("w-full gap-1") as self.box:
+      with ui.column().classes(f"w-full gap-1 {FILL}") as self.box:
+        pull.without_button(self.again, lambda: not self.first.done())
         with ui.row().classes("items-center gap-2 w-full no-wrap"):
+          self.panes.contents()
           with ui.row().classes("items-center gap-2 no-wrap") as self.asking:
             ui.spinner(size="1.2em")
             self.note = ui.label(ASKING).classes("text-grey-7")
           ui.space()
           help_button("GuidesScreen")
-        with ui.row().classes("w-full no-wrap gap-4 items-start"):
-          self.toc = ui.column().classes("gap-0 shrink-0").style("width: 16rem; max-height: 75vh; overflow: auto")
+        with self.panes.row():
+          self.toc = ui.column().classes(f"gap-0 shrink-0 {panes.LIST}").style("width: 16rem; max-height: 75dvh; overflow: auto")
           self.toc.visible = False
           # (rendered in a thread: the HTML set as ui.markdown's own, still sanitized in the browser)
-          self.doc = ui.markdown("").classes("grow min-w-0").style("max-height: 75vh; overflow: auto")
+          self.doc = ui.markdown("").classes(f"grow min-w-0 {panes.DOC}").style("max-height: 75dvh; overflow: auto")
           self.doc.on("click", self.clicked, js_handler=LINK)
           # (until the guides are rendered: their place, as a skeleton)
-          with ui.column().classes("grow gap-2").props('data-testid="guides-pending"') as self.pending:
+          with ui.column().classes(f"grow gap-2 {panes.LIST}").props('data-testid="guides-pending"') as self.pending:
             ui.skeleton("text", height="1.6em").style("width: 40%")
             for width in ("95%", "90%", "70%", "92%", "60%"):
               ui.skeleton("text").style(f"width: {width}")
-    background_tasks.create(self.load(), name="guides", context=panel.view.client)
+    self.first = background_tasks.create(self.load(), name="guides", context=panel.view.client)
 
   async def load(self):
     """The tab's facts (asked once when the app keeps none), then the guides with them"""
@@ -124,6 +121,11 @@ class GuidesView:
     html, headings = await asyncio.to_thread(render, guides_markdown(answer["facts"], answer["name"], web=True))
     if not self.box.is_deleted:
       self.show(html, headings)
+
+  async def again(self):
+    """Pulled down (web/pull.py): with the facts as they are known now (a tab that was not connected before)"""
+    self.anchor = "" # (it was gone to)
+    await self.load()
 
   def show(self, html, headings):
     from nicegui import ui
@@ -150,9 +152,7 @@ class GuidesView:
       self.to_heading(i)
 
   def to_heading(self, i):
-    from nicegui import ui
-    with self.box:
-      ui.run_javascript(TO_HEADING.replace("ID", self.doc.html_id).replace("[I]", f"[{i}]"))
+    self.panes.to_heading(self.doc, i)
 
   def clicked(self, e):
     """A link: a rule (the catalogue at it), a heading here, a guide"""

@@ -10,7 +10,7 @@ import urllib.request
 
 import ui_scenarios as uis
 from ui_scenarios import check, until
-from browserkit import BrowserThread, HolderThread, TlsEdge, tunnel
+from browserkit import PHONE, PULL, BrowserThread, HolderThread, TlsEdge, tunnel
 from slurp.config import update_config
 from slurp.links.share import Link
 from slurp.ui.screens.dialogs import ConfirmScreen
@@ -66,6 +66,54 @@ async def row(browser, page, name, contains, timeout=20000):
       return ""
     return await state.inner_text()
   return await browser.run(look)
+
+
+# (where a control is: a button when wide, an entry of a menu at a phone's size: ⋮ beside the subtabs, ☰)
+TAB_ACTIONS = {"shell": "Shell on the cluster", "directory": "Open a directory…", "drive": "Map a directory…"}
+HEADER_ACTIONS = {"web_view": "This slurp in your browser…", "about": "About slurp"}
+
+async def tab_action(browser, page, action):
+  """Shell on the cluster, Open a directory… or Map a directory… (TAB_ACTIONS) of the tab shown, clicked"""
+  await _button_or_entry(browser, page, TAB_ACTIONS[action], "tab-actions", f"tab-action-{action}")
+
+async def header_action(browser, page, action):
+  """This slurp in your browser… or About slurp (HEADER_ACTIONS), clicked"""
+  await _button_or_entry(browser, page, HEADER_ACTIONS[action], "menu", f"menu-{action}")
+
+async def _button_or_entry(browser, page, name, menu, entry):
+  async def act():
+    wide = page.locator("button").and_(page.get_by_role("button", name=name, exact=True)).filter(visible=True) # (not the entry of a menu that still closes)
+    dots = page.get_by_test_id(menu).filter(visible=True)
+    await wide.or_(dots).first.wait_for() # (count() does not wait)
+    if await wide.count():
+      await wide.click()
+      return
+    await dots.click()
+    await page.get_by_test_id(entry).filter(visible=True).click()
+  await browser.run(act)
+
+async def reload_view(browser, page):
+  """Reload of the view shown: its button; at a phone's size the view is pulled down from its top"""
+  async def act():
+    if PHONE:
+      await page.evaluate("window.scrollTo(0, 0)")
+      await page.evaluate(PULL, {})
+    else:
+      await page.get_by_role("button", name="Reload").filter(visible=True).first.click()
+  await browser.run(act)
+
+async def to_contents(browser, page):
+  """At a phone's size what one chose (a guide, a rule, an item of an HDF5 file) takes the place of the list it is in: back
+  to that (Contents). A wide page has both beside each other"""
+  if PHONE:
+    await browser.run(lambda: page.get_by_role("button", name="Contents", exact=True).filter(visible=True).click())
+
+async def press_tab_close(browser, page, name):
+  """✕ of a tab of the header: at a phone's size only the chosen tab has it, so it is chosen first"""
+  tab = page.locator('header [role="tab"]').filter(has_text=name)
+  if PHONE:
+    await browser.run(lambda: tab.click())
+  await browser.run(lambda: tab.get_by_test_id("tab-close").click())
 
 
 async def to_job_list(app, pilot):

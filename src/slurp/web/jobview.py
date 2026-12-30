@@ -4,11 +4,12 @@ page (web/workers.py); its own countdown to the next automatic reload, as the TU
 
 import time
 
-from . import theme
+from . import pull, theme
 from .. import joblist, jobview
 from ..notes import candidates, linked
 from ..cluster import remote
 from ..cluster.paths import job_vars, resolve_path
+from .away import away
 from .joblist import STYLE_CLASS, badge, state_part
 from .help import help_button
 from .toast import toast
@@ -94,15 +95,16 @@ class JobView:
     from .job_nodes import NodesSection
     from .job_progress import ProgressSection
     with self.box: # (the TUI's job window, in its order)
-      with ui.row().classes("items-center gap-2 w-full"):
-        self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=lambda: self.load(refresh_job=True)).props("no-caps dense") \
+      with ui.row().classes("items-center gap-2 w-full slurp-job-bar"):
+        self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense").classes("slurp-reload") \
           .tooltip("the job's state, times, files and progress again")
+        pull.reloads(self.reload_button, self.reload, lambda: self.scheduler.running("details"))
         self.actions = ActionsBar(self) # (Cancel job, Restart job, Run array, Array, Shell…, Notes…, Categorize…)
         ui.space()
         self.countdown = ui.button("", icon=theme.icon("reload"), on_click=self.panel.jobs.toggle_auto_refresh).props("flat dense no-caps").classes("slurp-countdown") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
         help_button("JobScreen")
-      self.info = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline")
+      self.info = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline slurp-facts")
       self.notes = ui.markdown("").classes("w-full q-pa-sm rounded-borders").style("border: 1px solid var(--s-line)")
       self.notes.on("click", self.note_link, js_handler=NEW_TAB)
       self.notes_shown = None # (the notes shown, their paths looked up for them)
@@ -115,8 +117,9 @@ class JobView:
       columns = [{"name": k, "label": label, "field": k, "align": "left"} for k, label in jobview.STEP_COLUMNS]
       state = next(i for i, c in enumerate(columns) if c["name"] == "state")
       columns.insert(state + 1, {"name": "cancel", "label": "", "field": "cancel", "align": "left"}) # (a button, while it runs)
+      columns = theme.row_classes(columns, "name", "state", act="cancel", more=("exit", "tasks", "nodes", "total"), last=("cmd",), labels=("maxrss",))
       self.steps = ui.table(columns=columns,
-                            rows=[], row_key="key", pagination={"rowsPerPage": 0}).props("flat dense hide-bottom").classes("w-full")
+                            rows=[], row_key="key", pagination={"rowsPerPage": 0}).props("flat dense hide-bottom").classes("w-full slurp-rows")
       theme.sortable(self.steps) # (a click on a header sorts; the order slurp gives first)
       self.steps.add_slot("body-cell-state", '<q-td :props="props"><span v-if="props.value" :class="props.row.state_c">'
                           '<q-icon v-if="props.row.state_i" :name="props.row.state_i" class="slurp-pi"/>{{ props.value }}</span></q-td>')
@@ -143,6 +146,13 @@ class JobView:
     return cluster.connection if cluster is not None and cluster.destination else None
 
   # ---- loading (the TUI's load: the job asked again, then its details)
+  def reload(self):
+    from .job_diagnostics import not_connected, work_connection
+    if self.job is not None and not work_connection(self)[0]:
+      not_connected(self)
+    else:
+      self.load(refresh_job=True)
+
   def load(self, refresh_job=False):
     """The job again (refresh_job: also its state, times, …) and its details; a load that runs is replaced (it may
     have started before a change, e.g. a cancel, that this one is to show)"""
@@ -182,7 +192,7 @@ class JobView:
   def tick(self):
     """Each second: the countdown to the automatic reload (counted from this view's last reload), the reload when due;
     the sections' own (the progress' age, the memory watch)"""
-    if not (self.outer.visible and self.panel.box.visible):
+    if not (self.outer.visible and self.panel.box.visible) or away(self.client):
       return
     for section in self.sections:
       section.tick()
@@ -209,7 +219,7 @@ class JobView:
             badge(value[0][0]).classes("q-mr-sm")
             value = value[1:]
           for text, classes, target in parts_html(value):
-            label = ui.label(text).classes(classes).style("white-space: pre")
+            label = ui.label(text).classes(f"{classes} slurp-pre")
             if target is not None:
               label.on("click", lambda _, t=target: self.link(t))
       else:
@@ -234,9 +244,9 @@ class JobView:
         ui.label("loading ...").classes("text-grey-6")
       for e in self.details["files"]:
         entry = jobview.file_entry(e, self.job)
-        with ui.row().classes("gap-2 items-baseline no-wrap" + (" cursor-pointer" if entry["openable"] else "")) as row:
+        with ui.row().classes("gap-2 items-baseline no-wrap slurp-file" + (" cursor-pointer" if entry["openable"] else "")) as row:
           ui.label(f"{entry['kind']:<10}").classes("text-weight-bold").style("white-space: pre; font-family: monospace")
-          ui.label(entry["label"]).classes("" if entry["openable"] else "text-grey-6")
+          ui.label(entry["label"]).classes("slurp-file-path" if entry["openable"] else "text-grey-6")
           if entry["note"]:
             ui.label(entry["note"]).classes("text-grey-6")
           if entry["error"]:

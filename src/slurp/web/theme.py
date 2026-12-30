@@ -2,6 +2,8 @@
 system until the page chooses), and the classes the views share: the toasts, the busy state of a control or a part of
 the page, the pill that says slurp is not reachable. In the page's head (no files from elsewhere: nothing from a CDN)."""
 
+from .narrow import NARROW, row_classes, row_height # noqa: F401 (the tables' two: what the views call them by)
+
 ACCENT = "#2f5fd0" # (the page's one accent: buttons, links, the chosen tab)
 ACCENT_DARK = "#6f95f0"
 
@@ -69,7 +71,7 @@ body .bg-cyan-1 { background: var(--s-cyan-bg) !important; }
 
 /* toasts: one quiet kind (the page's text colour as their ground), errors in red; a small icon says which */
 .q-notification.slurp-toast { background: var(--s-fg) !important; border-radius: 8px !important; max-width: 520px !important;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, .2) !important; }
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .2) !important; overflow-wrap: anywhere; } /* (a long path) */
 .q-notification.slurp-toast, .q-notification.slurp-toast .q-notification__message,
 .q-notification.slurp-toast .q-notification__caption, .q-notification.slurp-toast .q-notification__icon { color: var(--s-bg) !important; }
 .q-notification.slurp-toast .q-notification__caption { opacity: .75 !important; }
@@ -88,7 +90,7 @@ body .bg-cyan-1 { background: var(--s-cyan-bg) !important; }
 
 /* the tabs of the header: pills, the chosen one filled (no underline) */
 .slurp-nav .q-tab { border-radius: 6px; min-height: 30px; padding: 0 10px; margin: 0 1px; color: var(--s-fg); opacity: .85; }
-.slurp-nav .q-tab:hover { background: var(--s-code); opacity: 1; }
+@media (hover: hover) { .slurp-nav .q-tab:hover { background: var(--s-code); opacity: 1; } } /* (a tap would leave it on) */
 .slurp-nav .q-tab--active { background: var(--s-code); font-weight: 600; opacity: 1; }
 .slurp-nav .q-tab__indicator { display: none; }
 .slurp-nav .q-tab .q-btn { opacity: .55; margin-left: 2px; }
@@ -114,6 +116,7 @@ body .bg-cyan-1 { background: var(--s-cyan-bg) !important; }
 .slurp-dot.idle { background: transparent; border: 1.5px solid var(--s-muted); }
 .slurp-dot.busy { background: transparent; border: 1.5px solid var(--s-warn); animation: slurp-pulse 1.1s ease-in-out infinite alternate; }
 .slurp-dot.none { display: none; }
+.slurp-dot:not(.none) + .slurp-dotted::first-letter { font-size: 0; line-height: 0; } /* (a ● in the words too: one is enough) */
 
 /* buttons and dialogs: flat (no shadow), slightly rounded; a dialog's card with room around its contents */
 .q-btn:not(.q-btn--round) { border-radius: 6px; }
@@ -143,7 +146,7 @@ body .bg-cyan-1 { background: var(--s-cyan-bg) !important; }
 .q-table__card { box-shadow: none !important; border: 1px solid var(--s-line); border-radius: 8px; background: var(--s-panel); }
 .q-table th { font-size: 11.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .03em; color: var(--s-muted); }
 .q-table td { font-variant-numeric: tabular-nums; }
-.q-table tbody tr:hover > td { background: var(--s-code); }
+@media (hover: hover) { .q-table tbody tr:hover > td { background: var(--s-code); } } /* (a tap would leave it on) */
 
 /* a panel: a part of the page on the panel's ground with a line around it */
 .slurp-panel { background: var(--s-panel); border: 1px solid var(--s-line); border-radius: 10px; padding: 10px 14px; }
@@ -154,6 +157,8 @@ body .bg-cyan-1 { background: var(--s-cyan-bg) !important; }
 
 /* a dialog's title (its first bold line) a little larger */
 .q-dialog .q-card > .nicegui-label.text-weight-bold:first-of-type { font-size: 15px; font-weight: 650; }
+/* what a window shows is as wide as the window: a wide table in it (the quotas) scrolls in its own frame, not all of it */
+.q-dialog .q-scrollarea__content { max-width: 100%; }
 
 /* Markdown's headings near the text's size (NiceGUI's go up to 3rem, a poster's): bold rather than large */
 body .nicegui-markdown :is(h1, h2, h3, h4, h5, h6) { font-weight: 650; letter-spacing: -.005em; margin: 1em 0 .4em; }
@@ -174,6 +179,7 @@ body.body--dark .slurp-flow :is(.edgeLabel, .edgeLabel p, .edgeLabel span, .labe
 body.body--dark .slurp-flow .edgeLabel rect { fill: var(--s-panel) !important; }
 body.body--dark .slurp-flow :is(.flowchart-link, .edgePath path) { stroke: var(--s-muted) !important; }
 body.body--dark .slurp-flow :is(marker path, .arrowheadPath, .arrowMarkerPath) { fill: var(--s-muted) !important; stroke: var(--s-muted) !important; }
+.mermaidTooltip { top: 0; } /* (Mermaid's empty tooltip, which stays in the page: under it, it would make each view 6px higher than the window) */
 
 /* a file's pager (pagertext.js): the panel's colour, its sticky line numbers on the same (light or dark) */
 .slurp-pager { background: var(--s-panel); --slurp-pager-bg: var(--s-panel); }
@@ -195,16 +201,14 @@ body.body--dark .slurp-flow :is(marker path, .arrowheadPath, .arrowMarkerPath) {
 /* a copy button that just copied: its check mark green */
 .q-btn.slurp-copied .q-icon { color: var(--s-ok); }
 
+/* a tooltip that a finger has let go of (FINGER_JS) */
+.slurp-lifted .q-tooltip, .q-tooltip.slurp-old { display: none; }
+
+/* text that keeps its spaces (on a phone it wraps: narrow.py) */
+.slurp-pre, .slurp-plot-text { white-space: pre; }
+
 /* the page's content: at most 1600px wide, centred, 16px from the edges */
 .nicegui-content { max-width: 1600px; margin: 0 auto; padding: 12px 16px; }
-
-/* a narrow screen (a phone): the grids of labels and values in one column, a label over its value; the page's
-   content closer to the edges */
-@media (max-width: 700px) {
-  .nicegui-grid { grid-template-columns: minmax(0, 1fr) !important; }
-  .nicegui-grid > .text-weight-bold { margin-top: 6px; }
-  .nicegui-content { padding: 8px 10px; }
-}
 
 /* the countdown to the next automatic refresh: a pill with the refresh icon, digits of one width */
 .q-btn.slurp-countdown { border-radius: 999px; background: var(--s-code); color: var(--s-muted); padding: 0 10px;
@@ -215,25 +219,55 @@ body.body--dark .slurp-flow :is(marker path, .arrowheadPath, .arrowMarkerPath) {
 .slurp-busy { opacity: .55; cursor: progress !important; transition: opacity .15s; }
 .slurp-busy * { pointer-events: none; }
 
-/* slurp not reachable: a pill at the bottom, the page dimmed and not clickable until it is back */
+/* slurp not reachable: a pill at the bottom (narrow.py: at the top), the page dimmed and not clickable until it is back */
 #slurp-down { display: none; position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 9000;
+  width: max-content; max-width: calc(100vw - 24px); /* (else half of the screen at most: two lines on a phone) */
   align-items: center; gap: 6px; font: 600 13px/1.4 system-ui, sans-serif; padding: 4px 12px; border-radius: 999px;
   color: var(--s-err); background: var(--s-err-bg); box-shadow: 0 2px 10px rgba(0, 0, 0, .15); }
-#slurp-down::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor;
+#slurp-down::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor;
   animation: slurp-pulse 1.1s ease-in-out infinite alternate; }
 body.slurp-down #slurp-down { display: inline-flex; }
-body.slurp-down #app { opacity: .55; pointer-events: none; transition: opacity .2s; }
+/* (an iPad's keyboard lies over the page's bottom: what is said there, or over the whole page, is over the keyboard then) */
+body.slurp-keyboard #slurp-down { top: calc(var(--slurp-top, 0px) + 9px); bottom: auto; }
+body.slurp-keyboard .q-notifications__list--bottom { top: calc(var(--slurp-top, 0px) + 30px); bottom: auto; }
+body.slurp-keyboard #slurp-gone { top: var(--slurp-top, 0px); bottom: auto; height: var(--slurp-vh, 100dvh); }
+body.slurp-down #app { opacity: .55; transition: opacity .2s; }
+body.slurp-down:not(.slurp-keyboard) :is(.q-dialog__inner > *, .q-menu) { filter: grayscale(.7) brightness(.85); } /* (what is behind one must not
+  show through it; a terminal over the keyboard would move: a filter makes a dialog the place that position: fixed goes by) */
+body.slurp-down :is(#app, [id^="q-portal--"], [id^="q-portal--"] *) { pointer-events: none !important; } /* (a dialog, a menu are beside the page) */
 body.slurp-down #popup { display: none; } /* (NiceGUI's own "Connection lost": the pill says it) */
+/* …for a minute: said over the whole page (one that did not begin has none of these colours: the browser's) */
+#slurp-gone { position: fixed; inset: 0; z-index: 10000; background: var(--s-bg, Canvas); color: var(--s-fg, CanvasText); padding: 24px;
+  font: 18px system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; text-align: center; }
+#slurp-gone button { font: inherit; padding: 8px 20px; cursor: pointer; color: inherit; background: var(--s-panel, transparent);
+  border: 1px solid var(--s-muted, currentColor); border-radius: 6px; }
+/* …for good, with edits that are not saved: each script's text, to copy */
+#slurp-gone:has(textarea) { justify-content: flex-start; overflow-y: auto; }
+#slurp-gone:has(textarea) p { margin: 0; flex: none; max-width: 100%; overflow-wrap: anywhere; }
+#slurp-gone textarea { flex: 1 0 9em; width: min(100%, 110ch); resize: none; padding: 8px; font: 14px/1.5 monospace;
+  color: inherit; background: var(--s-panel); border: 1px solid var(--s-line); border-radius: 6px; }
 @keyframes slurp-pulse { from { opacity: .4; } to { opacity: 1; } }
 """
 
 
+# what is typed in slurp are names, paths and commands: a phone's keyboard must not change them (iOS makes a dash of --,
+# a capital of the first letter); a field for prose (notes, a reason) has PROSE
+LITERAL = "autocapitalize=off autocorrect=off spellcheck=false"
+PROSE = "autocapitalize=sentences autocorrect=on spellcheck=true"
+
+# the field a dialog opens with the cursor in; not under a finger: the keyboard would come with it and cover half of what
+# was opened before one read it (asked in the browser: only it knows)
+AUTOFOCUS = """:autofocus="!matchMedia('(pointer: coarse)').matches\""""
+
 def field_defaults():
-  """The look of every field (NiceGUI's defaults of its classes, for the elements made afterwards): outlined, dense"""
+  """The look of every field (NiceGUI's defaults of its classes, for the elements made afterwards): outlined, dense; what
+  is typed in it is taken as it is"""
   from nicegui import ui
   for kind in (ui.input, ui.select, ui.number):
     kind.default_props("outlined dense")
-  ui.textarea.default_props("outlined")
+  ui.input.default_props(LITERAL)
+  ui.textarea.default_props("outlined " + LITERAL)
 
 def dark(config):
   """The page's dark mode from the config's "web_theme": None follows the browser's system (Quasar's auto)"""
@@ -250,8 +284,8 @@ setInterval(() => {
     if (el._slurpKey !== key) { el._slurpKey = key; el._slurpLeft = +key.split(":")[1]; el._slurpAt = performance.now(); }
     const left = Math.max(0, Math.ceil(el._slurpLeft - (performance.now() - el._slurpAt) / 1000));
     const text = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
-    const label = el.querySelector(".q-btn__content .block");
-    if (label && label.textContent !== text) label.textContent = text;
+    const said = el.querySelector(".q-btn__content .block")?.firstChild; // (the text itself: one put in its place would not hear what slurp says next)
+    if (said && said.nodeValue !== text) said.nodeValue = text;
   }
 }, 250);
 </script>"""
@@ -282,6 +316,20 @@ document.addEventListener("wheel", (e) => {
   row.scrollLeft += e.deltaMode === 1 ? d * 32 : e.deltaMode === 2 ? d * row.clientWidth : d;
   if (row.scrollLeft !== before) e.preventDefault();
 }, {passive: false});
+</script>"""
+
+# a tooltip shows while a finger presses, not after it: a field that was tapped keeps the focus, and Quasar its tooltip
+# with it, over what is under it as long as one types. (The mouse, and a keyboard's Tab: as before)
+FINGER_JS = """<script>
+(() => {
+  const finger = (e) => {
+    const touch = e.pointerType === "touch";
+    if (touch ? e.type === "pointermove" : e.type === "keydown" && e.key !== "Tab") return;
+    if (touch && e.type === "pointerdown") for (const tip of document.querySelectorAll(".q-tooltip")) tip.classList.add("slurp-old");
+    document.body.classList.toggle("slurp-lifted", touch && e.type !== "pointerdown");
+  };
+  for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel", "keydown"]) addEventListener(type, finger, {capture: true, passive: true});
+})();
 </script>"""
 
 # a table sorted by a click on a header (sortable): first the order it came in (slurp's, the "natural" one), then
@@ -335,7 +383,8 @@ def sortable(table, skip=()):
 
 # every terminal of the page (a shell, a tab's login, a transfer's login, the SSH check: xterm.js) on a dark page: a
 # background of its own, darker than the page's (--s-bg #161618) but not black, easier on the eye; on a light page
-# xterm's own. Set as xterm's theme whenever the page turns dark or light, or a terminal comes
+# xterm's own. Set as xterm's theme whenever the page turns dark or light, or a terminal comes (then also what
+# web/termkeys.py does to it: a phone's font, a finger)
 TERMINAL_DARK_BG = "#0e0e10"
 TERMINAL_JS = """<script>
 (() => {
@@ -345,7 +394,9 @@ TERMINAL_JS = """<script>
     for (const el of document.querySelectorAll(".xterm")) {
       const host = el.parentElement, m = host && /^ng-(\\d+)$/.exec(host.id);
       const c = m && getElement(Number(m[1]));
-      if (!c || !c.terminal || c.terminal.slurpDark === dark) continue;
+      if (!c || !c.terminal) continue;
+      window.slurpKeys?.dress(c);
+      if (c.terminal.slurpDark === dark) continue;
       c.terminal.slurpDark = dark;
       try { c.terminal.options.theme = dark ? DARK : {}; } catch (e) {}
     }
@@ -361,39 +412,110 @@ TERMINAL_JS = """<script>
 # (a table with virtual scroll renders only the rows that fit where it is, measured when its rows come: rows that came
 # while it was hidden (its subtab or tab not shown, a list behind Connect) were measured in no room, a dozen drawn under
 # a scrollbar for all of them until a scroll. Each such table of the page: measured again when it comes into view, its
-# height from none to some)
+# height from none to some. It also keeps the heights of the rows it measured: measured again when they are others: the
+# page turned narrow or wide (a phone's rows are two lines; the page's elements are drawn anew, so that row_height is
+# asked again), or on a phone the table's width changed (it was turned: what wrapped fits); the row at the top stays.
+# And Quasar draws what changed in the page's next frame, and of two changes before it often the first alone (a page in
+# the background gets no frames, a slow one late ones): of a list that lost a row and got one the last was missing when one
+# looked, one that was emptied and filled again had none, until a row came or went or it was scrolled. So after each change
+# of their number, and each measuring: where rows are missing that are to be in sight, it is measured again (not while it is
+# scrolled: there they come). A list whose last row is drawn always is, after a tenth of a second without a frame: Quasar has
+# measured the rows of one change as the other's by then, and past the last one it loses count, which shows only later: the
+# list goes to its top, and its last rows are out of reach. Elsewhere nothing is lost, and measured again it would move by up
+# to a row in a browser that does not hold what is in sight (Safari))
 VIRTUAL_JS = """<script>
 (() => {
-  const watched = new WeakSet(), heights = new WeakMap();
+  const narrow = window.matchMedia("NARROW");
+  const watched = new Set(), sizes = new WeakMap(), checks = new WeakMap(), waits = new WeakSet(), ends = new WeakSet();
+  const table = (el) => { const m = /^ng-(\\d+)$/.exec(el.id), c = m && getElement(Number(m[1])); return c && c.$refs && c.$refs.qRef; };
+  const place = (el) => el.querySelector(".q-table__middle").scrollTop;
+  const again = (el, tries = 4) => {
+    const q = table(el);
+    if (!q || !q.computedRows.length) return; // (none yet: Quasar measures them as they come. Measured without, it does not draw those of the next moment)
+    q.resetVirtualScroll();
+    check(el, tries);
+  };
+  const check = (el, tries = 4) => {
+    const at = place(el), mine = {};
+    checks.set(el, mine); // (the last one counts: in the background they all wait for the same frame)
+    setTimeout(() => requestAnimationFrame(() => { // (after Quasar's own, which wait for it too)
+      if (checks.get(el) === mine && tries && el.isConnected && lacks(el)) (place(el) === at ? again : check)(el, tries - 1);
+    }), 200);
+  };
+  const atEnd = (el) => !(parseFloat([...el.querySelectorAll(".q-virtual-scroll__padding td")].pop()?.style.height) >= 1); // (no space for rows after those drawn)
+  const changed = (el) => { // (the number of its rows)
+    check(el);
+    if (atEnd(el)) ends.add(el);
+    if (waits.has(el)) return;
+    waits.add(el);
+    const since = Date.now();
+    requestAnimationFrame(() => setTimeout(() => { // (after all that waited for this frame, before Quasar looks again)
+      waits.delete(el);
+      if ((ends.delete(el) || atEnd(el)) && Date.now() - since > 100 && el.isConnected && el.clientHeight) again(el);
+    }, 0));
+  };
+  const lacks = (el) => { // (rows that are to be in sight: the space of rows not drawn is, or not even that is there)
+    const q = table(el), view = el.querySelector(".q-table__middle").getBoundingClientRect();
+    if (!q || !view.height || el.querySelector(".q-virtual-scroll__content").rows.length >= q.computedRows.length) return false;
+    const [before, after] = [...el.querySelectorAll(".q-virtual-scroll__padding")].map(e => e.getBoundingClientRect());
+    return before.height + after.height < 1 || before.height > 1 && before.bottom > view.top + 1 || after.height > 1 && after.top < view.bottom - 1;
+  };
   const seen = new ResizeObserver(entries => {
     for (const e of entries) {
-      const el = e.target, h = el.clientHeight, before = heights.get(el) || 0;
-      heights.set(el, h);
-      if (before > 0 || h === 0) continue;
-      const m = /^ng-(\\d+)$/.exec(el.id), c = m && getElement(Number(m[1])), q = c && c.$refs && c.$refs.qRef;
-      if (q && q.resetVirtualScroll) q.resetVirtualScroll();
+      const el = e.target, h = el.clientHeight, w = el.clientWidth, before = sizes.get(el) || [0, w];
+      sizes.set(el, [h, h ? w : before[1]]);
+      if (h > 0 && (before[0] === 0 || narrow.matches && w !== before[1])) again(el);
+      else if (h > before[0]) check(el); // (a window that got higher: Quasar looks only when it is scrolled)
     }
+  });
+  narrow.addEventListener("change", () => {
+    if (!watched.size) return; // (none yet, maybe no page yet: a table that comes later asks for itself)
+    getElement(0).$root.$forceUpdate();
+    setTimeout(() => { for (const el of watched) if (el.isConnected && el.clientHeight) again(el); }, 0);
   });
   function watch() {
     for (const el of document.querySelectorAll(".q-table__container[id^='ng-']")) {
-      if (watched.has(el) || !el.querySelector(".q-virtual-scroll__content")) continue;
+      const q = table(el);
+      if (watched.has(el) || !q || !el.querySelector(".q-virtual-scroll__content")) continue;
       watched.add(el);
-      heights.set(el, el.clientHeight);
+      sizes.set(el, [el.clientHeight, el.clientWidth]);
       seen.observe(el);
+      q.$watch(() => q.computedRows.length, () => changed(el));
+      check(el); // (rows that came before)
     }
+    for (const el of watched) if (!el.isConnected) { watched.delete(el); seen.unobserve(el); }
   }
   let queued = false;
   const later = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; watch(); }); } };
   const start = () => { new MutationObserver(later).observe(document.body, {childList: true, subtree: true}); later(); };
   if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
 })();
-</script>"""
+</script>""".replace("NARROW", NARROW)
+
+# (on a phone what slurp says lies over the rows of tabs, for seconds: a tap on it takes it away. One that goes through it
+# meets what is under it, unseen: a tab, the ✕ of a shell, which ends with all that runs in it. On a tablet it is there only
+# while the keyboard is: a tap on it does nothing, but it leaves the keyboard: else it would go down with it, and the next tap
+# go through)
+TOAST_JS = """<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const say = Quasar.Notify.create, narrow = window.matchMedia("NARROW");
+  Quasar.Notify.create = (o) => {
+    const end = say({...o, position: narrow.matches ? "bottom-right" : o.position, // (there all are in one list, a new one under the others: it moves none away from a finger)
+      attrs: {...o.attrs, onClick: () => { if (narrow.matches) end(); },
+        onMousedown: (e) => { if (narrow.matches || document.body.classList.contains("slurp-keyboard")) e.preventDefault(); }}}); // (the field or shell one types in keeps the keyboard)
+    return end;
+  };
+});
+</script>""".replace("NARROW", NARROW)
 
 def head():
-  """What the page's head gets: the tokens and the shared classes, the countdowns', the editors', the tab rows' (the
-  wheel, a tab moved: web/tabmove.py), the tables' and terminals' scripts"""
-  from . import tabmove
-  return f"<style>{CSS}{tabmove.CSS}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}{tabmove.MOVE_JS}{SORT_JS}{TERMINAL_JS}{VIRTUAL_JS}"
+  """What the page's head gets: the tokens and the shared classes (a phone's last: web/narrow.py), the countdowns', the
+  editors', the tab rows' (the wheel, a tab moved: web/tabmove.py), the tooltips', the notifications', the tables' and
+  terminals' scripts (their keys for a finger: web/termkeys.py), the views' boxes' (web/viewbox.py), a phone's fields'
+  (web/fields.py), what a finger pulls down (web/pull.py), the copy buttons' (web/clipboard.py)"""
+  from . import clipboard, fields, narrow, pull, tabmove, termkeys, viewbox
+  return (f"<style>{CSS}{tabmove.CSS}{termkeys.CSS}{narrow.css()}</style>{COUNTDOWN_JS}{EDITOR_JS}{WHEEL_JS}{tabmove.MOVE_JS}{FINGER_JS}{TOAST_JS}{SORT_JS}{termkeys.KEYS_JS}"
+          f"{TERMINAL_JS}{VIRTUAL_JS}{viewbox.JS}{fields.JS}{pull.head()}{clipboard.JS}")
 
 def colors():
   """Quasar's brand colours as the page's: the accent as primary, the grounds of dark mode as the tokens'"""

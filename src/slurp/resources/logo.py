@@ -147,11 +147,20 @@ def rgba(size, boxed=True):
     rows.append(row)
   return rows
 
-def png(size, boxed=True):
-  """The logo as a PNG of size×size"""
+def app_icon(size):
+  """The icon of slurp as an app on a phone (a PNG): the logo in the middle of a square without corners left open (the
+  phone rounds them, and may cut a circle: the logo is within it)"""
+  ground, inner = (*_rgb(BOX), 255), round(size * 0.62)
+  at, rows = (size - inner) // 2, [[ground] * size for _ in range(size)]
+  for y, row in enumerate(rgba(inner, boxed=False)):
+    rows[at + y][at:at + inner] = [px if px[3] else ground for px in row]
+  return png(size, rows=rows)
+
+def png(size, boxed=True, rows=None):
+  """The logo as a PNG of size×size (rows: these pixels)"""
   import struct
   import zlib
-  raw = b"".join(b"\0" + bytes(v for px in row for v in px) for row in rgba(size, boxed))
+  raw = b"".join(b"\0" + bytes(v for px in row for v in px) for row in rows or rgba(size, boxed))
   def chunk(kind, data):
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
   return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))

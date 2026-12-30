@@ -12,7 +12,7 @@ import time
 from datetime import datetime
 
 from .checks.engine import ERROR, SEVERITY_ICON, SEVERITY_STYLE, WARNING, counts as checks_counts
-from .cluster.jobs import array_task_id, compress_array_ids, duration_text, fmt_time, is_time, job_id_key, pace_eta, progress_for_job
+from .cluster.jobs import array_task_id, compress_array_ids, duration_text, fmt_time, is_time, job_id_key, pace_eta, progress_for_job, script_id
 
 COLUMNS = [("jobid", "Job ID"), ("name", "Name"), ("category", "Category"), ("user", "User"), ("state", "State"), ("progress", "Progress"),
            ("eta_now", "Done: current pace"),
@@ -192,6 +192,10 @@ def header_label(key, label, sort_column, sort_reverse):
 
 
 # ---- which jobs are listed
+def script_id_of(key):
+  """The job or array whose batch script a row shows (its key: a job id, "group|<array>")"""
+  return script_id(key.removeprefix("group|"))
+
 def assign_categories(cluster):
   """Each job's category, from the tab's store (where it is read: one loop)"""
   store = cluster.categories

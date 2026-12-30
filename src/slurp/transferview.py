@@ -501,20 +501,19 @@ def path_place(path, shown):
   """(a worker, with the tab's connection) Where a path of a transfer opens in the tab of its cluster: ("path", it,
   "") in its view (a folder, a file that can be shown: shown(path)), or ("dir", a folder, what it is searched for): a
   pattern (*.log): its folder searched for it; a file that cannot be shown: its folder searched for it; a path that is
-  not there (yet: a destination): the nearest folder that is"""
+  not there (yet: a destination): the nearest folder that is. OSError: the cluster gives no answer"""
   import os
   import re
-  from .cluster.remote import fs_isdir, fs_isfile
+  from .cluster.remote import fs_kind
   folder, name = os.path.dirname(path.rstrip("/")) or "/", os.path.basename(path.rstrip("/"))
   if re.search(r"[*?\[]", name):
     return "dir", folder, name
-  if fs_isdir(path):
+  kind = fs_kind(path)
+  if kind == "dir" or kind == "file" and shown(path):
     return "path", path, ""
-  if fs_isfile(path):
-    if shown(path):
-      return "path", path, ""
+  if kind:
     return "dir", folder, name
-  while folder not in ("/", "") and not fs_isdir(folder):
+  while folder not in ("/", "") and fs_kind(folder) != "dir":
     folder = os.path.dirname(folder)
   return "dir", folder or "/", ""
 

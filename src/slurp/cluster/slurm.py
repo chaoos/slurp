@@ -7,6 +7,9 @@ from datetime import datetime
 
 from dateutil.relativedelta import relativedelta
 
+# what a command of Slurm's says when its controller did not answer (not that there is none, or no such job): it is asked again
+NO_ANSWER = re.compile("unable to contact|timed out|zero bytes|communication|connection|authentication|standby", re.I)
+
 def hours(walltime):
   """Slurm walltime ([days-]hours:minutes:seconds, or fewer parts) in hours"""
   seconds = 0
@@ -47,8 +50,12 @@ def expand_filename(pattern, job):
     "%": "%", "A": array_id if task else raw, "a": task or "4294967294", "b": str(int(task) % 10) if task.isdigit() else "0",
     "j": raw, "J": raw, "u": job["User"], "x": job["JobName"], "N": first_node(job["NodeList"]), "n": "0", "t": "0", "s": "batch",
   }
+  if not raw.isdigit(): # (a task of an array that waits: Slurm gives it its own job id when it starts)
+    del vals["j"], vals["J"]
   def sub(m):
-    val = vals[m.group(2)]
+    val = vals.get(m.group(2))
+    if val is None:
+      return m.group(0)
     return val.zfill(int(m.group(1))) if m.group(1) and val.isdigit() else val
   path = re.sub(r'%(\d*)([%AabjJuxNnts])', sub, pattern)
   return os.path.join(job["WorkDir"], path)

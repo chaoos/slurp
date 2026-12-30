@@ -284,7 +284,7 @@ def status_text(path, size, fobj=None, extra="", web=False):
   """The line over the tree: the file, its size, how much was read over SSH, how to read it again"""
   size = humanize.naturalsize(size) if size is not None else "?"
   where = f" · read over SSH: {fobj.round_trips} reads, {humanize.naturalsize(fobj.bytes_read)}" if fobj is not None else ""
-  again = "Reload" if web else "r: reload"
+  again = "reload it" if web else "r: reload"
   return f"{path}  {size}{where} · {again} (e.g. while a job writes it){extra}"
 
 def external_parts(data, target, web=False):

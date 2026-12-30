@@ -11,7 +11,7 @@ import pytest
 
 from categorykit import choose, opened, until, with_categories
 from endpointkit import button, dialogs, field, text_of, top
-from nicekit import emit
+from nicekit import back, disconnect, emit
 
 pytest.importorskip("nicegui")
 
@@ -252,6 +252,29 @@ def test_asked_only_while_shown(check, core):
   simulate(core, scenario)
 
 
+def test_asked_when_its_page_is_back(check, core):
+  """A page that is away (a locked phone) asks the cluster nothing: jobs that come into the category shown meanwhile, by a
+  rule or in the terminal, are asked for once it is back"""
+  from test_pages import simulate
+  _, daint, _ = with_categories(core)
+  async def scenario(user, server):
+    view = await opened(user, server, core)
+    win = await window(core, view)
+    await until(core, lambda: win.asked and not win.fetching, 2)
+    n = len(jobs_asks(core))
+    was = disconnect(user.client)
+    for i in range(3):
+      daint.categories.assign([str(9100 + i)], "CI", {str(9100 + i): f"ci-{i}"})
+      core.server.push(11, "jobs")
+      await until(core, lambda: str(9100 + i) in win.ids(), 2)
+    await until(core, lambda: False, 1.3)
+    check("away: nothing is asked", win.shown and len(jobs_asks(core)) == n, jobs_asks(core)[n:])
+    await back(user.client, was)
+    await until(core, lambda: len(jobs_asks(core)) > n and not win.fetching, 3)
+    check("back: asked, once for all that came", [c[2] for c in jobs_asks(core)[n:]] == [["9100", "9101", "9102"]], jobs_asks(core)[n:])
+  simulate(core, scenario)
+
+
 def test_offline(check, core):
   from test_pages import simulate
   local, daint, jureca = with_categories(core)
@@ -262,7 +285,7 @@ def test_offline(check, core):
     await settle(core, 0.2)
     check("the cluster cannot be reached: Slurm not asked", not jobs_asks(core), jobs_asks(core))
     check("…the terminal's words, with the web's control", "the cluster cannot be reached: the numbers are of the jobs kept with the job list; "
-          "the others when it is back (Reload)" in info(win), info(win))
+          "the others when it is back (reload this view)" in info(win), info(win))
     check("…the jobs of the job list shown, the old one: cluster not reachable", cell(win, "9001", "name") == "prod-1"
           and cell(win, "8000", "state") == "cluster not reachable", (cell(win, "9001", "name"), cell(win, "8000", "state")))
     await press(core, win, win.reload)

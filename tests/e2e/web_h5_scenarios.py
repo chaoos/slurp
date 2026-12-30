@@ -15,7 +15,7 @@ from ui_scenarios import check, until
 from browserkit import BrowserThread, HolderThread
 from web_cancel_scenarios import visible
 from web_endpoints_scenarios import absent
-from web_scenarios import open_page, row, shows, to_job_list
+from web_scenarios import open_page, row, shows, tab_action, to_contents, to_job_list
 from web_shells_scenarios import web_link
 from web_stage4_lab import h5_file
 
@@ -43,7 +43,7 @@ async def t_web_h5(app, pilot):
     check("the browser opens the web UI, on the lab's tab", status == 200 and "● SSH" in await row(browser, page, "lab", "● SSH"), status)
 
     # ---- the directory, the file clicked
-    await browser.run(lambda: page.get_by_role("button", name="Open a directory…").filter(visible=True).click())
+    await tab_action(browser, page, "directory")
     dialog = lambda: page.get_by_role("dialog")
     await browser.run(lambda: dialog().get_by_placeholder("or a path", exact=False).fill(where))
     await browser.run(lambda: dialog().get_by_role("button", name="Open", exact=True).click())
@@ -89,8 +89,10 @@ async def t_web_h5(app, pilot):
     await shot(page, "rows-200")
 
     # ---- notes.md, the external link
+    await to_contents(browser, page)
     await browser.run(lambda: node("notes.md").click())
     check("a string named notes.md: rendered", await visible(browser, lambda: page.get_by_role("heading", name="Run notes")))
+    await to_contents(browser, page)
     await browser.run(lambda: node("other  ⇢").click())
     check("the external link clicked: its file in a subtab of its own, at the link's target", await visible(browser, lambda: page.get_by_role("tab", name="other.h5"))
           and await shows(browser, page, "dataset  5  int64"))

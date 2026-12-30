@@ -15,7 +15,7 @@ from .. import newscript as NS
 from ..cluster import remote
 from ..files import home_of
 from .files import connection
-from .job_actions import answer_of, asking, in_worker, integer_input, only_one, show_parts, tell
+from .job_actions import answer_of, asking, in_worker, integer_input, middle, only_one, show_parts, tell
 from .help import help_corner
 
 WIDE = "width: min(120ch, 96vw); max-width: 96vw"
@@ -41,27 +41,28 @@ class NewScriptForm:
       with asking() as self.dialog, ui.card().style(WIDE).props('data-testid="newscript"'):
         help_corner("NewScriptScreen")
         ui.label(NS.title(self.local, web=True)).classes("text-weight-bold").props('data-testid="newscript-title"')
-        ui.label(NS.INTRO).classes("text-grey-7")
-        self.kind = ui.select({kind: label for label, kind in NS.kinds()}, value=NS.KIND, label="kind") \
-          .props(f'{FIELD} options-dense data-testid="newscript-kind"').classes("w-full").style("max-width: 64ch")
-        with ui.row().classes("items-center gap-2 w-full"):
-          self.account = ui.select({"": DEFAULT}, value="", label="account").props(f'{FIELD} options-dense data-testid="newscript-account"') \
-            .classes("w-48")
-          self.partition = ui.select({"": DEFAULT}, value="", label="partition") \
-            .props(f'{FIELD} options-dense data-testid="newscript-partition"').classes("w-80")
-          self.time = ui.input("time", value=NS.TIME).props(f'{FIELD} data-testid="newscript-time"').classes("w-36")
-        with ui.row().classes("items-center gap-2 w-full"):
-          self.numbers = {key: integer_input(label, "1" if key != "gpus_per_node" else "0").props(f'{FIELD} data-testid="newscript-{key}"')
-                          .classes("w-24") for key, label in NUMBERS}
-        with ui.row().classes("items-center gap-2 w-full no-wrap"):
-          self.name = ui.input("name", value=NS.NAME).props(f'{FIELD} data-testid="newscript-name"').classes("w-48")
-          self.path = ui.input("file", value=NS.first_path(self.directory)).props(f'{FIELD} data-testid="newscript-path"').classes("col-grow")
-        self.note = ui.element("div").classes("w-full").props('data-testid="newscript-note"')
-        show_parts(self.note, [(NS.ASKING, "dim")])
-        self.preview = ui.codemirror("", language="Shell").classes("w-full").style("height: 32vh").props('data-testid="newscript-preview"')
-        self.preview.disable() # (read only: what Create writes)
+        with middle():
+          ui.label(NS.INTRO).classes("text-grey-7")
+          self.kind = ui.select({kind: label for label, kind in NS.kinds()}, value=NS.KIND, label="kind") \
+            .props(f'{FIELD} options-dense data-testid="newscript-kind"').classes("w-full").style("max-width: 64ch")
+          with ui.row().classes("items-center gap-2 w-full"):
+            self.account = ui.select({"": DEFAULT}, value="", label="account").props(f'{FIELD} options-dense data-testid="newscript-account"') \
+              .classes("w-48")
+            self.partition = ui.select({"": DEFAULT}, value="", label="partition") \
+              .props(f'{FIELD} options-dense data-testid="newscript-partition"').classes("w-80")
+            self.time = ui.input("time", value=NS.TIME).props(f'{FIELD} data-testid="newscript-time"').classes("w-36")
+          with ui.row().classes("items-center gap-2 w-full"):
+            self.numbers = {key: integer_input(label, "1" if key != "gpus_per_node" else "0").props(f'{FIELD} data-testid="newscript-{key}"')
+                            .classes("w-24") for key, label in NUMBERS}
+          with ui.row().classes("items-center gap-2 w-full no-wrap slurp-wrap"):
+            self.name = ui.input("name", value=NS.NAME).props(f'{FIELD} data-testid="newscript-name"').classes("w-48")
+            self.path = ui.input("file", value=NS.first_path(self.directory)).props(f'{FIELD} data-testid="newscript-path"').classes("col-grow slurp-path")
+          self.note = ui.element("div").classes("w-full").props('data-testid="newscript-note"')
+          show_parts(self.note, [(NS.ASKING, "dim")])
+          self.preview = ui.codemirror("", language="Shell").classes("w-full").style("height: 32dvh").props('data-testid="newscript-preview"')
+          self.preview.disable() # (read only: what Create writes)
         self.result = ui.label("").classes("text-red-8").style("white-space: pre-wrap").props('data-testid="newscript-result"')
-        with ui.row().classes("w-full justify-end gap-2"):
+        with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
           ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
           ui.space() # (Cancel at the left, the actions at the right)
           self.create_button = ui.button("Create", on_click=self.create).props('no-caps data-testid="newscript-create"')

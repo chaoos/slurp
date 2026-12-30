@@ -9,7 +9,8 @@ import time
 
 from . import joblist as joblist_web
 from .clipboard import copy_button
-from . import theme
+from . import pull, theme
+from .away import away
 from .help import help_button
 from .. import arrayview, joblist
 from ..cluster import remote
@@ -43,7 +44,7 @@ def parts_row(parts, link=None, kinds=("job", "guides")):
   from nicegui import ui
   with ui.row().classes("gap-0 items-baseline"):
     for part in parts:
-      label = ui.label(part[0]).style("white-space: pre")
+      label = ui.label(part[0]).classes("slurp-pre")
       if len(part) == 2:
         label.classes(STYLE_CLASS.get(part[1], ""))
       elif link is not None and part[2].partition(":")[0] in kinds:
@@ -73,19 +74,19 @@ class ArrayView:
       app.storage.client["ids_css"] = True
       ui.add_css(IDS_CSS)
     with self.box:
-      with ui.row().classes("w-full items-start no-wrap gap-4"):
-        self.info = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline")
+      with ui.row().classes("w-full items-start no-wrap gap-4 slurp-array-top"):
+        self.info = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline slurp-facts")
         ui.space()
-        with ui.column().classes("gap-1 items-stretch"):
-          with ui.row().classes("gap-1 no-wrap"):
-            ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense").classes("col-grow")
+        with ui.column().classes("gap-1 items-stretch slurp-array-buttons"):
+          with ui.row().classes("gap-1 no-wrap slurp-loose"):
+            pull.reloads(ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense").classes("col-grow"), self.reload, lambda: self.fetching)
             self.countdown = ui.button("", icon=theme.icon("reload"), on_click=self.panel.jobs.toggle_auto_refresh).props("flat dense no-caps").classes("slurp-countdown") \
               .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
             help_button("ArrayScreen") # (its help: helptexts_web, the web's wording of the terminal's)
           copy_button(self.copy_all, "", "Copy all ids")
-          ui.button("Cancel pending tasks", icon=theme.icon("cancel_job"), on_click=busy_click(lambda: cancel_array(self, True)), color="warning").props("no-caps dense") \
+          ui.button("Cancel pending tasks", icon=theme.icon("cancel_job"), on_click=busy_click(lambda: cancel_array(self, True)), color="warning").props("no-caps dense").classes("slurp-array-cancel") \
             .tooltip("scancel --state=PENDING: the tasks that have not started")
-          ui.button("Cancel the whole array", icon=theme.icon("cancel_job"), on_click=busy_click(lambda: cancel_array(self, False)), color="negative").props("no-caps dense") \
+          ui.button("Cancel the whole array", icon=theme.icon("cancel_job"), on_click=busy_click(lambda: cancel_array(self, False)), color="negative").props("no-caps dense").classes("slurp-array-cancel") \
             .tooltip("scancel of the array job")
       with ui.tabs(value="states").props("dense no-caps align=left") as tabs:
         ui.tab(name="states", label="By state")
@@ -95,7 +96,8 @@ class ArrayView:
           self.groups_box = ui.column().classes("w-full gap-3")
         with ui.tab_panel("tasks").classes("q-pa-none"):
           self.table = ui.table(columns=self.columns(), rows=[], row_key="key", pagination={"rowsPerPage": 0}) \
-            .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 330px)"')
+            .classes("w-full slurp-rows").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 330px)"')
+          theme.row_height(self.table, 62)
       ui.timer(1.0, self.tick) # (in its box: they end with the subtab)
       ui.timer(5.0, self.refresh_progress) # (the job list reads the progress of running tasks)
     self.table.add_slot("body-cell-progress", PROGRESS_CELL)
@@ -160,7 +162,7 @@ class ArrayView:
   def tick(self):
     """Each second, while it is shown: the countdown to the automatic reload (counted from this view's last reload),
     the reload when due; the seconds Slurm is asked so far"""
-    if not self.alive() or not (self.outer.visible and self.panel.box.visible):
+    if not self.alive() or not (self.outer.visible and self.panel.box.visible) or away(self.client):
       return
     on, every = joblist.auto_refresh(), joblist.refresh_seconds()
     now = time.time()
@@ -234,7 +236,7 @@ class ArrayView:
         with ui.column().classes("w-full gap-0"):
           with ui.row().classes("items-center w-full gap-0"):
             joblist_web.badge(group)
-            ui.label(f"  {len(ids)} task{'s' if len(ids) != 1 else ''}").style("white-space: pre")
+            ui.label(f"  {len(ids)} task{'s' if len(ids) != 1 else ''}").classes("slurp-pre")
             ui.space()
             copy_button(lambda g=group: self.copy(self.groups.get(g, []), g), "copy the ids of these tasks", "Copy ids", "flat dense no-caps")
           # (one element for all its ids: digits only, links by the browser's click)
@@ -246,8 +248,8 @@ class ArrayView:
 
   # ---- the tasks as a table (sorted here: the TUI's order of times and durations)
   def columns(self):
-    return [{"name": key, "label": arrayview.header_label(key, label, *self.sort), "field": key, "align": "left",
-             } for key, label in arrayview.TASK_COLUMNS]
+    columns = [{"name": key, "label": arrayview.header_label(key, label, *self.sort), "field": key, "align": "left"} for key, label in arrayview.TASK_COLUMNS]
+    return theme.row_classes(columns, "task", "state", more=("exit", "submit", "wait", "start", "end"), shown=self.sort[0])
 
   def progress(self):
     """(index, task) -> the task's progress, as the tab's job list has it now"""

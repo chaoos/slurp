@@ -28,6 +28,7 @@ ITEMS = [
   None,
   ("categories", "Categories", "K", "categories"),
   ("web_access", "This slurp in your browser", "W", "web"),
+  ("phones", "Open on a phone…", "", "web"),
   None,
   ("guides", "Guides", "F1", "docs"),
   ("rule_catalogue", "Rule catalogue", "F2", "rules"),

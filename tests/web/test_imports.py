@@ -15,7 +15,7 @@ sys.meta_path.insert(0, Block())
 
 
 def test_web_imports_no_textual(check):
-  modules = ["slurp.web", "slurp.web.server", "slurp.web.pages", "slurp.web.hub", "slurp.web.workers", "slurp.web.view",
+  modules = ["slurp.web", "slurp.web.server", "slurp.web.away", "slurp.web.pages", "slurp.web.hub", "slurp.web.workers", "slurp.web.view",
              "slurp.web.login", "slurp.web.joblist", "slurp.joblist", "slurp.web.cancel", "slurp.cancel", "slurp.web.arrayview",
              "slurp.arrayview"]
   modules += ["slurp.web.job_checks", "slurp.findings"] # (the Checks of a job)
@@ -32,6 +32,7 @@ def test_web_imports_no_textual(check):
               "slurp.web.transfer_runs", "slurp.web.transferwizard", "slurp.web.pathpick", "slurp.web.endpoints", "slurp.web.endpoint_forms"] # (the Transfers tab)
   modules += ["slurp.web.jobview", "slurp.web.clipboard"] # (a job's view, the browser's clipboard)
   modules += ["slurp.linkview", "slurp.web.links", "slurp.web.linksetup", "slurp.web.linkwindow", "slurp.web.linklist", "slurp.web.drive"] # (links, drives)
+  modules += ["slurp.phoneview", "slurp.web.phones"] # (Open on a phone)
   modules += ["slurp.sshform", "slurp.connview", "slurp.web.tabs", "slurp.web.sshform", "slurp.web.tabsbar", "slurp.web.tabmove", "slurp.web.connwindow"] # (the tabs themselves)
   modules += ["slurp.web.sitepick", "slurp.web.sshbrowse", "slurp.web.sshcheck"] # (the SSH form's chooser of a site's cluster, Browse…, the check)
   modules += ["slurp.web.menu", "slurp.categoryview", "slurp.web.categories", "slurp.web.category_rules", "slurp.optionsview",
@@ -40,7 +41,8 @@ def test_web_imports_no_textual(check):
   modules += ["slurp.clusterinfo", "slurp.overviewview", "slurp.storageview", "slurp.h5view", "slurp.helptexts", "slurp.helptexts_web",
               "slurp.about", "slurp.update", "slurp.web.help", "slurp.web.update", "slurp.web.overview", "slurp.web.clusterinfo",
               "slurp.web.quota", "slurp.web.scratch", "slurp.web.h5view", "slurp.web.guides", "slurp.web.catalogue",
-              "slurp.web.about", "slurp.web.theme", "slurp.web.toast", "slurp.web.busy", "slurp.web.grid"] # (M5's stage 4: the overview, Health, Quota, scratch, HDF5, the documents, the help, updates; the look, toasts, busy controls)
+              "slurp.web.about", "slurp.web.theme", "slurp.web.narrow", "slurp.web.toast", "slurp.web.busy", "slurp.web.grid",
+              "slurp.web.viewbox", "slurp.web.panes", "slurp.web.termkeys", "slurp.web.fields", "slurp.web.pull"] # (M5's stage 4: the overview, Health, Quota, scratch, HDF5, the documents, the help, updates; the look, toasts, busy controls, the views' boxes, a list beside what it leads to, a terminal's keys, a phone's fields, what a finger pulls down)
   import pathlib
   import slurp.web
   there = {f"slurp.web.{f.stem}" for f in pathlib.Path(slurp.web.__file__).parent.glob("*.py") if f.stem != "__init__"}

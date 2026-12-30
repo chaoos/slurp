@@ -265,7 +265,7 @@ class SubmitScriptScreen(ModalScreen[list[str] | None]):
 
   def __init__(self, path, problems, script_array="", uses_task_id=True, errors=False):
     super().__init__()
-    self.path, self.problems, self.script_array = path, problems, script_array or ""
+    self.path, self.problems, self.script_array = path, problems, script_array
     self.uses_task_id, self.errors = uses_task_id, errors
 
   def compose(self) -> ComposeResult:
@@ -274,7 +274,7 @@ class SubmitScriptScreen(ModalScreen[list[str] | None]):
       yield Static(scriptview.submit_intro(self.path, self.problems), markup=False)
       with Horizontal(id="submit-fields"):
         yield Label(scriptview.ARRAY_LABEL)
-        yield Input(self.script_array, id="submit-array", placeholder=scriptview.ARRAY_PLACEHOLDER, tooltip=scriptview.ARRAY_TIP)
+        yield Input(self.script_array or "", id="submit-array", placeholder=scriptview.ARRAY_PLACEHOLDER, tooltip=scriptview.ARRAY_TIP)
       yield Static(id="submit-array-note")
       yield bash_editor(shlex.join(["sbatch", self.path]), "submit-command")
       with Horizontal(id="submit-buttons"):

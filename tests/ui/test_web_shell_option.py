@@ -1,4 +1,4 @@
-"""Options: how long a shell of the web UI keeps running after its page went (minutes; 0: it ends with its page), beside
+"""Options: how long a shell of the web UI keeps running after its page lost its connection (minutes; 0: 15 seconds), beside
 the scrollback of shells; a value out of range is said and not saved, the default is not written"""
 import asyncio
 
@@ -35,7 +35,7 @@ def test_browser_shells_option(check):
       field.value = "0"
       await pilot.click("#op-save")
       await until(pilot, lambda: not isinstance(app.screen, OptionsScreen))
-      check("0: saved (they end with their page)", load_config().get("web_shell_minutes") == 0 and web_shell_seconds() == 0, load_config())
+      check("0: saved (they end after a short drop's time)", load_config().get("web_shell_minutes") == 0 and web_shell_seconds() == 0, load_config())
       app.push_screen(OptionsScreen())
       await until(pilot, lambda: isinstance(app.screen, OptionsScreen) and app.screen.query("#op-web-shell"))
       check("shown again as saved", app.screen.query_one("#op-web-shell").value == "0")

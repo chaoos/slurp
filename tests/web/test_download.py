@@ -48,7 +48,7 @@ def reads(monkeypatch):
 
 
 def test_a_download_in_the_page(check, core, tmp_path, reads, monkeypatch):
-  from slurp.web import download
+  from slurp.web import away, download
   path = tmp_path / "result ü.dat"
   path.write_bytes(DATA)
   core.rows[0] = dict(core.rows[0], in_tui=True)
@@ -74,9 +74,13 @@ def test_a_download_in_the_page(check, core, tmp_path, reads, monkeypatch):
     check("its key a second time: refused", again.status_code == 404 and "Download again" in again.text, (again.status_code, again.text))
     client = user.client
     key_url = download.offer(server, client, 10, str(path))
-    server.downloads[key_url[-43:]].expires -= download.EXPIRY + 1 # (a minute passed)
+    server.downloads[key_url[-43:]].expires -= away.KEEP + 30 # (its page was away for as long as it is kept: it hears of the key when it is back)
     late = await user.http_client.get(key_url)
-    check("a key not used within a minute: refused", late.status_code == 404, late.status_code)
+    check("a key used by a page that was away for minutes: the file", late.status_code == 200, late.status_code)
+    key_url = download.offer(server, client, 10, str(path))
+    server.downloads[key_url[-43:]].expires -= download.EXPIRY + 1
+    late = await user.http_client.get(key_url)
+    check("a key not used for longer: refused", late.status_code == 404, late.status_code)
     server.pages[client.id] = "L1" # (the page came through a web link …)
     key_url = download.offer(server, client, 10, str(path))
     other = await user.http_client.get(key_url, headers={"x-slurp-link": "L2"})

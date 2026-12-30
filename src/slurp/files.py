@@ -3,13 +3,17 @@ view a path opens in, reading a large file in parts as a pager does (like less),
 a directory's columns, sorting, status line and access marks, the file picker's list and preview, a shell started in a
 directory"""
 
+import codecs
 import os
+import re
+import string
 from datetime import datetime
 
 import humanize
 
+from .jobnodes import SEQUENCES, clean
 from .state import TAIL_BYTES
-from .cluster.remote import conn, fs_getsize, fs_isdir, fs_isfile, fs_read, run_cmd
+from .cluster.remote import conn, fs_getsize, fs_kind, fs_read, run_cmd
 from .cluster.paths import is_binary, is_core_dump, is_hdf5
 from .cluster.listing import can_read, can_write, matches_name, mode_text, short_acl
 
@@ -150,7 +154,6 @@ def pick_mtime(entry):
 def preview_lines(tail):
   """The last lines of a file's end that are not blank, as the picker shows them (escape sequences removed, 200
   characters each at most)"""
-  from .jobnodes import clean
   return [line[:200] for line in [line for line in clean(tail).splitlines() if line.strip()][-6:]]
 
 
@@ -201,11 +204,52 @@ def read_part(path, start, end, size, align=True):
       end = start + len(data)
   return start, end, data
 
-def lines_before(path, offset):
-  """How many lines the file has before a byte offset (worker; on the cluster, without reading it here)"""
-  if offset <= 0:
+def too_long(chunks, lines):
+  """More of a file is shown than WINDOW, and as much text (megabytes of a progress bar are one line of it)"""
+  return len(chunks) > 1 and chunks[-1][1] - chunks[0][0] > WINDOW and sum(map(len, lines)) + len(lines) > WINDOW
+
+# (the end of a text that belongs to what follows it: \r, as a line ends with \r\n, in a terminal's log also with \r\r\n; the
+# beginning of a sequence that jobnodes.clean takes away, a colour; one after a \r)
+UNFINISHED = re.compile(r"(?:\r|\x1b(?:\[[0-9;?]*[A-Za-z]?|\][^\x07\x1b\n]*\x07?)?)+\Z")
+
+class Decoder:
+  """Decodes what a file has, read bit by bit: a character, the end of a line and a colour may be split between two reads,
+  and come whole with the second one"""
+
+  def __init__(self):
+    self.utf8, self.rest = codecs.getincrementaldecoder("utf-8")(errors="replace"), ""
+    self.whole = True # (it ends with a whole line: the text looks so too when a line has begun with half a colour, or a character)
+
+  def decode(self, data):
+    self.whole = data.endswith(b"\n") if data else self.whole
+    text = self.rest + self.utf8.decode(data)
+    found = UNFINISHED.search(text, max(0, len(text) - 500)) # (no such sequence is longer)
+    whole = text[:found.start()] if found else text
+    self.rest = text[len(whole):]
+    return whole
+
+def rewrites(text):
+  """What follows the text shown writes its last line anew (a \\r in it: a progress bar; not one at the line's end)"""
+  line, end, _ = text.partition("\n")
+  if "\r" not in line:
+    return False
+  line = SEQUENCES.sub("", line)
+  return "\r" in (line.rstrip("\r") if end else line)
+
+def part_before(data, anew):
+  """What the part of a file before the one shown adds to the text: (it, whether its first line is written anew in what is shown
+  then). anew: the first line shown until now is, so what this part has of it is not seen (a progress bar)"""
+  text = data.decode("utf-8", errors="replace")
+  before, end, last = clean(text).rpartition("\n")
+  return before + end + ("" if anew else last), rewrites(text) or (anew and not end)
+
+def lines_before(path, offset, since=0):
+  """How many lines the file has before a byte offset (since: only those after that one) (worker; on the cluster, without
+  reading it here)"""
+  if offset <= since:
     return 0
-  res = run_cmd(["sh", "-c", 'head -c "$2" -- "$1" | wc -l', "sh", path, str(offset)], timeout=300)
+  script = 'tail -c +"$(($3 + 1))" -- "$1" | head -c "$2" | wc -l' if since else 'head -c "$2" -- "$1" | wc -l'
+  res = run_cmd(["sh", "-c", script, "sh", path, str(offset - since), str(since)], timeout=300)
   return int(res.stdout.strip()) if res.returncode == 0 and res.stdout.strip().isdigit() else None
 
 def offset_of_line(path, line):
@@ -215,10 +259,19 @@ def offset_of_line(path, line):
 
 def grep_offset(path, term, offset, forward):
   """The byte offset of the line start of the next match of term (case-insensitive) after offset (forward), or of the
-  last one before it; None: none (worker)"""
-  script = ('tail -c +"$(($2 + 1))" -- "$1" | grep -b -m1 -i -F -e "$3"' if forward else
-            'head -c "$2" -- "$1" | grep -b -i -F -e "$3" | tail -n 1')
-  res = run_cmd(["sh", "-c", script, "sh", path, str(offset), term], timeout=600)
+  last one before it; None: none (worker; raises OSError: it could not be searched)"""
+  # (-a: one byte that is not UTF-8 in the line, or a zero byte before it, and grep names no place: "binary file matches".
+  # tr: a hole of zero bytes, as of a log emptied while its job writes on, is no line of its size, which grep keeps in memory)
+  script = '[ -r "$1" ] || { echo "cannot read $1" >&2; exit 2; }; ' + (
+    'tail -c +"$(($2 + 1))" -- "$1" | LC_ALL=C tr "\\000" "\\n" | grep -a -b -m1 -i -E -e "$3"' if forward else
+    'head -c "$2" -- "$1" | LC_ALL=C tr "\\000" "\\n" | grep -a -b -i -E -e "$3" | tail -n 1')
+  # (in the text shown a word is in one piece also where the file has a colour's code within it, as in a compiler's "error: …".
+  # The letters that end a code one by one, capitals too with -i: a range of them, and grep takes ten times as long in a session with UTF-8)
+  code = f"(\x1b\\[[0-9;?]*[{string.ascii_lowercase}])*"
+  word = code.join("\\" + c if c in "\\^$.[]|()*+?{}" else c for c in term)
+  res = run_cmd(["sh", "-c", script, "sh", path, str(offset), word], timeout=600)
+  if res.returncode not in (0, 1): # (1: grep has found none; 255: no answer, or not in time)
+    raise OSError((res.stderr or "").strip().rpartition(" ... failed: ")[2] or "no answer") # (without the command)
   first = res.stdout.split(":", 1)[0].strip() if res.returncode == 0 else ""
   if not first.isdigit():
     return None
@@ -313,11 +366,10 @@ KINDS = ("missing", "dir", "markdown", "hdf5", "core", "script", "binary", "text
 
 def path_kind(path):
   """(a worker, with the tab's connection) Which view the path opens in: one of KINDS ("missing": it does not exist
-  (yet), or is neither a directory nor a file)"""
-  if fs_isdir(path):
-    return "dir"
-  if not fs_isfile(path):
-    return "missing"
+  (yet), or is neither a directory nor a file; raises OSError when the cluster gives no answer)"""
+  kind = fs_kind(path)
+  if kind != "file":
+    return kind or "missing"
   if is_markdown(path):
     return "markdown"
   for kind, matches in (("hdf5", is_hdf5), ("core", is_core_dump), ("script", is_job_script)):

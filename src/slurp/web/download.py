@@ -2,7 +2,7 @@
 asked, streamed from the cluster through the holder; nothing of it is kept on the machine slurp runs on. A file, not a
 directory, of any size.
 
-The page that asked gets a key: one-time, unguessable, for a minute, bound to that page (its NiceGUI client and the web
+The page that asked gets a key: one-time, unguessable, for some minutes, bound to that page (its NiceGUI client and the web
 link it came through), its tab and the path; its browser fetches it at ROUTE (the holder passes it on only with the
 browser's live ticket, GET only). The route reads the file in parts with the tab's connection, on threads (never on
 NiceGUI's loop), one part ahead of the one sent: the browser saves it as it comes. A part that cannot be read (the
@@ -22,10 +22,11 @@ import urllib.parse
 from .. import files
 from ..cluster import remote
 from ..state import log
+from .away import KEEP
 from .toast import toast
 
 ROUTE = "/_nicegui/slurp/download/{key}" # (under NiceGUI's own prefix: the holder passes it on, links/holder.py NG_DOWNLOAD)
-EXPIRY = 60.0     # seconds a key lives unused
+EXPIRY = KEEP + 60.0 # seconds a key lives unused (a page that is away hears of it only when it is back: a phone locked during the check of the file)
 PART = 4 << 20    # bytes read in one round trip
 MEDIA = "application/octet-stream"
 

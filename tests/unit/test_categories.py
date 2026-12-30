@@ -1,8 +1,14 @@
 """The model of the categories (slurp/cluster/categories.py): paths, jobs and arrays, rename/move, delete, the file's data,
-the numbers of a category; and the file itself (read, change, a broken one is not overwritten), isolated"""
+the numbers of a category; and the file itself (read, change, a broken one is not overwritten, nor one that the cluster
+gives no answer about), isolated"""
 import json
 import os
+
+import pytest
+from clusterkit import Cluster
+
 from slurp.cluster import categories as c
+from slurp.cluster import remote
 
 
 def test_categories(check, tmp_path, monkeypatch):
@@ -65,6 +71,29 @@ def test_categories(check, tmp_path, monkeypatch):
   check("a broken file is not overwritten (and says so)", refused and open(path).read() == "{ broken")
 
 
+@pytest.mark.parametrize("down, why", [((255, b"", b"no answer from daint within 60 s"), "no answer from daint within 60 s"),
+                                       ((1, b"", b"stat: cannot statx 'categories.json': Stale file handle"), "Stale file handle")],
+                         ids=["no answer", "a disk that is down"])
+def test_a_cluster_that_gives_no_answer(check, tmp_path, down, why):
+  """Whether there are categories was not said: that is not "there are none", which the change would write over those that are there (of the
+  other clusters with this home too)"""
+  daint = Cluster(tmp_path)
+  def change(cluster, name):
+    try:
+      return sorted(remote.run_with(daint, lambda: c.change(cluster, lambda store: store.add(name)))[0].paths)
+    except OSError as e:
+      return str(e)
+  check("(the first one: there is no file yet)", change("daint", "proj A") == ["proj A"] and change("eiger", "proj E") == ["proj E"])
+  path = tmp_path / ".config" / "slurp" / "categories.json"
+  before = path.read_text()
+  daint.down = down
+  said = change("daint", "proj B")
+  check("the change says why it is not made", said == f"cannot look at {path} on daint: {down[2].decode()}" and said.endswith(why), said)
+  check("the file is as it was", path.read_text() == before, path.read_text())
+  check("and once more: added to the others", change("daint", "proj B") == ["proj A", "proj B"], path.read_text())
+  check("those of the other cluster are there", list(json.loads(path.read_text())["clusters"]["eiger"]["categories"]) == ["proj E"], path.read_text())
+
+
 def test_notes(check):
   s = c.Store("daint")
   s.note("proj/prod", "  # Production\n\nruns of **v2**  \n")
@@ -88,6 +117,22 @@ def test_notes(check):
   check("an op, kept to a size", len(s.notes_of("a")) == c.MAX_NOTES)
   bad = c.Store("x", {"notes": {"/": "x", "b": 3, "c": "ok"}})
   check("broken notes in a file: skipped", bad.notes == {"c": "ok"}, bad.notes)
+
+
+def test_a_move_too_deep(check):
+  """The file is read up to 8 levels: what a move put deeper was gone with the next change, with its jobs and notes"""
+  s = c.Store("daint")
+  s.assign(["100"], "a/b/c/d/e/f/g/h")
+  s.note("a/b/c/d/e/f/g/h", "the deepest")
+  before = s.to_data()
+  try:
+    said = s.rename("a", "archive/a")
+  except ValueError as e:
+    said = str(e)
+  check("refused, with why; nothing is changed", said == "at most 8 levels, with the categories in a" and s.to_data() == before, (said, s.to_data()))
+  s.rename("a/b", "archive/b")
+  read = c.Store("daint", s.to_data())
+  check("as deep as before: it is all read again", read.category_of("100") == "archive/b/c/d/e/f/g/h" and read.notes == {"archive/b/c/d/e/f/g/h": "the deepest"}, read.to_data())
 
 
 def test_job_notes(check):

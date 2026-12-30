@@ -23,6 +23,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 
 from ..config import load_config
 
@@ -36,6 +37,7 @@ NOT_INSTALLED = (f"Tailscale is not installed on the machine slurp runs on. Inst
 MAC_APP = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 SERVICE_PORT = 443
 NAME_PORTS = (443, 8443, *range(8444, 8500)) # (the ports tried for a link at the machine's name)
+PHONE_PORTS = range(8500, 8520) # (... for the phones signed in: of their own, so that no web link has their port when slurp starts)
 TIMEOUT = 20
 
 
@@ -103,8 +105,12 @@ def state():
   if backend != "Running":
     if backend in ("NeedsLogin", "NoState", "Stopped") or "logged out" in (err or "").lower():
       raise Unavailable("Tailscale is not logged in on the machine slurp runs on: log it in there (sudo tailscale up)")
-    raise Unavailable("Tailscale is not running on the machine slurp runs on"
-                      + (f" ({first_line(err, backend)})" if err.strip() or backend else "") + ": start it there (sudo tailscale up)")
+    said = first_line(err, backend)
+    if said.startswith("failed to connect to local") and "appears to be running as" not in said: # (nothing runs that "up" could ask)
+      raise Unavailable("Tailscale is not running on the machine slurp runs on: "
+                        + ("start it there (sudo systemctl start tailscaled)" if "systemctl start tailscaled" in said
+                           else "start it there (the Tailscale app, or its daemon tailscaled)" if sys.platform == "darwin" else "start its daemon there (tailscaled)"))
+    raise Unavailable("Tailscale is not running on the machine slurp runs on" + (f" ({said})" if said else "") + ": start it there (sudo tailscale up)")
   me = data.get("Self") or {}
   dns = (me.get("DNSName") or "").rstrip(".")
   ips = [ip for ip in me.get("TailscaleIPs") or [] if ":" not in ip]
@@ -291,6 +297,9 @@ def clear_stale():
     clear_service(service, entry.get("port"))
     forget(service)
   return list(stale)
+
+# sh: the command ends once sh's own stdin does, i.e. slurp did, however (macOS: a process cannot ask the system for that)
+WATCHED = 'exec 3<&0; "$@" </dev/null 3<&- & p=$!; { cat <&3 >/dev/null; kill $p; } >/dev/null 2>&1 & trap "kill $p" TERM INT; wait $p'
 
 def name_argv(port, web_port):
   """The foreground tailscale serve of a link at the machine's name"""

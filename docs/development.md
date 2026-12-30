@@ -45,7 +45,7 @@ tools/                maintenance scripts: the logo files, the screenshots of th
 ```bash
 python -m pytest tests/unit tests/ui tests/web   # minutes: nothing needed beyond pip
 python -m playwright install chromium            # once: the browser of the web UI's e2e tests (firefox, webkit too)
-python -m pytest tests/e2e                       # slurp against a fake Slurm over SSH (~15 min)
+python -m pytest tests/e2e                       # slurp against a fake Slurm over SSH (about an hour)
 python -m pytest                                 # all of them
 pre-commit run --all-files                       # the lint (ruff) and file checks
 ```
@@ -63,13 +63,26 @@ pre-commit run --all-files                       # the lint (ruff) and file chec
     - One test: `python -m pytest tests/e2e/test_ui_arrays.py -k collapse`.
     - The web UI against the lab in NiceGUI's simulated browser (`test_web_smoke.py`: the four smoke scenarios, through
       `slurp/headless.py`, no holder, no browser).
+    - Parts of the web UI's page in a real browser, each on a page of its own, without the lab: the tabs moved with the
+      mouse (`test_web_tabmove.py`), the terminals under a finger (`test_web_termkeys.py`, `termkeys_page.py`).
     - The web UI in a real browser (the other `test_web_*.py`; their scenarios in `web_scenarios.py`,
       `web_login_scenarios.py`, `web_cancel_scenarios.py` and `web_shells_scenarios.py`; the holder and the browser in
       `browserkit.py`; `test_web_real.py`: W in slurp's own processes, the holder a process of its own and the app in
-      its terminal): Playwright, Chromium by default; others with `--browser firefox --browser webkit` (installed
-      with `python -m playwright install firefox webkit`). `SLURP_HEADED=1` shows the browser (slowly). A failed test
-      keeps the browser's trace in the output (`python -m playwright show-trace <file>.zip`: each step, the page, the
-      network, the console).
+      its terminal; `test_web_phone.py`: a phone goes through every view, also in an ordinary run: what fits its screen,
+      upright and sideways, what a finger reaches; `test_web_phones.py`: *Open on a phone*, from slurp's terminal to a
+      phone's browser, with a stand-in for `tailscale serve`, `phonekit.py`): Playwright, Chromium by default; others
+      with `--browser firefox --browser webkit` (installed with `python -m playwright install firefox webkit`).
+      `SLURP_HEADED=1` shows the browser (slowly). `SLURP_PHONE=1` runs these scenarios in a phone's browser: a touch
+      screen of 390x844 (in WebKit 393x659), each click a tap. It skips what only a mouse does and the files with phones
+      or pages of their own (`NOT_ON_A_PHONE` in `conftest.py`). A failed test keeps the browser's trace in the output
+      (`python -m playwright show-trace <file>.zip`: each step, the page, the network, the console).
+    - The web UI's dialogs in a real browser, without the lab (`test_web_dialogs.py`: at a phone's sizes and wide, over
+      the fake core of `tests/web/`, served by `dialogs_page.py`): that they fit, that their buttons are in reach.
+    - The web UI's tables in a real browser, without the lab (`test_web_tables.py`: at a phone's size and wide, over the
+      fake core of `tests/web/`, served by `tables_page.py`): a row's lines on a phone, what a tap reaches, 3000 jobs
+      under a finger, rows that change while the page is in the background.
+    - The web UI's views in a real browser, without the lab (`test_web_views.py`: at a phone's size and wide, over the
+      fake core of `tests/web/`, served by `views_page.py`): what is in sight, what scrolls, what a tap reaches.
 - The tests use the installed slurp and stop if it is not this checkout's (another checkout or worktree: install that
   one, or `PYTHONPATH=src`). See `tests/conftest.py` and `tests/e2e/conftest.py`.
 
@@ -87,11 +100,12 @@ python -m slurp.headless --jobs user@cluster   # the job list as JSON (--cached:
 
 ## Continuous integration
 
-GitHub Actions runs on every push and pull request:
+GitHub Actions runs on every push to `main` and every pull request:
 
 - **tests** (`.github/workflows/tests.yml`): the lint, the unit, ui and web tests on Python 3.11 to 3.13, the e2e
-  tests on 3.12, with the web UI's browser tests in Chromium (their logs, screenshots and the traces of failed browser
-  tests are kept as an artifact for 14 days). By hand (*Actions* → *tests* → *Run workflow*, or
+  tests on 3.12, with the web UI's browser tests in Chromium, and in a job beside it these again at a phone's size
+  (`SLURP_PHONE=1`). Their logs, screenshots and the traces of failed browser tests are kept as artifacts for 14 days.
+  By hand (*Actions* → *tests* → *Run workflow*, or
   `gh workflow run tests.yml -f browsers="chromium firefox webkit"`) also in Firefox and WebKit.
 - **docs** (`.github/workflows/docs.yml`): builds this site with `mkdocs build --strict`, where a broken link, a
   missing anchor or a page left out of the navigation fails the build; from `main` it is published to GitHub Pages.
@@ -108,9 +122,9 @@ the module are `slurp`). A release:
 
 The tag runs the release workflow: it checks that the tag is the version, builds the package (`python -m build`),
 checks it (`twine check --strict`), installs it with `[all]` in an empty venv and runs it, runs all the tests (the
-web UI's browser tests in Chromium, Firefox and WebKit: about 20 minutes), and only when they pass publishes it to PyPI
-and makes a GitHub release with the same files and the version's part of the changelog. PyPI takes it through trusted
-publishing, without a token. Set up once:
+web UI's browser tests in Chromium, Firefox and WebKit: about two and a half hours), and only when they pass publishes
+it to PyPI and makes a GitHub release with the same files and the version's part of the changelog. PyPI takes it through
+trusted publishing, without a token. Set up once:
 
 - on pypi.org: *Your projects* → *Publishing* → *Add a pending publisher*: project `slurp-ui`, owner `chaoos`,
   repository `slurp`, workflow `release.yml`, environment `pypi`
@@ -118,6 +132,63 @@ publishing, without a token. Set up once:
   that a release waits for a click)
 
 To try a build locally: `python -m pip install build twine && python -m build && twine check --strict dist/*`.
+
+### The web UI on a real phone
+
+The tests drive a phone's size and touch screen, not its keyboard, its bars, nor its app window. Before a release with
+changes to the web UI, by hand, on an iPhone (Safari) and on an Android phone (Chrome):
+
+1. A tap into a field does not zoom the page. A dialog's buttons stay above the keyboard, and the field above the
+   buttons, also with the phone held sideways. Nothing at the bottom edge lies under the iPhone's home indicator (the
+   line at the bottom of its screen), nor in the window that an icon on the home screen opens.
+2. A tap on a tab's name never closes the tab; its ✕ does. Several subtabs are closed by taps at one place.
+3. Names, commands and paths stay as typed: no capital at the start, `--` and quotes are not changed.
+4. A shell: the key bar does not close the keyboard; Ctrl, then a letter; `ls` and Tab with no space before it;
+   backspace after Enter, after ^C and after a key of the bar, also held; vim (Esc, arrows, `:q`); `less` and the
+   scrollback by finger. On Android `q` alone leaves `less`; a word and a space, then backspace into the word and other
+   letters: the shell has what one sees; so it does after a word that is slid, dictated or corrected by the keyboard,
+   and after a smiley and a backspace; two taps on a word of the screen, then backspace: one character goes; a word and
+   a space, then Ctrl and `w`: one word goes, no letter more; in Firefox `ls a b`: each letter is there once. On the
+   iPhone: Tab of the bar, then a word slid or dictated: it comes. **Copy** a path that is longer than the screen is
+   wide: it is one line.
+5. The prompt stays above the keyboard, also after the phone was turned, and what slurp says is in view then (**Paste**
+   with a picture on the clipboard). Going to a shell's subtab does not open the keyboard; a tap into it does.
+6. Paste into a shell, over HTTPS and over Tailscale's plain address. A passphrase in a tab's login. Copy a link's
+   password and a job's ids. A Globus folder of a transfer opens its page.
+7. Lock the phone for a minute, then for three; go to another app and back; go from the Wi-Fi to the mobile network:
+   the same page each time, with its subtabs and its shell. Lock it for ten minutes: slurp loads anew by itself, still
+   signed in.
+8. Scroll the job list fast, in both directions; open one of a job's files and go back by the subtabs (the phone's own back
+   leaves slurp). Read a long file upwards; select some of its text, scroll, copy it; search in it for a word that stands
+   far right in a long line: **Next** brings it into sight; swipe on from there, and in a table that is wider than the screen:
+   where the lines are too short to be seen so far right, they are back where they start once the text rests. (On the iPhone
+   a finger that goes up or down takes the text to the side too: is that a nuisance in a log with long lines?) Follow a log
+   and turn the phone: its last line stays in sight.
+   Download a file.
+9. Pull a view down: the job list, a log at its top and at the buttons over it, a script at its buttons while you edit it,
+   Health. The arrow comes out under the header, for Health from the upper edge of its window, and the view loads again;
+   the page itself does not (its other subtabs are still there), neither in the browser nor in the window of an icon on
+   the home screen. A finger that scrolls back to the top reloads nothing, nor does one that moves the end of a selection
+   down (hold a word of a job's view, then drag the lower handle), one on a page that is zoomed in, or one in the text of
+   a script that you edit. After the keyboard was there (type in the filter field, close it) a pull still works (with
+   iOS 26.0 perhaps only the second one).
+10. With VoiceOver (iPhone) or TalkBack (Android): a row of the job list is read with its name and its state, a button
+    with what it does. With the phone's own text size set larger: nothing is cut off or covered. On a tablet with a
+    keyboard, if there is one: it types into a shell, and the key bar stays under it.
+
+With **Open on a phone…** (it changes this machine's `tailscale serve`; it needs `sudo tailscale set --operator=$USER`
+once, and HTTPS certificates switched on in the tailnet's admin console):
+
+1. The camera reads the QR code from the screen and from the terminal, with a light and with a dark theme, also in a
+   terminal of 80x24, where the code has less white around it. The number lets the phone in. (On the iPhone the Camera
+   app, not the Code Scanner of the Control Centre: its window forgets the phone when it is closed.)
+2. Quit slurp and start it; then restart the computer, and start slurp there: the phone opens slurp without a number
+   each time. So does a tap on slurp's address in a message or a mail.
+3. Lock the phone for three minutes: the same page, with its shell, as over a web link.
+4. Add to Home Screen: the icon opens slurp in a window of its own; the iPhone's asks for a number once before that,
+   Android's does not. A download there, and a link that opens a new tab: does one get back to slurp?
+5. Tailscale off on the phone: *slurp is not reachable*. On again: slurp comes by itself.
+6. **Remove** the phone: *Session ended.* on it at once. A web link and other `tailscale serve` services still work.
 
 ## This site
 

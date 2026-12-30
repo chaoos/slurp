@@ -1,6 +1,8 @@
 """Transfers with S3 (rclone on this machine, an S3 server in the test): the check (rclone, what the sources hold, the
 destination listed and written), a run with its progress, Pause and Continue (what is there is skipped), a run again
 copies nothing, Verify, Copy as a command (the keys as placeholders), the keys only in the keyring"""
+import copy
+import json
 import os
 import queue
 import shutil
@@ -150,6 +152,108 @@ def test_make_folder(check, s3, tmp_path):
   note = RC.make_folder(RC.Endpoint(d), "/new")
   check("made: the note of S3's empty folders", "no empty folders" in note, note)
   check("no marker left", keys(client) == [], keys(client))
+
+
+def test_a_run_on_the_cluster_that_does_not_start(check, tmp_path, monkeypatch):
+  """The keys are in the run's folder there before Slurm is asked for the job; it refuses it: they are removed (they stayed there for
+  good, also once the transfer was deleted, as slurp did not know that folder yet). So are those of a run whose connection was lost just
+  then, once the tab is connected again, whatever became of the transfer meanwhile"""
+  store, src = setup(tmp_path, "http://127.0.0.1:9")
+  bin_, seen = tmp_path / "bin", tmp_path / "seen"
+  bin_.mkdir()
+  (bin_ / "sbatch").write_text(f'#!/bin/sh\n[ ! -e "{bin_}/slow" ] || sleep 1.5\ncp "$(dirname "$2")/keys" "{seen}"\n[ ! -e "{bin_}/slow" ] || sleep 0.5\n'
+                               'echo "sbatch: error: Invalid account" >&2\nexit 1\n')
+  (bin_ / "sbatch").chmod(0o755)
+  monkeypatch.setenv("PATH", f"{bin_}:{os.environ['PATH']}")
+  monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+  app = App()
+  def slurp():
+    m = MG.Manager(app, M.Store(str(tmp_path / "transfers.json")), store)
+    monkeypatch.setattr(m, "end_cluster", lambda ref: app.clusters[0] if E.ref_id(ref).startswith("tab:") else None) # (the tab daint: here)
+    return m
+  m = slurp()
+  t = M.Transfer(M.new_id(), "up", {"endpoint": "tab:daint", "tab": {"destination": "daint", "name": "daint"}, "paths": [str(src)]},
+                 {"endpoint": "s1", "path": "/in"}, route="rclone-cluster", runs_on="job", options={"account": "none"})
+  t.secrets_to = {"daint": ["s1"]}
+  m.add(t)
+  m.start(t)
+  ok = until(app, m, lambda: t.state == "failed")
+  check("Slurm refuses it: said", ok and "Invalid account" in t.message, (t.state, t.message))
+  folder = tmp_path / "cache" / "slurp" / "transfers" / t.id
+  check("…the keys were there, and are gone", until(app, m, lambda: seen.exists() and "SK" in seen.read_text() and not (folder / "keys").exists())
+        and (folder / "job.sh").exists(), (seen.exists(), sorted(os.listdir(folder)) if folder.exists() else None))
+  removing, sh = [], MG.Host.sh
+  def slow(self, script, *args, **how):
+    if "/keys" in script:
+      removing.append(script)
+      time.sleep(1)
+    return sh(self, script, *args, **how)
+  monkeypatch.setattr(MG.Host, "sh", slow)
+  seen.unlink()
+  m.start(t)
+  ok = until(app, m, lambda: t.state == "failed" and removing)
+  seen.unlink()
+  (bin_ / "slow").touch()
+  m.start(t)
+  ok = ok and until(app, m, lambda: seen.exists())
+  known = len(m.store.keys)
+  ok = ok and until(app, m, lambda: t.state == "failed")
+  (bin_ / "slow").unlink()
+  check("run again while they are being removed: it has its own, which are known of", ok and "SK" in seen.read_text() and known == 1, (t.state, t.message, removing, known))
+  ok = until(app, m, lambda: not (folder / "keys").exists() and not m.store.keys)
+  check("…which are gone after it, and no more is known of them", ok and "keys" not in json.loads((tmp_path / "transfers.json").read_text()), m.store.keys)
+
+  lost = [True]
+  monkeypatch.setattr(MG.Host, "ready", property(lambda self: not lost[0]))
+  m.start(t)
+  check("known of from its start on (slurp may end then)", len(m.store.keys) == 1, m.store.keys)
+  m.store.keys.clear() # (as if a slurp had started it that did not do so)
+  ok = until(app, m, lambda: t.state == "failed") and len(m.store.keys) == 1
+  time.sleep(0.5)
+  check("the connection is lost just then: they stay", ok and (folder / "keys").exists(), (t.state, t.message))
+  prepare = MG.RN.prepare
+  monkeypatch.setattr(MG.RN, "prepare", lambda *a, **how: (_ for _ in ()).throw(OSError("Disk quota exceeded")))
+  m.start(t) # (a run that does not come so far; then another route, Delete, and slurp ends)
+  ok = until(app, m, lambda: t.state == "failed" and "quota" in t.message)
+  monkeypatch.setattr(MG.RN, "prepare", prepare)
+  new = copy.deepcopy(t)
+  new.route, new.runs_on = "rclone-here", "slurp"
+  stored, why = m.save_transfer(new, t.id)
+  m.delete(t)
+  until(app, m, lambda: False, 1)
+  m = slurp()
+  until(app, m, lambda: False, 1)
+  check("…while the tab is away", ok and stored and (folder / "keys").exists() and not m.transfers, (t.message, why))
+  lost[0] = False
+  check("…and are gone once it is back", until(app, m, lambda: not (folder / "keys").exists() and not m.store.keys), sorted(os.listdir(folder)))
+
+
+def test_keys_on_two_clusters(check, tmp_path, monkeypatch):
+  """The keys of runs of one transfer are on two clusters still (it was given another end), and cannot be removed on the first (its disk is
+  full): those on the other are, though (they had no turn: the first was tried again each minute)"""
+  places = [{"transfer": "t1", "endpoint": f"tab:{name}", "tab": {"destination": name, "name": name}} for name in ("alps", "daint")]
+  (tmp_path / "transfers.json").write_text(json.dumps({"transfers": [], "keys": places}))
+  app, now, asked = App(), [1000], []
+  m = MG.Manager(app, M.Store(str(tmp_path / "transfers.json")), E.EndpointStore(str(tmp_path / "endpoints.json")))
+  class Host:
+    ready = True
+    def __init__(self, name):
+      self.name = name
+    def sh(self, script, *args, **how):
+      asked.append(self.name)
+      if self.name == "alps":
+        raise OSError("Disk quota exceeded")
+      return types.SimpleNamespace(returncode=0)
+  monkeypatch.setattr(MG, "Host", Host)
+  monkeypatch.setattr(MG.RN, "folder_of", lambda host, t: "/scratch/t1")
+  monkeypatch.setattr(m, "end_cluster", lambda place: place["tab"]["name"])
+  monkeypatch.setattr(MG, "time", types.SimpleNamespace(monotonic=lambda: now[0], time=time.time, sleep=time.sleep))
+  for turn in range(1, 5):
+    until(app, m, lambda: len(asked) == turn and app.calls.qsize())
+    app.pump()
+    now[0] += 61
+  check("each has its turn, the one that failed again after that", asked == ["alps", "daint", "alps", "alps"] and m.store.keys == places[:1]
+        and json.loads((tmp_path / "transfers.json").read_text())["keys"] == places[:1], (asked, m.store.keys))
 
 
 def test_rclone_only_on_the_transfer_nodes(check, s3, tmp_path, monkeypatch):

@@ -125,7 +125,8 @@ def test_w_in_slurps_own_processes(check, tmp_path, browser_name):
         break
     check("q: slurp quits, its holder too", not holder_pids(), holder_pids())
   finally:
+    term.proc.kill() # (first: on a slow machine it may only now be about to start the holder)
+    term.proc.wait()
     for pid in holder_pids():
       os.kill(int(pid), signal.SIGTERM)
-    term.proc.kill()
     os.close(term.master)

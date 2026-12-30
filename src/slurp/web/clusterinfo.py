@@ -7,7 +7,7 @@ Health and every page): its last answer at once, asked again when it opens and b
 followed from the tab's topic "overview" while it is open. A tab that is not connected: said, as the terminal's. It
 only shows: Close, Esc and a click beside it close it; it goes when another view closes its tab."""
 
-from . import theme
+from . import pull, theme
 from . import tabs as T
 from .help import help_corner
 from .overview import show_parts
@@ -48,14 +48,15 @@ class HealthWindow:
       T.tell(T.GONE, "warning")
       return
     with self.view.area: # (the page's: not the overview's box, which may be hidden)
-      with ui.dialog() as self.dialog, ui.card().classes("gap-2").style("width: min(120ch, 98vw); max-width: 98vw; max-height: 90vh") \
+      with ui.dialog() as self.dialog, ui.card().classes("gap-2").style("width: min(120ch, 98vw); max-width: 98vw; max-height: 90dvh") \
           .props('data-testid="health-window"') as self.card:
         help_corner("ClusterInfoScreen")
         self.title = ui.element("div").classes("q-pr-lg").props('data-testid="health-title"')
-        with ui.scroll_area().style("height: min(70vh, 48rem)"):
+        with ui.scroll_area().classes("slurp-dialog-body slurp-dialog-fill").style("height: min(70dvh, 48rem)"):
           self.body = ui.column().classes("w-full gap-0").props('data-testid="health-info"')
-        with ui.row().classes("w-full justify-end gap-2"):
+        with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
           self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props('no-caps data-testid="health-reload"')
+          pull.reloads(self.reload_button, self.reload, lambda: self.snap is not None and self.snap["fetching"])
           ui.button("Close", on_click=self.dialog.close).props("no-caps flat")
     ends = [self.view.hub.subscribe(self.client, self.uid, "overview", self.overview_said), T.closes_with_tab(self.view, self.uid, self.dialog)]
     try:

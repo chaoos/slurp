@@ -17,7 +17,8 @@ import string
 import threading
 import time
 import urllib.parse
-from dataclasses import dataclass, field
+from collections import ChainMap
+from dataclasses import dataclass, field, replace
 
 from ..codetext import code_markdown
 
@@ -162,6 +163,8 @@ class Command:
   text: str        # with continuation lines joined
   depth: int = 0   # inside loops (for/while/until)
 
+IGNORE = re.compile(r"#\s*slurp:\s*ignore\s+([A-Z]\d\d(?:[\s,]+[A-Z]\d\d)*)") # the rules muted in a script
+
 class Script:
   """A batch script, parsed as far as the checks need it"""
   def __init__(self, text, path=""):
@@ -176,7 +179,7 @@ class Script:
     pending, start = "", 0
     for i, line in enumerate(self.lines, 1):
       stripped = line.strip()
-      m = re.search(r"#\s*slurp:\s*ignore\s+([A-Z]\d\d(?:[\s,]+[A-Z]\d\d)*)", line)
+      m = IGNORE.search(line)
       if m:
         self.ignored_rules |= set(re.findall(r"[A-Z]\d\d", m.group(1)))
       if pending:
@@ -691,6 +694,7 @@ class Context:
   quota: dict | None = None      # storage.quota_info()
   logs: dict = field(default_factory=dict)   # "stdout"/"stderr" -> tail text
   on_disk: str | None = None     # the script file as it is now (a queued job)
+  lacks: str = ""                # why the script's text is not all that is in its file (cluster/paths.py: read_shown)
   submitted: str | None = None   # the script as Slurm stored it
   replay: dict | None = None     # result of the environment replay (ldd)
   live: dict | None = None       # placement of a running job
@@ -820,10 +824,14 @@ class Context:
         gpn = math.ceil(total / max(nodes or 1, 1))
     return nodes, tpn, cpt, gpn
 
-def make_context(script_text=None, path="", job=None, facts=None, **kw):
+def muted_rules():
   from ..config import load_config
+  return set(load_config().get("checks_muted") or [])
+
+def make_context(script_text=None, path="", job=None, facts=None, muted=None, **kw):
+  """muted: the rules switched off (default: as the settings say, read now)"""
   script = Script(script_text, path) if script_text else None
-  muted = set((load_config().get("checks_muted") or []))
+  muted = set(muted_rules() if muted is None else muted)
   if facts and facts.site:
     muted |= set(facts.site.get("muted", []))
   ctx = Context(script=script, job=job, facts=facts, muted=muted, **kw)
@@ -1329,7 +1337,7 @@ def finished_script(job):
   """The batch script of a finished job, if the accounting stored it (sacct --batch-script, Slurm 21.08+)"""
   from ..cluster.remote import run
   out = run(["sacct", "-j", job.jid.split(".")[0], "--batch-script"], quiet=True)
-  lines = out.splitlines()
+  lines = out.removesuffix("\n").split("\n") # (splitlines would make one of a form feed in a comment, or U+2028)
   if len(lines) > 2 and lines[0].startswith("Batch Script for") and set(lines[1]) <= {"-"}:
     text = "\n".join(lines[2:])
     return text if text.strip() and not text.startswith("NONE") else ""
@@ -1347,21 +1355,28 @@ def check_job(job, full=True, replay=None, live=None):
   """Findings of a job (worker). full: also its log tails and the quota; the script as submitted (queued) or as the
   accounting stored it (finished), else the file it was submitted with."""
   from ..cluster.jobs import batch_script
-  from ..cluster.paths import existing_files, read_text
+  from ..cluster.paths import NOT_ALL_UTF8, ONLY_ITS_BEGINNING, existing_files, read_shown
   facts = gather_facts()
   submitted = getattr(job, "script", None) or (batch_script(job.jid) if job.queued else "")
   if not submitted and full and not job.queued:
     submitted = finished_script(job)
-  on_disk = None
+  on_disk, lacks = None, ""
   submit_line = job.rec.get("SubmitLine") or ""
   _, script_arg = submit_options(submit_line)
   if script_arg:
     for path in existing_files([script_arg], job.rec.get("WorkDir") or ""):
-      on_disk = read_text(path)
+      try:
+        on_disk, lacks = read_shown(path)
+        if submitted and lacks == ONLY_ITS_BEGINNING and submitted.startswith(on_disk.rstrip("\N{REPLACEMENT CHARACTER}")):
+          on_disk = submitted # (as far as it is read it is what was submitted)
+      except OSError:
+        on_disk = ""
       break
   text = submitted or on_disk or ""
+  if submitted: # (what Slurm has, as it is decoded)
+    lacks = NOT_ALL_UTF8 if "\N{REPLACEMENT CHARACTER}" in submitted else ""
   ctx = make_context(text or None, "", job=job, facts=facts, on_disk=on_disk, submitted=submitted or None,
-                     replay=replay, live=live)
+                     lacks=lacks, replay=replay, live=live)
   if script_arg:
     workdir = job.rec.get("WorkDir") or ""
     ctx.script_dir = os.path.dirname(os.path.normpath(script_arg if os.path.isabs(script_arg) else os.path.join(workdir, script_arg)))
@@ -1374,33 +1389,104 @@ def check_job(job, full=True, replay=None, live=None):
     ctx.quota = cached_quota()
   return run_rules(ctx), ctx
 
-def check_jobs(jobs):
-  """Light checks of the jobs of the list (worker): the script (queued jobs, as fetched by annotate), the record,
-  and one probe for all of them; no logs, no quota"""
-  if not jobs:
-    return
+def alike(job):
+  """What a pending task of an array has in common with others that the checks need not look at one by one: all but its
+  id and its estimated start (None: any other job, checked by itself)"""
+  if not job.queued or job.state != "PENDING" or "_" not in job.jid:
+    return None
+  return (job.jid.partition("_")[0], job.reason, getattr(job, "script", None),
+          *(v for k, v in job.rec.items() if k not in ("JobID", "JobIDRaw", "Start")))
+
+def facts_if_any():
   try:
-    facts = gather_facts()
+    return gather_facts()
   except Exception as e:
     from ..state import log
     log.debug(f"facts for the checks failed: {e!r}")
-    facts = None
-  contexts = []
-  for job in jobs:
-    text = getattr(job, "script", None) or None
-    ctx = make_context(text, "", job=job, facts=facts)
-    ctx.others = jobs
+    return None
+
+def check_jobs(jobs, others=None):
+  """Light checks of the jobs of the list (worker): the script (queued jobs, if it was fetched), the record, and one
+  probe for all of them; no logs, no quota. Of the pending tasks of an array that differ only in their id one is
+  checked for all. others: the jobs they are compared with (default: themselves). The abort of the worker stops it."""
+  from ..cluster.remote import check_cancelled
+  from .rules import JobIndex
+  if not jobs:
+    return
+  facts = facts_if_any()
+  others = others if isinstance(others, JobIndex) else JobIndex(jobs if others is None else others)
+  muted = muted_rules()
+  checked = [] # [(context, [the other tasks it stands for])]
+  groups = {}
+  for n, job in enumerate(jobs):
+    if n % 100 == 0:
+      check_cancelled()
+    key = alike(job)
+    if key is not None and key in groups:
+      groups[key].append(job)
+      continue
+    ctx = make_context(getattr(job, "script", None) or None, "", job=job, facts=facts, muted=muted)
+    ctx.others = others
     _, script_arg = submit_options(job.rec.get("SubmitLine") or "")
     if script_arg:
       wd = job.rec.get("WorkDir") or ""
       ctx.script_dir = os.path.dirname(os.path.normpath(script_arg if os.path.isabs(script_arg) else os.path.join(wd, script_arg)))
-    contexts.append(ctx)
-  requests = [f"{k}:{p}" for ctx in contexts if ctx.script and ctx.job.queued for k, p in interesting_paths(ctx)]
+    checked.append((ctx, []))
+    if key is not None:
+      groups[key] = checked[-1][1]
+  requests, own = [], {} # own: number of the context -> its paths that another task has not (run_$SLURM_ARRAY_TASK_ID/)
+  for n, (ctx, tasks) in enumerate(checked):
+    if ctx.script and ctx.job.queued:
+      paths = [f"{k}:{p}" for k, p in interesting_paths(ctx)]
+      requests += paths
+      if tasks:
+        other = make_context(ctx.script.text, "", job=tasks[0], facts=facts, muted=muted)
+        other.script_dir = ctx.script_dir
+        own[n] = set(paths) - {f"{k}:{p}" for k, p in interesting_paths(other)}
   probes = run_probe(requests) if requests else {}
-  for job, ctx in zip(jobs, contexts):
-    if ctx.script and job.queued:
+  compare = comparing_rules()
+  for n, (ctx, tasks) in enumerate(checked):
+    if n % 100 == 0:
+      check_cancelled()
+    if ctx.script and ctx.job.queued:
       ctx.probes = probes
-    job.checks = run_rules(ctx)
+    findings = run_rules(ctx)
+    keep_findings(ctx, ctx.job, findings)
+    if own.get(n): # (what was found at these paths is of this task alone)
+      findings = run_rules(replace(ctx, probes=ChainMap(dict.fromkeys(own[n]), probes)))
+    compared = bool(tasks) and bool(others.writes(ctx.job)) # (a rule that names the other job: each task its own)
+    common = [f for f in findings if f.rule.needs != "list"] if compared else findings
+    for task in tasks:
+      if compared:
+        findings = sorted(common + run_rules(replace(ctx, job=task), only=compare), key=Finding.sort_key)
+      keep_findings(ctx, task, findings)
+
+def comparing_rules():
+  return [r.id for r in RULES.values() if r.needs == "list"]
+
+def compare_again(jobs, others):
+  """(worker) The scripts of `jobs` came: the checked jobs of others (a JobIndex) that write a file one of them writes, and
+  were not told so yet, are compared again (only that: the rest of their findings stays) -> those told now"""
+  muted, given = muted_rules(), {id(job) for job in jobs}
+  if "G05" in muted or not jobs:
+    return []
+  facts = facts_if_any()
+  files = {(job.rec.get("WorkDir"), path) for job in jobs for path in others.writes(job)}
+  told = []
+  for job in others:
+    if (id(job) in given or job.checks is None or not any((job.rec.get("WorkDir"), path) in files for path in others.writes(job))
+        or any(f.rule.id == "G05" for f in job.checks)):
+      continue
+    ctx = make_context(getattr(job, "script", None) or None, "", job=job, facts=facts, muted=muted)
+    ctx.others = others
+    if found := run_rules(ctx, only=comparing_rules()):
+      job.checks = sorted([f for f in job.checks if f.rule.needs != "list"] + found, key=Finding.sort_key)
+      told.append(job)
+  return told
+
+def keep_findings(ctx, job, findings):
+  if (getattr(job, "script", None) or "") == (ctx.script.text if ctx.script else ""): # (else it came meanwhile: that check is newer)
+    job.checks = findings
 
 # ---------------------------------------------------------------------------
 # the rule catalogue

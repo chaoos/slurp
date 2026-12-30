@@ -5,15 +5,17 @@ that is gone configured is cleared at the next start), by the machine's name (ta
 free port, gone with the link), by the tailnet address (passed to the web view); a shell through the tailnet address;
 what the setup says."""
 import asyncio
+import fcntl
 import json
 import os
 import shutil
 import subprocess
 import sys
+import types
 
 import pytest
 
-from slurp import linkview as LV
+from slurp import linkview as LV, phoneview
 from slurp.config import update_config
 from slurp.links import share, tailscale
 
@@ -34,10 +36,12 @@ class Fake:
     self.path = path
 
   def set(self, **data):
-    current = self.read() if os.path.exists(self.path) else {}
-    current.update(data)
-    with open(self.path, "w") as f:
-      json.dump(current, f)
+    with open(self.path + ".lock", "w") as lock: # (as fake_tailscale.py: its processes change the file too)
+      fcntl.flock(lock, fcntl.LOCK_EX)
+      current = self.read() if os.path.exists(self.path) else {}
+      with open(self.path + ".part", "w") as f:
+        json.dump({**current, **data}, f)
+      os.replace(self.path + ".part", self.path)
     tailscale._cached, tailscale._config_cached = (0.0, None, None), (0.0, None)
 
   def read(self):
@@ -115,6 +119,18 @@ def test_not_installed_and_not_running(check, monkeypatch, fake):
   check("not logged in: said", relay == "" and "not logged in" in LV.plain(parts) and "sudo tailscale up" in LV.plain(parts), parts)
   fake.set(status=status(backend="Stopped"))
   check("not running: said", "not logged in" in LV.plain(LV.setup_warning("web", "tailscale")[0]))
+  why = "failed to connect to local tailscaled; it doesn't appear to be running"
+  mac = "failed to connect to local Tailscale service; is Tailscale running?"
+  for platform, said, how in (("linux", why + " (sudo systemctl start tailscaled ?)", "start it there (sudo systemctl start tailscaled)"),
+                              ("linux", why, "start its daemon there (tailscaled)"),
+                              ("darwin", mac, "start it there (the Tailscale app, or its daemon tailscaled)")): # (Homebrew's comes without the app)
+    monkeypatch.setattr(tailscale, "run", lambda *a, said=said, **k: (1, "", said + "\n"))
+    monkeypatch.setattr(tailscale.sys, "platform", platform)
+    with pytest.raises(tailscale.Unavailable) as e:
+      tailscale.state()
+    check(f"its daemon does not run, {platform}: what starts it, not \"tailscale up\", which asks it", str(e.value) == f"Tailscale is not running on the machine slurp runs on: {how}",
+          e.value)
+    check("…the command to copy", phoneview.command(str(e.value)) == ("sudo systemctl start tailscaled" if "systemctl" in how else ""), phoneview.command(str(e.value)))
 
 
 def test_the_ways(check, fake):
@@ -256,6 +272,30 @@ def test_a_web_link_by_the_tailnet_address(check, fake):
     check("the link ends: nothing listens there any more", link.server is None)
     server.close()
   run(scenario())
+
+
+def test_what_the_holder_is_told_of_an_address(check, monkeypatch):
+  """The app tells the session holder a web link's address, through Tailscale with its port: two links have the machine's
+  name, one HTTPS and one plain HTTP (tests/web/test_holder_tailscale.py)"""
+  from slurp.ui.webui import WebUI
+  said = []
+  webui = WebUI(None)
+  monkeypatch.setattr(webui, "request", lambda cmd, **kw: said.append((cmd, kw)) or {"token": "T"})
+  link = web_link(relay="tailscale://address")
+  link.public_host, link.relay_port, link.https = DNS, 41234, False
+  webui.link_changed(link)
+  check("its name, its port, plain HTTP",
+        said == [("web_link", {"link": link.id, "change": True, "expires": link.expires, "host": DNS, "port": 41234, "https": False})], said)
+  webui.app = types.SimpleNamespace(web_links=lambda: [link])
+  check("nothing more to tell", webui.links_to_tell() == [])
+  link.relay_port = 41235
+  check("another port of the same name: to be told", webui.links_to_tell() == [link])
+  said.clear()
+  link = web_link(relay="cloudflare")
+  link.public_host, link.relay_port = "a-b-c.trycloudflare.com", 443
+  webui.link_changed(link)
+  check("Cloudflare: a name of this link alone, at any port",
+        said == [("web_link", {"link": link.id, "change": True, "expires": link.expires, "host": "a-b-c.trycloudflare.com"})], said)
 
 
 def test_a_shell_through_the_tailnet(check, fake):

@@ -26,7 +26,7 @@ COLUMNS = [("job", "Job"), ("name", "Name"), ("category", "Category"), ("state",
 
 SELECT_FIRST = "select a category in the tree first"
 NOT_READ = "the categories are read with the job list: load it first (r)"
-NOT_READ_WEB = "the categories are read with the job list: load it first (Reload in the job list)"
+NOT_READ_WEB = "the categories are read with the job list: load it first (reload the job list)"
 RELOAD_OFFLINE = "the cluster cannot be reached: showing what is kept on the machine slurp runs on"
 NAME_PLACEHOLDER = "project X/production runs"
 
@@ -138,7 +138,7 @@ def info_parts(store, path, ids, jobs_of, cluster, fetching=False, started=0.0, 
     add(f"asking Slurm … {time.monotonic() - started:.0f} s\n", "yellow")
   elif offline and not none:
     add("the cluster cannot be reached: the numbers are of the jobs kept with the job list; the others when it "
-        "is back " + ("(Reload)" if web else "(r)") + "\n", "bold yellow")
+        "is back " + ("(reload this view)" if web else "(r)") + "\n", "bold yellow")
   unknown = [j for j in ids if j in asked and not jobs_of(j)]
   states = m["states"]
   if jobs:

@@ -10,6 +10,7 @@ import time
 
 from ..cluster import remote
 from ..links import holder
+from ..links.phones import phone_id
 from .webcore_actions import ActionCommands
 from .webcore_cancel import CancelCommands
 from .webcore_checks import CheckCommands
@@ -20,6 +21,7 @@ from .webcore_h5 import H5Commands
 from .webcore_links import LinkCommands, empty as no_links
 from .webcore_options import OptionCommands
 from .webcore_overview import OverviewCommands
+from .webcore_phones import PhoneCommands
 from .webcore_shells import ShellCommands
 from .webcore_storage import StorageCommands
 from .webcore_tabs import TabCommands
@@ -31,7 +33,7 @@ log = logging.getLogger("slurp")
 
 class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands, ShellCommands, TransferCommands,
               TransferWizardCommands, EndpointCommands, LinkCommands, TabCommands, OptionCommands, OverviewCommands,
-              StorageCommands, H5Commands, DocCommands):
+              StorageCommands, H5Commands, DocCommands, PhoneCommands):
   """What the web UI gets of the app (web/ imports nothing of slurp.ui: the app hands it this). On NiceGUI's loop it
   reads plain data the app builds on Textual's loop (update) and the tabs' shared objects (ClusterState: read only), and
   hears what the app publishes (WebServer.push, web/hub.py). What changes the app's state runs on Textual's loop:
@@ -41,9 +43,11 @@ class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands,
     self.rows = ()
     self.loop = None # Textual's loop (taken by WebUI.tick)
     self.taps = {} # a browser's sink of a login -> the login (TerminalSession) it taps
+    self.pages_away = set() # the pages (client ids) that are open in no browser now, of a locked phone (web/away.py; as of the last second): nothing is asked for them
     # the transfers (webcore_transfers.py)
     self.transfer_data = no_transfers() # the last snapshot: replaced as a whole on Textual's loop, only read elsewhere
     self.transfer_viewers = {}  # (a page's client id, a view's name) -> (the transfers it shows, whether the endpoints)
+    self.transfer_counted = {}  # ... -> the transfers it shows, of those that are not away: as counted into manager.shown
     self.transfer_copies = {}   # id -> (its fingerprint, its copy): a transfer is copied again only when it changed
     self.transfer_dirty = set() # ids the manager said changed (None: something else) since the last snapshot
     self.transfer_flush = False # a snapshot is due in this turn of the loop
@@ -155,6 +159,10 @@ class WebCore(CheckCommands, DiagnosticCommands, ActionCommands, CancelCommands,
       if joblist.refresh_waits(cluster) is None:
         self.app.reload_cluster(cluster)
     await self.call(self.on_tab, uid, due)
+
+  async def fetch_scripts(self, uid, ids):
+    """A view shows these jobs and arrays, whose batch scripts are not here (app.fetch_scripts)"""
+    await self.call(self.on_tab, uid, self.app.fetch_scripts, ids)
 
   async def abort(self, uid):
     """Abort the tab's load -> "files", "list" (app.abort_load), None"""
@@ -330,30 +338,35 @@ class WebUI:
   def link_changed(self, link):
     """(a worker) A web link's address (Cloudflare: new with each tunnel; Tailscale) or its end (Extend) changed: the
     holder takes requests for the address, and ends the link at its end itself if the app does not"""
-    kw = {"expires": link.expires}
+    kw, address = {"expires": link.expires}, link.address()
     if link.by_address and link.public_host:
       kw["host"] = link.public_host
-      if link.tailscale and not link.https:
-        kw["https"] = False # (plain HTTP: its tailnet address)
-    if self.request("web_link", link=link.id, **kw) is not None:
-      link.web_expires_sent, link.web_host_sent = link.expires, link.public_host
+      if link.tailscale: # (one name for several links; Cloudflare's names are one link's each)
+        kw["port"] = link.relay_port
+        if not link.https:
+          kw["https"] = False # (plain HTTP: its tailnet address)
+    if self.request("web_link", link=link.id, change=True, **kw) is not None:
+      link.web_expires_sent, link.web_address_sent = kw["expires"], address
 
   def links_to_tell(self):
     """(on Textual's loop) The web links whose address or end the holder does not know yet"""
     return [l for l in self.app.web_links() if not l.web_ended and l.web_ending is None and getattr(l, "web_expires_sent", "never") != "never"
-            and (l.expires != l.web_expires_sent or l.by_address and l.public_host and l.public_host != getattr(l, "web_host_sent", ""))]
+            and (l.expires != l.web_expires_sent or l.by_address and l.public_host and l.address() != getattr(l, "web_address_sent", ""))]
 
   async def end_link(self, link):
     """(ShareManager, on Textual's loop) A web link ended (revoked, expired): its pages say so and stop reconnecting,
     then the holder forgets its token and closes what came through it. Its transport is cut after this. If the holder
-    does not confirm, the whole web view stops (else the link's token might still open slurp)."""
+    does not confirm, the whole web view stops (else the link's token might still open slurp). The phones' way in: each
+    phone's pages (a phone is a web link of its own)."""
     if self.running:
-      await asyncio.to_thread(self.server.end_link, link.id)
+      ids = {l for l in list(self.server.pages.values()) if phone_id(l) is not None} if link.phones else {link.id}
+      await asyncio.gather(*(asyncio.to_thread(self.server.end_link, l) for l in ids))
     for _ in range(2):
       reply = await asyncio.to_thread(self.request, "web_unlink", link=link.id)
       if not holder.under_holder() or isinstance(reply, dict) and not reply.get("error"):
         return
     log.warning(f"the session holder did not confirm the end of web link {link.id}: the web view stops")
+    await self.app.link_manager.cut_phones() # (their address before the port behind it is free)
     reply = await asyncio.to_thread(self.request, "web_stop")
     if isinstance(reply, dict) and reply.get("ok"):
       self.app.web_port = None # (every web link ends with it)
@@ -387,8 +400,9 @@ class WebUI:
     if self.running:
       if self.core.update():
         self.publish(None, "tabs", self.core.tabs())
+      self.core.pages_away = set(getattr(self.server, "away", ())) # (a test's stand-in server has none)
       self.core.transfers_update(tuple(self.server.pages)) # (after the tabs: an endpoint's state reads its tab's row)
-      self.core.links_update(dict(self.server.pages), set(getattr(self.server, "away", ()))) # (a test's stand-in server has no away)
+      self.core.links_update(dict(self.server.pages), self.core.pages_away)
       self.core.connections_update(tuple(self.server.pages)) # (the connection windows some page shows)
       if self.core.scratch_viewers or self.core.h5_files: # (of pages that are gone: their search left, their files closed)
         pages = set(self.server.pages)
@@ -416,9 +430,10 @@ class WebUI:
 NESTED = "this slurp runs in a shell of another slurp, whose web links these are: make them there"
 
 def nested(reply):
-  """The holder refused a web command as it did not come over the app's own connection: this slurp was started in a
-  shell of another slurp"""
-  return "own connection" in (reply or {}).get("error", "")
+  """The holder refused a web command as it did not come over the app's own connection, or does not know it (an older
+  slurp's; an app's own is as new as the app): this slurp was started in a shell of another slurp"""
+  error = (reply or {}).get("error", "")
+  return "own connection" in error or error.startswith("unknown request")
 
 def refusal(reply, what):
   """Why the holder refused a web command, in words"""

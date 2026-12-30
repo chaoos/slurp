@@ -32,6 +32,7 @@ The holder does not import the app (it is long-lived and small); it needs pyte, 
 textual-serve) for the web view."""
 
 import asyncio
+import errno
 import ipaddress
 import json
 import logging
@@ -49,12 +50,23 @@ import threading
 import time
 
 from .. import __version__
-from ..cluster.ctty import CTTY
+from ..cluster.ctty import CTTY, openpty
 from ..launch import slurp_command
 from ..private import make_state_dir, private_file, private_log
 from ..resources import icons, logo
+from . import phoneapp, phones
+from .phones import PHONE, phone_id
 
 log = logging.getLogger("slurp.holder")
+
+def of_slurp(record):
+  """(for the log) Not an error of who asks the web view: a request that is no HTTP, or broke off. Anyone who reaches its port can send
+  those all day, and aiohttp writes a page of traceback for each"""
+  error = record.exc_info[1] if record.exc_info else None
+  return not isinstance(error, ConnectionError) and type(error).__module__ != "aiohttp.http_exceptions"
+
+web_log = logging.getLogger("slurp.holder.web") # (aiohttp's, of the web view)
+web_log.addFilter(of_slurp)
 
 RESET_TERMINAL = ("\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1015l\x1b[?1004l\x1b[?2004l\x1b[<u\x1b[0m"
                   "\x1b[?25h\x1b[?1049l")
@@ -234,14 +246,22 @@ async def read_frame(reader):
 # the web UI behind the holder (docs/remote/web-access.md)
 
 WEB_DENIED = "slurp: this needs the link's URL, with its token (?token=...)"
-WEB_COMMANDS = ("web_start", "web_stop", "web_app", "web_link", "web_unlink") # (the app's: over its web-control connection)
+WEB_COMMANDS = ("web_start", "web_stop", "web_app", "web_link", "web_unlink", "web_phones", "web_phone_code", "web_phone_number",
+                "web_phone_remove", "web_phone_cut") # (the app's: over its web-control connection)
 WEB_EXPIRY_GRACE = 30.0 # seconds after a web link's end the holder ends it itself, if the app did not (its loop stuck)
 WEB_ISSUE = 300.0 # seconds a browser's web ticket lives until its page's socket opens (its files first, over a slow relay)
-WEB_GRACE = 15.0  # ... and after its last socket closed: a page back within it goes on where it was (the web UI keeps
-                  # a page as long, web/server.py RECONNECT); later it is loaded again, with the token of its URL
+WEB_GRACE = 300.0 # ... and after its last socket closed: a page back within it goes on where it was (the web UI keeps
+                  # a page as long, web/away.py KEEP); later it is loaded again, with the token of its URL
+PHONE_CUT = 6.0 # seconds a removed phone's pages have to say so, if the app does not have them cut before (web_phone_cut)
+PHONE_BODY_MAX = 4096 # bytes a phone that is not signed in yet may send
+PHONE_BODY_FOR = 10.0 # ... and the seconds they may take
 WEB_TICKETS_MAX = 1000
 WEB_MESSAGE_MAX = 2 << 20 # bytes of a websocket message from a browser at most (the web UI's page sends 1 MB at most)
 WEB_BODY_MAX = 1 << 30    # bytes of a request's body (an upload) at most
+WEB_CONNECTIONS = 400 # connections at the web view's port at a time (fewer where this process may open few files: web_places)
+WEB_STRANGERS = 40 # requests of strangers for the web UI's own code at a time (a page that loads asks for about 30, with its ticket)
+WEB_CODE = "code" # what such a request of a page has in place of its web link, whose end does not end it
+WEB_IDLE = 100.0 # seconds one may be silent before its (next) request: longer than the proxies keep theirs (tailscaled, cloudflared: 90)
 # the web UI's paths: its own code (the same for everyone: no ticket), what is a browser's (a ticket), uploads, the socket
 NG_CODE = re.compile(r"/_nicegui/([0-9][0-9A-Za-z.+-]*)/(?:static|libraries|components|resources|esm)/.+")
 NG_DATA = re.compile(r"/_nicegui/(?:[0-9][0-9A-Za-z.+-]*/dynamic_resources/.+|auto/(?:static|media)/.+)")
@@ -256,6 +276,9 @@ UP_DROP = {"connection", "keep-alive", "te", "trailer", "transfer-encoding", "up
 DOWN_DROP = {"connection", "keep-alive", "te", "trailer", "transfer-encoding", "upgrade", "proxy-authenticate",
              "content-length", "set-cookie"}
 
+# a phone's key: over HTTPS only (a cookie of plain HTTP goes to every port of the host, also another user's)
+PHONE_COOKIE = "__Host-slurp_phone"
+
 class WebTicket:
   """A browser's ticket to the web UI (its cookie), for one web link: live until its page's socket opens (WEB_ISSUE at
   most), while one of its sockets is open, and WEB_GRACE after the last one closed; never once its link ended"""
@@ -263,11 +286,11 @@ class WebTicket:
     self.value, self.link = secrets.token_urlsafe(18), link
     self.issued = time.monotonic()
     self.sockets = 0
-    self.socket_seen = False
-    self.closed = 0.0
+    self.socket_seen = False # (since the last page load)
+    self.closed = float("-inf")
 
   def live(self, now):
-    return bool(self.sockets) or (now - self.closed < WEB_GRACE if self.socket_seen else now - self.issued < WEB_ISSUE)
+    return bool(self.sockets) or now - self.closed < WEB_GRACE or not self.socket_seen and now - self.issued < WEB_ISSUE
 
 def cookie_values(request, name):
   """Every value of a cookie the request carries (aiohttp keeps only one of several with the same name: another page on
@@ -288,6 +311,42 @@ def host_name(host):
   else:
     name = host.rsplit(":", 1)[0] if host.count(":") == 1 else host
   return name.rstrip(".")
+
+def host_port(host, https=False):
+  """The port in a Host header (none in it: the scheme's own)"""
+  tail = host.strip().rsplit("]", 1)[-1]
+  return tail.rsplit(":", 1)[1] if ":" in tail else "443" if https else "80"
+
+def other_users(request):
+  """The request comes from a process of another user of this machine, not from tailscaled (root's, a system user's, one's
+  own): it could name any device, and take the places of the phones that wait. So does one that has gone again: whose it
+  was is not known any more. Linux only (elsewhere, and where the kernel's tables say nothing, not known: False)"""
+  peer = request.transport.get_extra_info("peername") if request.transport is not None else None
+  if peer is None:
+    return True
+  word = lambda four: f"{int.from_bytes(four, sys.byteorder):08X}"
+  there, here = (f"{word(socket.inet_aton(ip))}:{port:04X}" for ip, port in (peer, request.transport.get_extra_info("sockname")))
+  mapped = "0" * 16 + word(b"\0\0\xff\xff") # (::ffff:127.0.0.1, by which it may come to the same port: its end is in the other table)
+  ends = {} # (an end's address, the other's) -> (its state, its user)
+  for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+    try:
+      with open(table) as f:
+        ends.update({(x[1], x[2]): (x[3], int(x[7])) for x in (line.split() for line in f if here[8:] + " " in line)})
+    except (OSError, ValueError, IndexError): # (a Mac; no IPv6)
+      pass
+  if (here, "00000000:0000") not in ends: # (not even the web view's port)
+    return False
+  if ends.get((here, there), ("",))[0] != "01": # (not connected any more)
+    return True
+  state, uid = ends.get((there, here)) or ends.get((mapped + there, mapped + here)) or ("", 0) # (in neither: it went while they were read)
+  return state != "01" or uid >= 1000 and uid != os.getuid()
+
+def web_places():
+  """How many connections the web view has at a time: each takes two open files (its own, and the one to the web UI, or of a file it gets) of
+  those this process may have (256 in a Mac's Terminal); some are left for the terminals. A page that loads takes about 30 at once."""
+  import resource
+  files = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+  return WEB_CONNECTIONS if files == resource.RLIM_INFINITY else min(WEB_CONNECTIONS, max(40, (files - 56) // 2))
 
 def private_socket(path):
   """A Unix socket of this user in a directory only this user can enter (the web UI's: what the holder passes on to)"""
@@ -411,13 +470,12 @@ def wake(path, wait=WAKE_WAIT):
 def make_shadow(cols, rows):
   """A pyte screen of what the app shows (it answers nothing: the active view's terminal answers), with the alternate
   screen and the private modes the app set (for a view that becomes active)"""
-  import pyte
+  from ..emulator import Screen, Stream
 
-  class Shadow(pyte.Screen):
-    def __init__(self, columns, lines):
-      super().__init__(columns, lines)
+  class Shadow(Screen):
+    def reset(self):
+      super().reset()
       self.private = {}   # mode -> on
-      self.saved = None   # the normal screen while the alternate one is shown
       self.kitty = []     # the stack of kitty keyboard flags
 
     def write_process_input(self, data):
@@ -428,7 +486,8 @@ def make_shadow(cols, rows):
         for m in modes:
           self.private[m] = True
         if any(m in ALT_MODES for m in modes) and self.saved is None:
-          self.saved = ({y: dict(line) for y, line in self.buffer.items()}, (self.cursor.x, self.cursor.y))
+          self.saved = self.put_away()
+        elif 1049 in modes:
           self.erase_in_display(2)
         modes = tuple(m for m in modes if m not in ALT_MODES)
         if not modes:
@@ -440,20 +499,15 @@ def make_shadow(cols, rows):
         for m in modes:
           self.private[m] = False
         if any(m in ALT_MODES for m in modes) and self.saved is not None:
-          buffer, (x, y) = self.saved
-          self.saved = None
-          self.buffer.clear()
-          for row, line in buffer.items():
-            if row < self.lines:
-              self.buffer[row].update(line)
-          self.cursor.x, self.cursor.y = min(x, self.columns - 1), min(y, self.lines - 1)
+          saved, self.saved = self.saved, None
+          self.put_back(saved)
         modes = tuple(m for m in modes if m not in ALT_MODES)
         if not modes:
           return
       super().reset_mode(*modes, **kwargs)
 
   screen = Shadow(cols, rows)
-  return screen, pyte.ByteStream(screen)
+  return screen, Stream(screen)
 
 COLORS = {"black": 0, "red": 1, "green": 2, "brown": 3, "yellow": 3, "blue": 4, "magenta": 5, "cyan": 6, "white": 7}
 
@@ -488,7 +542,8 @@ def sgr(ch):
 
 def render(screen, cols, rows, top=0):
   """The screen as terminal output, clipped to cols × rows, drawn from row top"""
-  out = []
+  from pyte.screens import wcwidth
+  out, edge = [], min(cols, screen.columns) - 1
   for y in range(min(rows - top, screen.lines)):
     line = screen.buffer[y]
     out.append(f"\x1b[{y + 1 + top};1H\x1b[0m\x1b[2K")
@@ -497,6 +552,8 @@ def render(screen, cols, rows, top=0):
       ch = line[x]
       if ch.data == "":
         continue
+      if x == edge and wcwidth(ch.data[0]) == 2: # (half of it is beyond the edge: it would go to the next line, and all up by one)
+        ch = ch._replace(data=" ")
       s = sgr(ch)
       if s != last:
         out.append(f"\x1b[{s}m")
@@ -581,18 +638,22 @@ class Holder:
     self.master = None
     self.proc = None
     self.web = None       # (runner, port)
+    self.web_open = {}    # its open connections, the longest silent first -> (the web link by which its last request came (None: a stranger's, or
+                          # none came yet), whether that still runs, when it was heard of), see web_room
+    self.web_taker = None # ... the task that takes them (web_take)
     self.web_token = ""   # web_start's: it opens the pages only until the first web link has a token of its own
     self.web_base = True
-    self.web_links = {}   # web link id -> {"token": its own, "host": its address (Cloudflare)}
+    self.web_links = {}   # web link id -> {"token": its own, "host", "port", "https": its address (Cloudflare, Tailscale)}
+    self.phones = None    # the phones signed in (links/phones.py), while the app lets them in
+    self.phone_link = ""  # ... the web link that is their way in: no token opens it, each phone is one of its own (phone-3)
     self.web_tickets = {} # the terminal page: a page load's ticket (its cookie) -> (when it was given (0: its websocket
                           # is open), its web link: "" for web_start's token)
     self.web_ui = None    # the web UI's socket (the app's), while one is registered
     self.web_ui_version = "" # ... its NiceGUI's version: the paths of its own code (to anyone; others pass nothing)
     self.web_client = None # (an aiohttp session to it)
     self.web_ui_tickets = {} # the web UI: a browser's ticket (its cookie) -> WebTicket
-    self.web_dead = {}       # ... the values of tickets that ended -> when (a page back with one loads anew)
     self.web_sockets = set() # the web UI's sockets passed on: (the browser's websocket, the web UI's, its WebTicket)
-    self.web_requests = set() # requests being passed on to the web UI: (their web link, their task)
+    self.web_requests = set() # requests being passed on to the web UI: (their web link (None: a stranger's), their task)
     self.web_controls = set() # the app's connections for its web commands (web-control)
     self.web_owner = None    # ... the one that started the web view (or took it over): its end stops it
     self.web_lock = asyncio.Lock()
@@ -606,7 +667,7 @@ class Holder:
 
   # ---- the app in its pseudo terminal
   def start_app(self):
-    master, slave = os.openpty()
+    master, slave = openpty()
     self.master = master
     self.set_size(self.cols, self.rows)
     env = os.environ | {"SLURP_INNER": "1", "SLURP_HOLDER": self.path, "SLURP_HOLDER_KEY": self.key}
@@ -937,7 +998,7 @@ class Holder:
       async with self.web_lock:
         await self.web_stop()
       return {"ok": True}
-    if cmd in ("web_app", "web_link", "web_unlink"):
+    if cmd in WEB_COMMANDS:
       return {"error": "the app sends this over its own connection (web-control)"}
     if cmd == "info":
       self.info = request.get("text", "")
@@ -990,20 +1051,24 @@ class Holder:
   async def web_start(self):
     if self.web is not None:
       return self.web[1]
-    from aiohttp import web, WSMsgType
+    from aiohttp import web, web_fileresponse, web_protocol, WSMsgType
     import jinja2
     import textual_serve
+    # (its files are read and written here. sendfile waits for the socket behind the connection's back: one that ends meanwhile (web_room) leaves
+    # it waiting for good, and the next connection that gets its number as an open file never works)
+    web_fileresponse.NOSENDFILE = True
+    web_protocol.MAX_MSG_QUEUE_SIZE = 2 # requests of a connection that wait for the one before them (1 MB each at most: no browser or proxy sends them so)
     serve_dir = os.path.dirname(textual_serve.__file__)
     templates = jinja2.Environment(loader=jinja2.FileSystemLoader(os.path.join(serve_dir, "templates")), autoescape=True)
     self.web_token = secrets.token_urlsafe(18)
-    self.web_tickets, self.web_links, self.web_base, self.web_ui_tickets = {}, {}, True, {}
+    self.web_tickets, self.web_links, self.web_base, self.web_ui_tickets, self.web_open = {}, {}, True, {}, {}
 
     def ticket_of(request, open_):
       """The terminal page's ticket and its web link, if it is valid: unused (open_ False: for its websocket, within a
       minute of the page load) or in use by an open websocket (open_ True: downloads), of a link that has not ended.
       The token itself is never a cookie: a page needs the URL with the token every time, and what a browser kept
       from an earlier visit opens nothing."""
-      ticket = request.cookies.get("slurp_view", "").encode()
+      ticket = request.cookies.get("slurp_view", "").encode(errors="surrogateescape") # (bytes that are no text)
       found = next(((t, v) for t, v in self.web_tickets.items() if secrets.compare_digest(t.encode(), ticket)), None) if ticket else None
       if found is None or not self.link_open(found[1][1]):
         return None, None
@@ -1042,6 +1107,8 @@ class Holder:
       """/: the web UI, while the app has registered it; else the terminal page"""
       if self.web_client is not None:
         return await self.web_ui_page(request)
+      if "token" not in request.query and self.phones_host(request): # (never the terminal page; it asks again)
+        return web.Response(status=503, text="slurp: the web UI does not answer", headers={"Cache-Control": "no-store"})
       if request.headers.get("NiceGUI-Check"): # (a page of the web UI asks, which is not there now: it asks again)
         if self.token_link(request.query.get("token", "")) is None:
           return web.Response(status=403, text=WEB_DENIED, headers={"Cache-Control": "no-store"})
@@ -1145,31 +1212,109 @@ class Holder:
         favicon_ico.append(logo.ico(sizes=(16, 32, 48)))
       return web.Response(body=favicon_ico[0], content_type="image/x-icon", headers={"Cache-Control": "max-age=86400"})
 
+    def heard(connection, link, runs):
+      """The connection was heard of now: a request came over it, by this web link (None: a stranger's), which runs or has ended (web_room)"""
+      self.web_open.pop(connection, None)
+      self.web_open[connection] = (link, runs, time.monotonic()) # (the last one now)
+
     @web.middleware
     async def guard(request, handler):
       """Only requests for this slurp's own addresses: else a page of another site, whose name was pointed at
       127.0.0.1 after it loaded (DNS rebinding), reaches a web link's tunnel in the user's browser"""
+      connection = request.transport
+      heard(connection, None, True) # (a proxy's connection was maybe somebody else's before)
       if not request.raw_path.startswith("/"):
         return web.Response(status=400)
+      if request.headers.get("Tailscale-Funnel-Request"): # (Tailscale says so: from the internet, whatever address it names)
+        return web.Response(status=421, text="slurp: not from the internet")
       if not self.allowed_host(request.headers.get("Host", "")):
+        if self.phones is not None and not self.web_links[self.phone_link]["host"]:
+          # (slurp has just started, and its phones' address is served before it is said here: a page left open there asks
+          # again after a 503; NiceGUI's takes a 421 for the end)
+          return web.Response(status=503, text="slurp: not for this address yet", headers={"Cache-Control": "no-store"})
         return web.Response(status=421, text="slurp: not for this address")
-      return await handler(request)
+      link = next((l for t, l in (ticket_of(request, False), ticket_of(request, True)) if t is not None), self.link_of(request))
+      heard(connection, link, True)
+      try:
+        return await handler(request)
+      except OSError as e:
+        if e.errno != errno.ENAMETOOLONG: # (longer than any file's name)
+          raise
+        return web.Response(status=404)
+      except web.HTTPException as e: # (aiohttp's own: nothing at this path, not by this method)
+        e.__traceback__ = None # (by it the request, with up to 1 MB of headers, would stay in memory until Python looks for what only keeps itself)
+        return web.Response(status=e.status, text=e.text, headers={k: v for k, v in e.headers.items() if k == "Allow"})
+      finally:
+        heard(connection, link, False)
 
     app = web.Application(middlewares=[guard])
     app.add_routes([web.get("/", index), web.get("/terminal", terminal_page), web.get("/ws", websocket),
                     web.get("/download/{key}", download), web.get("/slurp-icons.ttf", icon_font),
-                    web.get("/fonts/{name}", text_font_file),
+                    web.get("/fonts/{name}", text_font_file), web.get("/phone", self.phone_page),
+                    web.post("/phone/in", self.phone_in), web.post("/phone/wait", self.phone_wait),
+                    web.get(f"/{{name:{phoneapp.NAME}}}", self.phone_app),
                     web.get("/favicon.ico", favicon), web.static("/static", os.path.join(serve_dir, "static"))])
     app.router.add_route("*", "/_nicegui_ws/{tail:.*}", self.web_ui_socket)
     app.router.add_route("*", "/_nicegui/{tail:.*}", self.web_ui_files)
-    runner = web.AppRunner(app, access_log=None, shutdown_timeout=2)
+    # (a body is passed on as it came: unpacked here, one that is not what it says it is was an error with a traceback in the log)
+    runner = web.AppRunner(app, access_log=None, logger=web_log, shutdown_timeout=2, keepalive_timeout=WEB_IDLE, auto_decompress=False)
     await runner.setup()
-    site = web.TCPSite(runner, "127.0.0.1", 0)
-    await site.start()
-    port = site._server.sockets[0].getsockname()[1]
+    sock = socket.create_server(("127.0.0.1", 0), backlog=128)
+    sock.setblocking(False)
+    port = sock.getsockname()[1]
     self.web = (runner, port)
+    self.web_taker = asyncio.create_task(self.web_take(sock, runner.server))
     log.info(f"web view on 127.0.0.1:{port}")
     return port
+
+  async def web_take(self, sock, server):
+    """Takes the connections at the web view's port, one at a time, as many as there are places (web_places): anyone who reaches it can open
+    any number and say nothing. (Not asyncio's own server: with no open file left it says so in the log a hundred times, twice as often each
+    second, on a whole core.)"""
+    loop, most, said = asyncio.get_running_loop(), web_places(), 0.0
+    try:
+      while True:
+        try:
+          connection, _ = await loop.sock_accept(sock)
+        except ConnectionAbortedError: # (gone again)
+          continue
+        except OSError as e: # (no open file left)
+          if not said or time.monotonic() - said > 600:
+            said = time.monotonic()
+            log.warning(f"the web view takes no connection for now: {e}")
+          gone = [self.web_room(len(self.web_open)) for _ in range(2)] # (they leave the new one its files: it needs two)
+          await asyncio.sleep(0.01 if any(gone) else 1)
+          continue
+        try:
+          while not self.web_room(most): # (it waits, and those after it in the socket's own queue)
+            await asyncio.sleep(0.01)
+          transport, _ = await loop.connect_accepted_socket(server, connection)
+          self.web_open.setdefault(transport, (None, False, time.monotonic()))
+        except OSError: # (gone again)
+          connection.close()
+        except BaseException:
+          connection.close()
+          raise
+    finally:
+      sock.close()
+
+  def web_room(self, most):
+    """A place for one more connection at the web view's port -> whether there is one. Where all are taken, the stranger's goes (no token, ticket
+    or phone's key came over it) that is silent for the longest; else one of those signed in that only waits for its next request; never one
+    that does something for them (a page's socket, a download)."""
+    self.web_open = {t: v for t, v in self.web_open.items() if t is not None and t.get_extra_info("socket").fileno() >= 0} # (those not closed)
+    if len(self.web_open) < most:
+      return True
+    strangers = [(t, heard) for t, (link, _, heard) in self.web_open.items() if link is None or not self.link_open(link)]
+    # (a new one may be of somebody signed in, its request on its way: it has a second, unless there are too many of them)
+    if strangers and (2 * len(strangers) >= most or time.monotonic() - strangers[0][1] > 1):
+      away = strangers[0][0]
+    else:
+      away = next((t for t, (link, runs, _) in self.web_open.items() if link is not None and not runs and not t.get_write_buffer_size()), None)
+    if away is not None:
+      away.abort() # (not close: that waits for one who does not read)
+      del self.web_open[away]
+    return away is not None
 
   async def web_stop(self):
     if self.web is None:
@@ -1178,10 +1323,15 @@ class Holder:
     self.web = None
     self.web_tickets, self.web_token = {}, "" # (also while the runner ends: nothing opens any more)
     await self.web_ui_set(None)
-    self.web_links, self.web_base, self.web_ui_tickets, self.web_dead, self.web_owner = {}, True, {}, {}, None
+    self.web_links, self.web_base, self.web_ui_tickets, self.web_owner = {}, True, {}, None
+    if self.phones is not None:
+      self.phones.close()
+    self.phones, self.phone_link = None, ""
     for view in [v for v in self.views if v.kind == "web"]:
       view.close(None)
       self.detach(view)
+    self.web_taker.cancel()
+    await asyncio.gather(self.web_taker, return_exceptions=True)
     await runner.cleanup()
     log.info(f"web view on port {port} stopped")
 
@@ -1211,10 +1361,17 @@ class Holder:
         link = str(request.get("link") or "")                   # Tailscale; "https": false: one of plain HTTP)
         if not link:
           return {"error": "which link?"}
+        if request.get("change") and link not in self.web_links: # (it ended meanwhile: else it would be one again, for good)
+          return {"error": "this web link ended"}
+        if request.get("phones"): # (the phones' way in: no token opens it)
+          why = await self.phones_start(link)
+          if why:
+            return {"error": why}
         entry = self.web_links.setdefault(link, {"token": secrets.token_urlsafe(18), "host": "", "expires": None, "https": True})
         if request.get("host"):
           entry["host"] = host_name(str(request["host"]))
           entry["https"] = request.get("https", True) is not False
+          entry["port"] = int(request.get("port") or 0) # (0: not said, any)
         if "expires" in request:
           entry["expires"] = float(request["expires"]) if request["expires"] else None
         if self.web_base: # (from now on only the links' own tokens open the pages: what came with web_start's ends)
@@ -1224,6 +1381,8 @@ class Holder:
       if cmd == "web_unlink":
         await self.web_unlink(str(request.get("link") or ""))
         return {"ok": True}
+      if cmd in WEB_COMMANDS: # (web_phone…)
+        return await self.phone_command(cmd, request)
     return {"error": f"unknown request {cmd!r}"}
 
   async def web_unlink(self, link):
@@ -1231,7 +1390,146 @@ class Holder:
     if self.web_links.pop(link, None) is None:
       return
     log.info(f"web link {link} ended")
+    if link == self.phone_link: # (the phones stay signed in, for the next time)
+      ended, self.phones, self.phone_link = self.phones, None, ""
+      for p in ended.listed():
+        await self.web_end_of(f"{PHONE}{p['id']}")
+      ended.close()
+    elif self.phones is not None:
+      self.phones.no_codes_of(link)
     await self.web_end_of(link)
+
+  # ---- the phones signed in (links/phones.py)
+  async def phones_start(self, link):
+    """The phones are let in, through this web link -> "" or why not"""
+    if self.phone_link and self.phone_link != link:
+      await self.web_unlink(self.phone_link)
+    if self.phones is None:
+      await asyncio.to_thread(phones.machine) # (a Mac is asked for its id)
+      try:
+        self.phones = phones.Phones()
+      except OSError as e:
+        return str(e)
+    self.phone_link = link
+    self.web_links.setdefault(link, {"token": "", "host": "", "expires": None, "https": True})
+    return ""
+
+  async def phone_command(self, cmd, request):
+    """What the app asks of the phones (its dialog Open on a phone); by: the web link of the page that asks"""
+    if self.phones is None:
+      return {"error": "no phone is let in"}
+    if cmd == "web_phones": # (view: the web link of the terminal page that is the active view: who types in slurp's terminal)
+      code = request.get("code")
+      for phone in filter(None, [self.phones.phone(phone_id(t.link)) for *_, t in self.web_sockets]): # (a page may stay open for days)
+        self.phones.seen(phone)
+      return {"phones": self.phones.listed(), "waiting": self.phones.waiting(), "view": getattr(self.active, "link", None),
+              **({"code": self.phones.code_state(str(code))} if code else {})}
+    by, pid = request.get("by"), request.get("phone")
+    if by and not self.link_open(by):
+      return {"error": "this phone was removed" if phone_id(by) is not None else "this web link ended"}
+    if cmd == "web_phone_code":
+      return self.phones.new_code(by)
+    if cmd == "web_phone_number":
+      try:
+        phone = self.phones.let_in(request.get("number", ""), tuple(request.get("came") or ()))
+      except (phones.Refused, OSError) as e:
+        return {"error": str(e)}
+      log.info(f"phone {phone['id']} signed in")
+      return {"phone": phone["id"], "name": phone["name"]} # (not "id": the app's channel has its own)
+    if not isinstance(pid, int):
+      return {"error": "which phone?"}
+    if cmd == "web_phone_cut":
+      await self.web_end_of(f"{PHONE}{pid}")
+      return {"ok": True}
+    # web_phone_remove: its key is gone at once; its pages say so, then the app has them cut (web_phone_cut), else this does
+    asyncio.get_running_loop().call_later(PHONE_CUT, lambda: asyncio.ensure_future(self.web_end_of(f"{PHONE}{pid}")))
+    try:
+      name = self.phones.remove(pid)
+    except OSError as e:
+      return {"error": str(e)}
+    log.info(f"phone {pid} removed")
+    return {"name": name} if name else {"error": "it is signed out already"}
+
+  def phones_host(self, request):
+    """The request is for the phones' address: its name and its port, over HTTPS (a web link may have another port of the
+    name, or plain HTTP there: nothing of the phones' is there, no key is taken nor given out)"""
+    entry, host = self.web_links.get(self.phone_link) if self.phones is not None else None, request.headers.get("Host", "")
+    return bool(entry and entry["host"] and entry["https"]) and host_name(host) == entry["host"] and host_port(host, True) == str(entry.get("port") or 443)
+
+  def phone_of(self, request):
+    """(at the phones' address) (the phone signed in that asks, its key), (None, "")"""
+    return next(((p, key) for key in cookie_values(request, PHONE_COOKIE) if (p := self.phones.who(key))), (None, ""))
+
+  @staticmethod
+  def keep_phone(response, key):
+    response.set_cookie(PHONE_COOKIE, key, httponly=True, samesite="Strict", secure=True, path="/", max_age=phones.COOKIE_FOR)
+
+  async def phone_page(self, request):
+    """/phone: how a phone is let in (links/phonepage.py)"""
+    from aiohttp import web
+    from .phonepage import PAGE
+    if not self.phones_host(request):
+      return web.Response(status=404)
+    return web.Response(text=PAGE, content_type="text/html", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+                                                                      "X-Frame-Options": "DENY", "Content-Security-Policy": "frame-ancestors 'none'"})
+
+  async def phone_app(self, request):
+    """What makes an app of it (links/phoneapp.py)"""
+    from aiohttp import web
+    if not self.phones_host(request):
+      return web.Response(status=404)
+    body, kind = phoneapp.served(request.match_info["name"])
+    return web.Response(body=body, content_type=kind, headers={"Cache-Control": "no-cache"})
+
+  async def phone_asks(self, request):
+    """What a phone that is not signed in sent (JSON); None: not from the page of this very address (a page at another port
+    of the machine's name, or on another machine of the tailnet, is of the same site: its cookies come along), or no such thing"""
+    from aiohttp import web
+    if (not self.phones_host(request) or not self.same_origin(request) or request.content_type != "application/json"
+        or "Content-Encoding" in request.headers): # (the page compresses nothing)
+      return None
+    body = b""
+    try:
+      async with asyncio.timeout(PHONE_BODY_FOR):
+        async for chunk in request.content.iter_any():
+          body += chunk
+          if len(body) > PHONE_BODY_MAX:
+            return None
+      data = json.loads(body)
+    except (ValueError, RecursionError, OSError, web.RequestPayloadError): # (no JSON; it broke off, or does not come)
+      return None
+    return data if isinstance(data, dict) and not any(isinstance(v, (dict, list)) for v in data.values()) else None
+
+  async def phone_in(self, request):
+    """A phone asks for a number (phones.ask_in)"""
+    data = await self.phone_asks(request) if not other_users(request) else None
+    if data is None or self.phones is None: # (none let in any more, while its body came)
+      return self.phone_answer({"error": "not for this address"}, 403)
+    _, had = self.phone_of(request)
+    if had and "code" not in data: # (signed in: it came by a link on another site, for which a browser keeps the cookie back)
+      return self.phone_answer({"state": "in"})
+    try:
+      return self.phone_answer(self.phones.ask_in(str(data["code"]) if "code" in data else None, request.headers.get("User-Agent", ""), had or None,
+                                                  data.get("touch") is True, data.get("icon") is True,
+                                                  request.headers.get("X-Forwarded-For", ""))) # (as Tailscale says it: the device)
+    except phones.Refused as e:
+      return self.phone_answer({"error": str(e)}, 400)
+
+  async def phone_wait(self, request):
+    """A phone asks whether its number was typed: then this has its key"""
+    data = await self.phone_asks(request)
+    if data is None or self.phones is None:
+      return self.phone_answer({"error": "not for this address"}, 403)
+    state, key = self.phones.fetch(str(data.get("secret") or ""))
+    response = self.phone_answer({"state": state})
+    if key:
+      self.keep_phone(response, key)
+    return response
+
+  @staticmethod
+  def phone_answer(data, status=200):
+    from aiohttp import web
+    return web.json_response(data, status=status, headers={"Cache-Control": "no-store"})
 
   async def web_end_of(self, link):
     """What came in with a web link's token ends: the terminal page's views, the web UI's tickets, sockets and the
@@ -1245,7 +1543,6 @@ class Holder:
     for value, t in list(self.web_ui_tickets.items()):
       if t.link == link:
         del self.web_ui_tickets[value]
-        self.web_dead[value] = time.monotonic()
     for l, task in list(self.web_requests):
       if l == link:
         task.cancel()
@@ -1266,11 +1563,14 @@ class Holder:
     await asyncio.gather(*(self.close_web_socket(r) for r in list(self.web_sockets)))
     if self.web_client is not None:
       await self.web_client.close()
+      for _, task in list(self.web_requests): # (one whose browser does not read it would go on)
+        task.cancel()
     self.web_ui = self.web_client = None
     if path:
       import aiohttp
-      # (a new connection for each request: nothing of one browser's goes over another's)
-      self.web_client = aiohttp.ClientSession(connector=aiohttp.UnixConnector(path=path, force_close=True),
+      # (a new connection for each request: nothing of one browser's goes over another's; as many as there are places at the web view's port:
+      # each page's socket keeps one, and those of aiohttp's 100 would be all)
+      self.web_client = aiohttp.ClientSession(connector=aiohttp.UnixConnector(path=path, force_close=True, limit=0),
                                               auto_decompress=False, cookie_jar=aiohttp.DummyCookieJar(),
                                               timeout=aiohttp.ClientTimeout(total=None, sock_connect=5))
       self.web_ui = path
@@ -1290,21 +1590,25 @@ class Holder:
       return None
     given = token.encode()
     for link, entry in self.web_links.items():
-      if secrets.compare_digest(given, entry["token"].encode()):
+      if entry["token"] and secrets.compare_digest(given, entry["token"].encode()): # (the phones' way in has none)
         return link
     if self.web_base and self.web_token and secrets.compare_digest(given, self.web_token.encode()):
       return ""
     return None
 
   def link_open(self, link):
+    if (pid := phone_id(link)) is not None:
+      return self.phones is not None and self.phones.there(pid)
     return link in self.web_links or link == "" and self.web_base
 
   def link_host(self, host, https=None):
     """The address a browser asked for is a web link's own (Cloudflare's, Tailscale's: one of this slurp's, the app
-    named it); https: True/False, only one of HTTPS / plain HTTP"""
-    name = host_name(host)
-    return bool(name) and any(entry["host"] == name and (https is None or entry.get("https", True) == https)
-                              for entry in self.web_links.values())
+    named it); https: True/False, only one of HTTPS / plain HTTP, at the link's port: the machine's name in the tailnet
+    may have both (a link by the name, another by the tailnet address)"""
+    name, port = host_name(host), host_port(host, https)
+    def asked(entry):
+      return entry["host"] == name and (https is None or entry.get("https", True) == https and str(entry.get("port") or port) == port)
+    return bool(name) and any(map(asked, self.web_links.values()))
 
   def cloudflare_host(self, host):
     """The address a browser asked for is an HTTPS address of a web link (Cloudflare's, Tailscale's)"""
@@ -1333,13 +1637,12 @@ class Holder:
     return bool(origin) and origin == f"{scheme}://{request.headers.get('Host', '').strip().lower()}"
 
   def web_cookie(self, request):
-    """The name of a browser's web ticket: one per port of the address it asked for (two slurps on two local ports do
-    not take each other's: cookies do not tell ports apart), __Host-slurp_web under HTTPS (Cloudflare)"""
-    if self.https(request):
-      return "__Host-slurp_web"
-    host = request.headers.get("Host", "")
-    port = host.rsplit(":", 1)[1] if ":" in host.rsplit("]", 1)[-1] else "80"
-    return f"slurp_web_{port}" if port.isdigit() else "slurp_web"
+    """The name of a browser's web ticket: one per port of the address it asked for (two slurps on two local ports, two
+    links at the machine's name in the tailnet do not take each other's: cookies do not tell ports apart),
+    __Host-slurp_web… under HTTPS (without a port at its own, 443: Cloudflare, a Tailscale Service)"""
+    https = self.https(request)
+    name, port = "__Host-slurp_web" if https else "slurp_web", host_port(request.headers.get("Host", ""), https)
+    return f"{name}_{port}" if port.isdigit() and not (https and port == "443") else name
 
   def web_ticket(self, request, link=None):
     """The browser's live web ticket (of that web link), None if it has none. Every value of its cookie counts: a page
@@ -1351,31 +1654,44 @@ class Holder:
         return t
     return None
 
+  def link_of(self, request):
+    """The web link by which the request came: its token, its browser's ticket, or a phone's key; None: a stranger's"""
+    link = self.token_link(request.query.get("token", ""))
+    if link is None and (ticket := self.web_ticket(request)) is not None:
+      link = ticket.link
+    if link is None and self.phones_host(request) and (phone := self.phone_of(request)[0]) is not None:
+      link = f"{PHONE}{phone['id']}"
+    return link
+
   def purge_web_tickets(self):
     now = time.monotonic()
     for value, t in list(self.web_ui_tickets.items()):
       if not (t.live(now) and self.link_open(t.link)):
         del self.web_ui_tickets[value]
-        self.web_dead[value] = now
-    for value, when in list(self.web_dead.items()):
-      if now - when > 600:
-        del self.web_dead[value]
 
   # ---- the web UI, passed on
   async def web_ui_page(self, request):
-    """The web UI's page (/), or its check of it: the URL's token every time, then the browser's ticket for that link
-    (kept across its tabs and reloads)"""
+    """The web UI's page (/), or its check of it: the URL's token every time (a phone signed in, at the phones' address:
+    its key), then the browser's ticket for that link (kept across its tabs and reloads)"""
     from aiohttp import web
-    link = self.token_link(request.query.get("token", ""))
+    link, key = self.token_link(request.query.get("token", "")), ""
+    if link is None and "token" not in request.query and self.phones_host(request):
+      phone, key = self.phone_of(request)
+      if phone is None: # (not signed in, or removed: how to be let in; a page left open hears that it is signed out)
+        if request.headers.get("NiceGUI-Check"):
+          return web.Response(status=403, text=WEB_DENIED, headers={"Cache-Control": "no-store"})
+        return web.Response(status=303, headers={"Location": "/phone", "Cache-Control": "no-store"})
+      link = f"{PHONE}{phone['id']}"
     if link is None:
       return web.Response(status=403, text=WEB_DENIED, headers={"Cache-Control": "no-store"})
     if request.headers.get("NiceGUI-Check"): # the page asks whether it is still there (its socket failed)
       if not await self.web_ui_answers():
         return web.Response(status=503, headers={"Cache-Control": "no-store"}) # (it asks again later)
       presented = cookie_values(request, self.web_cookie(request))
-      if self.web_ticket(request, link) is None and any(v in self.web_dead or v in self.web_ui_tickets for v in presented):
-        # (its ticket ended, so did its page in the web UI: load it anew; without any ticket, the browser keeps no
-        # cookies for this address: loading again would only repeat)
+      if self.web_ticket(request, link) is None and (presented or key):
+        # (its ticket ended, or is one of the holder before this one: so did its page in the web UI: load it anew, the
+        # URL's token is good, or a phone's key. Without any cookie the browser keeps none for this address: loading again
+        # would only repeat)
         return web.Response(status=303, headers={"Location": request.path_qs, "Cache-Control": "no-store"})
       return web.Response(status=204, headers={"Cache-Control": "no-store"})
     if request.method != "GET":
@@ -1391,7 +1707,11 @@ class Holder:
       self.web_ui_tickets[ticket.value] = ticket
     ticket.issued, ticket.socket_seen = time.monotonic(), False # (its page's socket is to come)
     secure = self.https(request)
+    if key:
+      self.phones.seen(phone)
     def page(response):
+      if key: # (anew: the browser keeps it 400 days from now)
+        self.keep_phone(response, key)
       response.set_cookie(self.web_cookie(request), ticket.value, httponly=True, samesite="Strict", secure=secure, path="/")
       response.headers["Cache-Control"] = "no-store"
       response.headers["Referrer-Policy"] = "no-referrer"
@@ -1411,20 +1731,22 @@ class Holder:
       return False
 
   async def web_ui_files(self, request):
-    """The web UI's files: its own code to anyone who reaches the holder (the same for everyone), the rest only with
-    a live ticket (uploads also only from its page; a download GET only)"""
+    """The web UI's files: its own code to anyone who reaches the holder (the same for everyone; WEB_STRANGERS at a time: who does not read
+    what comes holds one for good), the rest only with a live ticket (uploads also only from its page; a download GET only)"""
     from aiohttp import web
     if self.web_client is None:
       return web.Response(status=404)
     path = request.path
     if "/../" in path or "/./" in path or "//" in path or "\\" in path or path.endswith(("/..", "/.")):
       return web.Response(status=404)
-    code = NG_CODE.fullmatch(path)
+    code, ticket = NG_CODE.fullmatch(path), self.web_ticket(request)
     if request.method in ("GET", "HEAD") and code:
       if code.group(1) != self.web_ui_version: # (another version: NiceGUI would make a page for its 404, for anyone)
         return web.Response(status=404)
-      return await self.web_ui_pass(request, None)
-    ticket = self.web_ticket(request)
+      if ticket is None and sum(link is None for link, _ in self.web_requests) >= WEB_STRANGERS:
+        return web.Response(status=429)
+      # (a page that is loading as its web link ends gets all of it: without, it stayed white and did not say so)
+      return await self.web_ui_pass(request, WEB_CODE if ticket else None)
     if ticket is None:
       return web.Response(status=403, text=WEB_DENIED)
     if (request.method in ("GET", "HEAD") and NG_DATA.fullmatch(path)
@@ -1519,7 +1841,7 @@ class Holder:
   async def web_ui_pass(self, request, link, page=None, length=False):
     """Pass a request on to the web UI (its body streamed, WEB_BODY_MAX at most), its answer back (streamed as it
     comes: a download of any size): without cookies of the web UI, cached nowhere but NiceGUI's own code (privately).
-    link: its web link (None: NiceGUI's own code), whose end ends the request too. length: the answer's length as the
+    link: its web link, whose end ends the request too (NiceGUI's own code: WEB_CODE for a page, None for a stranger). length: the answer's length as the
     web UI says it (a download: the browser knows how much is to come, and that one cut short is not complete). An
     answer cut short (the web UI failed, or went away) cuts the browser's connection: it does not end as if complete."""
     from aiohttp import web
@@ -1536,8 +1858,7 @@ class Holder:
         yield chunk
     response = None
     record = (link, asyncio.current_task())
-    if link is not None:
-      self.web_requests.add(record)
+    self.web_requests.add(record)
     try:
       async with self.web_client.request(request.method, self.web_ui_url(request),
                                          headers=self.web_ui_headers(request, link, self.https(request)),
@@ -1560,7 +1881,8 @@ class Holder:
         await response.write_eof()
         return response
     except Exception as e: # (the web UI went away, the browser did, a body too large)
-      log.info(f"web UI: {request.method} {request.path}: {e!r}")
+      if link is not None: # (a stranger writes nothing into the log)
+        log.info(f"web UI: {request.method} {request.path[:200]!r}: {e!r}")
       if response is not None and response.prepared:
         if request.transport is not None: # (cut: no end of a chunked body, no keep-alive with bytes missing)
           request.transport.close()
@@ -1664,14 +1986,44 @@ class Holder:
         pass
     return self.code or 0
 
+LOG_MAX = 5 << 20 # bytes of holder.log, and of the one before it (holder.log.1)
+
+def holder_log(path):
+  """The handler of the holder's log, which has an end: longer than LOG_MAX it becomes holder.log.1, in place of the one before, and a new one
+  begins, only for the user too. Every session holder of the user writes into it (also those on other machines with this home): each goes on in
+  the new one"""
+  from logging.handlers import WatchedFileHandler # (here: not for a slurp that only attaches)
+  class Log(WatchedFileHandler):
+    def _open(self):
+      try:
+        private_file(self.baseFilename)
+      except OSError: # (the open below says so)
+        pass
+      return super()._open()
+
+    def emit(self, record):
+      try:
+        size = os.path.getsize(self.baseFilename)
+        if size > 2 * LOG_MAX: # (an older slurp's, which had no end)
+          os.unlink(self.baseFilename)
+        elif size > LOG_MAX:
+          os.replace(self.baseFilename, f"{self.baseFilename}.1")
+      except OSError:
+        pass
+      try:
+        super().emit(record)
+      except OSError: # (its folder is gone)
+        self.handleError(record)
+  return Log(path)
+
 def run_holder(path, args):
   """The holder process (started by start_holder, detached from the terminal)"""
   logfile = os.path.join(make_state_dir(), "holder.log")
   try:
     why = private_file(logfile) # (only for the user: an earlier one was made with the umask)
-  except OSError: # (basicConfig says so)
+  except OSError: # (holder_log says so)
     why = None
-  logging.basicConfig(filename=logfile, level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+  logging.basicConfig(handlers=[holder_log(logfile)], level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
   if why:
     log.warning(f"{logfile} is not only for you ({why})")
   size = os.environ.get("SLURP_HOLDER_SIZE", "100x30")

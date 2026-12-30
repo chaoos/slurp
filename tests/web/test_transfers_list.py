@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from nicekit import emit
+from nicekit import back, disconnect, emit
 from transferkit import labels, shown, text_of, texts, to_transfers, until, view_of, with_tabs
 
 pytest.importorskip("nicegui")
@@ -374,6 +374,12 @@ def test_reload_and_the_shared_automatic_reload(check, core):
     check("Reload: the transfers are asked again (all of them)", ok and core.manager.last_reload() > 0, core.transfers()["reloaded"])
     core.manager.reloaded.clear()
     lst.shown_at = time.time() - 10 ** 6 # (its time is up)
+    was = disconnect(user.client)
+    await until(core, lambda: not core.transfers()["reloaded"])
+    lst.tick()
+    await until(core, lambda: False, 0.2)
+    check("…not while its page is away", core.manager.last_reload() == 0 and not lst.reloading, core.manager.reloaded)
+    await back(user.client, was)
     lst.tick()
     ok = await until(core, lambda: core.manager.last_reload() > 0)
     check("the automatic reload when its time is up", ok, core.manager.reloaded)

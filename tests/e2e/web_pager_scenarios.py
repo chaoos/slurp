@@ -9,8 +9,9 @@ import os
 
 import ui_scenarios as uis
 from ui_scenarios import check, until
-from browserkit import BrowserThread, HolderThread
-from web_scenarios import open_page, row, shows, to_job_list
+from browserkit import PHONE, BrowserThread, HolderThread
+from web_cancel_scenarios import visible
+from web_scenarios import open_page, row, shows, to_contents, to_job_list
 from slurp.ui.screens.links import LinkSetupScreen
 
 BROWSER = "chromium"
@@ -102,7 +103,13 @@ async def t_web_pager(app, pilot):
     tab = await browser.run(lambda: page.get_by_role("tab", name="notes.md").count())
     check("a click on a path in it (relative to the job's directory): the Markdown view, rendered, in a subtab of its own",
           ok and tab == 1 and await shows(browser, page, "Run notes"))
-    check("…its table of contents", await browser.run(lambda: page.get_by_text("Results", exact=True).filter(visible=True).count()) >= 2)
+    if PHONE: # (in the text's place; a tap on a heading goes back to the text)
+      entry = lambda: page.locator(".slurp-two-list").get_by_text("Results", exact=True)
+      await to_contents(browser, page)
+      check("…its table of contents", await visible(browser, entry))
+      await browser.run(lambda: entry().click())
+    else:
+      check("…its table of contents", await browser.run(lambda: page.get_by_text("Results", exact=True).filter(visible=True).count()) >= 2)
     await browser.run(lambda: page.screenshot(path=os.path.join(uis.OUT, f"web_markdown-{BROWSER}.png")))
     async def new_tab():
       async with ctx.expect_page(timeout=10000) as opened:

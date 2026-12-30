@@ -165,29 +165,30 @@ class RcloneForm:
 
   def build(self, d, why_not, cloudflare):
     from nicegui import ui
-    from .job_actions import asking
+    from .job_actions import asking, middle
     kind = self.kind
     s = d["settings"] if d else {}
     have = d["secrets"] if d else {} # (name -> whether the keyring has it: never its value)
     with asking() as self.dialog, ui.card().style(WIDE):
       help_corner("RcloneEndpointScreen")
       ui.label(EV.rclone_title(kind, d["name"] if d else "")).classes("text-weight-bold")
-      ui.label(EV.rclone_note(kind, EV.ELSEWHERE)).classes("text-grey-7")
-      if cloudflare:
-        cloudflare_note()
-      self.name = ui.input("Name", value=d["name"] if d else "", placeholder=EV.NAME_HINT).props(FIELD + " autofocus").classes("w-full")
-      self.fields, self.secrets = {}, {}
-      for key, label, hint, _required in EV.FIELDS[kind]:
-        if isinstance(hint, list):
-          value = s.get(key) if s.get(key) in hint else EV.default_of(key, hint)
-          self.fields[key] = ui.select(hint, label=label, value=value).props(FIELD).classes("w-full")
-        else:
-          self.fields[key] = ui.input(label, value=str(s.get(key, "")), placeholder=hint).props(FIELD).classes("w-full")
-      for name, label, required in EV.SECRET_FIELDS[kind]: # (built once, never updated: an update would send what was typed back)
-        self.secrets[name] = ui.input(label, password=True, placeholder=EV.secret_hint(bool(have.get(name)), required)) \
-          .props(SECRET).classes("w-full")
+      with middle():
+        ui.label(EV.rclone_note(kind, EV.ELSEWHERE)).classes("text-grey-7")
+        if cloudflare:
+          cloudflare_note()
+        self.name = ui.input("Name", value=d["name"] if d else "", placeholder=EV.NAME_HINT).props(FIELD + " " + theme.AUTOFOCUS).classes("w-full")
+        self.fields, self.secrets = {}, {}
+        for key, label, hint, _required in EV.FIELDS[kind]:
+          if isinstance(hint, list):
+            value = s.get(key) if s.get(key) in hint else EV.default_of(key, hint)
+            self.fields[key] = ui.select(hint, label=label, value=value).props(FIELD).classes("w-full")
+          else:
+            self.fields[key] = ui.input(label, value=str(s.get(key, "")), placeholder=hint).props(FIELD).classes("w-full")
+        for name, label, required in EV.SECRET_FIELDS[kind]: # (built once, never updated: an update would send what was typed back)
+          self.secrets[name] = ui.input(label, password=True, placeholder=EV.secret_hint(bool(have.get(name)), required)) \
+            .props(SECRET).classes("w-full")
       self.result = ui.label("").props('data-testid="endpoint-form-result"').style("white-space: pre-wrap")
-      with ui.row().classes("w-full justify-end items-center gap-2"):
+      with ui.row().classes("w-full justify-end items-center gap-2 slurp-dialog-buttons"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("no-caps flat")
         ui.space() # (Cancel at the left, the actions at the right)
         self.write = ui.checkbox(EV.WRITE_LABEL).props("dense")
@@ -298,7 +299,7 @@ class GlobusForm:
 
   def build(self, e, suggestion):
     from nicegui import ui
-    from .job_actions import asking
+    from .job_actions import asking, middle
     tab = self.tab is not None
     d = e["definition"] if e is not None and not tab else None
     self.link = dict(e["link"] or {}) if tab else {}
@@ -309,39 +310,40 @@ class GlobusForm:
     with asking() as self.dialog, ui.card().style("width: min(110ch, 96vw); max-width: 96vw"):
       help_corner("GlobusEndpointScreen")
       ui.label(EV.globus_title(self.tab_name, d["name"] if d else "")).classes("text-weight-bold")
-      ui.label(EV.GLOBUS_NOTE + (EV.GLOBUS_TAB_NOTE if tab else "")).classes("text-grey-7")
-      with ui.row().classes("w-full items-center gap-2"):
-        self.login_text = ui.element("div").props('data-testid="globus-login-state"')
-        ui.space()
-        self.login_button = ui.button("Log in to Globus", on_click=self.login).props("no-caps dense outline")
-      self.name = None
-      if not tab:
-        self.name = ui.input("Name", value=d["name"] if d else "", placeholder=EV.GLOBUS_NAME_HINT).props(FIELD + " autofocus").classes("w-full")
-      with ui.row().classes("w-full items-center gap-2 no-wrap"):
-        self.search_field = ui.input(EV.SEARCH_LABEL, placeholder=EV.SEARCH_HINT, value=suggested if not self.collection else "") \
-          .props(FIELD + (" autofocus" if tab else "")).classes("col-grow").on("keydown.enter", self.search)
-        self.search_button = ui.button("Search", on_click=self.search).props("no-caps dense outline")
-      columns = [{"name": key, "label": label, "field": key, "align": "left"} for key, label in EV.RESULT_COLUMNS]
-      self.results = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
-        .classes("w-full cursor-pointer").props('flat dense hide-bottom table-style="max-height: 14rem"')
-      theme.sortable(self.results) # (a click on a header sorts; the order slurp gives first)
-      self.results.add_slot("body-cell-name", RESULT_NAME)
-      self.results.on("rowClick", lambda event: self.picked((event.args[1] or {}).get("id") if len(event.args) > 1 else None))
-      self.results.visible = False
-      self.suggest = ui.element("div").classes("text-grey-7")
-      self.suggestion_parts = suggestion_parts
-      self.chosen = ui.element("div").props('data-testid="globus-chosen"')
-      self.paths = {}
-      if not tab:
-        self.paths["path"] = ui.input("Its folder", value=(settings.get("path") if d else "") or "", placeholder=EV.FOLDER_HINT).props(FIELD).classes("w-full")
-      else:
-        self.paths["tab_path"] = ui.input(f"A folder on {self.tab_name}", value=self.link.get("tab_path", ""), placeholder=EV.TAB_FOLDER_HINT) \
-          .props(FIELD).classes("w-full")
-        self.paths["collection_path"] = ui.input(EV.COLLECTION_FOLDER_LABEL, value=self.link.get("collection_path", ""),
-                                                 placeholder=EV.COLLECTION_FOLDER_HINT).props(FIELD).classes("w-full")
-        ui.label(EV.LINK_NOTE).classes("text-grey-7")
+      with middle():
+        ui.label(EV.GLOBUS_NOTE + (EV.GLOBUS_TAB_NOTE if tab else "")).classes("text-grey-7")
+        with ui.row().classes("w-full items-center gap-2"):
+          self.login_text = ui.element("div").props('data-testid="globus-login-state"')
+          ui.space()
+          self.login_button = ui.button("Log in to Globus", on_click=self.login).props("no-caps dense outline")
+        self.name = None
+        if not tab:
+          self.name = ui.input("Name", value=d["name"] if d else "", placeholder=EV.GLOBUS_NAME_HINT).props(FIELD + " " + theme.AUTOFOCUS).classes("w-full")
+        with ui.row().classes("w-full items-center gap-2 no-wrap"):
+          self.search_field = ui.input(EV.SEARCH_LABEL, placeholder=EV.SEARCH_HINT, value=suggested if not self.collection else "") \
+            .props(FIELD + (" " + theme.AUTOFOCUS if tab else "")).classes("col-grow").on("keydown.enter", self.search)
+          self.search_button = ui.button("Search", on_click=self.search).props("no-caps dense outline")
+        columns = [{"name": key, "label": label, "field": key, "align": "left"} for key, label in EV.RESULT_COLUMNS]
+        self.results = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
+          .classes("w-full cursor-pointer").props('flat dense hide-bottom table-style="max-height: 14rem"')
+        theme.sortable(self.results) # (a click on a header sorts; the order slurp gives first)
+        self.results.add_slot("body-cell-name", RESULT_NAME)
+        self.results.on("rowClick", lambda event: self.picked((event.args[1] or {}).get("id") if len(event.args) > 1 else None))
+        self.results.visible = False
+        self.suggest = ui.element("div").classes("text-grey-7")
+        self.suggestion_parts = suggestion_parts
+        self.chosen = ui.element("div").props('data-testid="globus-chosen"')
+        self.paths = {}
+        if not tab:
+          self.paths["path"] = ui.input("Its folder", value=(settings.get("path") if d else "") or "", placeholder=EV.FOLDER_HINT).props(FIELD).classes("w-full slurp-path")
+        else:
+          self.paths["tab_path"] = ui.input(f"A folder on {self.tab_name}", value=self.link.get("tab_path", ""), placeholder=EV.TAB_FOLDER_HINT) \
+            .props(FIELD).classes("w-full slurp-path")
+          self.paths["collection_path"] = ui.input(EV.COLLECTION_FOLDER_LABEL, value=self.link.get("collection_path", ""),
+                                                   placeholder=EV.COLLECTION_FOLDER_HINT).props(FIELD).classes("w-full slurp-path")
+          ui.label(EV.LINK_NOTE).classes("text-grey-7")
       self.result = ui.label("").props('data-testid="globus-form-result"').style("white-space: pre-wrap")
-      with ui.row().classes("w-full justify-end items-center gap-2"):
+      with ui.row().classes("w-full justify-end items-center gap-2 slurp-dialog-buttons"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("no-caps flat")
         ui.space() # (Cancel at the left, the actions at the right)
         self.test_button = ui.button("Test", on_click=self.test).props("no-caps flat").tooltip(EV.GLOBUS_TEST_TIP)
@@ -515,36 +517,37 @@ class GlobusLogin:
 
   def build(self, cloudflare):
     from nicegui import ui
-    from .job_actions import asking, show_parts
+    from .job_actions import asking, middle, show_parts
     with asking() as self.dialog, ui.card().style(WIDE):
       help_corner("GlobusLoginScreen")
       self.title = ui.label(EV.LOGIN_TITLE).classes("text-weight-bold")
-      if self.why:
-        ui.label(self.why).classes("text-grey-7")
-      if cloudflare:
-        cloudflare_note()
-      # step 1 (once): the Globus app slurp logs in as, its client id
-      with ui.column().classes("w-full gap-2") as self.step_client:
-        show_parts(ui.element("div").classes("text-grey-8"), EV.STEP_CLIENT)
-        with ui.row().classes("items-center gap-2"):
-          self.link(ui, "Open the Globus developers page", EV.DEVELOPERS, button=True).on("click", lambda: self.status(DEVELOPERS_OPENED, "dim"))
-          copy_button(lambda: self.copy(EV.DEVELOPERS, "the link of the Globus developers page"), "copy its link")
-        with ui.row().classes("w-full items-center gap-2 no-wrap"):
-          self.client = ui.input(placeholder=EV.CLIENT_HINT).props(FIELD).classes("col-grow").on("keydown.enter", self.use_client)
-          ui.button("Use it", on_click=self.use_client, color="primary").props("no-caps dense")
-      # step 2: the login
-      with ui.column().classes("w-full gap-2") as self.step_login:
-        self.note = ui.element("div").classes("text-grey-8")
-        self.page = ui.element("div").props('data-testid="globus-login-page"').style("overflow-wrap: anywhere") # (its links: made anew for each login)
-        with ui.row().classes("items-center gap-2"):
-          self.open_box = ui.element("span")
-          copy_button(lambda: self.copy(self.url, "the login link"), "copy its link")
-          ui.button("Another app…", on_click=self.other_app).props("no-caps dense flat").tooltip(EV.OTHER_APP_TIP)
-        # (the code: a secret's field, built once, never updated)
-        self.code = ui.input(placeholder=EV.CODE_HINT, password=True).props('dense outlined autocomplete="off"').classes("w-full") \
-          .on("keydown.enter", self.log_in)
+      with middle():
+        if self.why:
+          ui.label(self.why).classes("text-grey-7")
+        if cloudflare:
+          cloudflare_note()
+        # step 1 (once): the Globus app slurp logs in as, its client id
+        with ui.column().classes("w-full gap-2") as self.step_client:
+          show_parts(ui.element("div").classes("text-grey-8"), EV.STEP_CLIENT)
+          with ui.row().classes("items-center gap-2"):
+            self.link(ui, "Open the Globus developers page", EV.DEVELOPERS, button=True).on("click", lambda: self.status(DEVELOPERS_OPENED, "dim"))
+            copy_button(lambda: self.copy(EV.DEVELOPERS, "the link of the Globus developers page"), "copy its link")
+          with ui.row().classes("w-full items-center gap-2 no-wrap"):
+            self.client = ui.input(placeholder=EV.CLIENT_HINT).props(FIELD).classes("col-grow").on("keydown.enter", self.use_client)
+            ui.button("Use it", on_click=self.use_client, color="primary").props("no-caps dense")
+        # step 2: the login
+        with ui.column().classes("w-full gap-2") as self.step_login:
+          self.note = ui.element("div").classes("text-grey-8")
+          self.page = ui.element("div").props('data-testid="globus-login-page"').style("overflow-wrap: anywhere") # (its links: made anew for each login)
+          with ui.row().classes("items-center gap-2"):
+            self.open_box = ui.element("span")
+            copy_button(lambda: self.copy(self.url, "the login link"), "copy its link")
+            ui.button("Another app…", on_click=self.other_app).props("no-caps dense flat").tooltip(EV.OTHER_APP_TIP)
+          # (the code: a secret's field, built once, never updated)
+          self.code = ui.input(placeholder=EV.CODE_HINT, password=True).props('dense outlined autocomplete="off"').classes("w-full") \
+            .on("keydown.enter", self.log_in)
       self.status_line = ui.label("").props('data-testid="globus-login-status"').style("white-space: pre-wrap")
-      with ui.row().classes("w-full justify-end gap-2"):
+      with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(False)).props("no-caps flat")
         ui.space() # (Cancel at the left, the actions at the right)
         self.done = ui.button("Log in", on_click=self.log_in, color="primary").props("no-caps")

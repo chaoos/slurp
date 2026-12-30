@@ -25,7 +25,7 @@ from textual.widgets import Button, Static
 
 
 from ..state import log
-from ..cluster.ctty import CTTY
+from ..cluster.ctty import CTTY, openpty
 from ..resources import icons
 
 # ---------------------------------------------------------------------------
@@ -64,13 +64,12 @@ def vt_style(fg, bg, bold, italics, underscore, strikethrough, reverse):
 from ..shells import SCROLLBACK, scrollback_lines # noqa: E402,F401 (the lines kept above the screen: also the web UI's)
 
 def make_vt_screen(cols, rows, reply):
-  """pyte screen that answers terminal queries through reply, supports the alternate screen of vim, less, htop, and
-  keeps the lines that scroll off its top (the history; not those of the alternate screen)"""
+  """-> a screen (pyte) that answers terminal queries through reply, supports the alternate screen of vim, less, htop, and
+  keeps the lines that scroll off its top (the history; not those of the alternate screen), and the stream that feeds it"""
   import collections
-  import pyte
+  from ..emulator import Screen, Stream
 
-  class VTScreen(pyte.Screen):
-    saved = None
+  class VTScreen(Screen):
     history = None
     added = 0 # lines ever added to the history (the history keeps the last ones)
 
@@ -78,9 +77,20 @@ def make_vt_screen(cols, rows, reply):
       top, bottom = self.margins or (0, self.lines - 1)
       if self.cursor.y == bottom and top == 0 and self.saved is None and self.history is not None and self.history.maxlen:
         line = self.buffer[0]
-        self.history.append([line[x] for x in range(self.columns)])
+        self.history.append([line[x] for x in range(max(self.columns, max(line, default=0) + 1))]) # (it may be longer than the window is wide)
         self.added += 1
       super().index()
+
+    def take_back(self, count):
+      count = min(count, len(self.history or ())) if self.saved is None else 0
+      below = {y + count: line for y, line in self.buffer.items()}
+      self.buffer.clear()
+      self.buffer.update(below)
+      for y in reversed(range(count)):
+        self.buffer[y].update(enumerate(self.history.pop()))
+      self.added -= count
+      for cursor in (self.cursor, *(s.cursor for s in self.savepoints)):
+        cursor.y += count
 
     def erase_in_display(self, how=0, *args, **kwargs):
       if how == 3 and self.history is not None: # clear: also the scrollback
@@ -92,8 +102,10 @@ def make_vt_screen(cols, rows, reply):
 
     def set_mode(self, *modes, **kwargs):
       if kwargs.get("private") and any(m in ALT_SCREEN_MODES for m in modes):
-        self.saved = ({y: dict(line) for y, line in self.buffer.items()}, (self.cursor.x, self.cursor.y))
-        self.erase_in_display(2)
+        if self.saved is None: # (else a program that never left it, as one whose connection broke: what was there before it stays)
+          self.saved = self.put_away()
+        elif 1049 in modes: # (less takes it for empty)
+          self.erase_in_display(2)
         modes = tuple(m for m in modes if m not in ALT_SCREEN_MODES)
         if not modes:
           return
@@ -102,14 +114,8 @@ def make_vt_screen(cols, rows, reply):
     def reset_mode(self, *modes, **kwargs):
       if kwargs.get("private") and any(m in ALT_SCREEN_MODES for m in modes):
         if self.saved:
-          buffer, (x, y) = self.saved
-          self.saved = None
-          self.buffer.clear()
-          for row, line in buffer.items():
-            if row < self.lines:
-              self.buffer[row].update(line)
-          self.cursor.x, self.cursor.y = min(x, self.columns - 1), min(y, self.lines - 1)
-          self.dirty.update(range(self.lines))
+          saved, self.saved = self.saved, None
+          self.put_back(saved)
         modes = tuple(m for m in modes if m not in ALT_SCREEN_MODES)
         if not modes:
           return
@@ -117,7 +123,7 @@ def make_vt_screen(cols, rows, reply):
 
   screen = VTScreen(cols, rows)
   screen.history = collections.deque(maxlen=scrollback_lines())
-  return screen, pyte
+  return screen, Stream(screen)
 
 SWITCH_KEY = "ctrl+right_square_bracket" # Ctrl-]: the one key that does not go to the shell
 
@@ -180,14 +186,13 @@ class TerminalSession:
   def start(self, cols, rows):
     self.size = (cols, rows)
     try:
-      self.vt, pyte = make_vt_screen(cols, rows, self.write)
+      self.vt, self.stream = make_vt_screen(cols, rows, self.write)
     except ImportError:
       self.done, self.code, self.error = True, -1, "the shell needs the python package pyte: pip install pyte"
       self.app.shell_changed()
       return
-    self.stream = pyte.ByteStream(self.vt)
     self.started = time.monotonic()
-    master, slave = os.openpty()
+    master, slave = openpty()
     self.fd = master
     self.set_winsize(cols, rows)
     log.debug(f"running command: {shlex.join(self.args)}")
@@ -328,8 +333,8 @@ class TerminalView(Widget, can_focus=True):
     vt = self.vt()
     if vt is None:
       return
-    if self.scroll and vt.added > self.seen_added:
-      self.scroll = min(self.scroll + vt.added - self.seen_added, len(self.history()))
+    if self.scroll and vt.added != self.seen_added: # (less of them: some are on the screen again, in a higher window)
+      self.scroll = max(0, min(self.scroll + vt.added - self.seen_added, len(self.history())))
     self.seen_added = vt.added
 
   def scroll_by(self, lines):
@@ -448,9 +453,9 @@ class TerminalView(Widget, can_focus=True):
       self.session.ensure(self.size.width, self.size.height)
     self.refresh()
 
-  def on_resize(self, event):
-    if self.session and self.display:
-      self.session.ensure(event.size.width, event.size.height)
+  def on_resize(self, event): # (its size is with the border that a subtab's has: not the terminal's)
+    if self.session and self.display and self.size.width > 0 and self.size.height > 0:
+      self.session.ensure(self.size.width, self.size.height)
     self.refresh()
 
   def on_focus(self):

@@ -206,7 +206,7 @@ def test_an_hdf5_file_in_a_page(check, monkeypatch, tmp_path):
       local = app.clusters[0]
       opened = await core.h5_open(local.uid, path, ("p1", "h5"), start="/data/big")
       check("opened: a handle, the groups on the way to the start listed", opened.get("handle") and set(opened["listings"]) == {"/", "/data"}
-            and "Reload (e.g. while a job writes it)" in opened["status"], opened)
+            and "reload it (e.g. while a job writes it)" in opened["status"], opened)
       handle = opened["handle"]
       shown = await core.h5_show(handle, "/data/big", "dataset")
       check("an item: its description, a page in the terminal's limits, the web's words for paging", shown["info"][0] == ("/data/big", "bold")

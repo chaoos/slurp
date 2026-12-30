@@ -13,12 +13,13 @@ text in the pager (the terminal's file window), as the terminal."""
 import asyncio
 import os
 
-from . import theme
+from . import pull, theme
 from .. import h5view as HV
-from . import files
+from . import files, panes
 from .help import help_button
 from .job_actions import STYLES, show_parts, tell
 from .busy import busy_click
+from .viewbox import FILL
 
 PAGING = [("Rows ↑", -1, 0), ("Rows ↓", 1, 0), ("Cols ←", 0, -1), ("Cols →", 0, 1)] # (the terminal's bindings' words)
 MORE = "\0more" # (the key of a group's line "… n more members not listed")
@@ -72,24 +73,28 @@ class H5View:
     self.selections = {}   # dataset path -> the selection applied to it
     self.pager = None      # without h5py: h5dump -H's text in the pager
     self.opening = False   # (the file is being opened: Reload waits for it)
+    self.panes = panes.Panes() # (a phone shows the tree, with the group chosen under it; any other item in its place)
     with box:
-      with ui.column().classes("w-full gap-1") as self.box:
-        with ui.row().classes("items-center gap-2 w-full no-wrap"):
-          self.status = ui.label("").style("word-break: break-all")
+      with ui.column().classes(f"w-full gap-1 {FILL}") as self.box:
+        with ui.row().classes("items-center gap-2 w-full no-wrap slurp-bar"):
+          with ui.element("div").classes("slurp-line"): # (the status sets its own classes)
+            self.status = ui.label("").style("word-break: break-all")
+          self.panes.contents()
           ui.space()
           self.reload_button = ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense flat") \
             .tooltip("open the file again (e.g. while a job writes it)")
+          pull.reloads(self.reload_button, self.reload, lambda: self.opening)
           help_button("H5Screen")
-        with ui.row().classes("w-full no-wrap gap-4 items-start") as self.body:
-          self.tree_box = ui.column().classes("shrink-0 gap-0") \
-            .style("width: 24rem; max-width: 40%; max-height: 75vh; overflow: auto; border: 1px solid var(--s-line); border-radius: 4px")
+        with self.panes.row() as self.body:
+          self.tree_box = ui.column().classes(f"shrink-0 gap-0 {panes.LIST}") \
+            .style("width: 24rem; max-width: 40%; max-height: 75dvh; overflow: auto; border: 1px solid var(--s-line); border-radius: 4px")
           with self.tree_box: # (until the file is open: the tree's place, as a skeleton; its tree replaces it)
             with ui.column().classes("w-full gap-2 q-pa-sm").props('data-testid="h5-pending"'):
               for width in ("50%", "70%", "65%", "80%", "45%"):
                 ui.skeleton("text").style(f"width: {width}")
-          with ui.column().classes("grow min-w-0 gap-1"):
-            self.info = ui.element("div").classes("w-full").style("max-height: 30vh; overflow: auto")
-            self.doc = ui.markdown("").classes("w-full").style("max-height: 40vh; overflow: auto")
+          with ui.column().classes(f"grow min-w-0 gap-1 {panes.DOC}"):
+            self.info = ui.element("div").classes("w-full").style("max-height: 30dvh; overflow: auto")
+            self.doc = ui.markdown("").classes("w-full").style("max-height: 40dvh; overflow: auto")
             self.doc.on("click", js_handler=LINK)
             self.doc.visible = False
             with ui.row().classes("items-center gap-2 w-full no-wrap") as self.selection_row:
@@ -178,6 +183,7 @@ class H5View:
     from .pager import Pager
     command = list(answer["command"])
     self.box.clear()
+    self.box.classes(remove=FILL) # (the pager under the note fills the screen)
     with self.box:
       ui.label(answer["note"]).classes("text-amber-9")
     self.pager = Pager(self.panel, self.box, None, text=answer["fallback"], refresher=lambda: remote.run(command),
@@ -189,11 +195,13 @@ class H5View:
     self.set_status(f"{self.path} · cannot open", "red")
     self.tree_box.clear() # (no tree: nor its skeleton)
     self.message([(f"cannot open {self.path}", "red")])
+    self.panes.show("both") # (the tree is empty)
     if error:
       tell(error, "error", caption=self.caption())
 
   async def reload(self):
-    """Reload: the file opened again, the same groups expanded, the same item chosen (the terminal's r)"""
+    """Reload: the file opened again, the same groups expanded, the same item chosen (the terminal's r), or the one that
+    was tapped meanwhile"""
     if self.over or self.pager is not None or self.opening:
       return
     if self.handle is None: # (it could not be opened: again)
@@ -212,7 +220,7 @@ class H5View:
       if failed(answer) is not None:
         self.cannot_open(failed(answer))
         return
-      await self.build(answer["listings"], expanded, target, answer.get("status", ""))
+      await self.build(answer["listings"], expanded, (self.current or {}).get("path", "/"), answer.get("status", ""))
 
   # ---- the tree
   def nodes_of(self, listings, gpath):
@@ -261,8 +269,9 @@ class H5View:
       self.tree.on("expanded", self.expanded_changed)
     if status:
       self.set_status(status)
+    tree = self.current is not None and self.panes.shows == "list" # (reloaded where a phone shows the tree: it still does)
     self.current = None
-    await self.show(self.items[key])
+    await self.show(self.items[key], pane=not tree)
 
   async def load(self, e):
     """A group expanded the first time: its members listed and sent (only its)"""
@@ -292,25 +301,33 @@ class H5View:
     """A click on an item: it is shown (an external link: its file opens)"""
     key = (e.args or {}).get("key") if isinstance(e.args, dict) else None
     item = self.items.get(key) if isinstance(key, str) else None
-    if item is None or item is self.current and item["kind"] != "external":
+    if item is None:
       return
+    if item is self.current and item["kind"] != "external": # (on a phone: from the tree back to it)
+      return self.show_pane(item)
     await self.show(item)
+    if item["kind"] == "external": # (only by a click, as the terminal's Enter: a reload leads nowhere else)
+      await self.follow_link(item)
 
   # ---- the item chosen
+  def show_pane(self, item):
+    self.panes.show("both" if item["kind"] == "group" else "doc")
+
   def message(self, parts):
     show_parts(self.info, parts)
     self.doc.visible = False
     self.show_table(None)
 
-  async def show(self, item):
+  async def show(self, item, pane=True):
     self.current, self.row0, self.col0, self.page = item, 0, 0, None
     self.seq += 1
     seq, kind, path = self.seq, item["kind"], item["path"]
+    if pane:
+      self.show_pane(item)
     if kind == "error":
       return self.message([(f"{path}\n{item['error']}", "red")])
     if kind == "external":
-      self.message(HV.external_parts(item, link_target(self.path, item["file"]), web=True))
-      return await self.follow_link(item)
+      return self.message(HV.external_parts(item, link_target(self.path, item["file"]), web=True))
     show_parts(self.info, [(f"{path}\nreading …", "dim")])
     if kind == "dataset":
       self.selection.value = self.selections.get(path, "")
@@ -382,7 +399,7 @@ class H5View:
     data = [{"_row": label, **{f"c{i}": cell for i, cell in enumerate(cells)}} for label, cells in rows]
     with self.table_box:
       self.table = ui.table(columns=head, rows=data, row_key="_row").props("dense flat bordered virtual-scroll separator=cell") \
-        .style("max-height: 60vh; max-width: 100%; width: fit-content")
+        .style("max-height: 60dvh; max-width: 100%; width: fit-content")
       theme.sortable(self.table) # (the rows of this page, by a column's values; the order of the dataset first)
 
   def limits(self):

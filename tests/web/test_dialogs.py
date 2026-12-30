@@ -12,11 +12,11 @@ KEEP = "no-backdrop-dismiss" # (QDialog: a click beside it does not close it; Es
 
 
 def test_dialogs_that_ask_stay_open_on_a_click_beside(check):
-  from nicegui import ui
+  from nicegui import context, ui
   from nicegui.testing.user_simulation import user_simulation
   from slurp import cancel as texts
   from slurp.cluster.categories import Store
-  from slurp.web import cancel, filepick, job_actions, shells
+  from slurp.web import cancel, filepick, job_actions, shells, termkeys
   from slurp.web import help
   from slurp.web.job_diagnostics import DiagnosticsSection
   job = SimpleNamespace(jid="9001", stdout_path=lambda: "/w/slurm-9001.out")
@@ -30,6 +30,7 @@ def test_dialogs_that_ask_stay_open_on_a_click_beside(check):
     "Cancel job": lambda: cancel.CancelDialog("Cancel job 9001?", "It is running.", "Cancel job").ask(),
     "Progress file…": lambda: filepick.pick_file(picker_panel(), "The progress file of job 9001", "/w"), # (the file picker)
     "Shell…": lambda: shells.ask_where("Shell on job 9001", ["nid001", "nid002"]),
+    "Paste into the terminal": lambda: termkeys.paste_dialog(SimpleNamespace(id=1, client=context.client)),
     "Runtime diagnostics…": lambda: DiagnosticsSection.choose_node(SimpleNamespace(box=box["it"]), job, ["nid001", "nid002"]),
   }
   shows = { # (read only)

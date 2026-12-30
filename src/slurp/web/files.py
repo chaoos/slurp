@@ -18,6 +18,7 @@ import os
 
 from .. import files
 from .toast import toast
+from .view import PathLabel
 
 VIEWS = {"dir": ("dirview", "DirView"), "text": ("pager", "Pager"), "markdown": ("markdownview", "MarkdownView"),
          "script": ("scriptview", "ScriptView"), "core": ("coreview", "CoreView"), "hdf5": ("h5view", "H5View")}
@@ -86,9 +87,10 @@ def icon_of(path, kind=None):
 
 def label_of(path, kind=None):
   """A subtab's label, as the TUI's: a file's name; a directory's whole path with its slash (two run1/ apart), 40
-  characters at most"""
+  characters at most (on a phone its end, as much as fits)"""
   if kind == "dir":
-    return (os.path.normpath(path).rstrip("/") + "/")[:40]
+    path = os.path.normpath(path).rstrip("/") + "/"
+    return PathLabel(path[:40], path)
   return (os.path.basename(os.path.normpath(path)) or path)[:40]
 
 def open_path(panel, path, then=None, **how):

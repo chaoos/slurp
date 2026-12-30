@@ -31,7 +31,7 @@ def test_about(check, monkeypatch):
 
 def test_update_words(check):
   check("the terminal's words, the web's", update.installed("pipx").endswith("run in a terminal:") and update.installed("pipx", web=True).endswith("on the machine slurp runs on:")
-        and "(q;" in update.restart() and "q;" not in update.restart(web=True) and "slurp's terminal" in update.restart(web=True))
+        and "(q;" in update.restart() and "q;" not in update.restart(web=True) and "quit slurp in its terminal" in update.restart(web=True))
   check("found: the title bar, the header", "title bar" in update.found_text("9.9") and "header" in update.found_text("9.9", web=True))
   check("skipped, with who", update.skipped_text("9.9") == "no reminder of slurp 9.9 (a newer one is said again)"
         and update.skipped_text("9.9", "from a browser").endswith(": skipped from a browser"))

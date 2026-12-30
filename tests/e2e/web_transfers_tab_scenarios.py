@@ -8,7 +8,7 @@ import os
 
 import ui_scenarios as uis
 from ui_scenarios import check, same_tree, until, xfer_tree
-from browserkit import BrowserThread, HolderThread
+from browserkit import FLOW, BrowserThread, HolderThread
 from web_cancel_scenarios import visible
 from web_scenarios import row, shows, to_job_list
 from slurp.ui.screens.links import LinkSetupScreen
@@ -89,8 +89,10 @@ async def flows_drawn(app, browser, page, cases):
     await page_connected(app)
     client = connected_clients(app)[0]
     with client.content, ui.column().classes("w-full").props('data-testid="flow-cases"'): # (as a subtab's box)
-      for _, flow, how in cases:
-        flow_picture(flow, **how)
+      for k, (_, flow, how) in enumerate(cases):
+        picture = flow_picture(flow, **how)
+        if k < len(cases) - 1: # (a phone's, from top to bottom, of the last one only: with twice as many pictures WebKit's
+          picture.narrow.delete() # page stands still so long that slurp takes it for gone)
   async def clear(): # (those drawn before)
     await page.evaluate("() => document.querySelectorAll('[data-testid=\"flow-cases\"]').forEach(e => e.setAttribute('data-testid', 'flow-cases-before'))")
   await browser.run(clear)
@@ -105,6 +107,19 @@ async def flows_drawn(app, browser, page, cases):
       const svg = e.querySelector('svg');
       return [svg ? svg.getAttribute('aria-roledescription') : null, svg ? svg.textContent : '', svg ? svg.querySelectorAll('g.node').length : 0]; })""")
   return await browser.run(look)
+
+
+async def flows_gone(app, browser, page):
+  """The flows drawn above are taken out of the page again: with 155 of them WebKit's stands still for up to half a minute on a
+  busy machine; slurp takes it for gone, and what it says meanwhile comes when the test no longer waits for it"""
+  from playwright.async_api import expect
+  async def delete():
+    from nicegui import Client
+    for client in list(Client.instances.values()): # (the page may be away just now: connected_clients does not have it)
+      for e in [e for e in client.elements.values() if e.props.get("data-testid") == "flow-cases"]:
+        e.delete()
+  await asyncio.to_thread(app.webui.server.call, delete(), 30)
+  await browser.run(lambda: expect(page.locator('[data-testid^="flow-cases"]')).to_have_count(0, timeout=90000))
 
 
 async def t_web_transfers_tab(app, pilot):
@@ -156,7 +171,7 @@ async def t_web_transfers_tab(app, pilot):
           marks == [0, ["true"], 1], marks)
     await browser.run(lambda: entry().get_by_role("link", name="web tab").click())
     check("its name: its subtab", await visible(browser, lambda: page.get_by_role("tab", name="web tab")))
-    picture = lambda: page.get_by_test_id("flow").filter(visible=True).locator("svg")
+    picture = lambda: page.get_by_test_id(FLOW).filter(visible=True).locator("svg")
     ok = await visible(browser, picture)
     drawn = await browser.run(lambda: picture().text_content()) if ok else ""
     check("how its data flows, as a picture drawn in the page (Mermaid): the boxes of its ends, what runs there, the arrow's words",
@@ -179,16 +194,20 @@ async def t_web_transfers_tab(app, pilot):
       "[data-testid^=\"flow-cases\"] a, [data-testid^=\"flow-cases\"] .katex, [data-testid^=\"flow-cases\"] math').length]"))
     check("…and nothing of a name runs or becomes an element of the page", injected == [True, 0], injected)
     size = page.viewport_size
-    async def narrow(): # (a narrow window: where the last picture, three boxes, is and how wide what it draws is)
-      await page.set_viewport_size({"width": 420, "height": size["height"]})
-      wide = await page.evaluate("""() => { const e = [...document.querySelectorAll('[data-testid="flow-cases"] [data-testid="flow"]')].pop();
-        const r = e.getBoundingClientRect(); return [r.right <= window.innerWidth, e.scrollWidth > e.clientWidth, getComputedStyle(e).overflowX]; }""")
+    async def narrow(width): # (a narrow window, a phone: where the last picture that shows, three boxes, is and how wide what it draws is)
+      await page.set_viewport_size({"width": width, "height": 844})
+      drawn = await page.evaluate("""() => { const e = [...document.querySelectorAll('[data-testid="flow-cases"] [data-testid^="flow"]')].filter(e => e.offsetParent).pop();
+        const r = e.getBoundingClientRect(); return [e.dataset.testid, r.right <= window.innerWidth, e.scrollWidth > e.clientWidth, getComputedStyle(e).overflowX,
+          e.querySelectorAll('g.node').length]; }""")
       await page.set_viewport_size(size)
-      return wide
-    wide = await browser.run(narrow)
-    check("…in a narrow window a picture stays in the page: it scrolls in its own box", wide == [True, True, "auto"], wide)
+      return drawn
+    drawn = await browser.run(lambda: narrow(720))
+    check("…in a narrow window a picture stays in the page: it scrolls in its own box", drawn == ["flow", True, True, "auto", 3], drawn)
+    drawn = await browser.run(lambda: narrow(420))
+    check("…a phone has one from top to bottom, which it shows as a whole", drawn == ["flow-narrow", True, False, "auto", 3], drawn)
     check("…everything the page loaded came through the holder (no other site: Mermaid is NiceGUI's own code)",
           hosts == {f"127.0.0.1:{h.web[1]}"}, hosts)
+    await flows_gone(app, browser, page)
     await browser.run(lambda: page.screenshot(path=os.path.join(uis.OUT, f"web_transfers_tab-{BROWSER}.png")))
     await page_connected(app)
     await browser.run(lambda: page.get_by_role("tab", name="All transfers").click())

@@ -11,12 +11,14 @@ never built here from what a page typed."""
 
 import codecs
 
+from . import termkeys
 from .. import sshform as SF
 from ..shells import Pty
+from . import away
 from .joblist import STYLE_CLASS
 from .help import help_corner
 
-SIZE = (100, 30) # (columns, rows of its terminal)
+SIZE = (100, 30) # (columns, rows of its terminal; fewer columns where its place has no room, on a phone what fits)
 HIDE_CURSOR = "\x1b[?25l" # (the check ended: nothing more is typed there; the terminal's draws no cursor then either; Again's reset shows it)
 
 
@@ -28,8 +30,10 @@ class CheckTerminal:
     from nicegui import ui
     from .hub import when_gone
     self.view, self.client, self.argv = view, view.client, list(check["argv"])
-    self.pty = None
+    self.pty, self.asked = None, 0 # (asked: how often it was to start; the last one counts)
+    self.size = None # (the last one the page said; None: none yet)
     self.over = False # the dialog closed (what a check that ends after it says is dropped)
+    self.cut = None   # the terminal that ended because the page was away (left)
     self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
     # (persistent: neither a click beside it nor Esc closes it: Esc is the terminal's; the two props say it one by one)
     with ui.dialog().props("persistent no-backdrop-dismiss no-esc-dismiss") as self.dialog, \
@@ -40,11 +44,13 @@ class CheckTerminal:
         from .tabs import cloudflare_note
         cloudflare_note()
       self.status = ui.label("").props('data-testid="ssh-check-status"')
-      self.term = ui.xterm({"cols": SIZE[0], "rows": SIZE[1], "scrollback": 5000}, on_data=self.typed).mark("ssh-check-terminal")
-      with ui.row().classes("w-full justify-end gap-2"):
+      self.term = termkeys.terminal({"cols": SIZE[0], "rows": SIZE[1], "scrollback": 5000}, self.typed, on_resize=self.resized) \
+        .classes("w-full").mark("ssh-check-terminal")
+      with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
         ui.button("Again", on_click=self.again).props("flat no-caps").tooltip(SF.CHECK_AGAIN_TIP)
         ui.button("Close", on_click=self.close, color="primary").props("no-caps").tooltip(SF.web_words(SF.CHECK_CLOSE_TIP))
     self.forget = when_gone(self.client, self.gone) # (its page gone: the check ends with it)
+    self.stay = away.when_away(self.client, self.left)
     self.dialog.open()
     self.start()
 
@@ -57,12 +63,29 @@ class CheckTerminal:
 
   # ---- the check in its terminal
   def start(self):
+    """At the size its terminal has in the page (a prompt written before the terminal gets another loses its middle): asked
+    first, on a phone it is not SIZE"""
+    from nicegui import background_tasks
+    self.asked += 1
+    self.pty = None
+    termkeys.focus(self.term)
+    self.show_status()
+    background_tasks.create(self.start_at_size(self.asked), name="ssh check")
+
+  async def start_at_size(self, asked):
+    size = await termkeys.fitted(self.term, *SIZE)
+    if self.over or self.client.is_deleted or asked != self.asked: # (closed meanwhile, or Again: that one starts it)
+      return
     ptys = self.view.server.shells.ptys # (the web UI's: a command still running when it stops is killed)
     pty = self.pty = Pty(self.argv, lambda data: self.wrote(pty, data), lambda code: self.ended(pty, code))
     ptys.add(pty)
-    pty.start(*SIZE)
-    self.term.run_terminal_method("focus")
-    self.show_status()
+    pty.start(*(self.size or size))
+
+  def resized(self, e):
+    """Its place in the page got another size (a phone turned, its keyboard came)"""
+    self.size = Pty.bounded(e.cols, e.rows) or self.size
+    if self.size is not None and self.pty is not None:
+      self.pty.resize(*self.size)
 
   def wrote(self, pty, data):
     if pty is not self.pty or self.over or self.client.is_deleted:
@@ -79,10 +102,13 @@ class CheckTerminal:
     with self.client:
       self.term.write(HIDE_CURSOR)
       self.show_status()
+      termkeys.rest(self.term)
 
   def show_status(self):
     pty = self.pty
     words, style = SF.check_status(pty is not None and pty.done, web=True)
+    if pty is not None and pty.done and pty is self.cut: # (it did not get to its verdict)
+      words, style = away.ENDED, "yellow"
     self.status.text = words
     self.status.classes(replace=STYLE_CLASS.get(style, ""))
 
@@ -113,10 +139,18 @@ class CheckTerminal:
         self.dialog.submit(None)
         self.dialog.close() # (also where nobody waits for its answer)
 
+  def left(self):
+    """The page is away for longer than a short drop: a check that runs is ended (it may ask for a password); the dialog
+    stays: it says so when the page is back"""
+    if self.pty is not None and not self.pty.done:
+      self.cut = self.pty
+      self.pty.terminate()
+
   def gone(self):
     """The dialog closes, or its page went: a check that still runs is ended"""
     self.over = True
     self.forget() # (the page no longer keeps it)
+    self.stay()
     if self.pty is not None and not self.pty.done:
       self.pty.terminate()
 

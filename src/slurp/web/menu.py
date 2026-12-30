@@ -24,6 +24,7 @@ ITEMS = [
   ("new_script", "New job script", "new_script"),
   None,
   ("categories", "Categories", "categories"),
+  ("phones", "Open on a phone…", "web"),
   None,
   ("guides", "Guides", "docs"),
   ("rule_catalogue", "Rule catalogue", "rules"),
@@ -33,6 +34,10 @@ ITEMS = [
 ] # (no Quit: a browser cannot quit slurp, decision R3 of M5)
 # (they act on the tab shown; the guides and the catalogue too: they are the tab's subtabs, with its cluster's facts)
 CLUSTER = ("job_list", "cluster_info", "quota", "scratch", "interactive_job", "new_script", "categories", "guides", "rule_catalogue")
+
+
+# (on a phone they are not in the header: here, after the entry named; not in ITEMS, whose words are the tooltip's)
+NARROW_ITEMS = {"categories": [("web_view", "This slurp in your browser…", "web")]}
 
 
 def entries():
@@ -48,7 +53,7 @@ def entries():
 
 def tip():
   """The button's tooltip: what is in it (the terminal's names them too, with its key)"""
-  return ", ".join(label[0].lower() + label[1:] for _action, label, _icon in filter(None, entries()))
+  return ", ".join(label[0].lower() + label[1:].rstrip("…") for _action, label, _icon in filter(None, entries()))
 
 def label(action):
   """An entry's label (its icon: the entry's, icon_of)"""
@@ -141,14 +146,23 @@ async def check_updates(view):
   from .update import check_updates
   await check_updates(view)
 
+async def phones(view):
+  """Open on a phone…: its dialog (web/phones.py)"""
+  from .phones import open_phones
+  await open_phones(view)
+
 async def about(view):
   """About slurp: its dialog (web/about.py)"""
   from .about import open_about
   await open_about(view)
 
+async def web_view(view):
+  """This slurp in your browser…: the header's own, on a phone (web/links.py; looked up now: made after the menu)"""
+  await view.links.web_setup()
+
 ACTIONS = {"job_list": job_list, "cluster_info": cluster_info, "quota": quota, "scratch": scratch, "interactive_job": interactive_job,
            "new_script": new_script, "categories": categories, "guides": guides, "rule_catalogue": rule_catalogue, "options": options,
-           "check_updates": check_updates, "about": about}
+           "check_updates": check_updates, "about": about, "phones": phones, "web_view": web_view}
 
 
 async def run(view, action):
@@ -159,26 +173,35 @@ async def run(view, action):
     if "slurp is ending" not in str(e):
       raise
 
+def entry(text, icon, on_click, testid):
+  """An entry of a menu, its icon before its words (in the current slot: a ui.menu) -> its element"""
+  from nicegui import ui
+  with ui.menu_item(on_click=on_click).props(f'data-testid="{testid}"') as item:
+    with ui.item_section().props("avatar").style("min-width: 32px"):
+      if icon:
+        ui.icon(icon, size="20px").classes("text-grey-7")
+    ui.item_section(text)
+  return item
+
 def add_menu(view):
   """☰ Menu, built in the current slot (the header, first): its entries -> the button"""
   from nicegui import background_tasks, ui
+  from .update import add_update_entry
   def chosen(action):
     background_tasks.create(run(view, action), name=f"menu: {action}", context=view.client)
   with ui.button(icon="menu").props('flat dense round aria-label="Menu" data-testid="menu"') as button:
     ui.tooltip(tip())
     with ui.menu().props('data-testid="menu-list"') as view.menu:
-      view.menu_items = {}
+      view.menu_items, view.narrow_items = {}, {}
+      add_update_entry(view) # (⬆ slurp <version>, on a phone: first, as it is the header's)
       for item in entries():
         if item is None:
           ui.separator()
           continue
         action = item[0]
-        with ui.menu_item(on_click=lambda _e=None, a=action: chosen(a)).props(f'data-testid="menu-{action}"') as item:
-          with ui.item_section().props("avatar").style("min-width: 32px"):
-            if icon_of(action):
-              ui.icon(icon_of(action), size="20px").classes("text-grey-7")
-          ui.item_section(label(action))
-        view.menu_items[action] = item
+        view.menu_items[action] = entry(label(action), icon_of(action), lambda _e=None, a=action: chosen(a), f"menu-{action}")
+        for narrow, text, icon in NARROW_ITEMS.get(action, []):
+          view.narrow_items[narrow] = entry(text, theme.icon(icon), lambda _e=None, a=narrow: chosen(a), f"menu-{narrow}").classes("slurp-narrow")
   return button
 
 def update(view):

@@ -15,17 +15,20 @@ from textual.worker import get_current_worker
 
 from ... import scriptview
 from ...checks import engine as checks
-from ...cluster.remote import cluster_work, conn, in_background
+from ...cluster.remote import cluster_work, conn, in_background, scheduler_of
 from .base import SplitScreen
 from ..widgets import crumb_title
 from .dialogs import ConfirmScreen
 from .files import register_file_view
 from ...files import is_job_script # noqa: F401 (also the TUI's name)
 from .checks import FindingsView
+from ..workers import look
 
 def open_job_script(app, crumbs, path, bases=(), env=None):
   """(runs in a worker)"""
   return lambda: app.open_window(ScriptScreen([*crumbs, os.path.basename(path)], path))
+
+BREAKS = "\v\f\x1c\x1d\x1e\x85\u2028\u2029" # what the editor (Textual's TextArea) makes line breaks of
 
 class ScriptScreen(SplitScreen):
   icon_name = "script" # (of its subtab)
@@ -55,14 +58,24 @@ class ScriptScreen(SplitScreen):
     super().__init__()
     self.crumbs, self.path = crumbs, path
     self.text = ""
+    self.lacks = ""        # why that is not all that is in the file (it is not edited then, nor copied)
     self.ctx = None
     self.findings = []
     self.explaining = False
-    self.mtime = None
+    self.partly = False    # the findings are not of all checks: their last part follows
+    self.typed_on = False  # typed since the last full check began: another follows (once the text is the file's again, at Done, after Save)
+    self.mtime = None      # the text's time
+    self.seen = None       # the file's, when the check that runs, or ran last, is the poll's
     self.editing = False
     self.saved_text = ""   # the text as it is in the file (while editing)
+    self.known_text = ""   # the editor's as it was put there, or typed, or as the last full check has it: a change to it is none
     self.live_timer = None
     self.first_shown = False
+    self.saving = False    # Save is under way: the file may have its new time, which is not known here yet (another Save, and the poll,
+                           # held that for a change by something else)
+    self.save_again = False # Save was pressed once more meanwhile
+    self.leaving = None    # what follows once it is done (after_save): Done, or the ✕ of the subtab, was pressed meanwhile
+    self.reloading = None  # the Reload that runs (an older one's text is dropped)
 
   def compose_left(self):
     with Horizontal(id="script-bar"):
@@ -91,19 +104,20 @@ class ScriptScreen(SplitScreen):
   def on_mount(self):
     self.sub_title = crumb_title(self.crumbs)
     self.check()
-    self.set_interval(scriptview.POLL, self.poll)
+    self.set_interval(scriptview.POLL, look(self, self.poll))
 
   # ---- checking
   def check(self):
     """All checks: first those of the script, its paths and the quota (shown at once), then its environment (the setup
     replayed on the login node after a fresh login: seconds), added when done"""
     self.query_one("#sc-findings", FindingsView).busy(Text("checking the script …", style="dim"))
-    self.first_shown = False # (until the findings of this check's first phase are shown)
+    self.first_shown, self.seen, self.typed_on = False, None, False # (until the findings of this check's first phase are shown)
     if self.live_timer is not None: # (this check covers what the as-you-type one would)
       self.live_timer.stop()
       self.live_timer = None
     self.check_worker(self.current_text() if self.editing else None)
     if self.editing: # (a click on Check does not end the typing)
+      self.known_text = self.current_text()
       self.query_one("#script-text", TextArea).focus()
 
   @cluster_work("check")
@@ -121,56 +135,68 @@ class ScriptScreen(SplitScreen):
         return
       self.app.call_from_thread(shows[kind], *result)
 
-  def text_read(self, text):
-    """The file's text, read: shown at once (the checks follow)"""
-    if self.editing:
-      return # (the editor has the user's text; the check takes the file's when it is done)
-    self.text = text
+  def text_read(self, text, mtime, lacks):
+    """The file's text, read: shown at once (the checks follow); lacks: why that is not all of the file"""
+    if self.editing: # (the editor has the user's text; the check takes the file's when it is done)
+      if text != self.saved_text: # (it is another one since before Edit: then that check is of a text nobody sees)
+        self.check()
+      return
+    if self.lacks and not self.text: # (it could not be read until now: the status says what is checked, as at first, no more why)
+      self.ctx = None
+    self.text, self.mtime, self.lacks = text, mtime, lacks
     if not self.explaining or self.ctx is None:
       self.show_text()
 
+  def show_findings(self, note):
+    view = self.query_one("#sc-findings", FindingsView)
+    view.show(self.findings, scriptview.findings_note(note, self.lacks))
+    if self.lacks and not self.text: # (it could not be read: it has no problems, nor none)
+      view.busy(Text(self.lacks, style="bold yellow"))
+
   def checking(self, what):
     """The step of the check that runs now (said under the findings, and in the status until the first findings)"""
-    view = self.query_one("#sc-findings", FindingsView)
     if not self.first_shown:
-      view.busy(Text(f"checking the script: {what} …", style="dim"))
+      self.query_one("#sc-findings", FindingsView).busy(Text(f"checking the script: {what} …", style="dim"))
     else: # (the findings of the script and its paths are there: the step after them, in their note)
       unsaved = " of the edited, unsaved version" if self.unsaved() else ""
-      view.show(self.findings, f"(checks{unsaved}; checking {what} …)")
+      self.show_findings(f"(checks{unsaved}; checking {what} …)")
     if self.ctx is None:
       self.query_one("#script-status", Static).update(Text.assemble((self.path, "bold"), (f" · checking: {what} …", "dim")))
 
   def environment_checked(self, findings, ctx):
     if ctx is not self.ctx or (self.editing and self.current_text() != ctx.script.text):
       return # (a newer check, or typed on meanwhile)
-    self.findings = findings
-    self.query_one("#sc-findings", FindingsView).show(findings, "(checks of the edited, unsaved version)" if self.unsaved() else "")
+    self.findings, self.partly = findings, False
+    self.show_findings("(checks of the edited, unsaved version)" if self.unsaved() else "")
     self.show_status()
 
   def checked(self, findings, ctx, mtime, environment_follows=False):
-    if self.editing and ctx.script is not None and ctx.script.text != self.saved_text:
+    text = ctx.script.text if ctx.script else "" # (none: an empty one)
+    if self.editing and text != self.saved_text:
       # the edited text was checked: the file (its text, time) stays as it is
-      if ctx.script.text != self.current_text():
+      if text != self.current_text():
         return # (typed on meanwhile: the as-you-type check follows)
       self.findings, self.ctx = findings, ctx
     else:
       self.findings, self.ctx, self.mtime = findings, ctx, mtime
-      self.text = ctx.script.text if ctx.script else ""
+      self.text = text
       if self.editing:
         self.saved_text = self.text
       else:
         self.show_text()
-    view = self.query_one("#sc-findings", FindingsView)
     unsaved = " of the edited, unsaved version" if self.unsaved() else ""
-    self.first_shown = True
-    view.show(findings, (f"(checks{unsaved}; the quota and the environment on the login node follow …)" if environment_follows
-                         else f"(checks{unsaved})" if unsaved else ""))
+    self.first_shown, self.partly = True, environment_follows
+    self.show_findings(f"(checks{unsaved}; the quota and the environment on the login node follow …)" if environment_follows
+                       else f"(checks{unsaved})" if unsaved else "")
     self.show_status()
 
   def show_status(self):
     findings = self.findings
     status = Text(self.path, style="bold")
-    status.append(f" · {scriptview.status_summary(findings)}" + (" · Explain on" if self.explaining else ""))
+    if self.text or not self.lacks: # (a script that could not be read has no problems that were found, nor none)
+      status.append(f" · {scriptview.status_summary(findings)}" + (" · Explain on" if self.explaining else ""))
+    if self.lacks:
+      status.append(f" · {self.lacks}", style="bold yellow")
     if self.editing:
       dirty = self.current_text() != self.saved_text
       status.append(" · editing" + (" · modified" if dirty else ""), style="bold yellow" if dirty else "bold")
@@ -199,22 +225,31 @@ class ScriptScreen(SplitScreen):
     area.scroll_cursor_visible(center=True)
     area.focus()
 
+  polling = False
+
   def poll(self):
-    """Check again when the file changed (e.g. saved in an editor)"""
-    if self.mtime is None:
+    """Check again when the file changed (e.g. saved in an editor). One look at a time: on a tab that logs in again each waited for that, in
+    a thread of its own, until all threads of slurp's did"""
+    if self.ctx is None or self.polling:
       return
+    was = self.mtime
     def stat():
       return scriptview.mtime(self.path)
     def compare(mtime):
-      if mtime is not None and mtime != self.mtime:
+      self.polling = False
+      if self.mtime != was or self.saving: # (it was read or saved since this was asked: the next look)
+        return
+      if mtime is not None and mtime != was:
         if self.editing: # (not under the user's edits: Save asks before it overwrites)
-          if not getattr(self, "told_changed", False):
+          if was is not None and not getattr(self, "told_changed", False): # (None: it could not be asked, it may be that of the last Save)
             self.told_changed = True
             self.notify("the file was changed on disk while you edit it: Save asks before it overwrites, Reload loads it",
                         severity="warning", timeout=8)
           return
-        self.mtime = mtime
-        self.check()
+        if mtime != self.seen: # (it is not being read already)
+          self.check()
+          self.seen = mtime # (the text's time once its text is there: an edit that begins before that is of the old one)
+    self.polling = True
     in_background(self, stat, compare, group="poll")
 
   def action_recheck(self):
@@ -232,7 +267,7 @@ class ScriptScreen(SplitScreen):
     self.explaining = not self.explaining
     self.show_text()
     if self.ctx:
-      self.checked(self.findings, self.ctx, self.mtime)
+      self.show_status()
 
   @on(Button.Pressed, "#sc-catalogue")
   def catalogue_pressed(self, event):
@@ -240,12 +275,21 @@ class ScriptScreen(SplitScreen):
     self.app.action_rule_catalogue("")
 
   # ---- edit: in place, checked as you type
+  def not_editable(self, text, lacks):
+    """Why a script is not edited here ("": it is): Save would write only what is shown of it, or line breaks in the middle of
+    a line (the rest of a comment was a command then)"""
+    lacks = lacks or ("it has characters that the editor here would make line breaks of (a form feed, U+2028 …)" if any(c in text for c in BREAKS) else "")
+    return lacks and scriptview.cannot_change(self.path, lacks)
+
   @on(Button.Pressed, "#sc-edit")
   def action_edit(self, event=None):
     if self.editing or self.ctx is None:
       return
+    if why := self.not_editable(self.text, self.lacks):
+      self.notify(why, severity="warning", timeout=10)
+      return
     self.editing, self.explaining = True, False
-    self.saved_text = self.text
+    self.saved_text, self.known_text = self.text, self.text.replace("\r", "")
     self.told_changed = False
     area = self.query_one("#script-text", TextArea)
     pos = area.cursor_location
@@ -261,19 +305,31 @@ class ScriptScreen(SplitScreen):
 
   @on(TextArea.Changed, "#script-text")
   def text_changed(self, event):
-    if not self.editing:
+    if not self.editing or self.current_text() == self.known_text: # (Edit and Reload put it there, or a check has it already)
       return
+    self.known_text, self.typed_on = self.current_text(), True
+    self.app.workers.cancel_group(self, "check") # (a full check that runs is of a text that is no more: its words stayed for good over
+    scheduler_of(self).cancel_group("check")     # what is found as you type)
     self.show_status()
     if self.live_timer is not None:
       self.live_timer.stop()
     self.live_timer = self.set_timer(self.LIVE_DELAY, self.live_check)
 
+  def typed_since(self):
+    """Typed since the last full check began. The editor says so in a message of its own, which may come after Esc: what was typed, checked
+    and taken back was shown as the file's then"""
+    return self.typed_on or self.editing and self.current_text() != self.known_text
+
   def live_check(self):
-    """The checks of the script as typed: the text itself (files on the cluster and the quota are checked on Save)"""
+    """The checks of the script as typed: the text itself (files on the cluster and the quota are checked on Save); all of them once it is
+    the file's again"""
     self.live_timer = None
     if not self.editing or self.ctx is None:
       return
     text = self.current_text()
+    if text == self.saved_text:
+      self.check()
+      return
     self.findings, ctx = scriptview.typed_checks(text, self.path, self.ctx)
     self.query_one("#sc-findings", FindingsView).show(self.findings, "(as you type; checking the paths on the cluster …)")
     self.show_status()
@@ -295,26 +351,43 @@ class ScriptScreen(SplitScreen):
 
   @on(Button.Pressed, "#sc-save")
   def action_save(self, event=None):
+    """One at a time: pressed again meanwhile, what was typed since is saved after it"""
     if not self.editing:
       return
-    text = self.current_text()
-    expected = self.mtime
-    def stat():
-      return scriptview.mtime(self.path)
-    def compare(mtime):
-      if expected is not None and mtime is not None and mtime != expected:
-        self.app.push_screen(ConfirmScreen("The file changed on disk", f"{self.path} was changed by something else since "
-                                           "you opened it. Overwrite it with your version?", "Overwrite"),
-                             lambda ok: self.write(text) if ok else None)
+    self.save_again = self.saving
+    if not self.saving:
+      self.save()
+
+  def save(self):
+    text, expected, known = self.current_text(), self.mtime, self.saved_text
+    def look():
+      return (scriptview.changed_since(self.path, expected, known),) # (None: it failed, said)
+    def compare(result):
+      if result is None:
+        self.saving = False
+        self.leave_now(False)
+      elif result[0]:
+        self.saving, then, tab = False, self.leaving, self.app.tab_of(self)
+        self.leave_now(False) # (no second question over this one)
+        def answer(ok):
+          if ok:
+            self.write(text)
+            if then is not None:
+              self.after_save(then)
+        self.app.push_screen(ConfirmScreen("The file changed on disk", f"{self.path}{self.app.elsewhere(tab)} was changed by something "
+                                           "else since you opened it. Overwrite it with your version?", "Overwrite"), answer)
       else:
         self.write(text)
-    in_background(self, stat, compare, group="save")
+    self.saving = True
+    in_background(self, look, compare, group="save")
 
   def write(self, text):
     def work():
       return (scriptview.write_script(self.path, text),) # (None: it failed, said; the edits stay unsaved)
     def written(result):
+      self.saving = False
       if result is None:
+        self.leave_now(False)
         return
       self.saved_text = self.text = text
       self.mtime = result[0]
@@ -322,6 +395,12 @@ class ScriptScreen(SplitScreen):
       self.notify(f"saved {os.path.basename(self.path)}", timeout=3)
       self.show_status()
       self.check() # (the full check: files on the cluster, quota)
+      if self.save_again and self.unsaved():
+        self.save_again = False
+        self.save()
+      else:
+        self.leave_now()
+    self.saving = True
     in_background(self, work, written, group="save")
 
   @on(Button.Pressed, "#sc-reload")
@@ -331,21 +410,34 @@ class ScriptScreen(SplitScreen):
     if event is not None:
       event.stop()
     if not self.unsaved():
-      self.reload()
+      if self.reloading is None: # (the second one took what the first had read for typed)
+        self.reload()
       return
     self.app.push_screen(ConfirmScreen("Reload from the file?", "Your unsaved changes are lost; the script is read "
                                        "from the file again.", "Reload"), lambda ok: self.reload() if ok else None)
 
   def reload(self):
+    was = self.current_text().replace("\r", ""), self.mtime # (the text as the editor has it)
+    self.reloading = this = object()
     def read():
       return scriptview.read_script(self.path)
     def loaded(result):
+      if self.reloading is not this: # (pressed again, after typing: what was typed is given up, that one follows)
+        return
+      self.reloading = None
       if result is None: # (it cannot be read: the error is shown)
         return
-      text, mtime = result
+      if self.editing and (self.saving or (self.current_text(), self.mtime) != was): # (typed, or saved, while it was read)
+        self.notify(scriptview.not_reloaded(self.path), severity="warning", timeout=8)
+        return
+      text, mtime, lacks = result
       self.mtime, self.told_changed = mtime, False
+      if self.editing and (why := self.not_editable(text, lacks)): # (it is no longer one that is edited here)
+        self.stop_editing()
+        self.notify(why, severity="warning", timeout=10)
       if self.editing:
         self.saved_text = self.text = text
+        self.known_text = text.replace("\r", "")
         area = self.query_one("#script-text", TextArea)
         pos = area.cursor_location
         area.load_text(text.replace("\r", ""))
@@ -355,7 +447,7 @@ class ScriptScreen(SplitScreen):
           pass
         area.focus()
       else: # (shown at once: the checks follow)
-        self.text_read(text)
+        self.text_read(text, mtime, lacks)
       self.check()
       self.notify(f"reloaded {os.path.basename(self.path)}", timeout=3)
     in_background(self, read, loaded, group="reload", name=f"reading {self.path}")
@@ -365,13 +457,19 @@ class ScriptScreen(SplitScreen):
     event.stop()
     self.leave_editing(lambda: None)
 
-  def leave_editing(self, then):
+  def leave_editing(self, then, wait=True):
     """Stop editing (asking first if there are unsaved changes), then run then()"""
     if not self.editing:
       then()
       return
+    if self.saving and wait:
+      self.after_save(lambda: self.leave_editing(then, wait=False))
+      return
     if self.current_text() == self.saved_text:
+      typed = self.typed_since()
       self.stop_editing()
+      if typed: # (and taken back: what was found is not of this text)
+        self.check()
       then()
       return
     def answer(ok):
@@ -379,8 +477,23 @@ class ScriptScreen(SplitScreen):
         self.stop_editing()
         self.check()
         then()
-    self.app.push_screen(ConfirmScreen("Unsaved changes", "Leave without saving? Your changes are lost (Ctrl+S saves).",
-                                       "Discard"), answer)
+    where = self.app.elsewhere(self.app.tab_of(self))
+    self.app.push_screen(ConfirmScreen("Unsaved changes", f"Leave {os.path.basename(self.path)}{where} without saving? Your changes are lost."
+                                       if where else "Leave without saving? Your changes are lost (Ctrl+S saves).", "Discard"), answer)
+
+  def after_save(self, then):
+    """then() once the Save that is under way is done, at the latest in SAVE_TIME (it asks about changes that are on their way into the
+    file). It does not follow if Save fails: that is said, and one stays"""
+    if self.leaving is None:
+      self.leave_timer = self.set_timer(scriptview.SAVE_TIME, self.leave_now)
+    self.leaving = then
+
+  def leave_now(self, go=True):
+    then, self.leaving = self.leaving, None
+    if then is not None:
+      self.leave_timer.stop()
+      if go:
+        then()
 
   def stop_editing(self):
     self.editing = False
@@ -407,7 +520,6 @@ class ScriptScreen(SplitScreen):
     except SuspendNotSupported:
       self.notify("cannot suspend the terminal here (in the browser): use Edit, or edit the file elsewhere; it is "
                   "checked again when saved", severity="warning")
-      return
     self.check()
 
   def unsaved(self):
@@ -437,7 +549,9 @@ class ScriptScreen(SplitScreen):
     if self.unsaved():
       self.notify("save first (Ctrl+S): Submit uses the file", severity="warning")
       return
-    problems, script_array, uses_task_id, errors = scriptview.submit_question(self.findings, self.ctx, self.text)
+    done = self.first_shown and not self.typed_since() # (else the findings are of the text before, or there are none yet)
+    problems, script_array, uses_task_id, errors = scriptview.submit_question(self.findings if done else None, self.ctx if done else None, self.text,
+                                                                              self.lacks, self.partly)
     from .dialogs import SubmitScriptScreen
     self.app.push_screen(SubmitScriptScreen(self.path, problems, script_array, uses_task_id, errors=errors),
                          lambda args: self.submit(args) if args else None)
@@ -462,9 +576,10 @@ class ScriptScreen(SplitScreen):
     self.check()
 
   def mute_in_script(self, rule_id):
-    """# slurp: ignore <id> after the #! line (or added to an existing ignore comment); while editing, in the editor"""
-    text = scriptview.muted_text(self.current_text(), rule_id)
+    """# slurp: ignore <id> after the #! line (or added to an existing ignore comment), in the file; while editing, in
+    the editor"""
     if self.editing:
+      text = scriptview.muted_text(self.current_text(), rule_id)
       area = self.query_one("#script-text", TextArea)
       pos = area.cursor_location
       area.load_text(text)
@@ -474,7 +589,7 @@ class ScriptScreen(SplitScreen):
         pass
       return
     def write():
-      scriptview.write_script(self.path, text)
+      scriptview.mute_in_file(self.path, rule_id)
       return True
     in_background(self, write, lambda ok: self.check() if ok else None, group="write")
 
@@ -482,6 +597,9 @@ class ScriptScreen(SplitScreen):
   def fix_pressed(self, event):
     event.stop()
     if self.ctx is None or self.ctx.script is None:
+      return
+    if self.lacks:
+      self.notify(scriptview.cannot_copy(self.path, self.lacks), severity="warning", timeout=10)
       return
     from ...checks.fixes import apply_fixes, fixed_name
     from .checks import FixPreviewScreen

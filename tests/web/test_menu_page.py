@@ -37,12 +37,17 @@ def test_the_menu(check, core, monkeypatch, caplog):
           and first.props.get("data-testid") == "menu", [type(e).__name__ for e in header.default_slot.children][:4])
     tips = [e.text for e in first.default_slot.children if isinstance(e, ui.tooltip)]
     check("…its tooltip says what is in it", tips == ["job list, health, quota, old files in scratch, interactive job, new job script, "
-                                                       "categories, guides, rule catalogue, options, check for updates, about slurp"], tips)
+                                                       "categories, open on a phone, guides, rule catalogue, options, check for updates, about slurp"], tips)
+    wide = [e for e in menu_entries(user) if e not in ("", "This slurp in your browser…")]
     check("its entries: the terminal's order and groups, only what the web UI has (no entry that says 'not there'; no Quit: M5's R3)",
-          menu_entries(user) == ["Job list", "Health", "Quota", "Old files in scratch", None, "Interactive job", "New job script", None,
-                                 "Categories", None, "Guides", "Rule catalogue", "Options", "Check for updates", "About slurp"], menu_entries(user))
+          wide == ["Job list", "Health", "Quota", "Old files in scratch", None, "Interactive job", "New job script", None,
+                   "Categories", "Open on a phone…", None, "Guides", "Rule catalogue", "Options", "Check for updates", "About slurp"], wide)
+    every = menu_entries(user)
+    check("…on a phone also what its header has no room for: ⬆ slurp first (hidden: no newer one), This slurp in your browser… after Categories",
+          every[0] == "" and not view.update_entry.visible and every[every.index("Categories") + 1] == "This slurp in your browser…"
+          and "slurp-narrow" in view.update_entry.classes and "slurp-narrow" in view.narrow_items["web_view"].classes, every)
     check("…each with its testid", sorted(view.menu_items) == ["about", "categories", "check_updates", "cluster_info", "guides", "interactive_job",
-                                                               "job_list", "new_script", "options", "quota", "rule_catalogue", "scratch"]
+                                                               "job_list", "new_script", "options", "phones", "quota", "rule_catalogue", "scratch"]
           and view.menu_items["categories"].props.get("data-testid") == "menu-categories")
     with view.area: # (a test's call has not the page's context)
       view.show_cluster(11)

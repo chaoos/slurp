@@ -11,10 +11,10 @@ import socket
 
 import ui_scenarios as uis
 from ui_scenarios import check, until
-from browserkit import BrowserThread, HolderThread
+from browserkit import PHONE, BrowserThread, HolderThread
 from web_cancel_scenarios import visible
 from web_endpoints_scenarios import absent
-from web_scenarios import open_page, row, shows, to_job_list
+from web_scenarios import header_action, open_page, row, shows, to_job_list
 from web_shells_scenarios import web_link
 
 BROWSER = "chromium"
@@ -47,10 +47,12 @@ async def t_web_documents(app, pilot):
 
     # ---- ☰ Menu → Guides
     await choose("guides")
+    if PHONE: # (its contents come first there)
+      await browser.run(lambda: page.get_by_text("NUMA placement", exact=True).filter(visible=True).first.click())
     check("☰ Menu → Guides: the lab tab's guides in a subtab of its own", await visible(browser, lambda: page.get_by_role("tab", name="Guides"))
           and await shows(browser, page, "How to use lab well"))
     check("…with the lab's partitions (its facts, asked on the lab)", await shows(browser, page, "normal (default)"))
-    check("…the contents beside them", await visible(browser, lambda: page.get_by_text("NUMA placement", exact=True).first))
+    check("…the contents beside them", await visible(browser, lambda: page.get_by_text("NUMA placement", exact=True).filter(visible=True).first))
     await shot(page, "guides")
     url_before = await browser.run(lambda: asyncio.sleep(0, page.url))
     await browser.run(lambda: page.locator('a[href="#rule:B01"]').filter(visible=True).first.click())
@@ -82,7 +84,7 @@ async def t_web_documents(app, pilot):
           and await browser.run(lambda: page.get_by_role("tab", name="Rule catalogue").count()) == 1)
 
     # ---- ? slurp: About
-    await browser.run(lambda: page.get_by_test_id("about").click())
+    await header_action(browser, page, "about")
     host = socket.getfqdn()
     check("? slurp: About, with the host name of the machine slurp runs on", await visible(browser, lambda: page.get_by_test_id("about-dialog"))
           and await shows(browser, page, host) and await shows(browser, page, "the web UI, in a browser"), host)

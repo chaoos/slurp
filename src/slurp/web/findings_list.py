@@ -3,6 +3,8 @@
 how to fix it with Copy, the rule in the catalogue, Go to line, Mute), the lines of a script marked by its findings,
 and the dialog of a Fixed copy. slurp/findings.py says what they say."""
 
+import json
+
 from .. import findings
 from ..codetext import code_pieces
 from ..checks import engine as checks
@@ -113,6 +115,12 @@ class FindingsList:
             .tooltip(MUTE_SCRIPT_TIP)
 
 
+# (a tap on a touch screen moves the browser's caret, and the editor hears of it by an event after it: when its lines change before
+# that, it puts the caret back to where it was. So it looks first)
+MARKS = """((id, marks, tips) => { getElement(id)?.editor?.observer.flush();
+  runMethod(id, "setDecorations", marks); runMethod(id, "setLineTooltips", tips); })(%d, %s, %s)"""
+
+
 def mark_lines(editor, found, at_line=None):
   """The lines of a script (in a codemirror) with findings marked (by the most severe; their findings as the line's
   tooltip), the line a finding went to outlined"""
@@ -126,8 +134,12 @@ def mark_lines(editor, found, at_line=None):
   marks = [{"kind": "line", "line": n, "class": MARK[severity]} for n, severity in sorted(worst.items())]
   if at_line and 1 <= at_line <= lines:
     marks.append({"kind": "line", "line": at_line, "attributes": {"style": AT_LINE}})
-  editor.decorations = marks
-  editor.line_tooltips = {n: "\n".join(t) for n, t in tips.items()}
+  tooltips = {n: "\n".join(t) for n, t in tips.items()}
+  # (by the element's methods, not by its props: with one of them NiceGUI sends all, the text as slurp has it too, and what is just being
+  # typed would go from the editor; the props are for one that is drawn again)
+  with editor.props.suspend_updates():
+    editor.decorations, editor.line_tooltips = marks, tooltips
+  editor.client.run_javascript(MARKS % (editor.id, json.dumps([marks]), json.dumps([tooltips])))
 
 
 async def fix_preview(path, target, old, new, done):
@@ -139,9 +151,9 @@ async def fix_preview(path, target, old, new, done):
     help_corner("FixPreviewScreen")
     ui.label(f"Fixed copy of {path}").classes("font-bold")
     ui.label(fixes.fixes_text(done)).style("white-space: pre-wrap")
-    ui.code(fixes.fixes_diff(path, target, old, new), language="diff").classes("w-full") \
-      .style("max-height: 55vh; overflow: auto")
-    with ui.row().classes("w-full justify-end"):
+    ui.code(fixes.fixes_diff(path, target, old, new), language="diff").classes("w-full slurp-dialog-body") \
+      .style("max-height: 55dvh; overflow: auto")
+    with ui.row().classes("w-full justify-end slurp-dialog-buttons"):
       ui.button("Cancel", on_click=lambda: dialog.submit(False)).props("no-caps flat")
       ui.space() # (Cancel at the left, the actions at the right)
       ui.button(f"Write {target.rsplit('/', 1)[-1]}", on_click=lambda: dialog.submit(True)).props("no-caps")

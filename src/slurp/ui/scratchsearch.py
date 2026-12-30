@@ -10,6 +10,7 @@ import time
 from .. import storageview as SV
 from ..cluster.remote import in_background
 from ..cluster.storage import oldest_files, scratch_dir, touch_files
+from ..links.share import which_phone
 from ..optionsview import where_text
 from ..state import log
 
@@ -92,7 +93,7 @@ class ScratchSearch:
     self.worker = None
     self.state, self.said, self.aborted = "aborted", (SV.ABORTED, "yellow"), (by, page)
     if by is not None:
-      log.info(f"{self.cluster.name}: the search of old files in {self.directory} aborted {where_text(by)}")
+      log.info(f"{self.cluster.name}: the search of old files in {self.directory} aborted {where_text(by)}{which_phone(by)}")
     self.changed()
     return True
 
@@ -108,7 +109,7 @@ class ScratchSearch:
       if result is not None:
         count, error = result
         text, severity = SV.touched_text(count, error)
-        log.info(f"{name}: {text} in {where} {where_text(by)}" + (f" (all, except those matching {exclude})" if directory is not None and exclude else
+        log.info(f"{name}: {text} in {where} {where_text(by)}{which_phone(by)}" + (f" (all, except those matching {exclude})" if directory is not None and exclude else
                                                                   " (all)" if directory is not None else ""))
         self.app.scratch_touched(self.cluster, text, severity, by, page)
       if self.ended:

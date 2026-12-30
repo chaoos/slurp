@@ -9,7 +9,7 @@ import html
 import time
 from datetime import datetime
 
-from . import theme
+from . import pull, theme
 from .. import diagnostics
 from ..cluster import remote
 from ..cluster.details import MEMORY_EVERY
@@ -18,7 +18,6 @@ from .jobview import SECTION
 from .help import help_button, help_corner
 from .toast import toast
 
-AGAIN = " · Again: measure again" # (the TUI's " · r: again": the button's name instead of its key)
 SPAN_CLASS = {**STYLE_CLASS, "bold underline": "text-weight-bold underline"}
 COLORS = {"cyan": "#00838f", "magenta": "#7b1fa2"} # (the plots' colours: the TUI's, as Quasar's cyan-8 and purple-7)
 UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"]
@@ -60,7 +59,7 @@ def plot_options(points, color):
   the binary unit of the largest value"""
   scale, unit = unit_of(max((v for _, v in points), default=0))
   return {"animation": False, "grid": {"left": 56, "right": 16, "top": 28, "bottom": 24}, "tooltip": {"trigger": "axis"},
-          "xAxis": {"type": "time"}, "yAxis": {"type": "value", "min": 0, "name": unit},
+          "xAxis": {"type": "time", "axisLabel": {"hideOverlap": True}}, "yAxis": {"type": "value", "min": 0, "name": unit},
           "series": [{"type": "line", "step": "end", "showSymbol": False, "color": COLORS[color],
                       "data": [[t * 1000, round(v / scale, 2)] for t, v in points]}]}
 
@@ -74,16 +73,18 @@ class DiagnosticsView:
     from nicegui import ui
     from .workers import PageScheduler
     self.section, self.job, self.node = section, job, node
+    self.said = diagnostics.NOT_MEASURED # (the status, but while it measures)
     with section.box: # (the dialog goes with the job's view)
       with ui.dialog() as self.dialog, ui.card().classes("w-full max-w-5xl"):
-        with ui.row().classes("items-center w-full no-wrap gap-2"):
+        with ui.row().classes("items-center w-full no-wrap gap-2 slurp-dialog-top"):
           ui.label(f"diagnostics {job.jid}" + (f" {node}" if node else "")).classes("font-bold")
           ui.space()
           self.again_button = ui.button("Again", icon=theme.icon("reload"), on_click=self.again).props("no-caps dense flat").tooltip("measure again")
+          pull.reloads(self.again_button, self.again, lambda: self.scheduler.running("diagnostics"))
           help_button("DiagnosticsScreen")
           ui.button("✕", on_click=self.dialog.close).props("flat dense")
-        self.status = ui.label("").classes("text-grey-6")
-        self.text = ui.html("", tag="pre").classes("w-full q-ma-none").style("max-height: 70vh; overflow: auto")
+        self.status = ui.label(self.said).classes("text-grey-6")
+        self.text = ui.html("", tag="pre").classes("w-full q-ma-none slurp-dialog-body").style("max-height: 70dvh; overflow: auto")
     self.scheduler = PageScheduler(section.view.client, self.dialog)
 
   def again(self):
@@ -102,11 +103,15 @@ class DiagnosticsView:
 
   def measured(self, result):
     self.again_button.enable()
-    if result is None:
-      return
-    self.status.text = diagnostics.measured_text(self.job.jid, self.node, result, datetime.now(), AGAIN)
-    self.text.content = spans_html(diagnostics.diagnostics_parts(result))
-    self.section.diagnosed(self.node, result)
+    error = (result or {}).get("error") # (None: it failed otherwise: said so)
+    if error and self.said != diagnostics.NOT_MEASURED: # (what was measured before stays)
+      notify(self.section.view, f"no diagnostics: {error}", "negative", 10)
+    elif result is not None:
+      self.said = diagnostics.NOT_MEASURED if error else diagnostics.measured_text(self.job.jid, self.node, result, datetime.now(), "")
+      self.text.content = spans_html(diagnostics.diagnostics_parts(result))
+    if result is not None:
+      self.section.diagnosed(self.node, result)
+    self.status.text = self.said
 
 
 class DiagnosticsSection:
@@ -140,11 +145,11 @@ class DiagnosticsSection:
             self.error = ui.label("").classes(STYLE_CLASS["yellow"])
         self.plots = [] # (the sample's field, its colour, the chart, what it says without one, the text beside it)
         for _, label, index, color in diagnostics.PLOTS: # (CPU, GPU)
-          with ui.row().classes("items-center gap-2 w-full no-wrap"):
+          with ui.row().classes("items-center gap-2 w-full no-wrap slurp-plot"):
             ui.label(label).classes("w-10")
             chart = ui.echart(plot_options([], color)).classes("grow").style("height: 8rem; min-width: 0")
             note = ui.label("").classes("grow text-grey-6")
-            text = ui.label("-").classes("w-48").style("white-space: pre")
+            text = ui.label("-").classes("w-48 slurp-plot-text")
           self.plots.append((index, color, chart, note, text))
     self.box.visible = False
     background_tasks.create(self.attach(), name="memory watch", context=self.box)
@@ -256,8 +261,8 @@ class DiagnosticsSection:
       with asking() as dialog, ui.card():
         help_corner("NodeChoiceScreen")
         ui.label(f"Runtime diagnostics of job {job.jid}: on which node?").classes("font-bold")
-        choice = ui.radio({diagnostics.ALL: f"All nodes ({len(nodes)})", **{n: n for n in nodes}}, value=diagnostics.ALL)
-        with ui.row().classes("w-full justify-end"):
+        choice = ui.radio({diagnostics.ALL: f"All nodes ({len(nodes)})", **{n: n for n in nodes}}, value=diagnostics.ALL).classes("slurp-dialog-body")
+        with ui.row().classes("w-full justify-end slurp-dialog-buttons"):
           ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
           ui.space() # (Cancel at the left, the actions at the right)
           ui.button("Query", on_click=lambda: dialog.submit(choice.value)).props("no-caps")

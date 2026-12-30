@@ -35,16 +35,17 @@ class SitePick:
       help_corner("SiteClusterScreen")
       ui.label(SF.SITE_TITLE).classes("text-weight-bold")
       self.search = ui.input(placeholder=SF.web_words(SF.SITE_SEARCH), on_change=lambda: self.populate()) \
-        .props("dense outlined clearable autofocus").classes("w-full")
+        .props("dense outlined clearable " + theme.AUTOFOCUS).classes("w-full")
       columns = [{"name": key, "label": label, "field": key, "align": "left"} for key, label in SF.SITE_COLUMNS]
       columns[0]["classes"] = "text-weight-bold"
       self.table = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
-        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="height: 38vh"')
+        .classes("w-full slurp-dialog-body slurp-dialog-fill").props('flat dense virtual-scroll hide-bottom table-style="height: 38dvh"')
       theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
+      theme.row_height(self.table, 40)
       self.count = ui.label("").classes("text-grey-7").props('data-testid="site-pick-count"')
-      self.info = ui.element("div").classes("w-full q-pa-sm rounded-borders").props('data-testid="site-pick-info"') \
+      self.info = ui.element("div").classes("w-full q-pa-sm rounded-borders slurp-dialog-note").props('data-testid="site-pick-info"') \
         .style("border: 1px solid var(--s-line); height: 11em; overflow-y: auto")
-      with ui.row().classes("w-full justify-end gap-2"):
+      with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
         ui.space() # (Cancel at the left, the actions at the right)
         self.ok = ui.button("Choose", on_click=self.choose, color="primary").props("no-caps")

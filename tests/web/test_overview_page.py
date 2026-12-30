@@ -12,7 +12,7 @@ import types
 import pytest
 
 from categorykit import choose, opened, until
-from nicekit import emit
+from nicekit import back, disconnect, emit
 from overviewkit import asked, errors, info, line, push_row, shown, with_tabs
 
 pytest.importorskip("nicegui")
@@ -63,6 +63,13 @@ def test_the_overview_first_and_its_lines(check, core, monkeypatch, caplog):
     n = asked(core, 11)
     await asyncio.sleep(2.2)
     check("shown: asked again every few seconds (the app loads again when due)", asked(core, 11) >= n + 1 and core.overview_loads == [11])
+    was = disconnect(user.client)
+    await asyncio.sleep(0.2)
+    n = asked(core, 11)
+    await asyncio.sleep(2.2)
+    check("its page away: not asked", asked(core, 11) == n, core.calls[-5:])
+    await back(user.client, was)
+    check("…back: asked again", await until(core, lambda: asked(core, 11) > n, 3))
     click(ov.jobs)
     ok = await until(core, lambda: panel.subtabs.value == "jobs" and panel.jobs_tab.visible, 2)
     check("Jobs: the job list opened and shown", ok)
@@ -96,7 +103,7 @@ def test_the_overview_first_and_its_lines(check, core, monkeypatch, caplog):
           core.overview_loads)
     core.overview_done(11, None)
     ok = await until(core, lambda: "did not answer" in line(ov, "health"), 2)
-    check("…no answer: said, with the web's words", ok and line(ov, "health") == "the cluster did not answer (Reload asks again)", line(ov, "health"))
+    check("…no answer: said, with the web's words", ok and line(ov, "health") == "the cluster did not answer (reload this view to ask again)", line(ov, "health"))
     core.overview_done(11, {**info(), "failed": True, "errors": ["sinfo: Unable to contact slurm controller"]})
     ok = await until(core, lambda: "Slurm did not answer" in line(ov, "health"), 2)
     check("…Slurm's error said", ok, line(ov, "health"))

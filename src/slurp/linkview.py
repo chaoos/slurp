@@ -13,8 +13,10 @@ import socket
 import time
 from datetime import datetime
 
+from . import phoneview
 from .config import load_config, update_config
 from .links import share
+from .links.phones import phone_id
 
 MASK = "••••••••" # (a link's password, the token of its URL, as a browser's page shows them: decision 3 of M4)
 HEALTH_STYLES = {"good": "bold green", "warn": "bold yellow", "bad": "bold red"} # (cluster/remote.py's: the same)
@@ -856,11 +858,13 @@ def helper_label(link, why=None):
     return f"the helper link of link {link.id} ({why}: open it with Win+R, paste, Enter on Windows; xdg-open 'link' on Linux)"
   return f"the helper link of link {link.id} (Windows: Win+R, paste, Enter; Linux: xdg-open 'link')"
 
-def revoke_question(link, this_view=False, web=False):
+def revoke_question(link, this_view=False, web=False, phones=()):
   """Revoke asks -> (title, the message as parts, the button's label). this_view: the browser that looks came through
-  the link (web: asked in a page of the web UI: this page did)"""
+  the link (web: asked in a page of the web UI: this page did); phones: the phones signed in (those that came in through
+  this link stay: named)"""
   live = len(link.live_sessions)
-  message = [("No more logins with it" + (f", and its {live} open session{'s' if live != 1 else ''} end." if live else "."), "")]
+  message = [("No more logins with it" + (f", and its {live} open session{'s' if live != 1 else ''} end." if live else "."), ""),
+             *phoneview.revoke_parts(link.id, phones)]
   if this_view:
     message.append(("\n\n" + (REVOKE_THIS_PAGE if web else REVOKE_THIS_VIEW), "bold red"))
   return f"Revoke link {link.id}", message, "Revoke"
@@ -997,6 +1001,8 @@ CHANGES = ("created", "extended", "password", "revoked") # (what someone did to 
 def by_text(by):
   """Who did it, in words: by None: the user at slurp's terminal; else a page of the web UI, by the id of the web
   link its browser came through ("": not known)"""
+  if phone_id(by) is not None:
+    return phoneview.FROM
   return "in slurp's terminal" if by is None else f"from a browser (through web link {by})" if by else "from a browser"
 
 def change_notice(kind, link, by=None):

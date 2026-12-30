@@ -132,10 +132,22 @@ def last_run_ended_badly(saved):
     return False
 
 
-def session_started():
-  """(this run has started: unclean until its shutdown says otherwise)"""
-  from ..config import update_config
-  update_config(session={"pid": os.getpid(), "clean": False})
+def session_started(saved):
+  """(this run has started: unclean until its shutdown says otherwise) saved: the settings of the last one. If it had to set aside
+  a config.json that cannot be read, that is said now: it may have been the last thing it did. -> the mark of tabs that were not
+  there before this run (Slurp.save_tabs)"""
+  from ..config import modify_config
+  if saved.get("unreadable"):
+    log.warning(saved["unreadable"])
+  mark = os.urandom(4).hex()
+  def change(data):
+    nonlocal mark
+    data.pop("unreadable", None)
+    data["session"] = {"pid": os.getpid(), "clean": False}
+    if data.get("tabs") is None: # (now: another slurp, started just after this one, may be the first to save its tabs)
+      mark = data.setdefault("tabs_mark", mark)
+  modify_config(change)
+  return mark
 
 
 def session_ended():
@@ -289,13 +301,12 @@ def open_spec(app, cluster, spec, done):
     app.open_array_subtab(str(spec.get("id")))
     return False
   if kind == "categories":
-    def show():
-      if cluster.categories is None or cluster is not app.cluster:
-        return
-      if spec.get("key", "").startswith("category ") and spec.get("path"):
-        app.open_category(spec["path"])
-      else:
-        app.action_categories()
+    def show(): # (also where they could not be read: empty until they are; one category that is shown meanwhile turns into all of them)
+      from .screens.categories import CategoriesScreen
+      path = (spec.get("path") or "") if spec.get("key", "").startswith("category ") else ""
+      if cluster is app.cluster:
+        app.open_view(f"category {path}" if path else "Categories", lambda: CategoriesScreen(path),
+                      key=f"category {path}" if path else "categories", icon="categories")
     if cluster.categories is not None:
       show()
       return False

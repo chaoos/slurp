@@ -164,6 +164,8 @@ class ScratchScreen(SplitScreen):
     table = self.query_one("#scratch-files", ClickTable)
     for key, label in SV.COLUMNS:
       table.add_column(label, key=key)
+    from .help import help_key_in_numbers
+    help_key_in_numbers(self)
     self.search = self.app.scratch_join(self.cluster, self, self.scratch_changed)
     self.show_search() # (the search it joined, also one that runs or ran: is_mounted is not yet True here)
 

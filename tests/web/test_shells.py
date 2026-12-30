@@ -10,7 +10,7 @@ from datetime import datetime
 
 import pytest
 
-from nicekit import emit
+from nicekit import back, disconnect, document, emit
 
 pytest.importorskip("nicegui")
 
@@ -66,7 +66,10 @@ def simulate(core, scenario):
       server = WebServer(core)
       servers.append(server)
       pages.build(server)
-      user.javascript_rules[re.compile(r".*slurp: the size of a shell", re.S)] = lambda m: [100, 30] # (xterm.js, fitted)
+      def fitted(m): # (xterm.js; a script with a name left in it is an error in the page, which then says nothing for 5 s)
+        assert not re.search(r"\b(ID|SIZE)\b", m.string), m.string
+        return [100, 30]
+      user.javascript_rules[re.compile(r".*slurp: the size of a shell", re.S)] = fitted
       try:
         await scenario(user, server)
       finally:
@@ -125,12 +128,6 @@ def click(user, label):
   user.find(kind=ui.button, content=label).click()
 
 
-def disconnect(client):
-  """The page's socket closes (a reload, a closed browser tab)"""
-  for sid in list(client._socket_to_document_id):
-    client.handle_disconnect(sid)
-
-
 def test_the_tabs_shell(check, core, daint, written):
   async def scenario(user, server):
     await user.open("/")
@@ -145,7 +142,7 @@ def test_the_tabs_shell(check, core, daint, written):
     check("…Cancel: no shell", not shells_of(server) and subtab_labels(user) == ["Jobs"], subtab_labels(user))
     first = await open_shell(user, server, 1)
     check("In slurp: a subtab of this browser's beside the job list, shown", subtab_labels(user) == ["Jobs", "shell on me@daint"]
-          and first.parent_slot.parent.visible, subtab_labels(user))
+          and all(e.visible for e in first.ancestors()), subtab_labels(user))
     check("…the tab's login shell, over the tab's connection (a new channel: command_argv, interactive)",
           daint.connection.asked[:1] == [([], True)], daint.connection.asked)
     ok = await until(lambda: "$ " in text_of(written, first))
@@ -299,7 +296,9 @@ def test_a_node_shell(check, core, daint, written, monkeypatch):
 
 
 def test_a_reload_gets_them_back(check, core, daint, written, monkeypatch):
+  from slurp.web import away
   monkeypatch.setenv("SLURP_WEB_SHELL_SECONDS", "1")
+  monkeypatch.setattr(away, "RECONNECT", 0.5) # (the least they are kept)
   async def scenario(user, server):
     import httpx2
     from nicegui import core as ngcore
@@ -340,6 +339,133 @@ def test_a_reload_gets_them_back(check, core, daint, written, monkeypatch):
     page.delete()
     ok = await until(lambda: shell.done, 6)
     check("no page of its browser tab for its time (here 1 s): it ends", ok and shell.pty.proc.poll() is not None)
+  simulate(core, scenario)
+
+
+def test_their_time_runs_from_the_lost_connection(check, core, daint, written, monkeypatch):
+  """Not from when NiceGUI gives the page up, minutes later; at least as long as a short drop (15 s), also with 0"""
+  from slurp.config import update_config
+  async def scenario(user, server):
+    page = await user.open("/")
+    await open_shell(user, server, 1)
+    shell, loop = shells_of(server)[0], asyncio.get_running_loop()
+    tab = shell.owner
+    check("its page is there: no time runs", tab.timer is None)
+    for minutes, seconds in ((0, 15), (1, 60), (30, 1800)):
+      update_config(web_shell_minutes=minutes)
+      was = disconnect(page)
+      left = tab.timer.when() - loop.time()
+      check(f"{minutes} minutes: they end {seconds} s after the connection went", abs(left - seconds) < 1, left)
+      await back(page, was, f"back-{minutes}")
+      check("…the page is back: no time runs, the same shell goes on", tab.timer is None and shell.pty.running and shell.view is not None and shell.view.live)
+    update_config(web_shell_minutes=1)
+    disconnect(page)
+    ends = tab.timer.when()
+    await asyncio.sleep(0.2)
+    page.delete()
+    check("NiceGUI gives the page up: the time goes on from where it was", tab.page is None and tab.timer.when() == ends and not shell.done)
+  simulate(core, scenario)
+
+
+def test_their_time_is_up_while_the_page_is_kept(check, core, daint, written, monkeypatch):
+  """Their subtabs stay and say so; Start again on the page that came back is a shell like any other: its web link's end
+  ends it (its record is still the one the registry knows)"""
+  from nicegui import ui
+  from slurp.web import away
+  monkeypatch.setenv("SLURP_WEB_SHELL_SECONDS", "0")
+  monkeypatch.setattr(away, "RECONNECT", 0.4)
+  async def scenario(user, server):
+    page = await user.open("/")
+    term = await open_shell(user, server, 1)
+    shell = shells_of(server)[0]
+    server.pages[page.id] = "L7" # (it came through web link L7)
+    for key, tab in list(server.shells.tabs.items()):
+      del server.shells.tabs[key]
+      tab.key = ("L7",) + key[1:]
+      server.shells.tabs[tab.key] = tab
+    first = shell.pty
+    was = disconnect(page)
+    await asyncio.sleep(0.2)
+    await back(page, was)
+    await asyncio.sleep(0.4)
+    check("a drop shorter than that: the shell goes on", first.running and shells_of(server) == [shell])
+    was = disconnect(page)
+    ok = await until(lambda: first.done)
+    check("away for longer: it ends, its process too", ok and first.proc.poll() is not None)
+    await back(page, was, "back-2")
+    check("the page is back: its subtab is there, and says it", subtab_labels(user) == ["Jobs", "shell on me@daint (ended)"]
+          and not term.is_deleted and shell.view.status.text.startswith("shell on me@daint · ended (exit code"), (subtab_labels(user), shell.view.status.text))
+    again = next(b for b in user.find(ui.button).elements if b.text == "Start again" and b.visible)
+    emit(again, "click", {})
+    ok = await until(lambda: shell.pty is not first and shell.pty.running)
+    emit(term, "data", "echo anew-$((40+2))\r")
+    ok = ok and await until(lambda: "anew-42" in text_of(written, term))
+    check("Start again: a new one, live", ok and subtab_labels(user) == ["Jobs", "shell on me@daint"], subtab_labels(user))
+    other = await open_shell(user, server, 2)
+    second = shells_of(server)[1]
+    check("…and one more", other is not term and second.pty.running)
+    was = disconnect(page)
+    await asyncio.sleep(0.1)
+    await back(page, was, "back-3")
+    await server._end_pages("L7", None, delete=True)
+    ok = await until(lambda: shell.done and second.done)
+    check("the web link ends: the shells opened on the page that came back end at once", ok and shell.pty.proc.poll() is not None
+          and second.pty.proc.poll() is not None and not shells_of(server) and not server.shells.tabs, server.shells.tabs)
+  simulate(core, scenario)
+
+
+def test_the_link_ends_while_the_page_is_away(check, core, daint, written):
+  async def scenario(user, server):
+    page = await user.open("/")
+    await open_shell(user, server, 1)
+    shell = shells_of(server)[0]
+    server.pages[page.id] = "L7"
+    for tab in list(server.shells.tabs.values()):
+      tab.key = ("L7",) + tab.key[1:]
+      server.shells.tabs[tab.key] = tab
+    disconnect(page)
+    await server._end_pages("L7", None, delete=True)
+    ok = await until(lambda: shell.done)
+    check("a page that is away: gone with its web link, its shells end at once (not after their time)", ok and page.is_deleted
+          and shell.pty.proc.poll() is not None and not shells_of(server))
+  simulate(core, scenario)
+
+
+def test_a_reload_after_their_time(check, core, daint, written, monkeypatch):
+  """The page before is still kept, its shells ended: the new page of the browser tab gets them as they are"""
+  from slurp.web import away
+  monkeypatch.setenv("SLURP_WEB_SHELL_SECONDS", "0")
+  monkeypatch.setattr(away, "RECONNECT", 0.2)
+  async def scenario(user, server):
+    first_page = await user.open("/")
+    await open_shell(user, server, 1)
+    shell = shells_of(server)[0]
+    disconnect(first_page)
+    await until(lambda: shell.done)
+    await user.open("/")
+    ok = await until(lambda: subtab_labels(user) == ["Jobs", "shell on me@daint (ended)"])
+    check("its subtab, ended", ok, subtab_labels(user))
+    first_page.delete()
+    check("…the page before given up: still there", shells_of(server) == [shell] and shell.owner.page.client is user.client)
+    disconnect(user.client)
+    user.client.delete()
+    check("no page has them any more, and they ended: gone", await until(lambda: not server.shells.tabs), server.shells.tabs)
+  simulate(core, scenario)
+
+
+def test_a_dead_connection_is_noticed_after_the_new_one(check, core, daint, written):
+  """A connection that died without a word (a network that changed, a phone that slept) is found dead by its missing
+  pings, up to 18 s later: the page may have a new one by then"""
+  async def scenario(user, server):
+    page = await user.open("/")
+    term = await open_shell(user, server, 1)
+    old, was = list(page._socket_to_document_id), document(page)
+    await back(page, was)
+    for sid in old:
+      page.handle_disconnect(sid)
+    emit(term, "data", "echo still-$((40+2))\r")
+    ok = await until(lambda: "still-42" in text_of(written, term))
+    check("the old connection ends after the new one is there: the page still gets what its shell writes", ok, text_of(written, term)[-200:])
   simulate(core, scenario)
 
 

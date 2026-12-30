@@ -8,26 +8,33 @@ tab); a change of the file is seen by itself and checked again.
 Unsaved edits: Done, Reload and closing the subtab ask first, as the TUI's Esc, Reload and closing do; leaving the page
 (a reload, closing the browser's tab) asks the browser's own question, as quitting the TUI asks."""
 
+import asyncio
+import json
+import math
 import os
 import shlex
+import time
 
-from . import theme
+from . import pull, theme
 from .. import findings
 from .. import scriptview as sv
 from ..cluster import remote
+from .away import away
 from .files import connection, reachable, ready
 from .findings_list import FindingsList, fix_preview, mark_lines, show_parts
 from .job_actions import answer_of, asking, buttons, command_editor, tell
 from .help import help_button, help_corner
+from .menu import entry
 from .toast import toast
 from .busy import busy_click
 
 STATUS = "q-px-xs"
-# (the browser asks before a page with unsaved edits goes: a reload, closing its tab; its own words)
-UNSAVED_JS = """(() => { const u = window.slurpUnsaved = window.slurpUnsaved || new Set();
-  if (!window.slurpUnsavedAsks) { window.slurpUnsavedAsks = true;
-    window.addEventListener('beforeunload', (e) => { if (u.size) { e.preventDefault(); e.returnValue = ''; } }); }
-  if (%s) u.add(%s); else u.delete(%s); })()"""
+# (run in the page, as Edit begins) the editor forgets what was before: it remembers that slurp put the text in, as if it were an
+# edit; undone once too often, the script was gone
+FORGET = """import("nicegui-codemirror").then((cm) => {
+  const h = getElement(%s)?.editor?.state.field(cm.historyField, false);
+  if (h) h.done = h.undone = [];
+})"""
 
 
 async def confirm(title, message, label, color="negative"):
@@ -37,7 +44,7 @@ async def confirm(title, message, label, color="negative"):
     help_corner("ConfirmScreen")
     ui.label(title).classes("text-weight-bold")
     ui.label(message).style("white-space: pre-wrap")
-    with ui.row().classes("w-full justify-end gap-2"):
+    with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
       ui.button("No", on_click=lambda: dialog.submit(False)).props("flat no-caps")
       ui.space() # (No at the left, the action at the right)
       ui.button(label, color=color, on_click=lambda: dialog.submit(True)).props("no-caps")
@@ -53,48 +60,67 @@ class ScriptView:
     self.panel, self.path, self.uid = panel, path, panel.uid
     self.core, self.client = panel.view.core, panel.view.client
     self.text = ""          # the file's text, as last read
+    self.lacks = ""         # why that is not all that is in the file (it is not edited then, nor copied)
     self.ctx = None         # the last check's context
     self.findings = []
     self.explaining = False
-    self.mtime = None
+    self.partly = False     # the findings are not of all checks: their last part follows
+    self.typed_on = False   # typed since the last full check began: another follows (once the text is the file's again, at Done, after Save)
+    self.mtime = None       # the text's time
+    self.seen = None        # the file's, when the check that runs, or ran last, is the poll's
+    self.saving = False     # a Save is under way: the file may have its new time already, which is not known here yet
+    self.written = True     # the last one was not in vain
+    self.patience = 0.0     # until when Done, and the ✕ of the subtab, wait for it
+    self.closes = False     # that was clicked
     self.editing = False
     self.saved_text = ""    # the text as it is in the file (while editing)
     self.first_shown = False
     self.told_changed = False
     self.at_line = None     # the line a finding went to (outlined)
+    self.said = None        # what Test said, while the status shows it
     self.running = None     # the check that runs (its results; an older one's are dropped)
+    self.reloading = None   # the Reload that runs, or ran last (likewise)
     self.live_timer = None
     self.setting = False    # the editor's text is set here, not typed
-    self.unsaved_said = False
+    self.edits_said = None  # what the page was told of the edits last: whether there are any, and the saved text
     self.outer = box
     with box:
       self.box = ui.column().classes("w-full gap-2")
     self.scheduler = PageScheduler(self.client, self.box)
     self.results = PageScheduler(self.client) # (what Submit and Test answer: said also once the subtab is closed)
     with self.box:
-      with ui.row().classes("items-center gap-2 w-full") as self.bar:
+      with ui.row().classes("items-center gap-2 w-full slurp-script-bar") as self.bar:
         def button(label, on_click, tooltip=None, **kw):
           b = ui.button(label, on_click=busy_click(on_click), **kw).props("no-caps dense")
           return b.tooltip(tooltip) if tooltip else b
+        # (on a phone the bar is one line, which stays in sight while one edits: what is needed less is in ⋮)
+        less = [("Explain", self.explain, "explain", "script-explain"), ("Reload", self.reload_pressed, "reload", "script-reload"),
+                ("Edit outside", self.edit_outside, "edit", "script-outside"), ("Fixed copy…", self.fixed_copy, "file", "script-fixed-copy"),
+                ("Rule catalogue", lambda: self.catalogue(""), "rules", "script-rules")]
         button("Check", self.check,
                "all checks: the script, its paths, programs and quota on the cluster, then its environment (its module loads "
                "and sources replayed after a fresh login, the programs' libraries)", icon=theme.icon("check"))
-        self.explain_button = button("Explain", self.explain, "what Slurm makes of each #SBATCH line", icon=theme.icon("explain"))
+        self.explain_button = button("Explain", self.explain, "what Slurm makes of each #SBATCH line", icon=theme.icon("explain")).classes("slurp-wide")
         self.edit_button = button("Edit", self.edit, "edit it here, checked as you type; Save writes it", icon=theme.icon("edit"))
         self.save_button = button("Save", self.save, "write it to the file and check it fully", color="positive")
         self.done_button = button("Done", self.done, "stop editing")
-        button("Reload", self.reload_pressed,
-               "read the script from the file again (while editing: into the editor, after asking if there are unsaved "
-               "changes)", icon=theme.icon("reload"))
+        reload = button("Reload", self.reload_pressed,
+                        "read the script from the file again (while editing: into the editor, after asking if there are unsaved "
+                        "changes)", icon=theme.icon("reload")).classes("slurp-wide")
+        pull.reloads(reload, self.reload_pressed, lambda: self.scheduler.running("reload"))
         button("Edit outside", self.edit_outside,
-               "open it in your own editor ($VISUAL / $EDITOR), in a shell of this browser's; checked again when saved")
+               "open it in your own editor ($VISUAL / $EDITOR), in a shell of this browser's; checked again when saved").classes("slurp-wide")
         button("Test", self.test, "sbatch --test-only: would Slurm accept it, and when would it start?", icon=theme.icon("test"))
-        button("Fixed copy…", self.fixed_copy, "the fixes that are safe to make, in a copy of the script")
+        button("Fixed copy…", self.fixed_copy, "the fixes that are safe to make, in a copy of the script").classes("slurp-wide")
         button("Submit…", self.submit_pressed, color="primary", icon=theme.icon("submit"))
-        button("Rule catalogue", lambda: self.catalogue(""))
+        button("Rule catalogue", lambda: self.catalogue("")).classes("slurp-wide")
+        with ui.button(icon="more_vert").props('flat round dense aria-label="more" data-testid="script-more"').classes("slurp-narrow"):
+          with ui.menu().props("anchor='bottom right' self='top right'"):
+            self.more = {label: entry(label, theme.icon(icon), busy_click(on_click), testid) for label, on_click, icon, testid in less}
+          self.more["Reload"].classes("slurp-no-finger") # (there it is pulled down)
         help_button("ScriptScreen")
       self.status = ui.element("div").classes(f"w-full {STATUS}")
-      self.editor = ui.codemirror("", language="Shell", on_change=self.typed).classes("w-full")
+      self.editor = ui.codemirror("", language="Shell", on_change=self.typed).classes("w-full slurp-script-text")
       self.editor.disable()
       self.found = FindingsList(self.catalogue, self.copy, self.mute, self.go_to_line, self.mute_in_script)
       ui.timer(sv.POLL, self.poll) # (in its box: it ends with the subtab)
@@ -113,6 +139,12 @@ class ScriptView:
     cluster = self.cluster()
     return cluster.name if cluster is not None else None
 
+  def elsewhere(self):
+    """What a question says of the script's tab: nothing while the page shows that. It may come up over another one, once a Save is done, and
+    both may have a file of that name"""
+    view = self.panel.view
+    return f" on {self.caption()}" if (view.in_transfers or view.shown != self.uid) and self.caption() else ""
+
   # ---- checking
   def check(self):
     """All checks: first those of the script, its paths and programs (shown at once), then the quota and its
@@ -121,7 +153,7 @@ class ScriptView:
     if not reachable(self.panel):
       return
     self.busy("checking the script …")
-    self.first_shown = False # (until the findings of this check's first part are shown)
+    self.first_shown, self.seen, self.typed_on = False, None, False # (until the findings of this check's first part are shown)
     self.stop_live()
     text = self.current_text() if self.editing else None
     path, known, sched = self.path, self.mtime, self.scheduler
@@ -143,11 +175,15 @@ class ScriptView:
       self.found.clear()
     self.found.show_summary([(text, "dim")])
 
-  def text_read(self, text):
-    """The file's text, read: shown at once (the checks follow)"""
-    if self.editing:
-      return # (the editor has the user's text; the check takes the file's when it is done)
-    self.text = text
+  def text_read(self, text, mtime, lacks):
+    """The file's text, read: shown at once (the checks follow); lacks: why that is not all of the file"""
+    if self.editing: # (the editor has the user's text; the check takes the file's when it is done)
+      if text != self.saved_text: # (it is another one since before Edit: then that check is of a text nobody sees)
+        self.check()
+      return
+    if self.lacks and not self.text: # (it could not be read until now: the status says what is checked, as at first, no more why)
+      self.ctx = None
+    self.text, self.mtime, self.lacks = text, mtime, lacks
     if not self.explaining or self.ctx is None:
       self.show_text()
 
@@ -157,39 +193,40 @@ class ScriptView:
       self.busy(f"checking the script: {what} …")
     else: # (the findings of the script and its paths are there: the step after them, in their note)
       unsaved = " of the edited, unsaved version" if self.unsaved() else ""
-      self.found.show_summary(findings.summary_parts(self.findings, f"(checks{unsaved}; checking {what} …)"))
+      self.found.show_summary(sv.findings_summary(self.findings, f"(checks{unsaved}; checking {what} …)", self.text, self.lacks))
     if self.ctx is None:
       self.show_status_parts([(self.path, "bold"), (f" · checking: {what} …", "dim")])
 
   def checked(self, found, ctx, mtime, environment_follows=False):
-    if self.editing and ctx.script is not None and ctx.script.text != self.saved_text:
+    text = ctx.script.text if ctx.script else "" # (none: an empty one)
+    if self.editing and text != self.saved_text:
       # the edited text was checked: the file (its text, time) stays as it is
-      if ctx.script.text != self.current_text():
+      if text != self.current_text():
         return # (typed on meanwhile: the as-you-type check follows)
       self.findings, self.ctx = found, ctx
     else:
       self.findings, self.ctx, self.mtime = found, ctx, mtime
-      self.text = ctx.script.text if ctx.script else ""
+      self.text = text
       if self.editing:
         self.saved_text = self.text
       else:
         self.show_text()
     unsaved = " of the edited, unsaved version" if self.unsaved() else ""
-    self.first_shown = True
+    self.first_shown, self.partly = True, environment_follows
     self.show_findings(f"(checks{unsaved}; the quota and the environment on the login node follow …)" if environment_follows
                        else f"(checks{unsaved})" if unsaved else "")
 
   def environment_checked(self, found, ctx):
     if ctx is not self.ctx or (self.editing and self.current_text() != ctx.script.text):
       return # (a newer check, or typed on meanwhile)
-    self.findings = found
-    self.show_findings("(checks of the edited, unsaved version)" if self.unsaved() else "")
+    self.findings, self.partly = found, False
+    self.show_findings("(checks of the edited, unsaved version)" if self.unsaved() else "", self.said) # (seconds after the others)
 
-  def show_findings(self, note):
-    self.found.show_summary(findings.summary_parts(self.findings, note))
+  def show_findings(self, note, said=None):
+    self.found.show_summary(sv.findings_summary(self.findings, note, self.text, self.lacks))
     self.found.show(self.findings, lines=True)
     self.mark()
-    self.show_status()
+    self.show_status(said)
 
   def mark(self):
     mark_lines(self.editor, self.findings, self.at_line)
@@ -202,11 +239,15 @@ class ScriptView:
 
   def show_status(self, said=None):
     """The path, the summary of the findings (Explain on), while editing whether it is modified; said: what Test said"""
+    self.said = said
     parts = [(self.path, "bold")]
     if said is not None:
       parts.append(said)
     else:
-      parts.append((f" · {sv.status_summary(self.findings)}" + (" · Explain on" if self.explaining else ""), ""))
+      if self.text or not self.lacks: # (a script that could not be read has no problems that were found, nor none)
+        parts.append((f" · {sv.status_summary(self.findings)}" + (" · Explain on" if self.explaining else ""), ""))
+      if self.lacks:
+        parts.append((f" · {self.lacks}", "bold yellow"))
       if self.editing:
         dirty = self.current_text() != self.saved_text
         parts.append((" · editing" + (" · modified" if dirty else ""), "bold yellow" if dirty else "bold"))
@@ -217,7 +258,8 @@ class ScriptView:
   def show_buttons(self):
     """Save and Done while editing; Edit and Explain while not"""
     self.save_button.visible = self.done_button.visible = self.editing
-    self.edit_button.visible = self.explain_button.visible = not self.editing
+    self.edit_button.visible = self.explain_button.visible = self.more["Explain"].visible = not self.editing
+    self.bar.classes(**{"add" if self.editing else "remove": "slurp-editing"}) # (on a phone it stays in sight then)
 
   def current_text(self):
     return (self.editor.value or "") if self.editing else self.text
@@ -230,7 +272,9 @@ class ScriptView:
       self.editor.value = text
     finally:
       self.setting = False
-    self.editor.style(f"height: min(60vh, {max(text.count(chr(10)) + 3, 8) * 1.5 + 1:.1f}em)")
+    if self.editing: # (letters under way belong to the text before: the page says what it has once this is in it)
+      self.editor.client.run_javascript(f"window.slurpSay?.({self.editor.id})")
+    self.editor.style(f"height: min(60dvh, {max(text.count(chr(10)) + 3, 8) * 1.5 + 1:.1f}em)")
 
   def show_text(self):
     from ..checks import engine as checks
@@ -248,9 +292,11 @@ class ScriptView:
   def poll(self):
     """Check again when the file changed (e.g. saved in an editor); while editing, said once. One at a time, only while
     the tab answers"""
-    if self.mtime is None or self.polling or not (self.outer.visible and self.panel.box.visible) or not ready(self.panel):
+    if self.ctx is None or self.polling or not (self.outer.visible and self.panel.box.visible):
       return
-    path = self.path
+    if away(self.client) or not ready(self.panel):
+      return
+    path, was = self.path, self.mtime
     def stat():
       try:
         return sv.mtime(path)
@@ -258,16 +304,17 @@ class ScriptView:
         return None
     def compare(mtime):
       self.polling = False
-      if mtime is None or mtime == self.mtime:
+      if mtime is None or mtime == was or self.mtime != was or self.saving: # (it was read or saved since this was asked: the next look)
         return
       if self.editing: # (not under the user's edits: Save asks before it overwrites)
-        if not self.told_changed:
+        if was is not None and not self.told_changed: # (None: it could not be asked, it may be that of the last Save)
           self.told_changed = True
-          tell("the file was changed on disk while you edit it: Save asks before it overwrites, Reload loads it",
+          tell("the file was changed on disk while you edit it: Save asks before it overwrites, reloading this view loads it",
                "warning", self.caption(), 8)
         return
-      self.mtime = mtime
-      self.check()
+      if mtime != self.seen: # (it is not being read already)
+        self.check()
+        self.seen = mtime # (the text's time once its text is there: an edit that begins before that is of the old one)
     self.polling = True
     remote.in_background(self.scheduler, stat, compare, group="poll", connection=self.connection())
 
@@ -283,7 +330,7 @@ class ScriptView:
     self.explaining = not self.explaining
     self.show_text()
     if self.ctx:
-      self.checked(self.findings, self.ctx, self.mtime)
+      self.show_status()
 
   def catalogue(self, rule_id=""):
     """The rule catalogue of the tab (at a rule): its subtab (web/catalogue.py)"""
@@ -302,29 +349,32 @@ class ScriptView:
     self.check()
 
   def mute_in_script(self, f):
-    """Mute … in this script: # slurp: ignore <id> in the script; while editing, in the editor (checked as typed)"""
-    text = sv.muted_text(self.current_text(), f.rule.id)
+    """Mute … in this script: # slurp: ignore <id> in the file; while editing, in the editor (checked as typed)"""
     if self.editing:
-      self.set_editor(text)
+      self.set_editor(sv.muted_text(self.current_text(), f.rule.id))
       self.typed(None)
       return
     if not reachable(self.panel):
       return
-    path = self.path
+    path, rule_id = self.path, f.rule.id
     def written(ok):
       if ok:
         self.check()
-    remote.in_background(self.scheduler, lambda: sv.write_script(path, text) or True, written, group="write",
+    remote.in_background(self.scheduler, lambda: sv.mute_in_file(path, rule_id) or True, written, group="write",
                          connection=self.connection())
 
   # ---- edit: in place, checked as you type
   def edit(self):
     if self.editing or self.ctx is None:
       return
+    if self.lacks: # (Save would write what is shown, the rest of the file was gone)
+      tell(sv.cannot_change(self.path, self.lacks), "warning", self.caption(), 10)
+      return
     self.editing, self.explaining = True, False
     self.saved_text = self.text
     self.told_changed = False
     self.set_editor(self.text)
+    self.editor.client.run_javascript(FORGET % self.editor.id)
     self.editor.enable()
     self.show_buttons()
     self.show_status()
@@ -333,6 +383,8 @@ class ScriptView:
     """A change in the editor: the status says modified, the checks as typed follow when the typing pauses"""
     if self.setting or not self.editing:
       return
+    self.typed_on, self.running = True, None # (a full check that runs is of a text that is no more: its words stayed for good over what is
+    self.scheduler.cancel_group("check")     # found as you type)
     self.show_status()
     self.stop_live()
     from nicegui import ui
@@ -346,9 +398,12 @@ class ScriptView:
 
   def live_check(self):
     """The checks of the script as typed (in a worker: the text itself at once, then its paths on the cluster; the
-    files' contents and the quota are checked on Save)"""
+    files' contents and the quota are checked on Save); all of them once it is the file's again"""
     self.live_timer = None
     if not self.editing or self.ctx is None or not self.connected():
+      return
+    if self.current_text() == self.saved_text:
+      self.check()
       return
     text, path, last, sched = self.current_text(), self.path, self.ctx, self.scheduler
     def deliver(fn):
@@ -372,39 +427,54 @@ class ScriptView:
     return self.editing and self.current_text() != self.saved_text
 
   def say_unsaved(self):
-    """The browser asks before the page goes while there are unsaved edits (told when that changes)"""
-    from nicegui import ui
-    unsaved = self.unsaved()
-    if unsaved != self.unsaved_said:
-      self.unsaved_said = unsaved
-      key = repr(str(id(self)))
-      ui.run_javascript(UNSAVED_JS % ("true" if unsaved else "false", key, key))
+    """The page knows of the edits (told when that changes): while some are not saved the browser asks before the page goes (a
+    reload, closing its tab), and a page that has lost slurp shows them (web/pages.py)"""
+    edits = (self.unsaved(), self.saved_text) if self.editing else None
+    if edits != self.edits_said:
+      self.edits_said = edits
+      path = self.path if self.editing else None
+      self.editor.client.run_javascript(f"window.slurpEdited?.({self.editor.id}, {json.dumps(path)}, {json.dumps(self.unsaved())})")
 
   async def save(self):
-    """Save: the edited text into the file (asking first if something else changed it meanwhile), then the full check"""
+    """Save: the edited text into the file (asking first if something else changed it meanwhile), then the full check. The
+    button is busy until it is written: one click after another, and the poll, held a Save for a change by something else"""
     if not self.editing or not reachable(self.panel):
       return
-    text, expected, path = self.current_text(), self.mtime, self.path
-    mtime = await self.work(lambda: sv.mtime(path), "save", "saving")
-    if expected is not None and mtime is not None and mtime != expected:
-      if not await confirm("The file changed on disk", f"{path} was changed by something else since you opened it. "
+    self.saving, self.written = True, False
+    self.patience = time.monotonic() + sv.SAVE_TIME
+    try:
+      await self.write()
+    finally:
+      self.saving = False
+
+  async def save_done(self):
+    """While Save is under way: until it is done, if that is soon (Done and ✕ asked about changes that were on their way into the file) ->
+    whether what was clicked follows (not if it was not written: that is said, and one stays)"""
+    waits = self.saving
+    while self.saving and time.monotonic() < self.patience:
+      await asyncio.sleep(0.1)
+    return self.written or self.saving or not waits
+
+  async def write(self):
+    text, expected, known, path = self.current_text(), self.mtime, self.saved_text, self.path
+    changed = await self.work(lambda: (sv.changed_since(path, expected, known),), "save", "save")
+    if changed is None: # (it could not be asked: said on the page)
+      return
+    if changed[0]:
+      self.patience = math.inf # (no second question over this one)
+      if not await confirm("The file changed on disk", f"{path}{self.elsewhere()} was changed by something else since you opened it. "
                            "Overwrite it with your version?", "Overwrite"):
         return
-    self.write(text)
-
-  def write(self, text):
-    path = self.path
-    def written(result):
-      if result is None: # (it failed: said on the page; the edits stay unsaved)
-        return
-      self.saved_text = self.text = text
-      self.mtime = result[0]
-      self.told_changed = False
-      tell(f"saved {os.path.basename(path)}", caption=self.caption(), timeout=3)
-      self.show_status()
-      self.check() # (the full check: files on the cluster, quota)
-    remote.in_background(self.scheduler, lambda: (sv.write_script(path, text),), written, group="save",
-                         connection=self.connection())
+      self.patience = time.monotonic() + sv.SAVE_TIME
+    result = await self.work(lambda: (sv.write_script(path, text),), "save", "save")
+    if result is None or self.box.is_deleted: # (it failed: said on the page; the edits stay unsaved)
+      return
+    self.saved_text = self.text = text
+    self.mtime, self.written = result[0], True
+    self.told_changed = False
+    tell(f"saved {os.path.basename(path)}", caption=self.caption(), timeout=3)
+    self.show_status()
+    self.check() # (the full check: files on the cluster, quota)
 
   def work(self, work, group, name):
     """work() in a worker bound to the tab -> an awaitable of its result (None: it failed, said on the page)"""
@@ -414,6 +484,8 @@ class ScriptView:
   async def reload_pressed(self):
     """Reload: the script from the file again (changed outside, or to drop the edits): while editing into the editor,
     which stays editable, after asking if there are unsaved changes; then checked"""
+    if self.scheduler.running("reload") and not self.unsaved(): # (the second one took what the first had read for typed)
+      return
     if self.unsaved() and not await confirm("Reload from the file?", "Your unsaved changes are lost; the script is read "
                                              "from the file again.", "Reload"):
       return
@@ -422,18 +494,25 @@ class ScriptView:
   def reload(self):
     if not reachable(self.panel):
       return
-    path = self.path
+    path, was = self.path, (self.current_text().replace("\r", ""), self.mtime) # (the text as the editor has it)
+    self.reloading = this = object()
     def loaded(result):
-      if result is None: # (it cannot be read: the error is shown)
+      if result is None or self.reloading is not this: # (it cannot be read: the error is shown; clicked again, after typing: what was
+        return                                         # typed is given up, that one follows)
+      if self.editing and (self.saving or (self.current_text(), self.mtime) != was): # (typed, or saved, while it was read)
+        tell(sv.not_reloaded(path), "warning", self.caption(), 8)
         return
-      text, mtime = result
+      text, mtime, lacks = result
       self.mtime, self.told_changed = mtime, False
+      if self.editing and lacks: # (it is no longer one that is edited here)
+        self.stop_editing()
+        tell(sv.cannot_change(path, lacks), "warning", self.caption(), 10)
       if self.editing:
         self.saved_text = self.text = text
         self.set_editor(text)
         self.show_status()
       else: # (shown at once: the checks follow)
-        self.text_read(text)
+        self.text_read(text, mtime, lacks)
       self.check()
       tell(f"reloaded {os.path.basename(path)}", caption=self.caption(), timeout=3)
     remote.in_background(self.scheduler, lambda: sv.read_script(path), loaded, group="reload", name=f"reading {path}",
@@ -445,12 +524,18 @@ class ScriptView:
 
   async def leave_editing(self):
     """Stop editing, asking first if there are unsaved changes -> whether it stopped"""
+    if not await self.save_done():
+      return False
     if not self.editing:
       return True
     if self.current_text() == self.saved_text:
       self.stop_editing()
+      if self.typed_on: # (typed and taken back: what was found is not of this text)
+        self.check()
       return True
-    if not await confirm("Unsaved changes", "Leave without saving? Your changes are lost (Save writes them).", "Discard"):
+    where = self.elsewhere()
+    if not await confirm("Unsaved changes", f"Leave {os.path.basename(self.path)}{where} without saving? Your changes are lost." if where
+                         else "Leave without saving? Your changes are lost (Save writes them).", "Discard"):
       return False
     self.stop_editing()
     self.check()
@@ -466,10 +551,19 @@ class ScriptView:
 
   async def closing(self):
     """Its subtab is to close (✕): with unsaved changes, asked first (the TUI's request_close_view) -> whether it may"""
+    if self.closes: # (clicked twice)
+      return False
+    self.closes = True
+    try:
+      return await self.save_done() and await self.may_close()
+    finally:
+      self.closes = False
+
+  async def may_close(self):
     if not self.unsaved():
       return True
-    if not await confirm("Unsaved changes", f"{os.path.basename(self.path)} has unsaved changes. Close the subtab and lose "
-                         "them?", "Close"):
+    if not await confirm("Unsaved changes", f"{os.path.basename(self.path)}{self.elsewhere()} has unsaved changes. Close the subtab and "
+                         "lose them?", "Close"):
       return False
     self.editing = False
     self.say_unsaved()
@@ -482,8 +576,8 @@ class ScriptView:
     if self.unsaved():
       tell("save or revert your changes first", "warning", self.caption())
       return
-    if self.editing:
-      self.stop_editing()
+    if not await self.leave_editing():
+      return
     await open_in(self.panel, sv.editor_args(self.path), f"Edit · {os.path.basename(self.path)}")
 
   # ---- test, submit
@@ -511,7 +605,9 @@ class ScriptView:
     if self.unsaved():
       tell("save first (Save): Submit uses the file", "warning", self.caption())
       return
-    problems, script_array, uses_task_id, errors = sv.submit_question(self.findings, self.ctx, self.text)
+    done = self.first_shown and not self.typed_on # (else the findings are of the text before, or there are none yet)
+    problems, script_array, uses_task_id, errors = sv.submit_question(self.findings if done else None, self.ctx if done else None, self.text,
+                                                                      self.lacks, self.partly)
     args = await submit_dialog(self.path, problems, script_array, uses_task_id, errors)
     if not args or not reachable(self.panel):
       return
@@ -532,6 +628,9 @@ class ScriptView:
     """Fixed copy…: the fixes that are safe to make, as a diff; Write writes the copy next to the script and opens it"""
     from ..checks import fixes
     if self.ctx is None or self.ctx.script is None:
+      return
+    if self.lacks:
+      tell(sv.cannot_copy(self.path, self.lacks), "warning", self.caption(), 10)
       return
     text = self.current_text()
     new, done = fixes.apply_fixes(text, self.findings)
@@ -581,7 +680,7 @@ async def submit_dialog(path, problems, script_array="", uses_task_id=True, erro
     help_corner("SubmitScriptScreen")
     ui.label(f"Submit {os.path.basename(path)}").classes("text-weight-bold")
     ui.label(sv.submit_intro(path, problems))
-    array = ui.input(sv.ARRAY_LABEL, value=script_array, placeholder=sv.ARRAY_PLACEHOLDER).props("dense").classes("w-72") \
+    array = ui.input(sv.ARRAY_LABEL, value=script_array or "", placeholder=sv.ARRAY_PLACEHOLDER).props("dense").classes("w-72") \
       .tooltip(sv.ARRAY_TIP)
     note = ui.element("div").classes("w-full")
     command = command_editor(shlex.join(["sbatch", path]))

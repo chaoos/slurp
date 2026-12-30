@@ -95,7 +95,7 @@ def test_create(check, tmp_path, monkeypatch):
     destination = "daint"
     def exists(self, path):
       return False
-    def run(self, *a, **kw):
+    def request(self, *a, **kw):
       raise EOFError("the session ended")
   monkeypatch.setattr(remote, "ssh_connection", Lost())
   try:

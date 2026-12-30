@@ -17,7 +17,7 @@ from browserkit import BrowserThread, HolderThread
 from slurp import sshform as SF
 from web_cancel_scenarios import visible
 from web_endpoints_scenarios import absent
-from web_scenarios import open_page, shows, to_job_list
+from web_scenarios import open_page, press_tab_close, shows, to_job_list
 from web_shells_scenarios import web_link
 from web_sshform_scenarios import contains
 from web_tabsbar_scenarios import shown_tab
@@ -148,7 +148,7 @@ async def t_web_tabs_flow(app, pilot):
     await shot(page, "reconnected")
 
     # ---- the second browser closes it
-    await browser.run(lambda: tab(page2, NAME).get_by_test_id("tab-close").click())
+    await press_tab_close(browser, page2, NAME)
     question = lambda: dialog(page2, f"Close the tab {NAME}?")
     check("✕ of the tab in the second browser: the terminal's question, which says that another page shows the tab", await visible(browser, question)
           and await visible(browser, lambda: question().get_by_text("1 other page of the web UI shows it")))

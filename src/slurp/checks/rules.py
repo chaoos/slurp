@@ -1,6 +1,7 @@
 """The rules of the checks (see engine.py). Each rule documents itself for the rule catalogue."""
 
 import difflib
+import functools
 import math
 from ..cluster import slurm as sl
 import os
@@ -539,11 +540,10 @@ def b11(ctx):
   job = ctx.job
   if job is None or not job.queued:
     return
-  key = (job.rec.get("JobName"), job.rec.get("SubmitLine"), job.rec.get("WorkDir"))
-  twins = [o for o in ctx.others if o is not job and o.queued and "_" not in o.jid and "_" not in job.jid and
-           (o.rec.get("JobName"), o.rec.get("SubmitLine"), o.rec.get("WorkDir")) == key]
-  if twins and key[1]:
-    yield F("B11", f"job {twins[0].jid} is the same ({key[0]}, {key[1]}, in {key[2]})")
+  twin = JobIndex.of(ctx).twin(job)
+  if twin is not None:
+    r = job.rec
+    yield F("B11", f"job {twin.jid} is the same ({r.get('JobName')}, {r.get('SubmitLine')}, in {r.get('WorkDir')})")
 
 @rule("B12", ERROR, "Waiting for a dependency that can never be met",
       "A pending job whose dependency failed (afterok on a job that failed or was cancelled).",
@@ -1757,12 +1757,86 @@ def fixed_outputs(job):
   pattern = job.rec.get("StdOut") or ""
   if pattern and pattern != "(null)" and not re.search(r"%[jJAa]", pattern) and job.stdout_path():
     out.add(job.stdout_path())
-  wd = job.rec.get("WorkDir") or ""
-  for m in re.finditer(r">>?\s*([^\s<>&|;$`%{}]+)", getattr(job, "script", None) or ""):
+  return out | redirections(getattr(job, "script", None) or "", job.rec.get("WorkDir") or "")
+
+@functools.lru_cache(maxsize=512)
+def redirections(script, wd):
+  """The files the lines of a script write with > and >> under fixed names (kept: the tasks of an array share the script)"""
+  out = set()
+  # (out_$SLURM_ARRAY_TASK_ID.txt, t`date`: another file each; the } of awk '{print > "x"}' and the ` that ends `./a > x`: fixed)
+  for m in re.finditer(r">>?\s*([^\s<>&|;$`%{}]++)(?![$%{]|`[\w./~$])", script):
+    if script[m.end():m.end() + 1] == "}" and re.search(r"\{[^{}\n]*:.?$", script[max(0, m.start() - 200):m.start()]):
+      continue # (f"{value:>10}": Python in the script)
     target = m.group(1)
     if target not in ("/dev/null", "&1", "&2") and not target.startswith("&"):
       out.add(os.path.normpath(target if target.startswith("/") else os.path.join(wd, target)))
-  return out
+  return frozenset(out)
+
+class JobIndex(list):
+  """The jobs of the list for the rules that compare a job with the others (ctx.others): looked up by what they have in
+  common. Each rule going through the whole list for each job took hours for 165,000 jobs."""
+
+  @classmethod
+  def of(cls, ctx):
+    if not isinstance(ctx.others, cls):
+      ctx.others = cls(ctx.others)
+    return ctx.others
+
+  @staticmethod
+  def same_key(job):
+    return job.rec.get("JobName"), job.rec.get("SubmitLine"), job.rec.get("WorkDir")
+
+  @functools.cached_property
+  def submitted(self):
+    """The first two queued jobs (no tasks of arrays) of each name, command line and directory"""
+    out = {}
+    for job in self:
+      if job.queued and "_" not in job.jid and len(same := out.setdefault(self.same_key(job), [])) < 2:
+        same.append(job)
+    return out
+
+  def twin(self, job):
+    """The first other queued job submitted the same way (none for a task of an array, or without a command line)"""
+    if "_" in job.jid or not job.rec.get("SubmitLine"):
+      return None
+    return next((o for o in self.submitted.get(self.same_key(job), ()) if o is not job), None)
+
+  @functools.cached_property
+  def outputs(self):
+    """id(queued job): the files it writes under fixed names"""
+    return {id(job): fixed_outputs(job) for job in self if job.queued}
+
+  @functools.cached_property
+  def writers(self):
+    """The first two queued jobs (their place in the list, the job) that write a file, by their directory and the file"""
+    out = {}
+    for n, job in enumerate(self):
+      for path in self.outputs.get(id(job), ()):
+        if len(same := out.setdefault((job.rec.get("WorkDir") or "", path), [])) < 2:
+          same.append((n, job))
+    return out
+
+  def writes(self, job):
+    return self.outputs[id(job)] if id(job) in self.outputs else fixed_outputs(job)
+
+  def shares_outputs(self, job):
+    """The first other queued job in its directory that writes a file it writes, and those files -> (job, files) or None"""
+    mine = self.writes(job)
+    found = [next(((n, o) for n, o in self.writers.get((job.rec.get("WorkDir") or "", path), ()) if o is not job), None) for path in mine]
+    found = [f for f in found if f is not None]
+    if not found:
+      return None
+    other = min(found, key=lambda f: f[0])[1]
+    return other, mine & self.writes(other)
+
+  @functools.cached_property
+  def completed(self):
+    """The jobs that ended well, by their name"""
+    out = {}
+    for job in self:
+      if not job.queued and (job.rec.get("State") or "").startswith("COMPLETED"):
+        out.setdefault(job.rec.get("JobName"), []).append(job)
+    return out
 
 @rule("G05", WARNING, "Each run in its own directory",
       "Queued or running jobs in the same directory that write the same files: logs without %j, or results under fixed "
@@ -1775,17 +1849,11 @@ def g05(ctx):
   job = ctx.job
   if job is None or not job.queued:
     return
-  mine = fixed_outputs(job)
-  if not mine:
-    return
-  for other in ctx.others:
-    if other is job or not other.queued or (other.rec.get("WorkDir") or "") != (job.rec.get("WorkDir") or ""):
-      continue
-    shared = mine & fixed_outputs(other)
-    if shared:
-      yield F("G05", f"job {other.jid} writes the same {'file' if len(shared) == 1 else 'files'}: "
-                     + ", ".join(sorted(os.path.basename(p) for p in shared)[:3]) + f" (in {job.rec.get('WorkDir')})")
-      return
+  found = JobIndex.of(ctx).shares_outputs(job)
+  if found is not None:
+    other, shared = found
+    yield F("G05", f"job {other.jid} writes the same {'file' if len(shared) == 1 else 'files'}: "
+                   + ", ".join(sorted(os.path.basename(p) for p in shared)[:3]) + f" (in {job.rec.get('WorkDir')})")
 
 RECORD_PATTERN = (r"module\s+list|(^|[;\s])ml\s*($|;)|uenv\s+status|\bprintenv\b|(^|[;\s])env\s*($|[>|;])|"
                   r"git\s+.*(rev-parse|describe|log\s)|scontrol\s+show\s+job|pip3?\s+freeze|conda\s+(list|env\s+export)|"
@@ -1876,12 +1944,11 @@ def g18(ctx):
                      f"but it was submitted from {submit}", uses[0][0], WARNING)
   if ctx.others and ctx.job is not None and not evidence:
     name, wd = ctx.job.rec.get("JobName"), ctx.job.rec.get("WorkDir")
-    same = [j for j in ctx.others if j.rec.get("JobName") == name and j.rec.get("WorkDir") != wd and not j.queued]
     failed_here = (ctx.job.rec.get("State") or "").startswith(("FAILED",)) and uses
-    worked = [j for j in same if (j.rec.get("State") or "").startswith("COMPLETED")]
-    if failed_here and worked:
+    worked = next((j for j in JobIndex.of(ctx).completed.get(name, ()) if j.rec.get("WorkDir") != wd), None) if failed_here else None
+    if worked is not None:
       evidence = True
-      yield F("G18", f"this run (from {wd}) failed, job {worked[0].jid} of the same script from {worked[0].rec.get('WorkDir')} "
+      yield F("G18", f"this run (from {wd}) failed, job {worked.jid} of the same script from {worked.rec.get('WorkDir')} "
                      "completed: it depends on where it is submitted from", None, WARNING)
   if uses and not evidence:
     words = list(dict.fromkeys(w for _, w, _ in uses))

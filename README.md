@@ -5,8 +5,8 @@
 `slurp` is a Textual interface for checking Slurm jobs and inspecting the files
 and resources associated with them: queued, running and finished jobs, their
 output and scripts, the nodes they run on, checks of batch scripts against a
-rule catalogue, and shells and drives on the cluster. Use it in a terminal or
-in a browser.
+rule catalogue, and shells and drives on the cluster. Use it in a terminal, in
+a browser or [on your phone](https://chaoos.github.io/slurp/remote/phone/).
 
 **Documentation: <https://chaoos.github.io/slurp/>**
 

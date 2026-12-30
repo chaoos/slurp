@@ -3,7 +3,9 @@ this process (without an app: its web view only) before the real web UI (NiceGUI
 browser as plain requests: the page with the link's token every time, the ticket of each browser for the rest, the
 socket only from the page's own address, a web link's own token that opens nothing once the link ended."""
 import asyncio
+import atexit
 import os
+import shutil
 import tempfile
 
 import pytest
@@ -11,6 +13,13 @@ import pytest
 from nicekit import browser, client_id, connected, open_socket, with_front, raw_get
 
 pytest.importorskip("nicegui")
+
+
+def short_folder(prefix):
+  """A new folder with a short path (a socket's has room for 107 bytes), gone at the end"""
+  folder = tempfile.mkdtemp(prefix=prefix)
+  atexit.register(shutil.rmtree, folder, ignore_errors=True)
+  return folder
 
 
 def test_the_page_needs_the_token_every_time(check):
@@ -132,6 +141,30 @@ def test_tabs_of_a_browser_share_its_ticket(check):
   with_front(scenario)
 
 
+def test_a_load_whose_socket_never_opens(check, monkeypatch):
+  """A second tab that is closed before it is there, or a page the browser loads ahead: the ticket stays as good for the page that is open"""
+  from slurp.links import holder
+  monkeypatch.setattr(holder, "WEB_ISSUE", 0.3)
+  async def scenario(front):
+    page = front.base + f"/?token={(await front.command('web_link', link='L1'))['token']}"
+    async with browser() as s:
+      async with s.get(page) as r:
+        cid = client_id(await r.text())
+      _, ws, answer = await open_socket(s, front.base, cid)
+      check("(a page, its socket)", connected(answer), answer)
+      async with s.get(page) as r:
+        check("(another load, no socket)", r.status == 200, r.status)
+      await asyncio.sleep(0.6) # (longer than a ticket waits for one)
+      await ws.close()
+      async with s.get(page, headers={"NiceGUI-Check": "connect_error"}, allow_redirects=False) as r:
+        check("the page loses its connection for a moment: it is still there", r.status == 204, r.status)
+      status, ws, answer = await open_socket(s, front.base, cid)
+      check("…and goes on", connected(answer), (status, answer))
+      if ws is not None:
+        await ws.close()
+  with_front(scenario)
+
+
 def test_nicegui_asks_whether_its_page_is_still_there(check, monkeypatch):
   from slurp.links import holder
   monkeypatch.setattr(holder, "WEB_GRACE", 0.5)
@@ -154,6 +187,12 @@ def test_nicegui_asks_whether_its_page_is_still_there(check, monkeypatch):
       async with s.get(base + f"/?token={token}", headers=probe, allow_redirects=False) as r:
         check("its ticket ended: load the page anew (with its address, so its token; it gets a new ticket)",
               r.status == 303 and r.headers.get("Location") == f"/?token={token}", (r.status, r.headers.get("Location")))
+      async with browser() as before: # (its page was left open while slurp was started again, with the same link)
+        cookie = {"Cookie": f"slurp_web_{front.port}=a-ticket-of-the-holder-before"}
+        async with before.get(base + f"/?token={token}", headers=probe | cookie, allow_redirects=False) as r:
+          check("its ticket is not known here: load the page anew too (it keeps cookies, and its token is good)", r.status == 303, r.status)
+        async with before.get(base + "/?token=wrong", headers=probe | cookie, allow_redirects=False) as r:
+          check("…not with a token that opens nothing", r.status == 403, r.status)
       async with s.get(base + "/?token=wrong", headers=probe, allow_redirects=False) as r:
         check("its token opens nothing (any more): no (it reloads into the refusal)", r.status == 403)
       await front.command("web_app") # (the web UI went away)
@@ -292,7 +331,7 @@ def test_the_apps_web_commands(check):
   started is its own: stopped by it (or when it goes), not by a slurp started in a slurp shell"""
   from slurp.links import holder
   async def run():
-    folder = tempfile.mkdtemp(prefix="slurp-holder-")
+    folder = short_folder("slurp-holder-")
     path = os.path.join(folder, "h.sock")
     h = holder.Holder(path, [])
     server = await asyncio.start_unix_server(h.serve_socket, path=path)
@@ -406,8 +445,7 @@ def test_what_comes_back_from_the_web_ui(check):
   """What the web UI answers: cached nowhere but its own code (privately), no cookie of its, no CORS headers"""
   async def scenario(front):
     token = (await front.command("web_link", link="L1"))["token"]
-    import tempfile
-    folder = tempfile.mkdtemp(prefix="slurp-test-file-")
+    folder = short_folder("slurp-test-file-")
     path = f"{folder}/data.txt"
     open(path, "w").write("a browser's file")
     async def add():
@@ -426,6 +464,37 @@ def test_what_comes_back_from_the_web_ui(check):
               and r.headers.get("Cache-Control") == "no-store", (r.status, dict(r.headers)))
         check("…no cookie of the web UI's, no CORS headers", "Set-Cookie" not in r.headers
               and not any(k.lower().startswith("access-control-") for k in r.headers), dict(r.headers))
+  with_front(scenario)
+
+
+def test_an_upload_is_passed_on_as_it_came(check):
+  """Its body as it is, with what it says of it: one that says it is compressed stays so (the holder unpacked it, and still passed on that it is)"""
+  import gzip
+  from aiohttp import web
+  got = []
+  async def takes(request):
+    got.append((request.headers.get("Content-Encoding"), await request.read()))
+    return web.Response(text="ok")
+  async def scenario(front):
+    token = (await front.command("web_link", link="L1"))["token"]
+    app = web.Application(client_max_size=1 << 24) # (in the web UI's place)
+    app.router.add_route("*", "/{tail:.*}", takes)
+    runner = web.AppRunner(app, auto_decompress=False)
+    await runner.setup()
+    folder = short_folder("slurp-test-")
+    await web.UnixSite(runner, f"{folder}/n.sock").start()
+    check("(a stand-in for the web UI)", await front.command("web_app", socket=f"{folder}/n.sock", version="4.1.0") == {"ok": True})
+    async with browser() as s:
+      async with s.get(front.base + f"/?token={token}") as r:
+        check("(its page)", r.status == 200, r.status)
+      got.clear()
+      data = os.urandom(300 << 10) + b"slurp" * 9999
+      for body, kind in ((data, None), (gzip.compress(data), "gzip"), (data, "gzip")):
+        async with s.post(front.base + "/_nicegui/client/a-b/upload/1", data=body, headers={"Origin": front.base, **({"Content-Encoding": kind} if kind else {})}) as r:
+          status = r.status
+        check(f"an upload that says it is {kind or 'nothing'}: as it was sent", status == 200 and got and got.pop() == (kind, body), status)
+    await front.command("web_app")
+    await runner.cleanup()
   with_front(scenario)
 
 
@@ -451,6 +520,366 @@ def test_limits(check, monkeypatch):
       check("a message larger than any of the web UI's page: the socket ends", message.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.CLOSED,
             aiohttp.WSMsgType.CLOSING, aiohttp.WSMsgType.ERROR) or ws.closed, message)
   with_front(scenario)
+
+
+async def silent(port, number):
+  """So many connections of someone who says nothing -> [(reader, writer)]"""
+  return [await asyncio.open_connection("127.0.0.1", port) for _ in range(number)]
+
+
+def still_open(connections):
+  return sum(not reader.at_eof() and reader.exception() is None for reader, _ in connections)
+
+
+async def until(true, seconds=5):
+  """-> whether it is true within these seconds"""
+  for _ in range(int(seconds * 50)):
+    if true():
+      return True
+    await asyncio.sleep(0.02)
+  return bool(true())
+
+
+def test_connections_of_strangers_take_nobodys_place(check, monkeypatch):
+  """Anyone who reaches the port can open any number of connections, and say nothing: the holder has only so many at a time (each takes one of
+  its open files, a second one when it is passed on), and those of who is signed in stay"""
+  from slurp.links import holder
+  monkeypatch.setattr(holder, "WEB_CONNECTIONS", 20)
+  async def scenario(front):
+    h, base, version = front.holder, front.base, front.server.version
+    async with browser() as s:
+      async with s.get(base + f"/?token={h.web_token}") as r:
+        cid = client_id(await r.text())
+      _, ws, answer = await open_socket(s, base, cid)
+      check("(a page with its socket)", connected(answer), answer)
+      strangers = await silent(front.port, 60)
+      check("60 connections that say nothing: the last ones are open, 20 in all", await until(lambda: still_open(strangers) <= 19)
+            and still_open(strangers[-15:]) == 15, still_open(strangers))
+      async def file(path):
+        async with s.get(base + path) as r:
+          return r.status, len(await r.read())
+      got = await asyncio.wait_for(asyncio.gather(file(f"/?token={h.web_token}"), *[file(f"/_nicegui/{version}/static/nicegui.js") for _ in range(45)]), 20)
+      check("who is signed in gets in all the same: a page, and more of its files at once than there are places", {status for status, _ in got} == {200}
+            and len({size for _, size in got[1:]}) == 1, [g for g in got if g[0] != 200])
+      strangers += await silent(front.port, 60)
+      try:
+        closed = await ws.receive(timeout=0.3)
+      except asyncio.TimeoutError:
+        closed = None
+      check("…their page's socket stays, however many come after it", closed is None and len(h.web_sockets) == 1, closed)
+      async with browser() as other:
+        async with other.get(base + "/?token=wrong") as r:
+          check("a stranger who asks for something is answered, too", r.status == 403, r.status)
+      await ws.close()
+    for _, writer in strangers:
+      writer.close()
+  with_front(scenario)
+
+
+def test_all_places_taken_by_who_is_signed_in(check, monkeypatch):
+  """None of them is closed while it does something: the next one waits. One that only waits for its next request (a proxy keeps it) goes"""
+  from slurp.links import holder
+  monkeypatch.setattr(holder, "WEB_CONNECTIONS", 5)
+  async def scenario(front):
+    h, base = front.holder, front.base
+    page = base + f"/?token={h.web_token}"
+    async with browser() as s, browser() as other, browser() as third:
+      sockets = []
+      for i in range(4):
+        async with s.get(page) as r:
+          cid = client_id(await r.text())
+        sockets.append((await open_socket(s, base, cid, tab=f"t{i}"))[1])
+      async with s.get(page) as r: # (its connection stays open, for the browser's next request)
+        await r.read()
+      async with await asyncio.wait_for(other.get(page), 5) as r:
+        cid = client_id(await r.text())
+        check("four pages' sockets, and one connection that is idle: another browser gets in, that one goes", r.status == 200 and len(h.web_sockets) == 4,
+              (r.status, len(h.web_sockets)))
+      sockets.append((await open_socket(other, base, cid))[1])
+      late = asyncio.ensure_future(third.get(page))
+      await asyncio.sleep(0.4)
+      check("five sockets, all places: the next one waits, no page loses its socket", not late.done() and len(h.web_sockets) == 5
+            and not any(ws.closed for ws in sockets), (late, len(h.web_sockets)))
+      await sockets.pop().close()
+      async with await asyncio.wait_for(late, 5) as r:
+        check("…until one of them is closed", r.status == 200, r.status)
+      for ws in sockets:
+        await ws.close()
+  with_front(scenario)
+
+
+def test_who_does_not_read_holds_no_page_back(check):
+  """NiceGUI's own code goes to anyone. One who asks for a large file of it (Plotly's: 4.6 MB, more than the buffers on the way take) and does
+  not read it keeps a connection to the web UI for as long as they like"""
+  import socket
+  async def scenario(front):
+    from nicegui import dependencies
+    h, base, code = front.holder, front.base, f"/_nicegui/{front.server.version}"
+    large = next(f"{code}/esm/{key}/index.js" for key, module in dependencies.esm_modules.items() if module.name == "nicegui-plotly")
+    def asks():
+      s = socket.socket()
+      s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+      s.connect(("127.0.0.1", front.port))
+      s.sendall(f"GET {large} HTTP/1.1\r\nHost: 127.0.0.1\r\nAccept-Encoding: identity\r\n\r\n".encode())
+      return s
+    readers = await asyncio.to_thread(lambda: [asks() for _ in range(110)])
+    await asyncio.sleep(1)
+    async with browser() as s, browser() as other:
+      async with await asyncio.wait_for(s.get(base + f"/?token={h.web_token}"), 5) as r:
+        cid = client_id(await r.text())
+        check("110 of them: a page loads all the same", r.status == 200 and cid, r.status)
+      async with s.get(base + large) as r:
+        check("…its files too, this very one", r.status == 200 and len(await r.read()) > 4e6, r.status)
+      _, ws, answer = await open_socket(s, base, cid)
+      check("…and its socket", connected(answer), answer)
+      await ws.close()
+      async with other.get(f"{base}{code}/static/nicegui.js") as r:
+        check("40 of them are passed on to the web UI: the next one hears that they are too many", r.status == 429 and len(h.web_requests) == 40,
+              (r.status, len(h.web_requests)))
+      for reader in readers:
+        reader.close()
+      check("they go: nothing of theirs is left", await until(lambda: not h.web_requests), len(h.web_requests))
+      async with other.get(f"{base}{code}/static/nicegui.js") as r:
+        check("…and who asks gets it again", r.status == 200, r.status)
+  with_front(scenario)
+
+
+def test_a_page_that_is_loading_as_its_link_ends_gets_its_code(check):
+  """It is anyone's. A page without some of it stayed white, and did not say that its link had ended"""
+  import socket
+  import time
+  async def scenario(front):
+    from nicegui import dependencies
+    h, code = front.holder, f"/_nicegui/{front.server.version}"
+    large = next(f"{code}/esm/{key}/index.js" for key, module in dependencies.esm_modules.items() if module.name == "nicegui-plotly")
+    token = (await front.command("web_link", link="L1"))["token"]
+    async with browser() as s:
+      async with s.get(front.base + f"/?token={token}") as r:
+        check("a page of a web link", r.status == 200, r.status)
+      cookies = "; ".join(f"{c.key}={c.value}" for c in s.cookie_jar)
+    def asks():
+      reader = socket.socket()
+      reader.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096) # (more than the buffers on the way take)
+      reader.connect(("127.0.0.1", front.port))
+      reader.sendall(f"GET {large} HTTP/1.1\r\nHost: 127.0.0.1:{front.port}\r\nCookie: {cookies}\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n".encode())
+      return reader
+    reader, other = asks(), asks()
+    check("(a large file of its code is on its way, for a page: no stranger)", await until(lambda: h.web_requests) and None not in [l for l, _ in h.web_requests], h.web_requests)
+    await asyncio.sleep(0.3)
+    await front.command("web_unlink", link="L1")
+    check("(it was when the link ended)", len(h.web_requests) == 2 and "L1" not in h.web_links, h.web_requests)
+    def reads():
+      got = b""
+      while part := reader.recv(1 << 16):
+        got += part
+      return got
+    got = await asyncio.wait_for(asyncio.to_thread(reads), 20)
+    check("its link ends meanwhile: all of it comes", len(got) > 4e6 and got.endswith(b"0\r\n\r\n"), (len(got), got[-20:]))
+    check("(another one is not read)", len(h.web_requests) == 1, h.web_requests)
+    t0 = time.monotonic()
+    await front.command("web_app")
+    await front.command("web_stop")
+    check("slurp is quit: it does not wait for that", time.monotonic() - t0 < 2 and not h.web_requests, (time.monotonic() - t0, h.web_requests))
+    reader.close()
+    other.close()
+  with_front(scenario)
+
+
+def test_a_connection_that_goes_while_a_file_is_sent_over_it(check, monkeypatch, caplog):
+  """Its place is given to another one (all are taken, and nobody signed in is at its end): nothing of it is left, and the next ones work, which get
+  its number as an open file"""
+  import socket
+  from slurp.links import holder
+  monkeypatch.setattr(holder, "WEB_CONNECTIONS", 20)
+  async def scenario(front):
+    h = front.holder
+    def asks():
+      s = socket.socket()
+      s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2048)
+      s.connect(("127.0.0.1", front.port))
+      s.sendall(b"GET /static/js/textual.js HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n" * 12) # (6 MB: more than the buffers on the way take)
+      return s
+    async def page():
+      """-> the status of one, over a connection of its own (as a proxy's)"""
+      async with browser() as s:
+        try:
+          async with asyncio.timeout(3), s.get(front.base + f"/terminal?token={h.web_token}", headers={"Connection": "close"}) as r:
+            await r.read()
+            return r.status
+        except TimeoutError:
+          return "no answer"
+    readers = await asyncio.to_thread(lambda: [asks() for _ in range(60)])
+    await asyncio.sleep(0.5)
+    got = [await page() for _ in range(20)]
+    check("60 who do not read a file they asked for, of 20 at a time: pages load", got == [200] * 20, got)
+    for reader in readers:
+      reader.close()
+    await asyncio.sleep(0.5)
+    got = [await page() for _ in range(20)]
+    check("…and after they have gone", got == [200] * 20, got)
+    left = lambda: [t for t in asyncio.all_tasks() if "RequestHandler.start" in repr(t)]
+    check("nothing of them is left", await until(lambda: len(left()) <= 1), left()[:3])
+  with_front(scenario, web_ui=False)
+  check("nothing of it in the log", not caplog.records, [r.getMessage()[:200] for r in caplog.records[:3]])
+
+
+def test_what_a_stranger_sends_does_not_fill_the_memory(check):
+  """A request may have 1 MB of headers. One that is refused is not kept, and over a connection whose answer is not read no more than two wait"""
+  import gc
+  import socket
+  import tracemalloc
+  head = "Host: 127.0.0.1\r\n" + "".join(f"X-{i}: {'a' * 8100}\r\n" for i in range(120))
+  async def scenario(front):
+    loop = asyncio.get_running_loop()
+    async def kept(first, path, number, reads):
+      """A request for the first, then so many for the path -> what the holder keeps of them (MB), while the connection is open"""
+      s = socket.socket()
+      s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2048)
+      s.setblocking(False)
+      await loop.sock_connect(s, ("127.0.0.1", front.port))
+      async def read():
+        while await loop.sock_recv(s, 65536):
+          pass
+      reading = asyncio.create_task(read()) if reads else None
+      gc.collect()
+      before = tracemalloc.get_traced_memory()[0]
+      try:
+        async with asyncio.timeout(2): # (it takes no more: the holder does not read on)
+          await loop.sock_sendall(s, f"GET {first} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".encode() * 12)
+          for _ in range(number):
+            await loop.sock_sendall(s, f"GET {path} HTTP/1.1\r\n{head}\r\n".encode())
+          await asyncio.sleep(0.3)
+      except TimeoutError:
+        pass
+      after = tracemalloc.get_traced_memory()[0]
+      if reading is not None:
+        reading.cancel()
+        await asyncio.wait([reading])
+      s.close()
+      return round((after - before) / 1e6, 1)
+    tracemalloc.start()
+    gc.disable()
+    try:
+      for what, *how in (("no such path", "/favicon.ico", "/nothing", 40, True), ("not by this method", "/favicon.ico", "/phone/in", 40, True),
+                         ("after a file that is not read", "/static/js/textual.js", "/nothing", 40, False)):
+        mb = await kept(*how)
+        check(f"40 requests with 1 MB of headers each, {what}: a few MB at most are kept", mb < 12, mb)
+    finally:
+      gc.enable()
+      tracemalloc.stop()
+  with_front(scenario, web_ui=False)
+
+
+def test_a_silent_connection_is_closed(check, monkeypatch):
+  from slurp.links import holder
+  monkeypatch.setattr(holder, "WEB_IDLE", 0.5)
+  async def scenario(front):
+    h, base = front.holder, front.base
+    async with browser() as s:
+      async with s.get(base + f"/?token={h.web_token}") as r:
+        cid = client_id(await r.text())
+      _, ws, answer = await open_socket(s, base, cid)
+      strangers = await silent(front.port, 3)
+      strangers[0][1].write(b"GET / HTTP/1.1\r\nHost: ") # (one that begins a request, and never ends it)
+      check("a connection without a request is closed after a time", await until(lambda: not still_open(strangers), 3), still_open(strangers))
+      check("…a page's socket stays (it says nothing for long)", connected(answer) and len(h.web_sockets) == 1 and not ws.closed, len(h.web_sockets))
+      await ws.close()
+    for _, writer in strangers:
+      writer.close()
+  with_front(scenario)
+
+
+def test_no_open_file_left(check, monkeypatch, caplog):
+  """The holder may open no more files: it says so once, and takes connections again when it can (asyncio's own server says it 128 times, and
+  twice as often each second)"""
+  import errno
+  tries = []
+  async def scenario(front):
+    loop = asyncio.get_running_loop()
+    take = loop.sock_accept
+    async def none_left(sock):
+      tries.append(sock)
+      if len(tries) < 3:
+        raise OSError(errno.EMFILE, os.strerror(errno.EMFILE))
+      return await take(sock)
+    monkeypatch.setattr(loop, "sock_accept", none_left)
+    for name, number in (("(the one it waits for already)", 0), ("the next one is taken once there are files again", 3)):
+      async with browser() as s:
+        async with await asyncio.wait_for(s.get(front.base + "/"), 8) as r:
+          check(name, r.status == 403 and len(tries) >= number, (r.status, len(tries)))
+  with_front(scenario, web_ui=False)
+  said = [r.getMessage() for r in caplog.records if "takes no connection" in r.getMessage()]
+  check("said once in the log", len(said) == 1 and "Too many open files" in said[0], said)
+
+
+def six_at_a_time(monkeypatch, h, mac=False):
+  """The holder has no open file for more connections than these. mac: the system looks whether somebody comes before it looks for a file, and
+  sends them away without one (Linux: the other way round)"""
+  import errno
+  loop = asyncio.get_running_loop()
+  take = loop.sock_accept
+  async def sock_accept(sock):
+    came = await take(sock) if mac else None
+    if sum(t.get_extra_info("socket").fileno() >= 0 for t in h.web_open) >= 6:
+      if came:
+        came[0].close()
+      raise OSError(errno.EMFILE, os.strerror(errno.EMFILE))
+    return came or await take(sock)
+  monkeypatch.setattr(loop, "sock_accept", sock_accept)
+
+
+@pytest.mark.parametrize("mac", [False, True])
+def test_no_open_file_left_as_strangers_have_them(check, monkeypatch, mac):
+  """More are taken elsewhere than were left for it (many terminals): a stranger's connection goes then too, before all places are taken"""
+  async def scenario(front):
+    h = front.holder
+    six_at_a_time(monkeypatch, h, mac)
+    strangers = await silent(front.port, 1) # (the one it waited for before)
+    strangers += await silent(front.port, 5)
+    await until(lambda: len(h.web_open) == 6)
+    if mac:
+      new = await silent(front.port, 1)
+      check("one more is sent away; two of the strangers go for the next, which needs two files (one to the web UI)", await until(lambda: not still_open(new))
+            and await until(lambda: still_open(strangers) == 4) and not still_open(strangers[:2]), [still_open([s]) for s in strangers])
+    async with browser() as s:
+      async with asyncio.timeout(3), s.get(front.base + f"/terminal?token={h.web_token}") as r:
+        check("six strangers have all there are: who is signed in gets in", r.status == 200, r.status)
+    check("…in the place of the one that was silent for the longest", await until(lambda: not still_open(strangers[:1])) and still_open(strangers[-3:]) == 3,
+          [still_open([s]) for s in strangers])
+    for _, writer in strangers:
+      writer.close()
+  with_front(scenario, web_ui=False)
+
+
+def test_no_open_file_left_and_no_stranger_has_one(check, monkeypatch):
+  """A connection of who is signed in that waits for its next request goes, not a new one whose first request is on its way"""
+  async def scenario(front):
+    h = front.holder
+    page = f"/terminal?token={h.web_token}"
+    six_at_a_time(monkeypatch, h)
+    async with browser() as idle, browser() as s:
+      async def get(session):
+        async with session.get(front.base + page) as r:
+          await r.read()
+          return r.status
+      came = await asyncio.gather(*[get(idle) for _ in range(5)])
+      [(reader, writer)] = await silent(front.port, 1)
+      await until(lambda: len(h.web_open) == 6)
+      async with asyncio.timeout(3):
+        check("one more gets in", came == [200] * 5 and await get(s) == 200, came)
+      writer.write(f"GET {page} HTTP/1.1\r\nHost: 127.0.0.1:{front.port}\r\n\r\n".encode())
+      check("…and so does the new one before it, which had said nothing yet", b" 200 " in await reader.readline(), still_open([(reader, writer)]))
+      writer.close()
+  with_front(scenario, web_ui=False)
+
+
+def test_places_for_connections(check, monkeypatch):
+  """As many as this process may have open files for, two each: a Mac's Terminal lets it have 256"""
+  import resource
+  from slurp.links import holder
+  for files, places in ((256, 100), (1024, 400), (1048576, 400), (resource.RLIM_INFINITY, 400), (100, 40)):
+    monkeypatch.setattr(resource, "getrlimit", lambda what, files=files: (files, files))
+    check(f"{files} open files: {places} connections", holder.web_places() == places, holder.web_places())
 
 
 def test_nothing_secret_in_the_logs(check):
@@ -498,13 +927,54 @@ def test_nothing_secret_in_the_logs(check):
   with_front(scenario)
 
 
+def test_nothing_a_stranger_sends_is_in_the_log(check, caplog):
+  """Anyone who reaches the port can send these all day: each is answered as what it is (no error of the holder's), and leaves nothing in its
+  log (a page of traceback, a path of 7 KB, one that begins a new line and looks like slurp's own)"""
+  caplog.set_level("INFO")
+  async def scenario(front):
+    code, host = f"/_nicegui/{front.server.version}/static", f"Host: 127.0.0.1:{front.port}\r\n"
+    fake = "x%0D%1B%5BK2026-12-27%2003:00:00,000%20INFO%20phone%207%20removed"
+    async def send(data, cut=False):
+      """-> the status of the answer (cut: it does not wait for one)"""
+      reader, writer = await asyncio.open_connection("127.0.0.1", front.port)
+      writer.write(data if isinstance(data, bytes) else data.encode())
+      await writer.drain()
+      if cut:
+        writer.transport.abort()
+        return None
+      line = await asyncio.wait_for(reader.readline(), 5)
+      writer.close()
+      return int(line.split()[1])
+    seen, get = len(caplog.records), lambda path, more="": f"GET {path} HTTP/1.1\r\n{host}{more}Connection: close\r\n\r\n"
+    for what, data in {"no HTTP": "GARBAGE\r\n\r\n", "TLS": bytes.fromhex("16030100c6010000c20303") + b"x" * 40,
+                       "a header of 9000 bytes": get("/", f"X-Long: {'a' * 9000}\r\n"), "400 headers": get("/", "".join(f"X-{i}: 1\r\n" for i in range(400))),
+                       "a path of 9000 bytes": get("/" + "a" * 9000), "two Hosts": get("/", "Host: evil.example\r\n"),
+                       "a header that is none": get("/", "no colon\r\n"), "a control character in one": get("/", "X: \x01\r\n"),
+                       "a chunk that is none": f"POST / HTTP/1.1\r\n{host}Transfer-Encoding: chunked\r\n\r\nzz\r\n",
+                       "a length that is none": f"POST / HTTP/1.1\r\n{host}Content-Length: x\r\n\r\n",
+                       "a path that is no address": get("//[/"), "bytes that are no text": get(code + "/%ff%fe"), "a NUL": get("/static/%00"),
+                       "a file's name of 5000 bytes": get("/static/" + "a" * 5000), "…of one directory": get("/static/" + "a/" * 2500),
+                       "a new line in the name of one": get(f"{code}/{fake}"), "a query of odd things": get("/?token=%ff%00%0a&token=x&token="),
+                       "cookies that are none": get("/terminal", "Cookie: =; ;;slurp_view; slurp_view=\xe9;\x7f=\r\n"),
+                       "one that is no text": get("/terminal", "Cookie: slurp_view=\xff\r\n").encode("latin-1"),
+                       "…at a file anyone gets": get("/static/nothing", "Cookie: slurp_view=\xff\r\n").encode("latin-1")}.items():
+      status = await send(data)
+      check(f"{what}: answered", 400 <= status < 500, status)
+    for i in range(60): # (gone before the answer came)
+      await send(get(f"{code}/{fake}" if i % 2 else f"{code}/{'y' * 7000}"), cut=True)
+      await asyncio.sleep(i % 10 / 2000)
+    await until(lambda: not front.holder.web_requests)
+    await asyncio.sleep(0.1)
+    said = [f"{r.name}: {r.getMessage()[:200]!r} {r.exc_text and r.exc_text[-120:]!r}" for r in caplog.records[seen:]]
+    check("nothing of it in the log", not said, (len(said), said[:6]))
+  with_front(scenario)
+
+
 def test_the_web_uis_socket_must_stay_private(check):
   async def scenario(front):
     import os
-    import shutil
     import socket
-    import tempfile
-    open_dir = tempfile.mkdtemp(prefix="slurp-open-")
+    open_dir = short_folder("slurp-open-")
     os.chmod(open_dir, 0o755)
     other = socket.socket(socket.AF_UNIX)
     other.bind(f"{open_dir}/n.sock")

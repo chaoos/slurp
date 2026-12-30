@@ -143,7 +143,7 @@ async def t_web_sshform(app, pilot):
     # ---- its SSH settings: Transfers → Endpoints → Edit…
     await browser.run(lambda: page.get_by_role("tab").first.click())
     await browser.run(lambda: page.get_by_role("tab", name="Endpoints").click())
-    await browser.run(lambda: page.get_by_role("row").filter(has_text=name).filter(visible=True).first.click())
+    await browser.run(lambda: page.get_by_role("row").filter(has_text=name).filter(visible=True).first.locator("td").nth(2).click()) # (its kind: its name is a link)
     async def edit():
       await page.get_by_role("button", name=re.compile("Edit…")).filter(visible=True).click()
     await browser.run(edit)

@@ -14,7 +14,7 @@ import sys
 import termios
 import time
 
-from .cluster.ctty import CTTY
+from .cluster.ctty import CTTY, openpty
 from .state import STEP_NAME, log
 
 SCROLLBACK = 10000 # lines kept above the screen ("terminal_scrollback" in the config)
@@ -147,7 +147,7 @@ class Pty:
     log.debug(f"running command: {shlex.join(self.argv)}")
     slave = None
     try:
-      master, slave = os.openpty()
+      master, slave = openpty()
       self.fd = master
       self.set_size()
       self.proc = subprocess.Popen([sys.executable, "-c", CTTY, *self.argv], stdin=slave, stdout=slave, stderr=slave,

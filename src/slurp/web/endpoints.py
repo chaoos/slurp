@@ -10,8 +10,9 @@ connection window, its SSH settings) is not in the web UI yet: said so."""
 
 import time
 
-from . import theme
+from . import pull, theme
 from .clipboard import copy_button
+from .away import away
 from .. import endpointview as EV, joblist
 from .joblist import PARTS_CELL, STYLE_CLASS, parts
 from .transferlist import NAME_CELL
@@ -70,14 +71,15 @@ class EndpointsView:
     self.shown_at = time.time()
     self.reloading = False
     with box, ui.column().classes("w-full gap-1") as self.box:
-      with ui.row().classes("items-center gap-2 w-full"):
+      with ui.row().classes("items-center gap-2 w-full slurp-bar"):
         ui.button("New endpoint…", icon=theme.icon("new_script"), on_click=busy_click(self.new), color="primary").props("no-caps dense").classes("q-px-sm")
-        ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense outline").classes("q-px-sm").tooltip(EV.TIPS["reload"])
+        reload = ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense outline").classes("q-px-sm").tooltip(EV.TIPS["reload"])
+        pull.reloads(reload, self.reload)
         ui.space()
         self.countdown = ui.button("", icon=theme.icon("reload"), on_click=busy_click(self.toggle_auto_refresh)).props("flat dense no-caps").classes("slurp-countdown") \
           .tooltip("the next automatic refresh of this view (a click: automatic refreshing off, or on again)")
         help_button("EndpointsScreen")
-      with ui.row().classes("items-center gap-2 w-full") as self.actions: # (what acts on the row chosen)
+      with ui.row().classes("items-center gap-2 w-full slurp-bar") as self.actions: # (what acts on the row chosen)
         flat = "no-caps dense flat"
         self.buttons = {
           "open": ui.button("Open", on_click=lambda: self.open(self.row.id)).props(flat).tooltip("its window (also: a click on its name)"),
@@ -89,8 +91,9 @@ class EndpointsView:
           "delete": ui.button("Delete", icon=theme.icon("cancel_job"), on_click=busy_click(self.delete), color="negative").props(flat),
         }
       columns = [{"name": key, "label": label, "field": key, "align": "left"} for key, label in EV.COLUMNS]
-      self.table = ui.table(columns=columns, rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
-        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 280px)"')
+      self.table = ui.table(columns=theme.row_classes(columns, "name", "state"), rows=[], row_key="id", pagination={"rowsPerPage": 0}) \
+        .classes("w-full slurp-rows").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 280px)"')
+      theme.row_height(self.table, 62)
       theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
       self.note = ui.element("div").classes("q-px-sm").props('data-testid="endpoints-note"')
       self.timer = ui.timer(1.0, self.tick)
@@ -152,7 +155,7 @@ class EndpointsView:
   def tick(self):
     """Each second while the endpoints are shown: the countdown to the next automatic reload, and the reload when it
     is due (shared with the list of transfers: one that another view made within the time counts)"""
-    if self.box.is_deleted or not self.panel.shows("endpoints"):
+    if self.box.is_deleted or not self.panel.shows("endpoints") or away(self.client):
       return
     on, every, now = joblist.auto_refresh(), joblist.refresh_seconds(), time.time()
     last = max(self.panel.snapshot()["reloaded"], self.shown_at)
@@ -177,7 +180,7 @@ class EndpointsView:
   async def toggle_auto_refresh(self):
     on = not joblist.auto_refresh()
     await self.core.set_auto_refresh(on)
-    toast(f"automatic refreshing {'on: every ' + str(joblist.refresh_seconds()) + ' s' if on else 'off (Reload reloads)'}", timeout=4000)
+    toast(f"automatic refreshing {'on: every ' + str(joblist.refresh_seconds()) + ' s' if on else 'off (reload this view by hand)'}", timeout=4000)
     self.tick()
 
   # ---- what acts on the endpoint chosen (the terminal's questions and messages)
@@ -306,20 +309,20 @@ class EndpointWindow:
       e = self.endpoint()
       if e is None or e["definition"] is None:
         return
-      with ui.dialog() as self.dialog, ui.card().style("width: min(110ch, 96vw); max-width: 96vw; max-height: 90vh") as self.card:
+      with ui.dialog() as self.dialog, ui.card().style("width: min(110ch, 96vw); max-width: 96vw; max-height: 90dvh") as self.card:
         help_corner("EndpointScreen")
         self.title = ui.element("div").classes("text-weight-bold").props('data-testid="endpoint-title"')
-        with ui.scroll_area().style("height: min(60vh, 40rem)"):
+        with ui.scroll_area().classes("slurp-dialog-body slurp-dialog-fill").style("height: min(60dvh, 40rem)"):
           self.parts = {}
           for part, head in EV.WINDOW_PARTS:
             ui.label(head).classes("slurp-section")
             self.parts[part] = ui.element("div").classes("w-full q-mb-sm").props(f'data-testid="endpoint-{part}"')
-        with ui.row().classes("w-full justify-end gap-2"):
+        with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
           copy_button(self.copy, EV.TIPS["copy"], "Copy address", "no-caps flat")
           ui.button("Test", icon=theme.icon("check"), on_click=busy_click(self.test), color="primary").props("no-caps").tooltip(EV.TIPS["test"])
           ui.button("Edit…", icon=theme.icon("edit"), on_click=busy_click(self.edit)).props("no-caps flat").tooltip(EV.TIPS["edit_window"])
           self.disconnect_button = ui.button("Disconnect", icon=theme.icon("disconnect"), on_click=busy_click(self.disconnect), color="negative").props("no-caps flat")
-          ui.button("Close", on_click=self.dialog.close).props("no-caps flat")
+          ui.button("Close", on_click=self.dialog.close).props("no-caps flat").classes("slurp-last")
         self.timer = ui.timer(1.0, self.draw) # (how long ago its last test was)
       self.end = self.panel.subscribe(lambda ids: self.draw())
       self.draw()

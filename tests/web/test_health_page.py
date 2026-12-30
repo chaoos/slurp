@@ -100,7 +100,7 @@ def test_health(check, core, caplog):
     check("a tab not connected: said, in bold yellow (as the terminal's); nothing asked", SV.not_connected(core.cluster(12)) in body(d)
           and any("text-amber-9" in e.classes and "text-weight-bold" in e.classes for e in by_testid(d, "health-info").descendants())
           and 12 not in core.overview_loads, body(d))
-    check("…the terminal's words: Connect in the overview or the job list", "Connect in the overview or the job list, then Reload." in body(d))
+    check("…the terminal's words: Connect in the overview or the job list", "Connect in the overview or the job list, then load this again." in body(d))
     click(button(d, "Close"))
     await until(core, lambda: not dialogs(user), 2)
     check("no error", not errors(caplog), errors(caplog))

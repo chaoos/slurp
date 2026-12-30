@@ -20,7 +20,7 @@ from textual.worker import get_current_worker
 
 
 from ...state import PRESETS
-from ...cluster.remote import cluster_work, in_background, run, run_cmd, SLURM_ENV, start_worker, tab_name
+from ...cluster.remote import cluster_work, in_background, run_cmd, SLURM_ENV, start_worker, tab_name
 from ...cluster.jobs import (
   annotate, array_ids_not_running_or_completed, array_task_id, array_task_states, compress_array_ids, expand_array_spec, FAILED_JOB_STATES, guess_array_progress, load_jobs, original_array_spec, original_submission, output_progress, PROGRESS, progress_path, progress_pattern, progress_state, record_progress, restart_args, set_array_pattern, set_progress_file, with_array_spec
 )
@@ -30,6 +30,7 @@ from ...cluster.details import (
 from ...cluster.paths import job_vars
 from ...resources import icons
 from ..widgets import ClickTable, state_text, TimePlot
+from ..workers import look
 from .dialogs import RestartScreen, RunArrayScreen
 from .base import SplitScreen
 from .files import FilePickScreen, FileScreen, open_path
@@ -183,7 +184,7 @@ class JobScreen(SplitScreen):
     self.query_one("#files").focus()
     self.load()
     self.run_checks()
-    self.set_interval(self.PROGRESS_EVERY, self.refresh_progress)
+    self.set_interval(self.PROGRESS_EVERY, look(self, self.refresh_progress))
     self.show_last_memory()
     self.query_one("#memory-every", Select).value = self.every_known = self.memory["every"]
     self.set_interval(1, self.show_memory_watch)
@@ -200,7 +201,8 @@ class JobScreen(SplitScreen):
     grid = Table.grid(padding=(0, 2))
     grid.add_column(style="bold")
     grid.add_column()
-    store = self.app.cluster.categories if self.app.clusters else None
+    tab = self.own_tab()
+    store = tab.categories if tab else None
     category = store.category_of(job.jid) if store else ""
     cancelled = store.cancel_reason_of(job.jid) if store else None
     actions = {"array": "screen.open_array_window", "category": "screen.open_category", "job": "app.open_job('{}')",
@@ -468,13 +470,17 @@ class JobScreen(SplitScreen):
       self.notify("no batch script known for this job", severity="warning")
       return
     from ...checks.fixes import apply_fixes, fixed_copy_paths
+    from ...scriptview import cannot_copy
     from .checks import FixPreviewScreen
     from .script import write_fixed_copy
+    base, target = fixed_copy_paths(self.job)
+    if ctx.lacks: # (the file on disk, not read whole)
+      self.notify(cannot_copy(base, ctx.lacks), severity="warning", timeout=10)
+      return
     new, done = apply_fixes(ctx.script.text, self.job.checks or [])
     if not done:
       self.notify("none of the findings can be fixed automatically: see How to fix in each", timeout=6)
       return
-    base, target = fixed_copy_paths(self.job)
     self.app.push_screen(FixPreviewScreen(base, target, ctx.script.text, new, done),
                          lambda ok: write_fixed_copy(self, target, new) if ok else None)
 
@@ -606,14 +612,15 @@ class JobScreen(SplitScreen):
     from .cancel import CancelScreen, job_choices
     jid = self.job.rec["JobIDRaw"]
     args = ["scancel", str(jid)]
+    cluster = self.app.cluster # (the window's tab: also if another one is shown when scancel answers)
     def answered(answer):
       if answer is not None:
-        self.cancel_reason = answer["reason"]
+        self.cancel_reason = cluster, answer["reason"]
         self.run_job_action("cancel", args)
     self.app.push_screen(CancelScreen(f"Cancel job {self.job.jid}?", f"This cannot be undone.  {shlex.join(args)}", "Cancel job",
                                       job_choices(self.job, list(self.app.jobs.values()))), answered)
 
-  cancel_reason = None # (said in the dialog: kept once the cancel worked)
+  cancel_reason = None # (the tab, and what was said in the dialog: kept there once the cancel worked)
 
   def action_cancel_step(self):
     """x: the step under the cursor of the steps; from elsewhere in the window it goes there first (which step is seen)"""
@@ -734,19 +741,8 @@ class JobScreen(SplitScreen):
 
   @cluster_work("job-action")
   def restart_with_original(self, args, script, script_arg, env, cwd):
-    cwd = cwd if cwd and cwd not in ("(null)", "None") else None
-    if script is not None:
-      path = os.path.join(cwd or ".", f".slurp-restart-{self.job.jid}.sh")
-      res = run_cmd(["sh", "-c", 'printf "%s" "$1" > "$2"', "sh", script, path], cwd=cwd, retry=False)
-      if res.returncode:
-        self.app.call_from_thread(self.job_action_finished, "restart", res.returncode, "", f"cannot save the original script: {res.stderr}")
-        return
-      args[script_arg] = path
-    if env is not None:
-      sbatch = run(["sh", "-c", 'command -v "$1"', "sh", args[0]], quiet=True).strip() # PATH of the job may not have it
-      args = ["env", "-i", *(f"{k}={v}" for k, v in env.items()), sbatch or args[0], *args[1:]]
-    result = run_cmd(args, cwd=cwd, timeout=60, env=SLURM_ENV if env is None else None, retry=False)
-    self.app.call_from_thread(self.job_action_finished, "restart", result.returncode, result.stdout, result.stderr)
+    from ...jobactions import resubmit
+    self.app.call_from_thread(self.job_action_finished, "restart", *resubmit(self.job.jid, args, script, script_arg, env, cwd))
 
   @cluster_work("job-action")
   def run_job_action(self, action, args, cwd=None):
@@ -763,8 +759,8 @@ class JobScreen(SplitScreen):
       if action == "cancel":
         self.notify(f"Cancellation requested for job {self.job.jid}")
         from .cancel import keep_reason
-        keep_reason(self.app, self.app.cluster, self.job.jid, self.cancel_reason,
-                    after=lambda: self.show_job() if self.is_mounted else None)
+        cluster, reason = self.cancel_reason
+        keep_reason(self.app, cluster, self.job.jid, reason, after=lambda: self.show_job() if self.is_mounted else None)
         self.cancel_reason = None
         if self.is_mounted:
           self.load(refresh_job=True)
@@ -799,7 +795,8 @@ class JobScreen(SplitScreen):
 
   # ---- notes (Markdown, kept with the categories on the cluster)
   def show_notes(self):
-    store = self.app.cluster.categories if self.app.clusters else None
+    tab = self.own_tab()
+    store = tab.categories if tab else None
     text = store.job_notes_of(self.job.jid) if store else ""
     box = self.query_one("#job-notes-box", Vertical)
     box.border_title = "notes" if text else ""
@@ -811,7 +808,7 @@ class JobScreen(SplitScreen):
   def note_bases(self):
     """Relative paths in the notes: from the job's directory, else the home directory"""
     from .files import home_of
-    return [b for b in (self.job.rec.get("WorkDir"), home_of(self.app.cluster)) if b and b not in ("(null)", "None")]
+    return [b for b in (self.job.rec.get("WorkDir"), home_of(self.own_tab())) if b and b not in ("(null)", "None")]
 
   @on(Markdown.LinkClicked, "#job-notes")
   def note_link(self, event):

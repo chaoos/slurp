@@ -257,18 +257,20 @@ class Wizard:
     from nicegui import ui
     from .job_actions import asking
     editing = self.editing is not None
-    with asking() as self.dialog, ui.card().classes("w-full no-wrap").style("max-width: min(1200px, 96vw); height: 92vh"):
+    with asking() as self.dialog, ui.card().classes("w-full no-wrap").style("max-width: min(1200px, 96vw); height: 92dvh"):
       help_corner("TransferWizard")
       ui.label("Edit the transfer" if editing else "Transfer data").classes("text-weight-bold")
       with ui.row().classes("items-center gap-1"):
         self.goto = [Tipped(f"{i + 1} {name}", lambda i=i: self.go_to(i), "no-caps dense unelevated") for i, name in enumerate(TW.STEPS)]
-      with ui.column().classes("w-full col-grow gap-2").style("overflow-y: auto; min-height: 0"):
+      with ui.column().classes("w-full gap-2 slurp-dialog-body slurp-dialog-fill").style("flex: 1 1 0; overflow-y: auto; min-height: 0"):
         self.panels = []
         for make in (self.build_source, self.build_dest, self.build_options, self.build_route, self.build_summary):
           with ui.column().classes("w-full gap-2") as box:
             make()
           self.panels.append(box)
-      with ui.row().classes("w-full justify-end items-center gap-2"):
+      # (a phone: why one cannot go on, which the button's tooltip says: a finger sees that only while it is held there)
+      self.why = ui.label("").classes("w-full text-right text-grey-7 slurp-narrow").props('data-testid="wizard-why"')
+      with ui.row().classes("w-full justify-end items-center gap-2 slurp-dialog-buttons"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
         ui.space() # (Cancel at the left, the actions at the right)
         self.back = ui.button("← Back", on_click=self.back_pressed).props("flat no-caps")
@@ -283,7 +285,7 @@ class Wizard:
     from nicegui import ui
     with ui.row().classes("items-center w-full gap-2"):
       ui.label(label)
-      select = ui.select({}, on_change=lambda e: self.end_chosen(side, e.value)).props("dense options-dense").style("min-width: 22rem")
+      select = ui.select({}, on_change=lambda e: self.end_chosen(side, e.value)).props("dense options-dense").style("min-width: min(22rem, 100%)")
       connect = ui.button("Connect", icon=theme.icon("connect"), on_click=lambda: self.connect_side(side)).props("no-caps dense flat").tooltip("log in to it")
       login = ui.button("Log in in its tab", on_click=lambda: self.login_in_tab(side)).props("no-caps dense flat").tooltip(LOGIN_IN_TAB_TIP)
     state = parts_box()
@@ -294,8 +296,8 @@ class Wizard:
     ui.label(TW.SOURCE_NOTE).classes("text-grey-7")
     self.src_row = self.side_row("src", "From")
     self.src_paths = ui.column().classes("w-full gap-0").style(f"{BOX}; max-height: 16rem; overflow-y: auto")
-    with ui.row().classes("items-center w-full no-wrap gap-2"):
-      self.src_path = ui.input(placeholder=SOURCE_PLACEHOLDER).props("dense").classes("col-grow")
+    with ui.row().classes("items-center w-full no-wrap gap-2 slurp-wrap"):
+      self.src_path = ui.input(placeholder=SOURCE_PLACEHOLDER).props("dense").classes("col-grow slurp-full")
       self.src_path.on("keydown.enter", self.src_typed)
       self.src_browse = ui.button("Browse…", on_click=busy_click(self.src_browse_pressed)).props("no-caps dense flat")
       self.src_remove = ui.button("Remove the last", on_click=self.src_remove_pressed).props("no-caps dense flat")
@@ -304,8 +306,8 @@ class Wizard:
     from nicegui import ui
     ui.label(TW.DEST_NOTE).classes("text-grey-7")
     self.dst_row = self.side_row("dst", "To")
-    with ui.row().classes("items-center w-full no-wrap gap-2"):
-      self.dst_path = ui.input(value=self.dest_path, placeholder="the destination folder", on_change=self.dst_typed).props("dense").classes("col-grow")
+    with ui.row().classes("items-center w-full no-wrap gap-2 slurp-wrap"):
+      self.dst_path = ui.input(value=self.dest_path, placeholder="the destination folder", on_change=self.dst_typed).props("dense").classes("col-grow slurp-full slurp-path")
       self.dst_browse = ui.button("Browse…", on_click=busy_click(self.dst_browse_pressed)).props("no-caps dense flat")
     self.dst_places = ui.row().classes("items-center gap-1")
     self.dst_preview = ui.label("").classes("text-grey-7").style("white-space: pre-wrap")
@@ -479,6 +481,8 @@ class Wizard:
     self.next.set(ok, why, self.step < last and not editing)
     self.add.set(not missing, TW.ADD_TIP, self.step == last and not editing)
     self.save.set(not missing, f"first: {missing}" if missing else TW.SAVE_TIP, editing)
+    self.why.text = why if self.step < last and not editing else f"first: {missing}" if missing else ""
+    self.why.visible = bool(self.why.text)
 
   def go_to(self, step):
     if step != self.step and TW.reachable(step, self.step, self.editing is not None, self.oks()):
@@ -587,7 +591,7 @@ class Wizard:
       ui.label(f"Log in to {e['name']}").classes("text-weight-bold")
       ui.label(LOGIN_NOTE).classes("text-grey-7")
       login = LoginView(self.core, self.view.hub, self.client, e["uid"])
-      with ui.row().classes("w-full justify-end"):
+      with ui.row().classes("w-full justify-end slurp-dialog-buttons"):
         ui.button("Close", on_click=dialog.close).props("no-caps")
     def changed():
       if login.session is None and not dialog.is_deleted: # (it logged in, or its login was given up: nothing left to show)

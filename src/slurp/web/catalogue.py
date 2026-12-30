@@ -9,18 +9,22 @@ The tab's facts (which software stacks it has) come from the app (core.tab_facts
 shows as active, as the terminal's."""
 
 import asyncio
+import re
 from functools import lru_cache
 
 from ..checks import engine as checks
 from ..state import log
-from .guides import LINK, TO_ELEMENT, keyless, own_links, target
+from . import panes, pull
+from .guides import LINK, keyless, own_links, target
 from .help import help_button
+from .viewbox import FILL
 
 NAME = "rules" # (its subtab's, one per tab)
 LABEL = "Rule catalogue" # (the terminal's subtab: its title; its icon: the subtab's)
 TITLE = "Rule catalogue"
 SEARCH = "search the rules: words, an id (E01), a severity …" # (the terminal's, without its keys: / and Esc clears)
 INACTIVE = "opacity: 0.45" # (the terminal's text-opacity 45%)
+SEARCHED = re.compile(r"^\*\*(Search:\*\* .*)$", re.M) # (the introduction's line of a search: how many rules match)
 
 
 def web_markdown(text):
@@ -62,31 +66,38 @@ class CatalogueView:
     self.facts = None
     self.query = ""
     self.anchor = self.rule_id # (the rule to show once drawn)
+    self.last = None # (the part gone to last)
+    self.other = False # (another search than the one drawn, with more than one match or none: from the top)
     self.parts = {} # a part's id (a rule's, a category's, "" the top) -> its ui.markdown
     self.drawn = 0 # (the draw shown: a newer one replaces one that is still rendered)
     self.shown = 0 # (the last draw that ended: its number, as drawn counted it when it began)
+    self.panes = panes.Panes() # (a phone shows the contents first, then what one taps)
     with box:
-      with ui.column().classes("w-full gap-1") as self.box:
-        with ui.row().classes("items-center gap-2 w-full no-wrap"):
+      with ui.column().classes(f"w-full gap-1 {FILL}") as self.box:
+        pull.without_button(lambda: self.load(again=True), lambda: not self.first.done())
+        with ui.row().classes("items-center gap-2 w-full no-wrap slurp-bar"):
+          self.panes.contents()
           self.title = ui.label(self.title_text()).classes("text-weight-bold")
           self.search = ui.input(placeholder=SEARCH, on_change=lambda e: self.searched(e.value)) \
-            .props('dense clearable debounce=300 data-testid="rules-search"').classes("grow")
+            .props('dense clearable debounce=300 data-testid="rules-search"').classes("grow slurp-under")
           self.search.on("keydown.enter", lambda: self.searched(self.search.value, go=True))
           self.search.on("keydown.esc", lambda: self.search.set_value(""))
           help_button("RuleCatalogueScreen")
-        self.note = ui.label("").classes("text-grey-7")
+        # (how many rules the search shows: said at the top of the document, which a phone does not show beside the list)
+        self.note = ui.label("").classes(f"text-grey-7 slurp-narrow {panes.NOTE}")
         self.note.visible = False
-        with ui.row().classes("w-full no-wrap gap-4 items-start"):
-          self.toc = ui.column().classes("gap-0 shrink-0").style("width: 18rem; max-height: 75vh; overflow: auto")
-          self.doc = ui.column().classes("grow min-w-0 gap-0 no-wrap").style("max-height: 75vh; overflow: auto")
+        with self.panes.row():
+          self.toc = ui.column().classes(f"gap-0 shrink-0 {panes.LIST}").style("width: 18rem; max-height: 75dvh; overflow: auto")
+          self.doc = ui.column().classes(f"grow min-w-0 gap-0 no-wrap {panes.DOC}").style("max-height: 75dvh; overflow: auto")
           self.doc.on("click", self.clicked, js_handler=LINK)
-    background_tasks.create(self.load(), name="rule catalogue", context=panel.view.client)
+    self.first = background_tasks.create(self.load(), name="rule catalogue", context=panel.view.client)
 
   def title_text(self):
     return TITLE + (f" › {self.rule_id}" if self.rule_id else "")
 
-  async def load(self):
-    """At once without the facts of the tab, then with them (asked once, when the app keeps none)"""
+  async def load(self, again=False):
+    """At once without the facts of the tab, then with them (asked once, when the app keeps none); again: pulled down
+    (web/pull.py), with the facts as they are known now"""
     draw = asyncio.create_task(self.draw())
     try:
       answer = await self.panel.view.core.tab_facts(self.panel.uid)
@@ -97,11 +108,11 @@ class CatalogueView:
     if answer is None or answer["facts"] is None or self.box.is_deleted:
       return
     self.facts, self.where = answer["facts"], answer["where"]
-    self.anchor = self.anchor or self.rule_id # (drawn anew: at the rule again, as the terminal's)
-    await self.draw()
+    await self.draw(back=not again) # (at the rule again, as the terminal's)
 
-  async def draw(self):
-    """The catalogue as the search and the facts have it, then at the rule asked for (anchor)"""
+  async def draw(self, back=False):
+    """The catalogue as the search and the facts have it, then at the rule asked for (anchor), or (back) at the part one
+    went to last, if one is there still"""
     from nicegui import ui
     self.drawn += 1
     seq = self.drawn
@@ -119,30 +130,40 @@ class CatalogueView:
         if s["inactive"]:
           part.style(INACTIVE)
       self.parts.setdefault(s["id"], part)
-      if not s["id"]:
+      if not s["id"]: # (its introduction, over the rules; a phone, which shows the contents alone, has an entry for it)
+        found = SEARCHED.search(s["markdown"])
+        self.note.text, self.note.visible = found.group(1).replace("**", "") if found else "", found is not None
+        with self.toc:
+          ui.label(TITLE).classes("cursor-pointer text-primary slurp-narrow").on("click", lambda: self.go(""))
         continue
       level, text = heading(s["markdown"])
       with self.toc:
         entry = ui.label(text).classes("cursor-pointer " + ("text-grey-6 italic" if s["inactive"] else "text-primary")) \
           .style(f"padding-left: {max(level - 2, 0)}em")
-        entry.on("click", lambda _, part=part: self.scroll_to(part))
-    anchor, self.anchor = self.anchor, ""
+        entry.on("click", lambda _, key=s["id"]: self.go(key))
+    (anchor, self.anchor), (other, self.other) = (self.anchor, ""), (self.other, False)
     if anchor:
       self.go(anchor)
+    elif other:
+      self.last = None
+      self.panes.to_top()
+    elif back and self.last in self.parts:
+      self.scroll_to(self.parts[self.last], back=True)
     self.shown = seq
 
-  def go(self, rule_id):
-    part = self.parts.get(rule_id)
+  def go(self, key):
+    """To a part: a rule, a category, "" the top"""
+    part = self.parts.get(key)
     if part is not None:
+      self.last = key
       self.scroll_to(part)
 
-  def scroll_to(self, part):
-    from nicegui import ui
-    with self.box:
-      ui.run_javascript(TO_ELEMENT.replace("ID", part.html_id))
+  def scroll_to(self, part, back=False):
+    self.panes.to_element(part, back)
 
   def searched(self, text, go=False):
-    """The search changed (as typed, or Enter: go): only the rules that match it, a single match shown"""
+    """The search changed (as typed, or Enter: go): only the rules that match it, a single match shown, else from the top
+    (the terminal's)"""
     from nicegui import background_tasks
     text = text or ""
     matches = checks.rules_search(text)
@@ -151,7 +172,7 @@ class CatalogueView:
       if go and single:
         self.go(single)
       return
-    self.query, self.anchor = text, single
+    self.query, self.anchor, self.other = text, single, not single
     background_tasks.create(self.draw(), name="rule catalogue", context=self.panel.view.client)
 
   def show_rule(self, rule_id):
@@ -162,7 +183,7 @@ class CatalogueView:
     if not self.rule_id:
       return
     if self.query.strip() and not checks.rule_matches(checks.RULES[self.rule_id], self.query):
-      self.query, self.anchor = "", self.rule_id
+      self.query, self.anchor, self.other = "", self.rule_id, False
       self.search.set_value("") # (its on_change: the same, already done)
       background_tasks.create(self.draw(), name="rule catalogue", context=self.panel.view.client)
     elif self.anchor or not self.parts: # (not drawn yet: there once it is)

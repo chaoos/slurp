@@ -53,7 +53,7 @@ TAB_NOT_OPENED = ("This browser did not open a tab ({why}). Copy copies the addr
                   "the machine slurp runs on.")
 OPEN_TAB_TIP = "open it in a new tab of this browser (a browser on the machine slurp runs on)"
 
-WIDE = "width: min(110ch, 96vw); max-width: 96vw; max-height: 92vh"
+WIDE = "width: min(110ch, 96vw); max-width: 96vw; max-height: 92dvh"
 COMMAND = "white-space: pre-wrap; overflow-wrap: anywhere; font-family: monospace; min-width: 0"
 windows = itertools.count(1) # (a window's name as a viewer of the links: one page may show a link twice)
 
@@ -98,7 +98,7 @@ class LinkWindow:
       with ui.dialog() as self.dialog, ui.card().classes("gap-2").style(WIDE):
         help_corner("LinkScreen")
         self.title = ui.label("").classes("text-weight-bold").props('data-testid="link-title"')
-        with ui.scroll_area().style("height: min(66vh, 46rem)"), ui.column().classes("w-full gap-2"):
+        with ui.scroll_area().classes("slurp-dialog-body slurp-dialog-fill").style("height: min(66dvh, 46rem)"), ui.column().classes("w-full gap-2"):
           self.state = ui.element("div").classes("w-full").props('data-testid="link-state"')
           if share.is_public(link.relay):
             box = ui.element("div").classes("w-full q-pa-sm rounded-borders").style("border: 1px solid var(--s-warn)").props('data-testid="link-warning"')
@@ -106,7 +106,7 @@ class LinkWindow:
           if cloudflare: # (what a Copy hands out passes Cloudflare's servers)
             ui.label(LV.CLOUDFLARE_COPY).classes("text-amber-9").props('data-testid="cloudflare-note"')
           self.commands = ui.column().classes("w-full gap-2").props('data-testid="link-commands"')
-        with ui.row().classes("w-full justify-end gap-2"):
+        with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
           self.password = ui.button("New password", on_click=busy_click(self.new_password)).props("no-caps flat").tooltip(LV.TIPS["password"])
           self.password.visible = False
           self.extend = ui.button("Extend lifetime…", on_click=busy_click(self.extend_it)).props("no-caps flat").tooltip(LV.TIPS["extend"])
@@ -256,12 +256,12 @@ async def revoke(view, link_id):
   if link is None:
     tell(links.GONE, "warning")
     return False
-  title, message, label = LV.revoke_question(link, links.this_view(view, link), web=True)
+  title, message, label = LV.revoke_question(link, links.this_view(view, link), web=True, phones=view.core.phones_known())
   with asking() as dialog, ui.card().classes("w-full max-w-2xl"):
     help_corner("ConfirmScreen")
     ui.label(title).classes("text-weight-bold")
     show_parts(ui.element("div").props('data-testid="revoke-text"'), message)
-    with ui.row().classes("w-full justify-end gap-2"):
+    with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
       ui.button("No", on_click=lambda: dialog.submit(False)).props("flat no-caps")
       ui.space() # (No at the left, the action at the right)
       ui.button(label, color="negative", on_click=lambda: dialog.submit(True)).props("no-caps")
@@ -321,7 +321,7 @@ async def warn_ending(view, link_id, what, left):
     help_corner("WebEndingScreen")
     ui.label(texts["title"]).classes("text-weight-bold")
     ui.label(texts["text"]).style("white-space: pre-wrap")
-    with ui.row().classes("w-full justify-end gap-2"):
+    with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
       ui.button(texts["close"], on_click=lambda: dialog.submit(None)).props("flat no-caps")
       ui.button(texts["window"], on_click=lambda: dialog.submit("window")).props("flat no-caps")
       if texts["extend"]:
@@ -360,12 +360,12 @@ async def helper_setup(view):
     with ui.tab_panels(tabs, value="Windows", animated=False).classes("w-full"):
       for system, setup in setups.items():
         with ui.tab_panel(system).classes("q-pa-none"):
-          with ui.scroll_area().style("height: min(58vh, 40rem)"):
+          with ui.scroll_area().classes("slurp-dialog-panel").style("height: min(58dvh, 40rem)"):
             ui.markdown(setup["text"]).classes("w-full")
           with ui.row().classes("w-full justify-end gap-2 q-mt-sm"):
             copy_button(lambda setup=setup: copy(setup), f"to paste into {setup['where']}", "Copy the setup command", "no-caps outline")
             ui.button("Download the setup", on_click=lambda system=system, setup=setup: download(system, setup), color="primary").props("no-caps") \
               .tooltip(DOWNLOAD_TIP.format(name=setup["name"]))
-    with ui.row().classes("w-full justify-end"):
+    with ui.row().classes("w-full justify-end slurp-dialog-buttons"):
       ui.button("Close", on_click=dialog.close).props("no-caps flat")
   await answer_of(dialog)

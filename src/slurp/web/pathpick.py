@@ -10,7 +10,7 @@ tab this browser shows: a tab's folder on its cluster, a bucket with rclone, a c
 import threading
 import time
 
-from . import theme
+from . import pull, theme
 from .. import transferview as TV, transferwizard as TW
 from .joblist import STYLE_CLASS
 from .help import help_corner
@@ -40,25 +40,27 @@ class PathPicker:
     self.path = TW.pick_start(start, home, self.lister)
     self.entries, self.marked = [], set() # (marked: names in the folder shown)
     self.made = set() # folders made here: shown in their folder also while a listing does not have them (S3)
-    self.asked = None # the latest listing asked for (an earlier one that comes later is dropped)
+    self.asked = None # the listing asked for last, until it is there (an earlier one that comes later is dropped)
     self.abort = threading.Event() # set when it closes or its page goes: what the app asks its end for it stops
     self.pattern_field = self.new_row = self.marked_button = self.pattern_button = None
-    with asking() as self.dialog, ui.card().classes("w-full max-w-5xl").style("height: 85vh"):
+    with asking() as self.dialog, ui.card().classes("w-full max-w-5xl").style("height: 85dvh"):
       help_corner("PickPathsScreen")
       ui.label(TW.pick_title(self.name, multi)).classes("text-weight-bold")
-      with ui.row().classes("items-center w-full no-wrap gap-2"):
+      with ui.row().classes("items-center w-full no-wrap gap-2 slurp-path-bar"):
         ui.button("↑ Up", on_click=self.up).props("no-caps dense flat").tooltip(UP_TIP)
-        self.path_field = ui.input(value=self.path).props("dense").classes("col-grow").tooltip(TW.PATH_TIP)
+        self.path_field = ui.input(value=self.path).props("dense").classes("col-grow slurp-path").tooltip(TW.PATH_TIP)
         self.path_field.on("keydown.enter", self.path_submitted)
-        ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat").tooltip(RELOAD_TIP)
+        reload = ui.button("Reload", icon=theme.icon("reload"), on_click=self.reload).props("no-caps dense flat aria-label=Reload").classes("slurp-icon").tooltip(RELOAD_TIP)
+        pull.reloads(reload, self.reload, lambda: self.asked is not None)
       self.places = ui.row().classes("items-center gap-1")
       self.table = ui.table(columns=[{"name": k, "label": label, "field": k, "align": "left"}
                                      for k, label in (("name", "Name"), ("size", "Size"), ("mtime", "Modified"))],
                             rows=[], row_key="key", pagination={"rowsPerPage": 0}, selection="multiple" if multi else None,
                             on_select=self.selected if multi else None) \
-        .classes("w-full col-grow").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(85vh - 300px)"')
+        .classes("w-full col-grow slurp-dialog-body slurp-dialog-fill").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(85dvh - 300px)"')
       theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
-      self.status = ui.label("").classes("text-grey-7")
+      theme.row_height(self.table, 40)
+      self.status = ui.label("").classes("text-grey-7").props('data-testid="path-pick-status"')
       if multi:
         with ui.row().classes("items-center w-full no-wrap gap-2"):
           self.pattern_field = ui.input(placeholder=TW.PATTERN_PLACEHOLDER, on_change=lambda: self.populate()).props("dense clearable") \
@@ -72,7 +74,7 @@ class PathPicker:
           ui.button("Create", on_click=self.new_folder).props("no-caps dense")
           ui.button("Cancel", on_click=self.close_new).props("no-caps dense flat")
         self.new_row.visible = False
-      with ui.row().classes("w-full justify-end gap-2"):
+      with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
         ui.button("Cancel", on_click=lambda: self.dialog.submit(None)).props("flat no-caps")
         ui.space() # (Cancel at the left, the actions at the right)
         if not multi:
@@ -126,6 +128,7 @@ class PathPicker:
     where, entries, error = await self.core.wizard_list(self.eid, path, abort=self.abort)
     if self.gone() or self.asked is not asked:
       return
+    self.asked = None
     if where is None: # (it stays where it was)
       self.say(error, "red")
       return

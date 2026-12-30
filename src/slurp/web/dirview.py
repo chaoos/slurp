@@ -9,22 +9,26 @@ and searched with the tab's connection (never remote.CURRENT, the TUI's tab), on
 import os
 import time
 
-from . import theme
+from . import pull, theme, viewbox
 from .. import files
 from ..cluster import listing as lister, remote
 from ..resources.icons import file_kind
+from .away import away
 from .files import connection, label_of, reachable, ready
 from .joblist import HEADER_CELL, PARTS_CELL, STYLE_CLASS
 from .help import help_button, help_corner
 from .toast import toast
+from .view import name_tab
 from .busy import busy_click
 
 FOLLOW_EVERY = 2.0 # seconds between listings while following (the TUI's)
 SEARCH_PAUSE = 0.5 # seconds of no typing before a search in the subdirectories starts (the TUI's)
 STYLES = {**STYLE_CLASS, "cyan": "text-cyan-8", "bold blue dim": "text-blue-4 text-weight-bold",
           "bold blue": "text-blue-8 text-weight-bold"}
-DOWNLOAD_CELL = ('<q-td :props="props"><q-btn v-if="props.row.file" flat dense no-caps size="sm" label="Download" '
-                 '@click.stop="$parent.$parent.$emit(\'download\', props.row.key)"/></q-td>')
+DOWNLOAD_CELL = ('<q-td :props="props"><template v-if="props.row.file">'
+                 '<q-btn class="slurp-wide" flat dense no-caps size="sm" label="Download" @click.stop="$parent.$parent.$emit(\'download\', props.row.key)"/>'
+                 '<q-btn class="slurp-narrow" flat dense icon="sym_o_download" aria-label="Download" @click.stop="$parent.$parent.$emit(\'download\', props.row.key)"/>'
+                 '</template></q-td>')
 
 # where the TUI's texts name its keys, the web names its controls or says nothing (drafts, for Roman's OK)
 SEARCH_HINT = "search names: a part of them, or *.out, run_? …"   # (the TUI's: … (Esc: all again))
@@ -99,32 +103,35 @@ class DirView:
     self.sort = ("name", False)
     self.places = []
     with box:
-      self.box = ui.column().classes("w-full gap-1")
+      self.box = ui.column().classes(f"w-full gap-1 {viewbox.FILL}")
     self.scheduler = PageScheduler(panel.view.client, self.box)
     with self.box:
-      with ui.row().classes("items-center w-full no-wrap gap-2"):
+      with ui.row().classes("items-center w-full no-wrap gap-2 slurp-path-bar"):
         self.back_button = ui.button("← Back", on_click=self.back).props("no-caps dense flat") \
           .tooltip("the directory before, as you left it")
-        self.path_field = ui.input(value=self.path).props("dense").classes("col-grow") \
+        self.path_field = ui.input(value=self.path).props("dense").classes("col-grow slurp-path") \
           .tooltip("The directory: edit and Enter to go there (~ is your home)")
         self.path_field.on("keydown.enter", self.path_submitted)
-        self.places_box = ui.row().classes("items-center gap-1 no-wrap")
+        self.places_box = ui.row().classes("items-center gap-1 no-wrap slurp-places")
         ui.button("Shell here", icon=theme.icon("shell"), on_click=busy_click(self.shell_here)).props("no-caps dense flat").tooltip(SHELL_TIP)
         help_button("DirScreen")
-      with ui.row().classes("items-center w-full gap-3"):
-        ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense")
-        self.follow_box = ui.checkbox("Follow", on_change=self.follow_changed).props("dense") \
-          .tooltip("list it again every 2 s, while it is shown")
-        self.hidden_box = ui.checkbox("Hidden files", value=True, on_change=self.hidden_changed).props("dense")
-        self.search = ui.input(placeholder=SEARCH_HINT, value=search, on_change=self.search_changed) \
-          .props("dense clearable").classes("w-80")
-        self.search.on("keydown.enter", self.search_submitted)
-        self.recursive = ui.checkbox("Subdirectories", on_change=self.recursive_changed).props("dense").tooltip(RECURSIVE_TIP)
-        self.stop_button = ui.button("Stop", on_click=self.stop_pressed).props("no-caps dense flat") \
-          .tooltip("stop the search (what it found stays)")
+      with ui.row().classes("items-center w-full gap-3 slurp-bar"): # (two groups: each a line on a phone)
+        with ui.element("div").classes("slurp-group"):
+          pull.reloads(ui.button("Reload", icon=theme.icon("reload"), on_click=busy_click(self.reload)).props("no-caps dense"), self.reload, lambda: self.scanning)
+          self.follow_box = ui.checkbox("Follow", on_change=self.follow_changed).props("dense") \
+            .tooltip("list it again every 2 s, while it is shown")
+          self.hidden_box = ui.checkbox("Hidden files", value=True, on_change=self.hidden_changed).props("dense")
+        with ui.element("div").classes("slurp-group"):
+          self.search = ui.input(placeholder=SEARCH_HINT, value=search, on_change=self.search_changed) \
+            .props("dense clearable").classes("w-80")
+          self.search.on("keydown.enter", self.search_submitted)
+          self.recursive = ui.checkbox("Subdirectories", on_change=self.recursive_changed).props("dense").tooltip(RECURSIVE_TIP)
+          self.stop_button = ui.button("Stop", on_click=self.stop_pressed).props("no-caps dense flat") \
+            .tooltip("stop the search (what it found stays)")
       self.status = ui.row().classes("gap-0 items-baseline").props('data-testid="dir-status"')
       self.table = ui.table(columns=self.columns(), rows=[], row_key="key", pagination={"rowsPerPage": 0}) \
-        .classes("w-full").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100vh - 290px)"')
+        .classes(f"w-full slurp-listing {viewbox.GROW}").props('flat dense virtual-scroll hide-bottom table-style="max-height: calc(100dvh - 290px)"')
+      theme.row_height(self.table, 40)
       ui.timer(0.25, self.tick) # (in its box: it ends with the subtab)
     for key in ("name", "size", "mtime", "mode", "owner", "you", "acl"):
       self.table.add_slot(f"body-cell-{key}", PARTS_CELL)
@@ -139,8 +146,8 @@ class DirView:
     with_places(panel, self.scheduler, self.show_places)
 
   def columns(self):
-    return [*({"name": key, "label": label, "field": key, "align": "left"} for key, label in files.DIR_COLUMNS),
-            {"name": "download", "label": "", "field": "key", "align": "left"}]
+    return [*({"name": key, "label": label, "field": key, "align": "left", "classes": "slurp-listing-name" if key == "name" else ""} for key, label in files.DIR_COLUMNS),
+            {"name": "download", "label": "", "field": "key", "align": "left", "classes": "slurp-listing-end"}]
 
   def cluster(self):
     return self.core.cluster(self.uid)
@@ -186,7 +193,7 @@ class DirView:
       return
     if self.typed_at is not None and time.monotonic() - self.typed_at >= SEARCH_PAUSE:
       self.start_search()
-    if (self.following and not self.scanning and ready(self.panel) and self.shown_now()
+    if (self.following and not self.scanning and ready(self.panel) and self.shown_now() and not away(self.box.client)
         and time.monotonic() - self.listed_at >= FOLLOW_EVERY):
       self.list_now()
 
@@ -262,9 +269,8 @@ class DirView:
       self.quiet = False
     self.show_buttons()
     for tab, _, view in self.panel.views.values(): # (its subtab's label: the directory shown now, as the TUI's)
-      if view is self and tab.label != label_of(self.path, "dir"):
-        tab.label = label_of(self.path, "dir")
-        tab.update()
+      if view is self:
+        name_tab(tab, label_of(self.path, "dir"))
     self.table.classes("slurp-busy") # (the rows before stay, dimmed, until this one's are there: no empty table between)
     self.show_status_text("listing …")
     self.list_now()
@@ -296,7 +302,7 @@ class DirView:
         self.go(path)
       elif isdir is not None:
         self.open_file(path)
-    remote.in_background(self.scheduler, lambda: remote.fs_isdir(path), found, group="go", name=f"opening {path}",
+    remote.in_background(self.scheduler, lambda: remote.fs_kind(path) == "dir", found, group="go", name=f"opening {path}",
                          connection=connection(self.panel))
 
   def open(self, name):
@@ -450,13 +456,13 @@ async def ask_directory(panel, cluster, home):
   with asking() as dialog, ui.card().classes("w-full max-w-3xl"):
     help_corner("OpenDirScreen")
     ui.label(f"Open a directory on {cluster.name}").classes("text-weight-bold")
-    places_box = ui.column().classes("w-full gap-0")
-    path = ui.input(placeholder="or a path (~/… and relative paths are in your home)").props("dense autofocus").classes("w-full")
+    places_box = ui.column().classes("w-full gap-0 slurp-dialog-body")
+    path = ui.input(placeholder="or a path (~/… and relative paths are in your home)").props("dense " + theme.AUTOFOCUS).classes("w-full")
     def chosen():
       typed = (path.value or "").strip()
       dialog.submit(files.expand_path(typed, home) if typed else home)
     path.on("keydown.enter", chosen)
-    with ui.row().classes("w-full justify-end gap-2"):
+    with ui.row().classes("w-full justify-end gap-2 slurp-dialog-buttons"):
       ui.button("Cancel", on_click=lambda: dialog.submit(None)).props("flat no-caps")
       ui.space() # (Cancel at the left, the actions at the right)
       ui.button("Open", on_click=chosen).props("no-caps")
@@ -468,7 +474,7 @@ async def ask_directory(panel, cluster, home):
       for label, where in places:
         with ui.item(on_click=lambda _, p=where: dialog.submit(p)).props("dense clickable").classes("w-full"):
           with ui.item_section():
-            with ui.row().classes("gap-3 no-wrap items-baseline"):
+            with ui.row().classes("gap-x-3 gap-y-0 no-wrap items-baseline slurp-wrap"):
               ui.label(label).classes("text-weight-bold").style("min-width: 6em")
               ui.label(where).classes("text-grey-7")
       if looking:
@@ -499,10 +505,6 @@ async def open_directory(panel):
   path = await ask_directory(panel, cluster, home)
   if not path or panel.box.is_deleted:
     return
-  def work():
-    if remote.fs_isdir(path):
-      return "dir"
-    return "file" if remote.fs_isfile(path) else "missing"
   def checked(kind):
     if kind == "dir":
       panel.next_dir = getattr(panel, "next_dir", 0) + 1
@@ -510,4 +512,5 @@ async def open_directory(panel):
                       label=label_of(path, "dir")) # (a key of its own: never an open subtab instead)
     elif kind is not None:
       toast(f"{path} is not a directory" if kind == "file" else f"{path} does not exist", type="warning")
-  remote.in_background(scheduler(panel), work, checked, group="open", name=f"opening {path}", connection=connection(panel))
+  remote.in_background(scheduler(panel), lambda: remote.fs_kind(path), checked, group="open", name=f"opening {path}",
+                       connection=connection(panel))

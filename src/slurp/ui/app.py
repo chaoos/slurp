@@ -8,6 +8,7 @@ import threading
 import time
 from datetime import datetime
 
+from rich.cells import cell_len
 from rich.progress_bar import ProgressBar as RichProgressBar
 from rich.text import Text
 from textual import events, on
@@ -16,7 +17,7 @@ from textual.binding import Binding
 from textual.containers import Horizontal
 from textual.coordinate import Coordinate
 from textual.reactive import reactive
-from textual.screen import ModalScreen
+from textual.screen import ModalScreen, Screen
 from textual.widgets import (
   Button, Checkbox, DataTable, Input, Select, Static, TextArea
 )
@@ -28,10 +29,11 @@ from .. import jobactions
 
 from ..state import ClusterSession, collector, is_local_destination, log, View
 from ..cluster.remote import (
-  command_exists, connection_health, CURRENT, fs_isdir, fs_isfile, HEALTH_STYLES, in_background, RemoteSSH, run, start_worker
+  command_exists, connection_health, CURRENT, fs_kind, HEALTH_STYLES, in_background, RemoteSSH, run, scheduler_of, start_worker
 )
 from ..cluster.jobs import (
-  annotate, array_task_id, collapse_arrays, COLLAPSE_MIN, fmt_time, is_time, load_jobs, progress_for_job, slurm_accounts
+  annotate, array_task_id, collapse_arrays, COLLAPSE_MIN, fetch_scripts, fmt_time, give_scripts, is_time, load_jobs, progress_for_job,
+  script_id, scriptless, slurm_accounts
 )
 from ..cluster.details import current_memory_usage, MEMORY, record_memory
 from ..cluster.paths import job_vars
@@ -49,14 +51,15 @@ from .screens.connection import ConnectionScreen
 from .screens.array import ArrayScreen
 from .screens.storage import QuotaScreen, ScratchScreen
 from ..cluster import remote
-from ..config import load_config, update_config
-from ..links.share import audit, ShareManager, SFTP_SERVERS, available as share_available
+from ..config import load_config, modify_config, update_config
+from ..links.share import audit, ShareManager, SFTP_SERVERS, available as share_available, which_phone
 from .screens.links import ShellChoiceScreen, LinkSetupScreen, LinkScreen, DriveScreen
 from .screens.script import ScriptScreen # (registers the view of batch scripts)
 from .transfers_tab import CLUSTER_ACTIONS, TransfersTab
 from .workers import call_from_thread
 from ..links import mounts
-from ..checks.engine import check_jobs
+from ..checks.engine import check_jobs, compare_again
+from ..checks.rules import JobIndex
 from .. import joblist
 from .. import connview as CV, linkview as LV, sshform as SF
 from ..joblist import job_has_problems # noqa: F401 (also the TUI's)
@@ -137,8 +140,8 @@ class Slurp(TransfersTab, App):
   #shell-bar { height: 1; background: $panel; }
   #shell-status { width: 1fr; height: 1; padding: 0 1; background: $panel; }
   #shell-help { height: 1; min-height: 1; padding: 0 1; }
-  TerminalScreen TerminalView { border: round $panel-lighten-3; }
-  TerminalScreen TerminalView:focus { border: round $accent; }
+  TerminalScreen .left TerminalView { border: round $panel-lighten-3; } /* (not the pane's, which has one size in all windows) */
+  TerminalScreen .left TerminalView:focus { border: round $accent; }
   MainScreen.-no-tabs #view-tabs { display: none; }
   #cluster-tabs Button.cluster-close { width: 3; min-width: 3; padding: 0; margin-right: 2; color: $text-muted; }
   #cluster-tabs Button.cluster-close:hover { color: $error; }
@@ -287,7 +290,7 @@ class Slurp(TransfersTab, App):
     saved = load_config()
     from .restore import last_run_ended_badly, placeholders, session_started
     self.fresh_start = last_run_ended_badly(saved) # (the last run crashed: its subtabs are not opened again)
-    session_started()
+    self.tabs_read, self.tabs_mark = saved.get("tabs") is not None, session_started(saved) # (save_tabs)
     self.clusters = []
     self.tab_history = [] # the tabs shown, the last one most recently (closing the tab shown goes back)
     for tab in saved.get("tabs", [{"destination": None}]):
@@ -368,6 +371,7 @@ class Slurp(TransfersTab, App):
 
   def on_mount(self):
     self.set_interval(0.25, self.tick)
+    self.call_later(self.show_warnings) # (those of the start: the next to show any is a job list, once it is loaded)
     if self.fresh_start and any((t.get("views") or {}).get("views") for t in load_config().get("tabs", []) if isinstance(t, dict)):
       self.call_later(lambda: self.notify("slurp did not end cleanly last time: it starts without the subtabs it had open",
                                           title="slurp", severity="warning", timeout=10))
@@ -422,6 +426,7 @@ class Slurp(TransfersTab, App):
     update_config(**{self.theme_key(): theme})
 
   async def on_unmount(self):
+    await self.webui.core.phones_end() # (before the web view: ShareManager.stop_phones)
     if self.webui.active: # (first: its pages say that slurp ended; it stops while this loop still runs; one being
       await asyncio.to_thread(self.webui.stop) # started is waited for)
     self.shutdown()
@@ -879,6 +884,8 @@ class Slurp(TransfersTab, App):
       return
     if view.session is not None:
       view.session.terminate()
+    for screen in (getattr(self, "_screen_stacks", {}) or {}).get(view.mode, ()): # (they go a moment later: ui/workers.py, gone)
+      screen.closed = cluster
     cluster.view.views.remove(view)
     if cluster.view.current_view == view.mode:
       cluster.view.current_view = self.home_mode(cluster)
@@ -907,21 +914,38 @@ class Slurp(TransfersTab, App):
     if view is not None:
       self.request_close_view(view)
 
+  def tab_of(self, node):
+    """The tab in one of whose subtabs a widget's window is, shown or not, or was until that was closed (None: in what all tabs share, the
+    job list and the overview, or in the Transfers tab)"""
+    stacks = getattr(self, "_screen_stacks", {}) or {}
+    screen = next((n for n in node.ancestors_with_self if isinstance(n, Screen)), None)
+    closed = getattr(screen, "closed", None)
+    return closed or next((c for c in self.clusters if screen and any(screen in stacks.get(v.mode, ()) for v in c.view.views)), None)
+
+  def elsewhere(self, tab):
+    """What a question says of a file's tab: nothing while that is shown. It may come up over another one, once a Save is done, and both
+    may have a file of that name"""
+    return "" if tab is None or tab is self.cluster and not self.in_transfers else f" on {tab.name}"
+
   def unsaved_scripts(self, mode=None):
     """Script views with unsaved edits (of one subtab, or of all)"""
     stacks = getattr(self, "_screen_stacks", {}) or {}
     screens = [s for m, stack in stacks.items() if mode is None or m == mode for s in stack]
     return [s for s in screens if isinstance(s, ScriptScreen) and s.unsaved()]
 
-  def request_close_view(self, view):
-    """Close a subtab, asking first if a script in it has unsaved edits"""
-    unsaved = self.unsaved_scripts(view.mode)
-    if not unsaved:
-      self.close_view(view)
+  def request_close_view(self, view, cluster=None, wait=True):
+    """Close a subtab, asking first if a script in it has unsaved edits (while they are saved: once they are, if that is soon)"""
+    cluster, unsaved = cluster or self.cluster, self.unsaved_scripts(view.mode)
+    saving = next((s for s in unsaved if s.saving), None)
+    if saving is not None and wait:
+      saving.after_save(lambda: self.request_close_view(view, cluster, wait=False))
       return
-    names = ", ".join(os.path.basename(s.path) for s in unsaved)
+    if not unsaved:
+      self.close_view(view, cluster)
+      return
+    names = ", ".join(os.path.basename(s.path) for s in unsaved) + self.elsewhere(cluster)
     self.push_screen(ConfirmScreen("Unsaved changes", f"{names} has unsaved changes. Close the subtab and lose them?",
-                                   "Close"), lambda ok: self.close_view(view) if ok else None)
+                                   "Close"), lambda ok: self.close_view(view, cluster) if ok else None)
 
   def refresh_view_tabs(self, screen):
     if getattr(screen, "TRANSFERS", False): # (a window of the Transfers tab: its own subtabs)
@@ -938,34 +962,44 @@ class Slurp(TransfersTab, App):
       if b.display != self.cluster.view.jobs_open:
         b.display = self.cluster.view.jobs_open
     wanted = {str(v.id) for v in self.cluster.view.views}
-    have = set()
+    have, going = set(), set()
     for b in bar.query("Button.view-tab, Button.view-close"): # remove only the buttons of closed subtabs (ids stay unique)
       if b.id in ("view-jobs", "view-close-jobs", "view-overview"):
         continue
       vid = b.id.rsplit("-", 1)[1]
-      if vid not in wanted or getattr(b, "removing", False):
-        if not getattr(b, "removing", False):
-          b.removing = True
-          b.remove()
+      if getattr(b, "removing", False):
+        going.add(vid)
+      elif vid not in wanted:
+        b.removing = True
+        b.remove()
       else:
         have.add(vid)
-    views = self.cluster.view.views
-    for i, v in enumerate(views):
-      if str(v.id) not in have:
+    if going & wanted and self.tabs_timer is None: # (their tab is shown again before they are gone, as after two clicks at once: a second
+      self.tabs_timer = self.set_timer(0.05, self.tabs_again) # button of that name ends slurp)
+    for v in self.cluster.view.views:
+      if str(v.id) not in have | going:
         tip = f"{v.title}: opens when the tab is connected" if v.pending else v.title
-        # (in the place of the subtab in the list: before the button of the next one that has one)
-        after = next((b for w in views[i + 1:] if str(w.id) in have for b in bar.query(f"#view-tab-{w.id}")), None)
         bar.mount(Button(icons.label(v.icon, v.title[:40]), id=f"view-tab-{v.id}", classes="view-tab" + (" -pending" if v.pending else ""),
                          compact=True, tooltip=tip),
-                  Button("✕", id=f"view-close-{v.id}", classes="view-close", compact=True, tooltip="close the subtab"),
-                  **({"before": after} if after is not None else {}))
-        have.add(str(v.id))
+                  Button("✕", id=f"view-close-{v.id}", classes="view-close", compact=True, tooltip="close the subtab"))
+    # in the order of the list, those that are there already too (a kept subtab that opens is the last one until it is put in its place)
+    there = {b.id: b for b in bar.children if not getattr(b, "removing", False)}
+    row = [there[b] for v in self.cluster.view.views for b in (f"view-tab-{v.id}", f"view-close-{v.id}") if b in there]
+    if [b for b in there.values() if b in row] != row:
+      for b in row:
+        bar.move_child(b, after=-1)
     for v in self.cluster.view.views:
       for b in bar.query(f"#view-tab-{v.id}"):
         b.variant = "primary" if self.current_mode == v.mode else "default"
         label = icons.label(v.icon, v.title[:40] + (" (ended)" if v.session is not None and v.session.done else ""))
         if str(b.label) != label:
           b.label = label
+
+  tabs_timer = None
+
+  def tabs_again(self):
+    self.tabs_timer = None
+    self.refresh_status()
 
   def confirm_close_cluster(self, index):
     if not 0 <= index < len(self.clusters):
@@ -992,8 +1026,8 @@ class Slurp(TransfersTab, App):
     "": not known): in the log with who did it, and to every view but the one that did it (the terminal shows what it
     did itself; a browser: the notice is its answer) (decision R1 of M5)"""
     text, severity, seconds = said
-    log.info(text)
-    audit(text)
+    log.info(text + which_phone(by))
+    audit(text + which_phone(by))
     if by is not None:
       self.notify(text, title=name, severity=severity, timeout=seconds)
     self.webui.core.tabs_changed() # (the pages have the tabs as they are now, then what was done to them)
@@ -1073,7 +1107,10 @@ class Slurp(TransfersTab, App):
       screen.dismiss()
 
   def save_tabs(self):
-    """The open tabs (and which one is shown, their choices, their subtabs) in the config, for the next start"""
+    """The open tabs (and which one is shown, their choices, their subtabs) in the config, for the next start. Where slurp could read
+    none as it started, it writes over some in it only if they are its own, or those of a slurp beside it (the last one to write
+    wins): a config without tabs got a mark as slurp started, which stays in it. Others were there before: its disk answers by now,
+    or somebody has repaired it"""
     from .restore import tab_views
     def views(c):
       try:
@@ -1081,13 +1118,19 @@ class Slurp(TransfersTab, App):
       except Exception as e:
         log.debug(f"keeping the subtabs of {c.name}: {e!r}")
         return None
-    update_config(tabs=[{"destination": c.destination, "since": c.since_value, "scope": c.scope,
-                         "collapse_arrays": c.view.collapse_arrays, **({"ssh": c.ssh} if c.ssh else {}),
-                         **({"name": c.name} if c.ssh or c.name != (c.destination or "Local") else {}),
-                         **({"pre_login": c.pre_login} if c.pre_login else {}),
-                         **({"pre_login_fallback": True} if c.pre_login and c.pre_login_fallback else {}), "views": views(c)}
-                        for c in self.clusters],
-                  active=self.cluster_index, transfers_tab=self.transfers_state())
+    new = dict(tabs=[{"destination": c.destination, "since": c.since_value, "scope": c.scope,
+                      "collapse_arrays": c.view.collapse_arrays, **({"ssh": c.ssh} if c.ssh else {}),
+                      **({"name": c.name} if c.ssh or c.name != (c.destination or "Local") else {}),
+                      **({"pre_login": c.pre_login} if c.pre_login else {}),
+                      **({"pre_login_fallback": True} if c.pre_login and c.pre_login_fallback else {}), "views": views(c)}
+                     for c in self.clusters],
+               active=self.cluster_index, transfers_tab=self.transfers_state())
+    def change(data):
+      if self.tabs_read:
+        data.update(new)
+      elif data.get("tabs") is None or data.get("tabs_mark") == self.tabs_mark:
+        data.update(new, tabs_mark=self.tabs_mark)
+    modify_config(change)
 
   def restore_views(self, cluster=None):
     """The subtabs of the last run of a tab, opened again when it is ready (connected, its job list loaded)"""
@@ -1232,6 +1275,11 @@ class Slurp(TransfersTab, App):
     if self.spinner_frame % 4 == 0: # (each second) the countdown of a web link that ends, and its warning
       self.show_web_timer()
       self.show_refresh_timer()
+      if self.screen is self.main:
+        self.fetch_scripts(self.cluster, self.shown_scriptless())
+      for cluster in self.clusters: # (whether or not the view that asked for them still does)
+        if cluster.scripts_came and now - cluster.scripts_shown >= self.SCRIPTS_REDRAW:
+          self.show_came(cluster)
       for button in self.screen.query("#update").results(Button): # (a newer slurp: in the title bar)
         button.display = bool(self.new_version)
         if self.new_version and str(button.label) != f"⬆ slurp {self.new_version}":
@@ -1248,6 +1296,8 @@ class Slurp(TransfersTab, App):
             self.webui.core.links_changed()
     if self.spinner_frame % (4 * LOGIN_CHECK_EVERY) == 4 * 30: # (every 5 minutes, first after 30 s) B09
       self.check_login_nodes()
+    if self.spinner_frame % 8 == 0: # (every 2 s) the way in of the phones signed in
+      self.webui.core.phones_check()
     if self.spinner_frame % 8 == 0 and (self.web_port is not None or self.web_links()): # (every 2 s) the web view
       self.stop_web_if_unused()
       self.report_web_links()
@@ -1612,6 +1662,9 @@ class Slurp(TransfersTab, App):
 
   def link_event(self, kind, link, session, message):
     """Logins, wrong passwords and the state of the links, as notifications (they must not go unnoticed)"""
+    if link.phones: # (the phones' way in: in no list, its state is in the dialog Open on a phone)
+      self.webui.core.phones_event(kind, link)
+      return
     self.webui.core.links_changed() # (the web UI's pages show the links: ui/webcore_links.py)
     if kind in LV.CHANGES:
       # someone made, extended or revoked it, or gave it a new password (message: who, share.by_whom): every view hears
@@ -1806,6 +1859,11 @@ class Slurp(TransfersTab, App):
   web_port = None # the web view of the session holder, while one runs
   web_setup_open = False # the Web dialog is open: its web view must not stop before the link exists
 
+  def action_phones(self):
+    from .screens.phones import PhonesScreen
+    if not isinstance(self.screen, PhonesScreen):
+      self.push_screen(PhonesScreen())
+
   def action_web_access(self):
     from ..links import holder
     if not holder.under_holder():
@@ -1992,7 +2050,7 @@ class Slurp(TransfersTab, App):
     if self.new_version == version:
       self.new_version = None
     if by is not None:
-      log.info(f"slurp {version} skipped {where_text(by)}")
+      log.info(f"slurp {version} skipped {where_text(by)}{which_phone(by)}")
       self.notify(update.skipped_text(version, where_text(by)), title=update.CHECK_TITLE, timeout=8)
     self.update_changed(by, version, page)
 
@@ -2020,8 +2078,9 @@ class Slurp(TransfersTab, App):
       self.push_screen(LinkScreen(deadline[1]))
 
   def stop_web_if_unused(self):
-    """No web link takes logins or has a session any more: the web view stops (the port closes)"""
-    if self.web_port is None or self.web_setup_open or self.web_setup_pages or any(l.open() or l.live_sessions for l in self.web_links()):
+    """No web link takes logins or has a session any more, no phone is let in: the web view stops (the port closes)"""
+    if (self.web_port is None or self.web_setup_open or self.web_setup_pages or self.webui.core.phones_on()
+        or any(l.open() or l.live_sessions for l in self.web_links())):
       return
     if any(l.web_ending is not None and not l.web_ended for l in self.web_links()): # (its pages are told first)
       return
@@ -2061,12 +2120,12 @@ class Slurp(TransfersTab, App):
       if not path or cluster is not self.cluster:
         return
       def work():
-        if fs_isdir(path):
+        kind = fs_kind(path)
+        if kind == "dir":
           type(self).next_dir_view += 1
           key = f"dir {self.next_dir_view}" # (a key of its own: never an open subtab instead)
           return lambda: self.in_new_subtab(lambda: self.open_window(DirScreen([cluster.name], path, bases=[home])), key=key)
-        return lambda: self.notify(f"{path} is not a directory" if fs_isfile(path) else f"{path} does not exist",
-                                   severity="warning")
+        return lambda: self.notify(f"{path} is not a directory" if kind else f"{path} does not exist", severity="warning")
       in_background(self, work, lambda show: show() if show else None, group="open", name=f"opening {path}")
     self.push_screen(OpenDirScreen(cluster), chosen)
 
@@ -2168,6 +2227,7 @@ class Slurp(TransfersTab, App):
   async def end_links_and_drives(self):
     """The links' sessions and relays, the drives: ended, and waited for while the event loop still runs (the web UI's
     pages are told first: they say that slurp ended)"""
+    await self.webui.core.phones_end()
     if self.webui.active:
       await asyncio.to_thread(self.webui.stop)
     await self.link_manager.stopped()
@@ -2226,9 +2286,17 @@ class Slurp(TransfersTab, App):
       self.webui.publish(cluster, "notice", (title, web or message, severity))
 
   def notify(self, message, *, title="", severity="information", timeout=None, markup=True):
-    """Every notification names its tab (the active one unless the caller says which)"""
+    """Every notification names its tab (the active one unless the caller says which). It is text as it is, whatever markup
+    says (a screen's notify passes True): the words of a search, of a file and of an error are in it, and Textual took those
+    in brackets for its markup ("[100%]" was missing, "[/scratch/run1]" ended slurp)"""
     kwargs = {} if timeout is None else {"timeout": timeout}
-    super().notify(message, title=title or self.cluster.name, severity=severity, markup=markup, **kwargs)
+    super().notify(message, title=title or self.cluster.name, severity=severity, markup=False, **kwargs)
+
+  def action_help_quit(self):
+    """Ctrl+C: Textual's words, without the markup that it has in them (notify)"""
+    key = next((key for key, active in self.active_bindings.items() if active.binding.action in ("quit", "app.quit")), None)
+    if key:
+      self.notify(f"Press {key} to quit the app", title="Do you want to quit?")
 
   def call_from_thread(self, callback, *args, **kwargs):
     """Textual's, but a call once the app's loop no longer runs (slurp ends) is dropped (ui/workers.py): Textual's left
@@ -2282,8 +2350,8 @@ class Slurp(TransfersTab, App):
       if accounts is None:
         accounts = slurm_accounts()
       jobs = load_jobs(since, scope, accounts)
-      self.load_categories(cluster)
-      self.apply_category_rules(cluster, jobs)
+      if self.load_categories(cluster): # (else its rules would wait for the same file once more)
+        self.apply_category_rules(cluster, jobs)
       # the list is shown now; the command, error file and progress of each job (files on the cluster) follow. Until
       # then a job keeps what the last load found, and a new one shows spinners
       known = cluster.jobs
@@ -2291,30 +2359,39 @@ class Slurp(TransfersTab, App):
         old = known.get(job.jid)
         if old is not None and old.annotated: # (not one of a load replaced before its files were read)
           job.command, job.err = old.command, old.err
+          job.script = old.script if job.queued else None
           job.progress = old.progress if job.running else None
           job.checks = old.checks
         else:
           job.annotated = False
-      self.call_from_thread(self.jobs_listed, cluster, worker, jobs, since, accounts)
-      annotate(jobs)
+      self.call_from_thread(self.jobs_listed, cluster, worker, jobs, since, accounts, scriptless(jobs))
+      annotate(jobs, scripts=None)
+      cluster.scriptless = scriptless(jobs)
     finally:
       self.call_from_thread(self.jobs_loaded, cluster, worker, jobs, since, accounts)
 
   def load_categories(self, cluster):
-    """(in a worker of the tab) its categories, read with every load: another slurp may have changed them"""
+    """(in a worker of the tab) its categories, read with every load: another slurp may have changed them -> they were read (else the
+    tab keeps what it has of them, None: not read yet)"""
     from ..cluster import categories
     try:
       if cluster.slurm_cluster is None:
         cluster.slurm_cluster = categories.cluster_name()
-      self.write_pending_categories(cluster)
-      cluster.categories = categories.load(cluster.slurm_cluster)
+      if before := list(cluster.pending_categories):
+        with categories.alone(("made", cluster.uid)): # (behind the changes that were made before them and still wait)
+          self.write_pending_categories(cluster, before)
+      # (that there are none, or none any more, must be said, not only not seen. Once it was one look will do: a slow disk holds the list up)
+      had = cluster.categories is not None and any(cluster.categories.to_data().values())
+      cluster.categories = categories.load(cluster.slurm_cluster, sure=had or not getattr(cluster, "no_categories", False))
+      cluster.no_categories = not any(cluster.categories.to_data().values())
+      cluster.told_categories = False
+      return True
     except (OSError, ValueError) as e:
-      log.warning(f"categories of {cluster.name}: {e}")
-      if cluster.categories is None:
-        cluster.categories = categories.Store(cluster.slurm_cluster or "default")
-      if not getattr(cluster, "told_categories", False):
+      log.info(f"categories of {cluster.name}: {e}")
+      if not getattr(cluster, "told_categories", False): # (once, not with each load while it is so)
         cluster.told_categories = True
-        self.call_from_thread(self.notify, f"the categories cannot be read: {e}", title=cluster.name, severity="warning", timeout=12)
+        self.call_from_thread(self.notice, cluster, f"the categories cannot be read: {e}", severity="warning", timeout=12)
+      return False
 
   def apply_category_rules(self, cluster, jobs):
     """(in a worker of the tab, after the categories are read) the rules of the categories on the jobs listed: the
@@ -2335,11 +2412,12 @@ class Slurp(TransfersTab, App):
       log.info(f"category rules of {cluster.name}: {text}")
       self.call_from_thread(self.notice, cluster, f"by the rules of the categories: {text}", timeout=8)
 
-  def write_pending_categories(self, cluster):
-    """(in a worker of the tab) the changes to the categories made while the cluster could not be reached: on the
-    cluster now, in their order (one that no longer fits, e.g. a rename of a category deleted meanwhile: skipped)"""
+  def write_pending_categories(self, cluster, before):
+    """(in a worker of the tab, whose turn it is to change them) the changes to the categories made while the cluster could not
+    be reached, those of before that are still kept: on the cluster now, in their order (one that no longer fits, e.g. a rename
+    of a category deleted meanwhile: skipped)"""
     from ..cluster import categories
-    ops = list(cluster.pending_categories)
+    ops = [op for op in cluster.pending_categories if any(op is one for one in before)]
     if not ops:
       return
     def replay(store):
@@ -2351,7 +2429,7 @@ class Slurp(TransfersTab, App):
           skipped.append(f"{op[0]}: {e}")
       return skipped
     store, skipped = categories.change(cluster.slurm_cluster, replay) # (OSError, ValueError: tried again next load)
-    cluster.pending_categories = [p for p in cluster.pending_categories if p not in ops]
+    del cluster.pending_categories[:len(ops)] # (one kept meanwhile comes after them)
     cluster.categories = store
     from ..cluster import jobcache
     jobcache.save_pending(cluster)
@@ -2379,7 +2457,7 @@ class Slurp(TransfersTab, App):
                   ": it may be outdated, the current one did not load (r: reload) · "), style="bold yellow")
     return None
 
-  def jobs_listed(self, cluster, worker, jobs, since, accounts):
+  def jobs_listed(self, cluster, worker, jobs, since, accounts, missing):
     """The jobs from Slurm, before their files are read"""
     if accounts is not None and cluster.accounts is None:
       cluster.accounts = accounts
@@ -2390,6 +2468,7 @@ class Slurp(TransfersTab, App):
     cluster.jobs = {job.jid: job for job in jobs}
     cluster.since, cluster.loaded, cluster.updated = since, True, datetime.now()
     cluster.listed, cluster.from_cache = True, False
+    cluster.scriptless = missing # (also if the load is aborted from here on)
     if cluster is self.cluster:
       self.populate()
     self.jobs_changed(cluster)
@@ -2502,27 +2581,110 @@ class Slurp(TransfersTab, App):
       self.call_after_refresh(add_help_button, screen)
     return result
 
-  @on(Button.Pressed, ".help-corner")
-  def help_corner_pressed(self, event):
-    event.stop()
-    self.action_view_help()
-
   def check_jobs_later(self, cluster, jobs):
     """The light checks of the listed jobs, after the load (their first facts about the cluster cost a round trip that
-    must not hold up the list): the Checks column fills in when they are done"""
+    must not hold up the list): the Checks column fills in when they are done. Those of the load before, if they still
+    run, stop: their jobs are listed no more"""
     def work():
       check_jobs(jobs)
       return True
     def done(ok):
+      if cluster.checking is not this: # (a newer check runs)
+        return
       cluster.checking = False # (on the UI thread, with the redraw: no moment with results but without them shown)
-      if cluster is self.cluster and cluster.loader is None and self.screen is self.main:
+      # (while a load runs too, until it has listed its jobs: it may be aborted, or fail)
+      if cluster is self.cluster and (cluster.loader is None or not cluster.listed) and self.screen is self.main:
         self.populate() # (also when the checks failed: no spinners left)
       else:
         cluster.stale_list = True # (drawn again when the job list is shown)
       self.jobs_changed(cluster)
-    cluster.checking = True
-    in_background(self, work, done, group=f"checks-{cluster.name}", name="checking the jobs",
+    cluster.checking = this = object() # (true: it runs)
+    group = f"checks-{cluster.uid}"
+    scheduler_of(self).cancel_group(group)
+    in_background(self, work, done, group=group, name="checking the jobs",
                   connection=cluster.connection if cluster.destination else None)
+
+  # ---- the batch scripts of the jobs shown
+  SCRIPTS_AT_ONCE = 400 # of one fetch: 20 commands (jobs.SCRIPT_CHUNK), as many as run at the same time
+  SCRIPTS_REDRAW = 10   # s: while more than that are fetched, one fetch after the other, the views show those that came this often
+
+  def shown_scriptless(self):
+    """(on the main screen) The jobs and arrays whose batch script the job list needs: those in sight; all of the user's
+    while what is listed, or its order, depends on it (only problems, a filter, sorted by the command or the checks)"""
+    cluster = self.cluster
+    if not cluster.scriptless:
+      return []
+    if self.problems_only or self.job_filter or self.sort_column in ("cmd", "checks"):
+      return list(cluster.scriptless)
+    table = self.main.query_one("#jobs", ClickTable)
+    first = int(table.scroll_y)
+    keys = [table.coordinate_to_cell_key(Coordinate(row, 0)).row_key.value
+            for row in range(first, min(first + table.size.height, table.row_count))]
+    return list(dict.fromkeys(joblist.script_id_of(key) for key in keys))
+
+  def fetch_scripts(self, cluster, ids):
+    """The batch scripts of the jobs and arrays (ids) a view shows, if they are not here: fetched for all views, then the
+    command and the checks of these jobs. One fetch at a time per tab, none while the list loads or is checked (that check
+    would not know the scripts): the view asks again."""
+    wanted = [i for i in ids if i in cluster.scriptless]
+    if (not wanted or cluster.loader is not None or cluster.checking or self.offline(cluster)
+        or cluster.script_worker is not None and cluster.script_worker.is_running):
+      return
+    asked, missing, listed = {i: cluster.scriptless[i] for i in wanted[:self.SCRIPTS_AT_ONCE]}, cluster.scriptless, cluster.jobs
+    def work():
+      fetch_scripts(list(asked.values()))
+      if cluster.jobs is not listed: # (a load made the list anew: it is given them at the next fetch)
+        return set()
+      jobs = list(listed.values())
+      got = give_scripts([job for job in jobs if job.queued and script_id(job.jid) in asked])
+      where = {job.rec.get("WorkDir") for job in got}
+      others = JobIndex(job for job in jobs if job.queued and job.rec.get("WorkDir") in where)
+      check_jobs(got, others=others)
+      return {script_id(job.jid) for job in got + compare_again(got, others)}
+    def done(got):
+      if cluster.scriptless is missing: # (else a load made it anew: what it still names is asked for again, from here)
+        for i in asked:
+          missing.pop(i, None)
+      cluster.scripts_came |= got or set()
+      if len(wanted) <= len(asked): # (else more come, and each time the views draw the whole list: tick shows them)
+        self.show_came(cluster)
+    cluster.script_worker = in_background(self, work, done, group=f"scripts-{cluster.uid}", name="reading the batch scripts",
+                                          connection=cluster.connection if cluster.destination else None)
+
+  def show_came(self, cluster):
+    """The views show the scripts that came"""
+    if not cluster.scripts_came:
+      return
+    came, cluster.scripts_came, cluster.scripts_shown = cluster.scripts_came, set(), time.monotonic()
+    if cluster is self.cluster and self.screen is self.main:
+      self.show_scripts(cluster, came)
+    else:
+      cluster.stale_list = True
+    self.jobs_changed(cluster)
+
+  def show_scripts(self, cluster, ids):
+    """The scripts of these jobs and arrays came: their cells (the list keeps its place), or the list anew where they
+    decide what it shows"""
+    if self.problems_only or self.job_filter or self.sort_column in ("cmd", "checks"):
+      self.populate()
+      return
+    table = self.main.query_one("#jobs", ClickTable)
+    tasks = {}
+    for job in cluster.jobs.values():
+      if script_id(job.jid) in ids:
+        tasks.setdefault("group|" + script_id(job.jid), []).append(job)
+        tasks[job.jid] = [job]
+    shown = {}
+    for key, jobs in tasks.items():
+      if key in table.rows:
+        first = (max if self.sort_reverse else min)(jobs, key=SORT_KEYS[self.sort_column]) # (as in the row: group_row)
+        shown[key] = first.command[:150]
+        table.update_cell(key, "checks", checks_cell([f for job in jobs for f in (job.checks or [])]))
+    # the column gets as wide as the widest of them; for a cell that is narrower Textual would measure the whole column
+    width = {key: cell_len(text) for key, text in shown.items()}
+    widest = max(width, key=width.get, default=None)
+    for key, text in shown.items():
+      table.update_cell(key, "cmd", text, update_width=key == widest and width[key] > table.columns["cmd"].content_width)
 
   def action_options(self):
     """Options: the settings in config.json"""

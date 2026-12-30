@@ -4,7 +4,7 @@ where it ran, rsync's statistics, its errors, its events). Both show inside the 
 details: ← Back returns (a run: to the list; the list: to the transfer), as the directory view's Back (the terminal:
 windows over the transfer's, Esc goes back)."""
 
-from . import theme
+from . import pull, theme
 from .. import transferview as TV
 from .joblist import STYLE_CLASS
 from .help import help_button
@@ -24,27 +24,29 @@ class RunsView:
     self.drawn = {}
     self.hint = RUNS_HINT
     with box:
+      pull.without_button(owner.reload) # (its button is with the details, which are not shown then)
       with ui.column().classes("w-full gap-1") as self.list_box:
-        with ui.row().classes("items-center gap-2 w-full"):
+        with ui.row().classes("items-center gap-2 w-full slurp-bar"):
           ui.button("← Back", on_click=lambda: owner.show_mode("details")).props("no-caps dense flat").tooltip("back to the transfer")
-          self.title = ui.element("div").props('data-testid="runs-title"')
+          self.title = ui.element("div").classes("slurp-under").props('data-testid="runs-title"')
           help_button("TransferRunsScreen")
-        self.table = ui.table(columns=[{"name": key, "label": label, "field": key, "align": "left"} for key, label in TV.RUN_COLUMNS],
-                              rows=[], row_key="key", pagination={"rowsPerPage": 0}).props("flat dense hide-bottom").classes("w-full cursor-pointer")
+        columns = [{"name": key, "label": label, "field": key, "align": "left"} for key, label in TV.RUN_COLUMNS]
+        self.table = ui.table(columns=theme.row_classes(columns, "n", "result", last=("message",), labels=("started", "ended", "took", "bytes", "files", "rate", "how", "where")),
+                              rows=[], row_key="key", pagination={"rowsPerPage": 0}).props("flat dense hide-bottom").classes("w-full cursor-pointer slurp-rows")
         theme.sortable(self.table) # (a click on a header sorts; the order slurp gives first)
         self.table.add_slot("body-cell-result", RESULT_CELL)
         self.table.on("rowClick", lambda e: self.open_run(e.args[1]["key"]) if len(e.args) > 1 and e.args[1] else None, [[], ["key"], None])
       with ui.column().classes("w-full gap-1") as self.run_box:
-        with ui.row().classes("items-center gap-2 w-full"):
+        with ui.row().classes("items-center gap-2 w-full slurp-bar"):
           ui.button("← Back", on_click=lambda: owner.show_mode("runs")).props("no-caps dense flat").tooltip("back to its runs")
-          self.head = ui.element("div").props('data-testid="run-head"')
+          self.head = ui.element("div").classes("slurp-under").props('data-testid="run-head"')
           help_button("TransferRunScreen")
         with ui.row():
           self.job = ui.button("Its job", icon=theme.icon("jobs"), on_click=busy_click(self.open_job)).props("no-caps dense outline").classes("q-px-sm") \
             .tooltip(TV.tip("run-job"))
-        self.facts = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline")
+        self.facts = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline slurp-facts")
         self.stats_title = ui.label("rsync's statistics").classes(SECTION)
-        self.stats = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline")
+        self.stats = ui.grid(columns="auto 1fr").classes("gap-x-6 gap-y-0 items-baseline slurp-facts")
         self.no_stats = ui.label(TV.NO_STATS).classes("text-grey-6")
         self.errors_title = ui.label("Errors").classes(SECTION)
         self.errors = ui.label("").classes("text-amber-9").style(TEXT)

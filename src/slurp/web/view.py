@@ -2,10 +2,13 @@
 its panel: the state of its connection, Connect, its login when this browser is to see it, its job list and the
 subtabs this browser opened on it. First in the header, always: the Transfers tab (web/transfers.py: its panel).
 The tabs themselves, their connections and logins, and the transfers are the app's, shared by every view."""
-from . import tabmove, theme
+import re
+
+from . import away, pull, tabmove, theme, viewbox
 from .toast import toast
 
 TRANSFERS = "transfers" # (the name of the Transfers tab in the header; a cluster tab's: its id)
+WHOSE = re.compile(r"^((?:● )?SSH \S+(?::| ·)) ") # (the start of a connection's words: remote.connection_status)
 
 
 def tab_dot(row):
@@ -16,6 +19,22 @@ def tab_dot(row):
   if mark == "●":
     return row.get("level") if row.get("level") in ("good", "warn", "bad") else "good"
   return "busy" if mark == "◌" else "idle"
+
+
+class PathLabel(str):
+  """A subtab's label that is a path, shortened, and the whole path: on a phone its end is the label (many begin alike)"""
+
+  def __new__(cls, label, path):
+    self = super().__new__(cls, label)
+    self.path = path
+    return self
+
+def name_tab(tab, label):
+  """Another label of a subtab (new_subtab's)"""
+  if tab.label != label:
+    tab.label = str(label)
+    tab.update()
+  tab.path.text = getattr(label, "path", "")
 
 
 class SubtabPanel:
@@ -42,11 +61,12 @@ class SubtabPanel:
     """A subtab of that name (with its ✕; icon: a concept's, in front of its label) and its box -> (its tab, its box)"""
     from nicegui import ui
     with self.subtabs:
-      with ui.tab(name=name, label=label or name, icon=theme.icon(icon) or None) as tab:
+      with ui.tab(name=name, label=str(label or name), icon=theme.icon(icon) or None) as tab:
+        tab.path = ui.label(getattr(label, "path", "")).classes("q-tab__label slurp-narrow slurp-end") # (web/narrow.py: instead of the label)
         ui.button(icon="close").props('flat dense round size=xs aria-label="close"').on("click.stop", lambda: self.close_view(name)) \
           .tooltip(self.CLOSE_TIP) # (.stop: the click does not choose the tab it closes)
     with self.area:
-      box = ui.column().classes("w-full")
+      box = ui.column().classes("w-full " + viewbox.BOX)
     return tab, box
 
   def open_view(self, name, make, label=None, icon=None):
@@ -86,9 +106,8 @@ class SubtabPanel:
       return False
     tab, box, _ = self.views[name]
     box.clear()
-    if label is not None and label != tab.label:
-      tab.label = label
-      tab.update()
+    if label is not None:
+      name_tab(tab, label)
     if icon is not None and theme.icon(icon) != tab.props.get("icon"):
       tab.props["icon"] = theme.icon(icon)
       tab.update()
@@ -164,6 +183,7 @@ class TabPanel(SubtabPanel):
     from nicegui import ui
     from .joblist import JobList
     from .login import LoginView
+    from .menu import entry
     self.view, self.uid = view, uid
     self.row = {}
     self.login_shown_for = None # the login this browser shows (it connected, or the login waited for input): it stays
@@ -172,7 +192,7 @@ class TabPanel(SubtabPanel):
     self.asked_over = None      # …the login there was then (one before: not the next, it stays hidden)
     self.attached_for = None    # the login of the row the login view was last asked to show (asked once)
     self.init_subtabs()
-    with ui.column().classes("w-full gap-2") as self.box:
+    with ui.column().classes("w-full gap-2 " + viewbox.PANEL) as self.box:
       with ui.row().classes("items-center gap-3") as self.connect_bar:
         self.connect_note = ui.markdown("")
         self.connect_button = ui.button("Connect", on_click=lambda e: self.connect(e)).props("no-caps") # (e: the click, its sender spins)
@@ -189,12 +209,18 @@ class TabPanel(SubtabPanel):
         tabmove.movable(self.subtabs) # (moved with the mouse: this page's order)
         ui.space()
         SIDE = "no-caps dense outline color=grey-8"
-        ui.button("Shell on the cluster", icon="terminal", on_click=self.open_shell).props(SIDE).classes("q-px-sm") \
+        ui.button("Shell on the cluster", icon="terminal", on_click=self.open_shell).props(SIDE).classes("q-px-sm slurp-wide") \
           .tooltip("a shell of this browser's on the tab (on the machine slurp runs on for a local tab), in a subtab")
-        ui.button("Open a directory…", icon="folder_open", on_click=self.open_directory).props(SIDE).classes("q-px-sm") \
+        ui.button("Open a directory…", icon="folder_open", on_click=self.open_directory).props(SIDE).classes("q-px-sm slurp-wide") \
           .tooltip("your home, $SCRATCH, $PROJECT, … or a path: in a new subtab")
-        ui.button("Map a directory…", icon="storage", on_click=self.map_directory).props(SIDE).classes("q-px-sm") \
+        ui.button("Map a directory…", icon="storage", on_click=self.map_directory).props(SIDE).classes("q-px-sm slurp-wide") \
           .tooltip("a directory of the cluster as a drive: on the machine slurp runs on, or on your own (a link)")
+        # (on a phone the three are in a menu: beside them the subtabs had 75 of its 390px)
+        with ui.button(icon="more_vert").props('flat round dense aria-label="Shell, directories" data-testid="tab-actions"').classes("slurp-narrow"):
+          with ui.menu().props("anchor='bottom right' self='top right'"):
+            entry("Shell on the cluster", "terminal", self.open_shell, "tab-action-shell")
+            entry("Open a directory…", "folder_open", self.open_directory, "tab-action-directory")
+            entry("Map a directory…", "storage", self.map_directory, "tab-action-drive")
       with self.subtabs: # (the overview, the first, always there; Jobs with ✕: the menu and the overview open it again)
         with tabmove.pinned(ui.tab(name="overview", label="Overview").props('data-testid="subtab-overview"')):
           ui.tooltip(OVERVIEW_TIP)
@@ -204,14 +230,14 @@ class TabPanel(SubtabPanel):
       self.area = ui.column().classes("w-full")
       with self.area:
         from .overview import OverviewView
-        overview_box = ui.column().classes("w-full")
+        overview_box = ui.column().classes("w-full " + viewbox.BOX)
         with overview_box:
           self.overview = OverviewView(self, overview_box)
         self.jobs = JobList(self)
       self.jobs.on_open = self.row_opened
       self.fixed["overview"] = overview_box
       self.fixed_views["overview"] = self.overview
-      self.fixed["jobs"] = self.jobs.box
+      self.fixed["jobs"] = self.jobs.box.classes(viewbox.BOX)
       self.fixed_views["jobs"] = self.jobs # (told when it is shown: a hidden list is not drawn again)
       from .shells import panel_made
       panel_made(self) # (this browser's shells of the tab come into their subtabs: once its page knows its browser tab)
@@ -240,7 +266,9 @@ class TabPanel(SubtabPanel):
                                      # command before the login after one without it failed, …: it shows that, at once)
     if row.get("ready") or not row.get("wanted") and not self.asked: # (its login did its part, or Disconnect ended it: it
       self.login_shown_for = None                                     # does not come back, ended, as the TUI's show_login)
-    shown = bool(login) and not row.get("ready") and self.login_shown_for == session and (connecting or login["done"])
+    # (broken, not done: its session ended, its terminal is about to. The app saw it in that moment and looks again a second later)
+    shown = (bool(login) and not row.get("ready") and self.login_shown_for == session
+             and (connecting or login["done"] or row.get("state") == "broken"))
     if shown and self.login.session != session and self.attached_for != session:
       # (once per login of the row: the app may have a newer one already, which attach draws, and the row names it with
       # its next update; asking again on each redraw (its on_change) drew the login anew hundreds of times a second)
@@ -412,7 +440,7 @@ class BrowserView:
       ui.label(VERSION_TEXT).classes("slurp-version").props('data-testid="version"') # (as the terminal's title)
       from .update import add_update_button
       add_update_button(self) # (⬆ slurp <version>: while a newer one is known, as the terminal's title bar)
-      self.tabs = ui.tabs(on_change=lambda e: self.show(e.value)).props("dense inline-label no-caps").classes("slurp-nav q-ml-sm")
+      self.tabs = ui.tabs(on_change=lambda e: self.show(e.value)).props("dense inline-label no-caps align=left").classes("slurp-nav q-ml-sm")
       tabmove.movable(self.tabs) # (moved with the mouse: this page's order, the app's stays)
       tabmove.listen(self.client)
       with self.tabs: # (always there, first, as the terminal's: New transfer and the endpoints are in it)
@@ -430,8 +458,9 @@ class BrowserView:
         self.connection_dot = ui.element("span").classes("slurp-dot none")
         self.connection = ui.label("").props('data-testid="connection"').on("click", self.open_connection)
         ui.tooltip("the connection of the tab shown: a click opens its window")
-      self.status_page = ui.link("", "#", new_tab=True).classes("text-sm text-primary") # (its site's, while the login fails)
+      self.status_page = ui.link("", "#", new_tab=True).classes("text-sm text-primary slurp-status") # (its site's, while the login fails)
       self.status_page.visible = False
+    pull.without_button(lambda: None).classes(pull.PAGE) # (what has nothing to load again: an answer of slurp's)
     self.area = ui.column().classes("w-full")
     with self.area: # (the TUI's words)
       with ui.column().classes("w-full items-center q-pa-xl gap-3 text-center").props('data-testid="no-tabs"') as self.no_tabs: # (an empty state)
@@ -475,6 +504,8 @@ class BrowserView:
     tab"""
     from .links import said
     title, message, severity, seconds = data
+    if away.unheard(self.client, severity):
+      return
     said(message, severity, title, seconds) # (clear of the buttons of a link's window, which may be open)
 
   async def look_changed(self):
@@ -492,7 +523,7 @@ class BrowserView:
     whatever it shows; then what the page shows follows (web/options.py)"""
     from .links import said
     from .options import options_changed
-    if data.get("said") and data.get("page") != self.client.id:
+    if data.get("said") and data.get("page") != self.client.id and not away.unheard(self.client, "information"):
       said(data.get("said_web") or data["said"], "information", "Options", 6)
     options_changed(self, data)
 
@@ -504,6 +535,8 @@ class BrowserView:
     if uid != self.shown or self.in_transfers:
       return
     title, message, severity = data
+    if away.unheard(self.client, severity):
+      return
     from .links import SAID # (a link's login or loss is among them: where the links' notifications are, clear of their dialogs' buttons)
     toast(message, caption=title or None, type=self.SEVERITY.get(severity, "info"), multi_line=True, position=SAID)
 
@@ -526,6 +559,8 @@ class BrowserView:
     whatever it shows, titled with the transfer's name"""
     from .cancel import notify
     _tid, name, message, severity, seconds = data
+    if away.unheard(self.client, severity):
+      return
     notify(message, severity, name, seconds)
 
   def transfers(self):
@@ -669,8 +704,8 @@ class BrowserView:
       words = "Transfers"
     elif row is None:
       words = ""
-    elif "status" in row:
-      words = row["status_login"] if panel is not None and panel.login.card.visible else row["status"]
+    elif "status" in row: # (whose it is, a new line, how it is: two lines on a phone, web/narrow.py; a wide page shows a space)
+      words = WHOSE.sub("\\1\n", row["status_login"] if panel is not None and panel.login.card.visible else row["status"])
     else:
       words = f"{row['where']} · {row['connection'].split(' ', 1)[-1]}" # (its dot: the pill's, in the level's colour)
     text = " · ".join(part for part in (words, self.core.transfers()["footer"]) if part)
@@ -678,6 +713,9 @@ class BrowserView:
     self.server.showing[self.client.id] = None if self.in_transfers else self.shown
     if self.connection.text != text:
       self.connection.text = text
+      # (a good or slow connection's words begin with a ● of their own, in the text's colour: the pill's says the level)
+      dotted = text.startswith("●")
+      self.connection.classes(add="slurp-dotted" if dotted else "", remove="" if dotted else "slurp-dotted")
     level = (row or {}).get("level")
     dot = f"slurp-dot {level if level in ('good', 'warn', 'bad') else 'none'}"
     if self.connection_dot.classes != dot.split():

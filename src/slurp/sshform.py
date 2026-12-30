@@ -17,6 +17,8 @@ import shutil
 import sys
 
 from .cluster import sshsetup
+from .links.phones import phone_id
+from .phoneview import FROM
 
 # ---- the form
 NEW_TITLE = "A new SSH connection"
@@ -501,6 +503,8 @@ def saved_text(name, ready, web=False):
 def by_text(by):
   """Who did it, in words: by None: the user at slurp's terminal; else a page of the web UI, by the id of the web
   link its browser came through ("": not known)"""
+  if phone_id(by) is not None:
+    return FROM
   return "in slurp's terminal" if by is None else f"from a browser (through web link {by})" if by else "from a browser"
 
 def commands(fact):

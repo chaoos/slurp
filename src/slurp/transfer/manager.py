@@ -9,6 +9,7 @@ threads of its own; tick() (every second, on the UI thread) only looks at the st
 Several views show it (the terminal's, each browser's): what changed goes to listeners; what a click causes is said to
 who clicked (say with tell); what nobody caused (a run's end) to the app and to notices (announce)."""
 
+import math
 import os
 import posixpath
 import re
@@ -95,6 +96,7 @@ class Manager:
     self.checking = set()   # ids being checked again (their details: Check again)
     self.verifying = set()  # ids being verified (their details: Verify): one at a time, whichever view started it
     self.logins = {}        # id -> ((open, login node) or (None, why), when looked): your login of a direct route
+    self.keys_looked = {}   # id -> when to look again after its keys on a cluster (inf: they are being removed)
     self.reloaded = {}      # id (None: all of them) -> when a view last reloaded it (Reload): the views' automatic
                             # reloads share it (reload_due)
     self.lock = threading.RLock()
@@ -273,6 +275,8 @@ class Manager:
     t.progress = {"total": total, "files_total": t.plan.get("remaining_files") if not t.runs else None, "history": []}
     t.run = {"kind": t.runs_on, "started": time.time(), "route": t.route}
     t.event(f"run started ({M.ROUTES.get(t.route, t.route)}, {M.RUNS_ON.get(t.runs_on, t.runs_on)})")
+    if t.route == "rclone-cluster":
+      self.keys_there(t)
     self.changed(t)
     target = (self.run_rclone_here if t.route == "rclone-here" else self.run_rclone_cluster if t.route == "rclone-cluster"
               else self.run_relay if t.runs_on == "slurp" else self.run_on_cluster)
@@ -717,6 +721,8 @@ class Manager:
       folder = RN.folder_of(client, t)
       text = RC.cluster_command(t, local_side, s3, remote, local, t.dest.get("path", ""))
       folder = RN.prepare(client, t, text, job=t.runs_on == "job")
+      while self.keys_looked.get(t.id) == math.inf: # (those of the run before are being removed: not these)
+        time.sleep(0.1)
       client.write(f"{folder}/keys", RC.keys_file(s3.env), 0o600)
       run = {"folder": folder, "client": local_side, "target": ""}
       if t.runs_on == "job":
@@ -737,18 +743,38 @@ class Manager:
       self.followed[t.id] = time.monotonic() + 2
     self.from_thread(started)
 
-  def remove_keys(self, t):
-    """After a run on a cluster with keys: the keys file removed (the run removes it; in case it did not start)"""
-    folder = (t.runs[-1] if t.runs else {}).get("folder") or t.run.get("folder")
-    if t.route != "rclone-cluster" or not folder:
+  def keys_there(self, t):
+    """Its run on a cluster is sent keys: kept (in the store too) until they are gone for certain, whatever becomes of the transfer"""
+    end = self.tab_end(t)
+    place = {"transfer": t.id, "endpoint": E.ref_id(end), "tab": end.get("tab")}
+    if place not in self.store.keys:
+      self.store.keys.append(place)
+
+  def remove_keys(self, place):
+    """The keys of a run that is over removed on its cluster (the run removes them as it starts, but the connection may have been lost before
+    it did), once its tab can be asked"""
+    tid, cluster = place["transfer"], self.end_cluster(place)
+    if cluster is None or not Host(cluster).ready:
       return
     def work():
+      gone = False
       try:
-        cluster = self.end_cluster(self.tab_end(t))
-        if cluster is not None and Host(cluster).ready:
-          Host(cluster).sh('rm -f "$1/keys"', folder, retry=False)
+        host = Host(cluster)
+        gone = not host.sh('rm -f "$1/keys"', RN.folder_of(host, types.SimpleNamespace(id=tid)), retry=False).returncode
       except Exception as e:
-        log.debug(f"removing the keys of {t.name}: {e!r}")
+        log.debug(f"removing the keys of the transfer {tid}: {e!r}")
+      self.from_thread(done, gone)
+    def done(gone):
+      self.keys_looked[tid] = 0 if gone else time.monotonic() + 60
+      t = self.get(tid)
+      if place not in self.store.keys:
+        return
+      if not gone: # (those of the same transfer on another cluster have their turn before it is tried again)
+        self.store.keys.append(self.store.keys.pop(self.store.keys.index(place)))
+      elif t is None or not t.active: # (a run that began meanwhile sends them again)
+        self.store.keys.remove(place)
+        self.store.save()
+    self.keys_looked[tid] = math.inf
     threading.Thread(target=work, daemon=True).start()
 
   def verify(self, t, done):
@@ -1171,12 +1197,13 @@ class Manager:
       words = f"{words}; {message}" if words and message not in words else message
     if stats:
       t.progress["stats"] = stats
+    if t.run.get("route") == "rclone-cluster": # (one that an older slurp started, too)
+      self.keys_there(t)
     entry = M.record_run(t, state, words)
     self.followed.pop(t.id, None)
     t.state, t.message = state, words
     t.event(f"run ended: {M.STATES.get(state, state)}" + (f" ({words})" if words else ""))
     self.remove_key(t)
-    self.remove_keys(t)
     if state == "done" or (state == "done-errors" and t.progress.get("total")): # (done: all of it, total known or not)
       t.progress["percent"] = 100.0
     self.changed(t)
@@ -1258,6 +1285,10 @@ class Manager:
       if t.state == "waiting" and getattr(t, "pending", None) is not None and not self.not_ready(t):
         t.state = "new"
         self.start(t)
+    for place in list(self.store.keys):
+      t = self.get(place["transfer"])
+      if (t is None or not t.active) and mono >= self.keys_looked.get(place["transfer"], 0):
+        self.remove_keys(place)
 
   # ---- checks
   def probe_node(self, t, route, partition, account, done):

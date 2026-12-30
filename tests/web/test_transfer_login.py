@@ -20,6 +20,12 @@ ASKS = 'printf "Password: "; read answer; echo "got $answer"; test "$answer" = s
 def click(element):
   emit(element, "click", {})
 
+async def press(core, button):
+  """A click on a button of the transfer's, once what its last click began has ended (until then it takes none: web/busy.py)"""
+  from slurp.web.busy import is_busy
+  await until(core, lambda: not is_busy(button))
+  click(button)
+
 @pytest.fixture
 def written(monkeypatch):
   """What the page's terminals were sent: texts, and their methods run (("reset",), …)"""
@@ -90,7 +96,7 @@ def test_the_login_terminal(check, core, monkeypatch, written):
     panel, view = await opened(user, core, t)
     await until(core, lambda: view.buttons["login"].visible)
     # ---- Establish connection: the terminal, the login that asks
-    click(view.buttons["login"])
+    await press(core, view.buttons["login"])
     ok = await until(core, lambda: len(dialogs(user)) == 1 and "Password: " in typed(written))
     dialog = dialogs(user)[0]
     texts = [x.text for x in dialog.descendants() if isinstance(x, ui.label)]
@@ -122,7 +128,7 @@ def test_the_login_terminal(check, core, monkeypatch, written):
     logins.append((False, ""))
     commands.append("echo denied; exit 3")
     del written[:]
-    click(view.buttons["run"])
+    await press(core, view.buttons["run"])
     ok = await until(core, lambda: len(dialogs(user)) == 1 and "denied" in typed(written))
     dialog = dialogs(user)[0]
     said = lambda: [x.text for x in dialog.descendants() if isinstance(x, ui.label)][2]
@@ -133,13 +139,13 @@ def test_the_login_terminal(check, core, monkeypatch, written):
     check("…the dialog stays; nothing runs", dialogs(user) == [dialog] and runs == [] and len(done) == 1)
     commands.append("echo second; sleep 30")
     click(part(dialog, ui.button, "Again"))
-    ok = await until(core, lambda: typed(written).count("denied") == 2, 5)
-    check("Again: the login once more, in the same terminal (reset)", ok and ("reset",) in written and said().startswith("✗"), written)
+    ok = await until(core, lambda: typed(written).count("denied") == 2 and said().startswith("✗"), 5)
+    check("Again: the login once more, in the same terminal (reset)", ok and ("reset",) in written, (written, said()))
     click(part(dialog, ui.button, "Close"))
     ok = await until(core, lambda: dialogs(user) == [] and len(done) == 2)
     check("Close: closed without a login: no run; the app is told so", ok and done[-1] == (t.id, False) and runs == [], (done, runs))
     # ---- a login that is closed while it runs
-    click(view.buttons["run"])
+    await press(core, view.buttons["run"])
     ok = await until(core, lambda: len(dialogs(user)) == 1 and "second" in typed(written))
     dialog = dialogs(user)[0]
     ptys = list(server.shells.ptys)
@@ -149,12 +155,12 @@ def test_the_login_terminal(check, core, monkeypatch, written):
     check("Close while it runs: the login is ended, no run", ok and done[-1] == (t.id, False) and runs == [] and not server.shells.ptys, (done, runs))
     # ---- with it open: the run
     commands.append("echo 'slurp: the connection is open already'")
-    click(view.buttons["run"])
+    await press(core, view.buttons["run"])
     ok = await until(core, lambda: runs == [t.id], 6)
     check("a login that opens: the dialog closes itself, then the run", ok and done[-1] == (t.id, True) and dialogs(user) == [], (done, runs))
     # ---- what the app refuses; a draft
     del commands[:]
-    click(view.buttons["login"])
+    await press(core, view.buttons["login"])
     await user.should_see("connect Local first", retries=20)
     check("the cluster that runs rsync is not connected: said, no terminal", dialogs(user) == [] and len(done) == 4)
     commands.append("exit 0")
