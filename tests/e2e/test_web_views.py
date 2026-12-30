@@ -791,6 +791,49 @@ def test_a_place_sideways_chosen_by_hand(views, check, phone):
     check(f"Next, then {what}: the same columns are in sight", found and found[1:] == [True, 330] and reached and at == 330, (found, reached, at))
 
 
+def test_a_slip_to_the_side(views, check):
+  """Two fingers on a touchpad that scroll down go some pixels to the side. That is no place one has chosen: at the next match, at the top and at the
+  end the lines are seen from their start again; the first letter of each was cut from then on. A text a few letters wider than the window
+  that one has moved to its right end stays there"""
+  page = views.page(phone=False)
+  button = lambda name: page.get_by_role("button", name=name, exact=True).filter(visible=True)
+  search = page.get_by_placeholder("search", exact=True).filter(visible=True)
+  def after(*presses):
+    """The px to the side, now and after each of them"""
+    at = [text.evaluate("e => e.scrollLeft")]
+    for name in presses:
+      button(name).click()
+      page.wait_for_timeout(400)
+      at.append(text.evaluate("e => e.scrollLeft"))
+    return at
+  name = f"slip_{views.name}.log"
+  views.write(name, "".join(f"step {k:04}{' needle' if k % 60 == 0 else ''}{' and a long explanation of it' * 12 if k % 50 == 0 else ''}\n" for k in range(1, 601)))
+  views.open(f"file {name}")
+  text = page.locator(".slurp-pager:visible").element_handle()
+  page.wait_for_function(LINE_IN_SIGHT, arg="step 0001", timeout=8000)
+  letters = text.evaluate("""(e) => { const line = e.querySelector('[data-r]'), t = line.querySelector('.t');
+    return Math.ceil((e.clientWidth - line.querySelector('.n').getBoundingClientRect().width) / (t.getBoundingClientRect().width / t.textContent.length)); }""")
+  box = text.bounding_box()
+  page.mouse.move(box["x"] + 300, box["y"] + 200)
+  for _ in range(6):
+    page.mouse.wheel(2, 100)
+    page.wait_for_timeout(16)
+  page.wait_for_timeout(500)
+  search.fill("needle")
+  got = after("Next", "Next", "Top", "Bottom")
+  check("a slip, then Next, Top and Bottom: the lines from their start", 5 < got[0] < 15 and got[1:] == [0, 0, 0, 0], got)
+  name = f"wider_{views.name}.log"
+  views.write(name, "".join(f"line {k:04} {'needle' if k % 60 == 0 else 'column'} ".ljust(letters + 1, "=") + "|\n" for k in range(1, 401)))
+  views.open(f"file {name}")
+  text = page.locator(".slurp-pager:visible").element_handle()
+  page.wait_for_function("e => e.scrollWidth > e.clientWidth", arg=text, timeout=8000)
+  text.evaluate("e => { e.scrollLeft = 10 ** 6; }")
+  page.wait_for_timeout(300)
+  search.fill("needle")
+  got = after("Next", "Bottom", "Top")
+  check("the last letters of a text that is a little wider than the window stay in sight", 25 < got[0] < 60 and got[1:] == got[:1] * 3, got)
+
+
 def test_from_the_end_of_a_very_long_line(views, check):
   """One has read a long line to its end by hand, and Next finds a word in another part of the file, in sight where the browser has moved the
   text (it is less wide there): that is no place that one has chosen. Further down the lines are in sight; nothing but their numbers was"""

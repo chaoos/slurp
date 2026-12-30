@@ -6,6 +6,7 @@
 
 const MAX_HEIGHT = 8000000; // px of the scrolled space at most (browsers cap an element's height): more lines are squeezed
 const SELECTED = 2000; // rows at most that stay drawn because something is selected in them
+const SLIP = 15; // px to the side from the lines' start, less than two letters: nobody meant them (near)
 const SAFARI = navigator.vendor.startsWith("Apple");
 const MOUSE = window.matchMedia("(hover: hover)"); // (with one there is Shift too: it and a click select from where one clicked before)
 
@@ -251,8 +252,8 @@ export default {
     near() {
       // whether it is about there: what scrolls down seldom goes quite straight (two fingers on a touchpad), and one moves the text a bit to
       // read the rest of a long line
-      const box = this.$refs.box;
-      return this.across > 0 && !this.own && Math.abs(box.scrollLeft - Math.min(this.across, box.scrollWidth - box.clientWidth)) < box.clientWidth / 2;
+      const box = this.$refs.box, off = Math.abs(box.scrollLeft - Math.min(this.across, box.scrollWidth - box.clientWidth));
+      return !this.own && off < (this.across > 0 ? box.clientWidth / 2 : SLIP);
     },
     straight(elsewhere) {
       // (back to where the lines start, once one leaves a match that was far right: they may all end before it, and nothing but
