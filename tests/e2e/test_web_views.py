@@ -575,7 +575,7 @@ def test_a_match_far_right_in_a_long_line(views, check, phone):
     check(f"the match at column {col} is in sight" + ("" if col > 20 else ", its line from the start"), got and got[:2] == [101 * k, True] and (col > 20 or got[2] == 0), got)
 
 
-SLANTED = "(e) => new Promise((done) => { let n = 0; const on = () => { e.scrollBy(-3, 30); if (++n < 50) requestAnimationFrame(on); else done(); }; on(); })"
+SLANTED = "(e, x) => new Promise((done) => { let n = 0; const on = () => { e.scrollBy(x, 30); if (++n < 50) requestAnimationFrame(on); else done(); }; on(); })"
 
 @both_sizes
 def test_from_a_match_far_right_to_elsewhere(views, check, phone):
@@ -609,7 +609,8 @@ def test_from_a_match_far_right_to_elsewhere(views, check, phone):
   for what, does, there, *panned in (("Top", button("Top").click, "line 1"), ("Bottom", button("Bottom").click, "line 400"), ("Go to", go_to, "line 300"),
                                      ("Top, after a finger moved it a little sideways", button("Top").click, "line 1", -20),
                                      ("scrolled on by hand", lambda: text.evaluate("e => e.scrollBy(0, 1500)"), "line 290"),
-                                     ("…not quite straight, as with two fingers on a touchpad", lambda: text.evaluate(SLANTED), "line 290"),
+                                     ("…not quite straight, as with two fingers on a touchpad", lambda: text.evaluate(SLANTED, -3), "line 290"),
+                                     ("…and far to the side by then, a long swipe", lambda: text.evaluate(SLANTED, -16), "line 290"),
                                      ("the key Home", lambda: text.press("Home"), "line 1"),
                                      *([] if phone else [("read again", button("Reload").click, "line 1")])):
     ok, got = gone(does, there, *panned)

@@ -369,8 +369,15 @@ export default {
         if (this.$refs.box.clientHeight === this.high) this.draw();
         else this.settle();
         clearTimeout(this.rest);
-        if (SAFARI) this.rest = setTimeout(() => { this.rest = null; this.straight(); }, 150); // (once it rests: a key's way, or a swipe's, would end with it there)
-        else this.straight();
+        if (SAFARI) { // (once it rests: a key's way, or a swipe's, would end with it there)
+          this.passed ||= this.near() && this.blank(); // (a swipe that is not quite straight is far to the side by then)
+          this.rest = setTimeout(() => {
+            const passed = this.passed && this.blank();
+            this.rest = this.passed = null;
+            if (passed) this.$refs.box.scrollLeft = this.across = 0;
+            else this.straight();
+          }, 150);
+        } else this.straight();
       });
     },
     // ---- a click on a word (not one that selects: a double click, a drag)
