@@ -800,18 +800,21 @@ def test_from_the_end_of_a_very_long_line(views, check):
 
 
 def test_a_key_as_a_watched_text_comes_again(views, check):
-  """The key goes all its way: in Safari the text ended the browser's smooth scroll"""
+  """The key goes all its way, also from a match far right: in Safari the text ended the browser's smooth scroll"""
   page = views.page(phone=False)
   name = f"long_{views.name}.txt"
-  views.write(name, "".join(f"line {k}\n" for k in range(1, 3001)))
+  views.write(name, "".join(f"line {k}{' argument=value' * 40 + ' needle' if k == 1501 else ''}\n" for k in range(1, 3001)))
   views.open(f"output {name}")
   text = page.locator(".slurp-pager:visible").element_handle()
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
+  def match():
+    page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
   comes = """(e) => e.addEventListener('scroll', () => setTimeout(() => { const t = getElement(Number(e.id.slice(3)));
     t.load(t.lines.join('\\n'), t.first, t.gen, 'keep'); window.came = true; }, 60), {once: true})""" # (while the key's scroll is under way)
-  for key, row in (("Home", 1500), ("PageDown", 1000)):
+  for key, row in (("Home", 1500), ("PageDown", 1000), ("Home", None)):
     ways = []
     for again in (False, True):
-      text.evaluate(SCROLL, row)
+      text.evaluate(SCROLL, row) if row else match()
       page.wait_for_timeout(300)
       page.evaluate("window.came = false")
       if again:
@@ -819,7 +822,8 @@ def test_a_key_as_a_watched_text_comes_again(views, check):
       text.press(key)
       page.wait_for_timeout(1200)
       ways.append(text.evaluate("e => e.scrollTop"))
-    check(f"{key}: as far as when nothing comes", page.evaluate("window.came") and abs(ways[1] - ways[0]) < 2 and ways[0] != 18 * row, ways)
+    check(f"{key}{'' if row else ' from a match far right'}: as far as when nothing comes", page.evaluate("window.came") and abs(ways[1] - ways[0]) < 2
+          and ways[0] != 18 * (row or 1500), ways)
 
 
 def test_a_match_at_the_end_of_the_longest_line(views, check):

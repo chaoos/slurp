@@ -70,7 +70,7 @@ export default {
       if (keep) {
         if (box.scrollLeft !== left) box.scrollLeft = left; // (sideways too: how wide its lines are is known once they are drawn. Else Safari would end a smooth scroll)
         this.across = there ? box.scrollLeft : across;
-        this.straight(elsewhere);
+        if (elsewhere || !this.rest) this.straight(elsewhere);
       }
     },
     append(text, gen, follow, anew) {
@@ -213,7 +213,7 @@ export default {
       if (this.want) return;
       // (not a match that has gone up in a followed log: it may be drawn still, above the box)
       if (this.led && this.mark?.len && (asked || there) && !(this.end && this.mark.row + 1 <= this.top)) this.sideways(there, moved);
-      else this.straight(asked);
+      else if (asked || !this.rest) this.straight(asked);
     },
     middle(row, high) {
       return Math.max(0, row - high / this.lineHeight / 2 + 0.5);
@@ -369,7 +369,7 @@ export default {
         if (this.$refs.box.clientHeight === this.high) this.draw();
         else this.settle();
         clearTimeout(this.rest);
-        if (SAFARI) this.rest = setTimeout(() => this.straight(), 150); // (once it rests: a key's way, or a swipe's, would end with it there)
+        if (SAFARI) this.rest = setTimeout(() => { this.rest = null; this.straight(); }, 150); // (once it rests: a key's way, or a swipe's, would end with it there)
         else this.straight();
       });
     },
