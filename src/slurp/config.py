@@ -60,15 +60,16 @@ def update_config(**changes):
 def modify_config(change):
   """change(data) on the stored settings as they are now, written at once (another writer of this process waits
   meanwhile: what it wrote stays); written atomically, errors only logged. A file that cannot be read (edited by hand, with
-  a comma too many) is kept beside the new one, which would take its place with nothing but this change"""
+  a comma too many) is kept beside the new one, which would take its place with nothing but this change; said, and once
+  more at the next start (ui/restore.py), as nobody sees it when slurp is just ending"""
   with _lock:
     path = config_path()
     try:
       try:
         data = read_config()
       except (ValueError, PermissionError) as e:
-        data = {}
-        log.warning(f"cannot read {path}: {e}; it is kept beside it as {set_aside(path)}, slurp goes on with new settings")
+        data = {"unreadable": f"cannot read {path}: {e}; it is kept beside it as {set_aside(path)}, slurp goes on with new settings"}
+        log.warning(data["unreadable"])
       change(data)
       os.makedirs(os.path.dirname(path), exist_ok=True)
       fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".config.")

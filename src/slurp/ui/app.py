@@ -51,7 +51,7 @@ from .screens.connection import ConnectionScreen
 from .screens.array import ArrayScreen
 from .screens.storage import QuotaScreen, ScratchScreen
 from ..cluster import remote
-from ..config import load_config, update_config
+from ..config import load_config, modify_config, update_config
 from ..links.share import audit, ShareManager, SFTP_SERVERS, available as share_available, which_phone
 from .screens.links import ShellChoiceScreen, LinkSetupScreen, LinkScreen, DriveScreen
 from .screens.script import ScriptScreen # (registers the view of batch scripts)
@@ -290,7 +290,7 @@ class Slurp(TransfersTab, App):
     saved = load_config()
     from .restore import last_run_ended_badly, placeholders, session_started
     self.fresh_start = last_run_ended_badly(saved) # (the last run crashed: its subtabs are not opened again)
-    session_started()
+    self.tabs_read, self.tabs_mark = saved.get("tabs") is not None, session_started(saved) # (save_tabs)
     self.clusters = []
     self.tab_history = [] # the tabs shown, the last one most recently (closing the tab shown goes back)
     for tab in saved.get("tabs", [{"destination": None}]):
@@ -371,6 +371,7 @@ class Slurp(TransfersTab, App):
 
   def on_mount(self):
     self.set_interval(0.25, self.tick)
+    self.call_later(self.show_warnings) # (those of the start: the next to show any is a job list, once it is loaded)
     if self.fresh_start and any((t.get("views") or {}).get("views") for t in load_config().get("tabs", []) if isinstance(t, dict)):
       self.call_later(lambda: self.notify("slurp did not end cleanly last time: it starts without the subtabs it had open",
                                           title="slurp", severity="warning", timeout=10))
@@ -1106,7 +1107,10 @@ class Slurp(TransfersTab, App):
       screen.dismiss()
 
   def save_tabs(self):
-    """The open tabs (and which one is shown, their choices, their subtabs) in the config, for the next start"""
+    """The open tabs (and which one is shown, their choices, their subtabs) in the config, for the next start. Where slurp could read
+    none as it started, it writes over some in it only if they are its own, or those of a slurp beside it (the last one to write
+    wins): a config without tabs got a mark as slurp started, which stays in it. Others were there before: its disk answers by now,
+    or somebody has repaired it"""
     from .restore import tab_views
     def views(c):
       try:
@@ -1114,13 +1118,19 @@ class Slurp(TransfersTab, App):
       except Exception as e:
         log.debug(f"keeping the subtabs of {c.name}: {e!r}")
         return None
-    update_config(tabs=[{"destination": c.destination, "since": c.since_value, "scope": c.scope,
-                         "collapse_arrays": c.view.collapse_arrays, **({"ssh": c.ssh} if c.ssh else {}),
-                         **({"name": c.name} if c.ssh or c.name != (c.destination or "Local") else {}),
-                         **({"pre_login": c.pre_login} if c.pre_login else {}),
-                         **({"pre_login_fallback": True} if c.pre_login and c.pre_login_fallback else {}), "views": views(c)}
-                        for c in self.clusters],
-                  active=self.cluster_index, transfers_tab=self.transfers_state())
+    new = dict(tabs=[{"destination": c.destination, "since": c.since_value, "scope": c.scope,
+                      "collapse_arrays": c.view.collapse_arrays, **({"ssh": c.ssh} if c.ssh else {}),
+                      **({"name": c.name} if c.ssh or c.name != (c.destination or "Local") else {}),
+                      **({"pre_login": c.pre_login} if c.pre_login else {}),
+                      **({"pre_login_fallback": True} if c.pre_login and c.pre_login_fallback else {}), "views": views(c)}
+                     for c in self.clusters],
+               active=self.cluster_index, transfers_tab=self.transfers_state())
+    def change(data):
+      if self.tabs_read:
+        data.update(new)
+      elif data.get("tabs") is None or data.get("tabs_mark") == self.tabs_mark:
+        data.update(new, tabs_mark=self.tabs_mark)
+    modify_config(change)
 
   def restore_views(self, cluster=None):
     """The subtabs of the last run of a tab, opened again when it is ready (connected, its job list loaded)"""

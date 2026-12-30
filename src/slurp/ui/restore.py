@@ -132,10 +132,22 @@ def last_run_ended_badly(saved):
     return False
 
 
-def session_started():
-  """(this run has started: unclean until its shutdown says otherwise)"""
-  from ..config import update_config
-  update_config(session={"pid": os.getpid(), "clean": False})
+def session_started(saved):
+  """(this run has started: unclean until its shutdown says otherwise) saved: the settings of the last one. If it had to set aside
+  a config.json that cannot be read, that is said now: it may have been the last thing it did. -> the mark of tabs that were not
+  there before this run (Slurp.save_tabs)"""
+  from ..config import modify_config
+  if saved.get("unreadable"):
+    log.warning(saved["unreadable"])
+  mark = os.urandom(4).hex()
+  def change(data):
+    nonlocal mark
+    data.pop("unreadable", None)
+    data["session"] = {"pid": os.getpid(), "clean": False}
+    if data.get("tabs") is None: # (now: another slurp, started just after this one, may be the first to save its tabs)
+      mark = data.setdefault("tabs_mark", mark)
+  modify_config(change)
+  return mark
 
 
 def session_ended():

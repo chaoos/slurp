@@ -183,7 +183,8 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
 - **Settings**: a `config.json` that cannot be read, as after a comma too many typed by hand, is kept beside the new one
   as `config.json.unreadable`, and slurp says so. The new one took its place as slurp started, so the tabs and all
   settings were gone (in 0.9.0 and 0.10.0; in 0.8.1 with the first change). While the disk of the home gives no answer
-  no settings are written; they could take the place of the others.
+  no settings are written; they could take the place of the others. And a slurp that started without the tabs of the file,
+  as it could not be read just then, leaves them in it once it can (it wrote its own over them).
 - **Script view**: a script longer than 1 MB is no longer cut. Only its beginning is read, and **Save** and *Mute … in
   this script* wrote just that into the file (in the tab **Local**; over SSH they failed). It says now that it shows
   only the beginning, and **Edit** and **Fixed copy…** refuse; so for a script that is not all UTF-8 (Save wrote � for

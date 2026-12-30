@@ -32,14 +32,15 @@ def test_a_comma_too_many(check, folder, caplog):
   kept = folder / "config.json.unreadable"
   check("the file is kept beside the new one", names(folder) == ["config.json", "config.json.unreadable"] and kept.read_text() == BROKEN, names(folder))
   check("said, with its name", caplog.messages[-1].endswith("; it is kept beside it as config.json.unreadable, slurp goes on with new settings"), caplog.messages)
+  first = {"session": {"pid": 1, "clean": False}, "unreadable": caplog.messages[-1]} # (the latter for the next start)
   said = len(caplog.messages)
   config.update_config(theme="dracula")
-  check("the settings are kept from now on", config.load_config() == {"session": {"pid": 1, "clean": False}, "theme": "dracula"} and len(caplog.messages) == said,
+  check("the settings are kept from now on", config.load_config() == first | {"theme": "dracula"} and len(caplog.messages) == said,
         (config.load_config(), caplog.messages[said:]))
   path.write_text("[]")
   config.update_config(theme="nord")
   check("another one that is no settings: neither takes the place of the first", names(folder)[1:] == ["config.json.unreadable", "config.json.unreadable-2"]
-        and kept.read_text() == BROKEN and (folder / "config.json.unreadable-2").read_text() == "[]" and config.load_config() == {"theme": "nord"}, names(folder))
+        and kept.read_text() == BROKEN and (folder / "config.json.unreadable-2").read_text() == "[]" and config.load_config() == {"theme": "nord", "unreadable": caplog.messages[-1]}, names(folder))
   path.write_text(BROKEN.replace('"nord",', '"nord"'))
   config.update_config(theme="dracula")
   check("(repaired: it is used)", config.load_config() == {"tabs": TABS, "theme": "dracula"}, config.load_config())
