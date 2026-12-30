@@ -232,8 +232,9 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
 - A form feed in a file (`^L`, with which a Fortran program begins a page) ends no line in slurp's terminal: the lines after
   it have their right numbers (one too high for each of them), and none is there twice, or missing, once you have gone down
   and up again in a big file.
-- Diagnostics that fail say *not measured*, or keep what was measured before (they said *measuring …* for good), and so
-  does a Markdown file in the web UI that cannot be read again.
+- Diagnostics that fail say *not measured*, or keep what was measured before. Why Slurm gave none took its place, under
+  *measured at …*, and where slurp itself failed they said *measuring …* for good. So did a Markdown file in the web UI
+  that could be read but not drawn (*reading …*); it says now that it was not read, or keeps what it showed.
 - **Transfers** that run on a cluster: a run of thousands of files starts (its list of files was too long for one
   command, "Argument list too long"), and what `rclone` logs in with (the keys of an S3 endpoint, the password of an SMB
   one, the password or token of a WebDAV one) is no longer in the login node's list of processes. It was there for a
@@ -257,10 +258,11 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
   Esc, or by the next search as one types on): half of the time it did, and every shell of that cluster ended with it.
 - **A connection that ends** while slurp has a command run on the login node leaves nothing there once that command has
   ended. A shell of slurp's went on for good then, looking 100 times a second for a folder that was gone (in all
-  versions before). On the login node `ps -u $USER -o pid,ppid,etime,args | grep '/bin/sh$'` shows those that are left,
-  with the parent 1; `kill` ends them. While a connection lasts, a command that has ended is gone also where the login
-  node's `sh` is dash (Debian, Ubuntu): each stayed there as a process, some 5,500 a day in a tab that does nothing, and
-  once they were as many as a user may have the connection ended.
+  versions before). On the login node `ps -u $USER -o pid,ppid,etime,args | grep '/bin/sh$'` shows those that are left:
+  the ones with the parent 1 (the second number) and nothing but `/bin/sh` at the end; `kill` with the first number ends
+  them. While a connection lasts, a command that has ended is gone also where the login node's `sh` is dash (Debian,
+  Ubuntu): each stayed there as a process, some 5,500 a day in a tab that does nothing, and once they were as many as a
+  user may have the connection ended.
 - The tab **Local** has its job list also when a job runs in a folder whose name is not UTF-8: one such job, and nothing
   was loaded (over SSH it was).
 - **Edit outside** with vim 9.1 shows all of vim's first screen; the end of it was missing (the lines after the text, the
