@@ -950,13 +950,12 @@ class FileScreen(SplitScreen):
     """Near the top of what is shown: the part before it; near its end: the part after it (in the background)"""
     if self.path is None or self.reading or self.settling or not self.chunks or self.file_size is None:
       return
-    area = self.area
-    rows = area.document.line_count
+    area = self.area # (by what is in sight: a cursor that the mouse has left behind does not count, a key brings it into sight)
     if area.scroll_y <= 1 and area.scroll_y >= area.max_scroll_y - 1 and sum(map(len, area.document.lines)) + CHUNK > WINDOW:
       return # (all of it is in sight, a few lines of a megabyte: no more is read by itself)
-    if self.start_pos > 0 and (area.scroll_y <= 1 or area.cursor_location[0] <= 0):
+    if self.start_pos > 0 and area.scroll_y <= 1:
       self.read_before()
-    elif self.head_only and (area.scroll_y >= area.max_scroll_y - 1 or area.cursor_location[0] >= rows - 2):
+    elif self.head_only and area.scroll_y >= area.max_scroll_y - 1:
       self.read_after()
 
   @on(TextArea.SelectionChanged, "#text")
@@ -964,19 +963,21 @@ class FileScreen(SplitScreen):
     self.read_on()
 
   def read_before(self):
-    end, path = self.start_pos, self.path
+    end, path, area = self.start_pos, self.path, self.area
     def got(result):
+      other = 1 < area.max_scroll_y <= area.scroll_y + 1 # (one is at the end of what is shown by now)
       try:
         shown(result)
       finally: # (only now: what the insert moves would read the same part again, its answer then dropped as late)
         self.reading = False
       self.update_status()
+      if other:
+        self.call_after_refresh(self.read_on)
     def shown(result):
       if result is None or end != self.start_pos:
         return
       start, _end, data = result
       text, anew = part_before(data, self.chunks[0][3])
-      area = self.area
       row, col = area.cursor_location
       y = area.scroll_y
       area.insert(text, (0, 0))
@@ -987,23 +988,24 @@ class FileScreen(SplitScreen):
         self.first_line = 1
       elif self.first_line is not None:
         self.first_line -= added
-      self.trim(keep="top", top=y + added)
       area.move_cursor((row + added, col))
-      area.scroll_to(y=y + added, animate=False)
-      self.show_line_numbers()
+      self.trim("top", y + added)
     self.reading = True
     # (up to the part shown, whole: not cut at its last line end, which a line longer than a part has not)
     in_background(self, lambda: read_part(path, max(0, end - CHUNK), end, end), got, group="read-on")
     self.update_status()
 
   def read_after(self):
-    start, path, size = self.file_pos, self.path, self.file_size
+    start, path, size, area = self.file_pos, self.path, self.file_size, self.area
     def got(result):
+      other = area.scroll_y <= 1 < area.max_scroll_y # (one is at the top of what is shown by now)
       try:
         shown(result)
       finally: # (only now: the insert moves the cursor, which would read the same part again, its answer then dropped as
         self.reading = False # late, and the view stuck at the end shown: nothing moves any more there to read on)
       self.update_status()
+      if other:
+        self.call_after_refresh(self.read_on)
     def shown(result):
       if result is None or start != self.file_pos:
         return
@@ -1011,9 +1013,10 @@ class FileScreen(SplitScreen):
       if not data: # (its end: it was cut meanwhile, or its size was ahead)
         self.file_size = start
         return
+      y = area.scroll_y
       anew = self.append_text(data)
       self.chunks.append([start, end, data.count(b"\n"), anew])
-      self.trim(keep="bottom")
+      self.trim("bottom", y)
     self.reading = True
     # (from where the text shown ends, also within a line)
     in_background(self, lambda: read_part(path, start, min(size, start + CHUNK), size, align=False), got, group="read-on")
@@ -1027,24 +1030,25 @@ class FileScreen(SplitScreen):
     area.history.clear()
     return anew
 
-  def trim(self, keep, top=None):
-    """More than WINDOW shown: the parts farthest from where one reads go (keep: "top" or "bottom", the end read; top: the
-    row that comes to the top of the view, None: the one that is there)"""
+  def trim(self, keep, y):
+    """More than WINDOW shown: the parts farthest from where one reads go (keep: "top" or "bottom", the end read), and row y
+    is at the top of the view"""
     area = self.area
     while too_long(self.chunks, area.document.lines):
-      first = area.scroll_y if top is None else top
-      if (first <= self.chunks[0][2] + 1 and first + area.scrollable_content_region.height >= area.document.line_count - self.chunks[-1][2] - 2
-          and self.file_pos - self.start_pos <= 2 * WINDOW):
+      first = y <= self.chunks[0][2] + 1
+      last = y + area.scrollable_content_region.height >= area.document.line_count - self.chunks[-1][2] - 2
+      if first and last and self.file_pos - self.start_pos <= 2 * WINDOW:
         break # (lines of 100 kB: the first and the last part are in sight. The one that goes would be read again at once, then the other one, for ever)
+      if first != last: # (one has gone to the first or to the last part meanwhile: what is in sight stays)
+        keep = "top" if first else "bottom"
       if keep == "bottom": # (the first part goes; the view stays on the same text)
         if self.file_pos - self.chunks[1][0] < CHUNK: # (…unless hardly anything would be left: it has grown long, append)
           break
         lines = self.chunks.pop(0)[2]
         row, col = area.cursor_location
-        y = area.scroll_y
         area.delete((0, 0), (lines, 0))
         area.move_cursor((max(0, row - lines), col))
-        area.scroll_to(y=max(0, y - lines), animate=False)
+        y -= lines
         if self.first_line is not None:
           self.first_line += lines
       else: # (the last part goes: what follows the end shown is read again when needed)
@@ -1054,6 +1058,7 @@ class FileScreen(SplitScreen):
         self.decoder = Decoder()
     area.history.clear()
     self.show_line_numbers()
+    area.scroll_to(y=max(0, y), animate=False) # (last, what was in sight: each insert scrolls to the cursor, which the mouse leaves behind)
 
   polling = False
 
@@ -1090,9 +1095,9 @@ class FileScreen(SplitScreen):
     if not data:
       return
     area = self.area
-    at_end = area.scroll_y >= area.max_scroll_y - 1
-    here = lambda: area.scroll_y >= area.max_scroll_y - 1 or area.cursor_location[0] >= area.document.line_count - 1
-    if size > pos + TAIL_BYTES and not self.reading and here():
+    here = lambda: area.scroll_y >= area.max_scroll_y - 1
+    at_end = here()
+    if size > pos + TAIL_BYTES and not self.reading and at_end:
       self.jump("end", still=here) # (more than one read brings: its end at once, as it opens; not while one is on the way
       return                       # elsewhere, or when one has gone there by then)
     last, whole = self.chunks[-1], self.decoder.whole # (whole: the text shown ends with a line's end)
@@ -1101,13 +1106,13 @@ class FileScreen(SplitScreen):
       data = data[:data.rfind(b"\n") + 1] or data
     if not more: # (…the line begun after it comes with the next look)
       self.file_size = pos + len(data)
+    y = area.scroll_y
     anew = self.append_text(data)
     if whole and full: # (a new part: the parts before can go when it all gets too long)
       self.chunks.append([pos, pos + len(data), data.count(b"\n"), anew])
     else:
       last[1:] = last[1] + len(data), last[2] + data.count(b"\n"), last[3] or (anew and not last[2])
-    first = not at_end and max(area.scroll_y, area.cursor_location[0]) <= self.chunks[0][2] + 1 # (one reads in the first part: it stays)
-    self.trim(keep="top" if first else "bottom")
+    self.trim("bottom", y)
     if at_end:
       self.show_end()
     self.update_status()
@@ -1141,8 +1146,8 @@ class FileScreen(SplitScreen):
       self.update_status()
       return
     if self.following:
-      self.poll()
       self.action_bottom()
+      self.poll()
       self.timer.resume()
     else:
       self.timer.pause()

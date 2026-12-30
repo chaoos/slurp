@@ -221,7 +221,9 @@ window behind **⬆** says so now; in 0.9.0 and 0.10.0 it says that the update c
   since it was opened (in the web UI it stood still where the first MB of that ended, in slurp's terminal some way before the
   end until the next line came).
 - **The file window in slurp's own terminal** goes where you lead it. `g`, `PageUp` or the wheel right after `G`, or
-  right after a file was opened at its end, counts (the end was there again a moment later).
+  right after a file was opened at its end, counts (the end was there again a moment later). With the wheel and the
+  scroll bar you get away from the end of a log that is followed (the next line took you back), and through a file of
+  more than 4 MB (the fourth megabyte was the last one).
 - A file that could not be read, as the cluster did not answer, is read again by **Top** and **Bottom** too (`g` and `G`
   in slurp's terminal; they did nothing, only **Reload** did). One that is opened just then, or a directory, is said to
   have no answer, and one in a folder that you may not enter, or on a disk that is down, why it cannot be looked at (all

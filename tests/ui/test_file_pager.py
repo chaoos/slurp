@@ -312,6 +312,56 @@ def test_a_key_before_the_end_is_drawn(check, home):
   asyncio.run(main())
 
 
+def test_read_with_the_mouse_alone(check, home, monkeypatch):
+  """The wheel and the scroll bar leave the cursor where it was: a followed log in which one has gone up with them stays there as lines come,
+  and one gets through a big file, down and up. It went back to the cursor with each line, or part"""
+  small(monkeypatch)
+  log, big = home / "wheel.out", home / "bar.log"
+  line = lambda i: f"line {i:06d} " + "." * 88 + "\n"
+  log.write_text("".join(line(i) for i in range(1, 301)))
+  big.write_text("".join(line(i) for i in range(1, 2001))) # (10 parts)
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      await until(pilot, lambda: app.main is not None and app.cluster.loader is None)
+      async def opened(path, follow=False):
+        open_path(app, ["Jobs", "1"], str(path), follow=follow)
+        await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.path == str(path) and app.screen.file_size is not None
+                    and not app.screen.reading and not app.screen.settling)
+        return app.screen, app.screen.area
+      f, a = await opened(log, follow=True)
+      await until(pilot, lambda: a.scroll_y >= a.max_scroll_y - 1, 5)
+      a.scroll_to(y=a.max_scroll_y - 40, animate=False) # (as the wheel)
+      await pilot.pause(0.2)
+      first = lambda: a.document.get_line(int(a.scroll_y))[:11]
+      there = first()
+      for k in range(301, 304):
+        with open(log, "a") as out:
+          out.write(line(k))
+        await until(pilot, lambda: (f.poll(), f.file_pos == log.stat().st_size)[1], 5)
+        await pilot.pause(0.2)
+      check("lines come: one stays where the wheel has gone", first() == there and f.file_pos == log.stat().st_size, (there, first(), a.scroll_y))
+      await pilot.press("escape")
+      await until(pilot, lambda: app.screen is not f)
+      f, a = await opened(big)
+      for way, to, there in (("down", lambda: a.max_scroll_y, lambda: not f.head_only), ("up", lambda: 0, lambda: not f.truncated)):
+        seen = []
+        for _ in range(14):
+          a.scroll_to(y=to(), animate=False)
+          await pilot.pause(0.05)
+          await until(pilot, lambda: not f.reading and not f.settling)
+          await pilot.pause(0.05)
+          seen.append(int(first()[5:]))
+          if there():
+            break
+        a.scroll_to(y=to(), animate=False)
+        await pilot.pause(0.1)
+        steps = [b - a for a, b in zip(seen, seen[1:])]
+        check(f"{way}: to its {'end' if way == 'down' else 'start'}, a part at a time", there() and all(abs(n) <= 201 for n in steps), (seen, f.chunks))
+      await pilot.press("q")
+  asyncio.run(main())
+
+
 def test_a_followed_log_written_in_blocks(check, home, monkeypatch):
   """A program writes in blocks, which seldom end with a line: the window stays bounded all the same (what is shown was one part for as
   long). A line longer than the window is one part, and stays when the next one begins: that was all that was left for a moment"""
