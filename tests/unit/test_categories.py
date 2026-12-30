@@ -119,6 +119,22 @@ def test_notes(check):
   check("broken notes in a file: skipped", bad.notes == {"c": "ok"}, bad.notes)
 
 
+def test_a_move_too_deep(check):
+  """The file is read up to 8 levels: what a move put deeper was gone with the next change, with its jobs and notes"""
+  s = c.Store("daint")
+  s.assign(["100"], "a/b/c/d/e/f/g/h")
+  s.note("a/b/c/d/e/f/g/h", "the deepest")
+  before = s.to_data()
+  try:
+    said = s.rename("a", "archive/a")
+  except ValueError as e:
+    said = str(e)
+  check("refused, with why; nothing is changed", said == "at most 8 levels, with the categories in a" and s.to_data() == before, (said, s.to_data()))
+  s.rename("a/b", "archive/b")
+  read = c.Store("daint", s.to_data())
+  check("as deep as before: it is all read again", read.category_of("100") == "archive/b/c/d/e/f/g/h" and read.notes == {"archive/b/c/d/e/f/g/h": "the deepest"}, read.to_data())
+
+
 def test_job_notes(check):
   s = c.Store("daint")
   c.apply_op(s, ["job_note", "4711", "  ## Run 3\n\nwith **-O3**\n"])

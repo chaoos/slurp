@@ -394,6 +394,8 @@ class Store:
       raise ValueError(f"{new} is in {old}: a category cannot go into itself")
     def moved(p):
       return new + p[len(old):] if within(p, old) else p
+    if any(len(moved(p).split("/")) > MAX_DEPTH for p in self.paths): # (it would not be read again, with its notes and jobs)
+      raise ValueError(f"at most {MAX_DEPTH} levels, with the categories in {old}")
     self.paths = {moved(p) for p in self.paths}
     self.paths.update(lineage(new))
     notes = {}
