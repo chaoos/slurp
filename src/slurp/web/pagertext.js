@@ -192,9 +192,9 @@ export default {
     },
     settle() {
       // (sizes, then the scroll asked for: once the box is shown, a hidden one has no height)
-      const box = this.$refs.box;
+      const box = this.$refs.box, left = box.scrollLeft;
       this.size();
-      const there = this.there();
+      const moved = box.scrollLeft !== left, there = this.there(); // (moved: by the browser, as the text is less wide now)
       if (this.first === 1) delete box.dataset.above;
       else box.dataset.above = "yes"; // (a finger that goes down at the top reads on there: it does not load the file anew, web/pull.py)
       const asked = this.want, want = asked ?? (this.end ? "end" : null);
@@ -212,7 +212,7 @@ export default {
       this.draw();
       if (this.want) return;
       // (not a match that has gone up in a followed log: it may be drawn still, above the box)
-      if (this.led && this.mark?.len && (asked || there) && !(this.end && this.mark.row + 1 <= this.top)) this.sideways(there);
+      if (this.led && this.mark?.len && (asked || there) && !(this.end && this.mark.row + 1 <= this.top)) this.sideways(there, moved);
       else this.straight(asked);
     },
     middle(row, high) {
@@ -224,11 +224,11 @@ export default {
       const m = !this.end && this.led && this.mark;
       return m && (m.row < this.top || m.row + 1 > this.top + high / this.lineHeight) ? this.middle(m.row, high) : this.top;
     },
-    sideways(there) {
+    sideways(there, moved) {
       // (a match beyond the box's edge, as lines are longer than a phone is wide: it is in the middle, or at the line's start if it is in sight
       // there. Again when a phone is turned, or the numbers come before the lines, until one scrolls sideways. In sight where one has scrolled
       // to: nothing moves)
-      const box = this.$refs.box, left = box.scrollLeft, own = this.own || !(there || this.near()), mark = this.$refs.rows.querySelector("mark");
+      const box = this.$refs.box, left = box.scrollLeft, own = !moved && (this.own || !(there || this.near())), mark = this.$refs.rows.querySelector("mark");
       if (mark && this.reaches(this.text(this.mark.row))) {
         const m = mark.getBoundingClientRect(), x = m.left - box.getBoundingClientRect().left - box.clientLeft; // (in the box)
         const from = mark.closest("[data-r]").querySelector(".n")?.offsetWidth ?? 0, to = box.clientWidth, start = x + left, out = x < from || x + m.width > to;

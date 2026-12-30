@@ -771,6 +771,30 @@ def test_a_place_sideways_chosen_by_hand(views, check, phone):
     check(f"Next, then {what}: the same columns are in sight", found and found[1:] == [True, 330] and reached and at == 330, (found, reached, at))
 
 
+def test_from_the_end_of_a_very_long_line(views, check):
+  """One has read a long line to its end by hand, and Next finds a word in another part of the file, in sight where the browser has moved the
+  text (it is less wide there): that is no place that one has chosen. Further down the lines are in sight; nothing but their numbers was"""
+  page = views.page()
+  name = f"longer_{views.name}.log"
+  words = " word" * 11
+  views.write(name, "".join(("x" * 10000 if k == 10 else "argument=value " * 20 + "needle at last" if k == 95000 else f"line {k:07}{words}") + "\n" for k in range(1, 100001)))
+  views.open(f"file {name}")
+  text = page.locator(".slurp-pager:visible").element_handle()
+  page.wait_for_function(LINE_IN_SIGHT, arg=f"line 0000001{words}", timeout=8000)
+  text.evaluate("e => { e.scrollLeft = 10 ** 6; }")
+  page.wait_for_timeout(300)
+  far = text.evaluate("e => e.scrollLeft")
+  page.get_by_placeholder("search", exact=True).filter(visible=True).fill("needle")
+  page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
+  page.wait_for_function("() => [...document.querySelectorAll('.slurp-pager mark')].some((e) => e.offsetParent)", timeout=8000)
+  page.wait_for_timeout(300)
+  found = page.evaluate(MATCH)
+  text.evaluate(SCROLL, found[0] + 30)
+  page.wait_for_timeout(500)
+  got = text.evaluate(SEEN)
+  check("they are in sight", far > 50000 and found and found[1] and found[2] > 1000 and got[0] > 10 and got[1] == got[0], (far, found, *got))
+
+
 def test_a_key_as_a_watched_text_comes_again(views, check):
   """The key goes all its way: in Safari the text ended the browser's smooth scroll"""
   page = views.page(phone=False)
