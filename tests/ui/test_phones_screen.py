@@ -126,6 +126,11 @@ def test_remove(check, monkeypatch):
     drawn, asked = list(screen.query("#ph-list Button")), len(core.calls)
     await until(lambda: len(core.calls) > asked + 2)
     check("looked at again, nothing new: not drawn anew under a click", list(screen.query("#ph-list Button")) == drawn)
+    drawn[1].focus()
+    core.phone_store.phone(1)["seen"] -= 7200
+    ok = await until(lambda: "last seen 2 h ago" in text(screen, "#ph-list Static"))
+    check("…only what is said of them: that, their buttons stay, one with the keyboard", ok and list(screen.query("#ph-list Button")) == drawn
+          and app.focused is drawn[1], (text(screen, "#ph-list Static"), app.focused))
     row = next(b for b in screen.query("#ph-list Button").results(Button) if b.name == "1")
     row.press()
     await until(lambda: isinstance(app.screen, ConfirmScreen))

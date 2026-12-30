@@ -129,11 +129,15 @@ class PhonesScreen(ModalScreen):
       self.query_one("#ph-number").focus(scroll_visible=False)
     rows = PV.rows(data)
     if rows != self.rows:
-      self.rows = rows
-      people = self.query_one("#ph-list")
-      await people.remove_children()
-      await people.mount(*([Horizontal(Static(Text.assemble((name, "bold"), f"  {what}")), Button(PV.REMOVE, name=str(pid), compact=True), classes="ph-row")
-                            for pid, name, what in rows] or [Static(PV.NONE_YET, markup=False)]))
+      people, says = self.query_one("#ph-list"), [Text.assemble((name, "bold"), f"  {what}") for _pid, name, what in rows]
+      same, self.rows = rows and [row[0] for row in rows] == [row[0] for row in self.rows or []], rows
+      if same: # (only what is said of them: their buttons stay, one of which may have the keyboard, or is just being clicked on)
+        for said, text in zip(people.query(Static), says):
+          said.update(text)
+      else:
+        await people.remove_children()
+        await people.mount(*([Horizontal(Static(text), Button(PV.REMOVE, name=str(row[0]), compact=True), classes="ph-row")
+                              for row, text in zip(rows, says)] or [Static(PV.NONE_YET, markup=False)]))
 
   def look(self, code=False):
     """What counts, in a low terminal: the code; once something is said, that and the field under it (code: the code all the same)"""

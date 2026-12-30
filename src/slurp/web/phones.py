@@ -26,7 +26,8 @@ class PhonesDialog:
     self.data = None   # what the app said last (phoneview's docstring)
     self.code = None   # the code shown: {code, ref, for}
     self.address = ""  # ... of this address
-    self.rows = None   # the list as it is drawn
+    self.rows = None   # the list as it is drawn…
+    self.says = []     # …(name, what is said of it) of each
     self.missing = ""  # the command that is shown, for what is missing
     self.busy = False
 
@@ -115,16 +116,21 @@ class PhonesDialog:
     rows = PV.rows(data, self.by)
     if rows == self.rows: # (a list drawn anew under a finger: the tap would hit what comes there)
       return
-    self.rows = rows
+    same, self.rows = rows and [row[0] for row in rows] == [row[0] for row in self.rows or []], rows
+    if same: # (only what is said of them: their buttons stay, with a tap that comes just then, or the keyboard)
+      for says, (_pid, *texts) in zip(self.says, rows):
+        for label, text in zip(says, texts):
+          label.text = text
+      return
     self.people.clear()
+    self.says = []
     with self.people:
       if not rows:
         ui.label(PV.NONE_YET)
       for pid, name, what in rows:
         with ui.row().classes("w-full items-center gap-2 no-wrap"):
           with ui.column().classes("gap-0 col-grow"):
-            ui.label(name)
-            ui.label(what).classes("text-grey-7")
+            self.says.append((ui.label(name), ui.label(what).classes("text-grey-7")))
           ui.button(PV.REMOVE, on_click=lambda _e, pid=pid: self.remove(pid)).props("no-caps flat color=negative")
 
   def show_command(self, command):

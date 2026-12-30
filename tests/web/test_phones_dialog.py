@@ -121,6 +121,10 @@ def test_remove(check, core, monkeypatch):
     drawn, asked = list(by_testid(d, "phones-list").default_slot.children), len(core.calls)
     await until(core, lambda: len(core.calls) > asked + 2, 2)
     check("looked at again, nothing new: not drawn anew under a finger", list(by_testid(d, "phones-list").default_slot.children) == drawn)
+    for pid in (1, 2): # (in the same order still)
+      core.phone_store.phone(pid)["seen"] -= 7200
+    ok = await until(core, lambda: "last seen 2 h ago" in words(d, "phones-list"), 2)
+    check("…only what is said of one: that, its button stays", ok and list(by_testid(d, "phones-list").default_slot.children) == drawn, words(d, "phones-list"))
     remove = lambda row: button_in(by_testid(d, "phones-list").default_slot.children[row], "Remove")
     rows = [r for r in range(2) if "this one" in text_of(by_testid(d, "phones-list").default_slot.children[r])]
     click(remove(rows[0]))
