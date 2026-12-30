@@ -5,6 +5,7 @@ import contextlib
 import errno
 import functools
 import os
+import re
 import shlex
 import shutil
 import stat
@@ -279,6 +280,7 @@ NO_PROCESS = "the login node could start no more processes"
 NOT_THERE = { # why a path cannot be looked at: nothing is there. (One may not enter its folder, or its disk gives no answer: it may well be there)
   errno.ENOENT: "No such file or directory", errno.ENOTDIR: "Not a directory", errno.ELOOP: "Too many levels of symbolic links",
   errno.ENAMETOOLONG: "File name too long"}
+OS_ERROR = re.compile(r" \(os error \d+\)$", re.M) # what stat of Ubuntu 26.04 (uutils 0.8.0, in Rust) says after such words; its update, 0.10.0, does not
 
 # In the session's shell: one result at a time to slurp. $1: the command, $2: its exit code, $3: said if there was no room for what
 # it printed: many a program (squeue) ends as if it were all there. From where the command wrote it: a copy was cut short where that
@@ -721,7 +723,7 @@ class RemoteSSH:
       "if [ -e \"$p\" ]; then :; elif [ -L \"$p\" ]; then ! readlink -f -- \"$p\" >/dev/null 2>&1 || exit 0; " # (what a link leads to, in a folder
       # that is there, is not there either: it is made when that is written to)
       "elif w=$(LC_ALL=C stat -- \"$p\" 2>&1); then :; "
-      f"else case $w in {not_there}) exit 0;; esac; printf '%s\\n' \"$w\" >&2; exit 1; fi; ")
+      f"else case ${{w%' (os error '*')'}} in {not_there}) exit 0;; esac; printf '%s\\n' \"$w\" >&2; exit 1; fi; ") # (as OS_ERROR)
     source = ("p=$1; " + seen + "f=0; d=0; [ ! -f \"$p\" ] || f=1; [ ! -d \"$p\" ] || d=1; "
               "LC_ALL=C stat -L -c \"$f $d %s %Y\" -- \"$p\"; readlink -f -- \"$p\"")
     result = self.run(["sh", "-c", source, "sh", path], quiet=True)
@@ -729,7 +731,7 @@ class RemoteSSH:
     if not result.returncode and not lines:
       return {"exists": False} # (why: for certain; the others: it could not be asked)
     if result.returncode or len(lines) < 2:
-      said = (result.stderr or "").strip().rpartition(" ... failed: ")[2] # (without the command, where there was no answer)
+      said = OS_ERROR.sub("", (result.stderr or "").strip().rpartition(" ... failed: ")[2]) # (without the command, where there was no answer)
       return {"nowhere": any(line.startswith("stat: ") and line.endswith(tuple(NOT_THERE.values())) for line in said.splitlines()), "why": said}
     try:
       isfile, isdir, size, mtime = lines[0].split()

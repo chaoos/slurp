@@ -98,6 +98,33 @@ def test_a_disk_that_gives_no_answer(check, tmp_path):
   check("why", all(isinstance(s, str) and s.startswith("cannot look at ") and s.endswith("Stale file handle") for s in said), said)
 
 
+def test_the_tools_of_ubuntu_26_04(check, tmp_path):
+  """(uutils 0.8.0, in Rust) Their stat says the number of the error after the words. Each path that is not there was one that cannot be looked at
+  then: a first category, the new folder of a transfer, a script that was deleted meanwhile were refused"""
+  (tmp_path / "bin").mkdir()
+  (tmp_path / "bin" / "stat").write_text(f"""#!/bin/sh
+PATH={os.path.dirname(shutil.which('stat'))} stat "$@" 2>"$0.said"; code=$?
+sed 's/No such file or directory$/& (os error 2)/; s/Not a directory$/& (os error 20)/; s/Too many levels of symbolic links$/& (os error 40)/; s/Permission denied$/& (os error 13)/' "$0.said" >&2
+exit $code
+""")
+  (tmp_path / "bin" / "stat").chmod(0o755)
+  (tmp_path / "out.log").write_text("step 1\n")
+  (tmp_path / "shut (os error 2)").mkdir()
+  for name, to in (("scratch", tmp_path / "gone" / "user"), ("round", "round"), ("next.log", tmp_path / "next.out")):
+    (tmp_path / name).symlink_to(to)
+  daint = Daint(f"{tmp_path / 'bin'}:")
+  kinds = {name: remote.run_with(daint, lambda: files.path_kind(str(tmp_path / name)))
+           for name in ("gone.log", "gone/out.log", "out.log/x", "scratch", "scratch/out.log", "round", "next.log", "out.log", "bin")}
+  check("nothing is there, and what is there is", kinds == dict.fromkeys(kinds, "missing") | {"out.log": "text", "bin": "dir"}, kinds)
+  if os.geteuid(): # (root enters every folder)
+    (tmp_path / "shut (os error 2)").chmod(0)
+    try:
+      said = why_not(daint, [tmp_path / "shut (os error 2)" / "out.log"])
+    finally:
+      (tmp_path / "shut (os error 2)").chmod(0o700)
+    check("one that may be there: why", all(isinstance(s, str) and s.startswith("cannot look at ") and s.endswith(": Permission denied") for s in said), said)
+
+
 def test_whether_a_file_is_there(check, tmp_path):
   """The job list asks that at each load (its categories.json). One that is not there costs no process more on the login node, whose disk may
   be slow; why nothing is seen is looked up where it is said"""
