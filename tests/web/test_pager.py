@@ -5,6 +5,7 @@ a line or a %, the search in the rest of the file; the line numbers are the file
 a path in it."""
 import asyncio
 import os
+import subprocess
 import threading
 from itertools import zip_longest
 
@@ -455,6 +456,49 @@ def test_from_what_is_in_sight_at_an_end(check, core, small, tmp_path, monkeypat
       p.top()
       view(p, 0, 30, at_top=True)
       check("Bottom, Next, Top: the top", (line(), p.where) == (None, "top"), (p.mark, p.where))
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
+def test_after_a_read_that_failed(check, core, small, tmp_path, monkeypatch):
+  """The cluster did not answer (a laptop that slept): what went wrong stands in place of the text. Once it answers again Bottom, Top and Previous
+  read the file; they did nothing. A search that got no answer is said to have failed, not that the word is not there"""
+  from slurp import files
+  log = a_log(tmp_path / "big.log", needle=2345)
+  local_tab(core)
+  part_at, run_cmd, gone = files.part_at, files.run_cmd, []
+  def no_part(*a):
+    if gone:
+      raise OSError("no answer from box within 60 s")
+    return part_at(*a)
+  monkeypatch.setattr(files, "part_at", no_part)
+  monkeypatch.setattr(files, "run_cmd", lambda cmd, **how: subprocess.CompletedProcess(cmd, 255, "", "no answer from box within 600 s") if gone else run_cmd(cmd, **how))
+  async def scenario(user, server):
+    panel, p = await opened(user, log)
+    await until(lambda: p.file_size is not None and not p.reading)
+    p.search_field.set_value("needle")
+    with p.box:
+      for what, does, line in (("Bottom", p.bottom, N), ("Top", p.top, 1), ("Previous", lambda: p.find(False), 2345)):
+        gone.append(1)
+        p.reload()
+        failed = await until(lambda: p.lines[0].startswith("cannot read") and not p.reading)
+        gone.clear()
+        does()
+        ok = await until(lambda: p.file_size is not None and p.first_line is not None and not p.reading and not p.searching)
+        row = p.mark[0] if p.mark else 0 if p.where == "top" else len(p.lines) - 2
+        check(f"it could not be read, and then {what}: that", failed and ok and numbers(p, row) == (line, line), (p.where, p.mark, p.lines[:1]))
+      p.top()
+      await until(lambda: p.start_pos == 0 and not p.reading)
+      gone.append(1)
+      p.find(True)
+      await user.should_see("searching the file failed: no answer from box within 600 s")
+      await user.should_not_see("not found")
+      check("…and the text stays, nothing is searched any more", p.lines[0].startswith("line 000001") and "reading" not in p.state.text, (p.lines[:1], p.state.text))
+      p.reload()
+      await until(lambda: p.lines[0].startswith("cannot read") and not p.reading)
+      p.find(True)
+      ok = await until(lambda: not p.reading)
+      check("it still cannot be read: that is said, once", ok and p.lines[0].startswith("cannot read") and not p.going, p.lines[:1])
   from test_pages import simulate
   simulate(core, scenario)
 

@@ -728,11 +728,7 @@ class RemoteSSH:
   def exists(self, path): return bool(self.path_info(path).get("exists"))
   def isfile(self, path): return bool(self.path_info(path).get("isfile"))
   def isdir(self, path): return bool(self.path_info(path).get("isdir"))
-  def getsize(self, path):
-    info = self.path_info(path)
-    if not info.get("exists"):
-      raise OSError(f"remote path does not exist: {path}")
-    return info["size"]
+  def getsize(self, path): return self.stat(path).st_size
   def stat(self, path):
     info = self.path_info(path)
     if "exists" not in info:

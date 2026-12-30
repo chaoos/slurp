@@ -2,6 +2,7 @@
 g / G its start and end, : a line or a percentage, / searches the whole file; the line numbers are the file's"""
 import asyncio
 import shutil
+import subprocess
 import threading
 from itertools import zip_longest
 
@@ -326,6 +327,43 @@ def test_a_followed_log_written_in_blocks(check, home, monkeypatch):
       got = await last_line()
       check("it has ended: a new part, and all of it is still shown (not a few lines alone)", ok and len(f.chunks) > 1 and f.start_pos == first
             and min(lines for _, lines in shown) > 100 and got == (True, "line 002131"), (f.chunks, first, shown, got))
+      await pilot.press("q")
+  asyncio.run(main())
+
+
+def test_after_a_read_that_failed(check, home, monkeypatch):
+  """The cluster did not answer (a laptop that slept): what went wrong stands in place of the text, until G or g is pressed once it answers
+  again: they did nothing. A search that got no answer is said to have failed, not that the word is not there"""
+  gone, part_at, run_cmd = [], files.part_at, slurp.files.run_cmd
+  def no_part(*a):
+    if gone:
+      raise OSError("no answer from box within 60 s")
+    return part_at(*a)
+  monkeypatch.setattr(files, "part_at", no_part)
+  monkeypatch.setattr(slurp.files, "run_cmd", lambda cmd, **how: subprocess.CompletedProcess(cmd, 255, "", "no answer from box within 600 s")
+                      if gone else run_cmd(cmd, **how))
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      await until(pilot, lambda: app.main is not None and app.cluster.loader is None)
+      open_path(app, ["Local"], str(home / "big.log"))
+      await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.file_size is not None and not app.screen.reading)
+      f = app.screen; a = f.area
+      for key, last in (("G", N), ("g", 1)):
+        gone.append(1)
+        await pilot.press("r")
+        failed = await until(pilot, lambda: a.text.startswith("cannot read") and not f.reading)
+        gone.clear()
+        await pilot.press(key)
+        ok = await until(pilot, lambda: f.file_size is not None and f.first_line is not None and not f.reading)
+        check(f"it could not be read, and then {key}: that", failed and ok and number_at_cursor(f) == (last, last), (number_at_cursor(f), a.text[:60]))
+      gone.append(1)
+      f.term = "needle"
+      await pilot.press("n")
+      await until(pilot, lambda: not f.reading)
+      said = [str(n.message) for n in app._notifications]
+      check("a search without an answer: that it failed", "searching the file failed: no answer from box within 600 s" in said
+            and not any("not found" in text for text in said), said)
       await pilot.press("q")
   asyncio.run(main())
 

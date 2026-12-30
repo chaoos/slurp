@@ -1127,14 +1127,14 @@ class FileScreen(SplitScreen):
     self.update_status()
 
   def action_top(self):
-    if self.path and self.truncated: # (the file's start is not shown: read it)
+    if self.path and (self.truncated or not (self.chunks or self.reading)): # (the file's start is not shown, or it could not be read: read it)
       self.jump("top")
       return
     self.area.move_cursor((0, 0))
     self.area.scroll_home(animate=False)
 
   def action_bottom(self):
-    if self.path and self.head_only: # (the file's end is not shown: read it)
+    if self.path and (self.head_only or not (self.chunks or self.reading)): # (the file's end is not shown, or it could not be read: read it)
       self.from_top = False
       self.jump("end")
       return
@@ -1239,16 +1239,17 @@ class FileScreen(SplitScreen):
       self.notify(f"'{self.term}' not found" + ("" if around else " " + ("below" if forward else "above")), severity="warning")
       return
     path, offset, raw = self.path, (self.file_pos if forward else self.start_pos), self.term
-    def found(at):
+    def found(result):
       self.reading = False
-      if at is None:
-        self.notify(f"'{raw}' not found {'below' if forward else 'above'} (in the rest of the file)", severity="warning")
-        self.update_status()
+      if result and result[0] is not None:
+        self.jump("offset", result[0], select=raw)
         return
-      self.jump("offset", at, select=raw)
+      if result: # (None: it failed, which is said already)
+        self.notify(f"'{raw}' not found {'below' if forward else 'above'} (in the rest of the file)", severity="warning")
+      self.update_status()
     self.reading = True
     self.notify(f"searching the rest of the file for '{raw}' …", timeout=3)
-    in_background(self, lambda: grep_offset(path, raw, offset, forward), found, group="search-file")
+    in_background(self, lambda: (grep_offset(path, raw, offset, forward),), found, group="search-file", name="searching the file")
     self.update_status()
 
 register_file_view("Markdown", is_markdown, open_markdown)

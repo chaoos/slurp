@@ -243,7 +243,7 @@ class Pager:
         self.show_part(where, *result, select=select)
       else:
         self.not_shown(failed=result is None)
-      if match:
+      if match and self.chunks: # (else it cannot be read)
         self.find(*match)
     self.reading = True
     self.work(read, got, "load", f"reading {path}")
@@ -498,14 +498,14 @@ class Pager:
 
   # ---- moving in it
   def top(self):
-    if self.path and (self.truncated or self.stale): # (the file's start is not shown: read it)
+    if self.path and (self.truncated or self.stale or not self.chunks): # (the file's start is not shown, or it could not be read: read it)
       self.jump("top")
       return
     self.mark = None
     self.show("top")
 
   def bottom(self):
-    if self.path and (self.head_only or self.stale): # (the file's end is not shown: read it)
+    if self.path and (self.head_only or self.stale or not self.chunks): # (the file's end is not shown, or it could not be read: read it)
       self.from_top = False
       self.jump("end")
       return
@@ -559,6 +559,8 @@ class Pager:
       return
     if self.going and self.going[0][2] not in ("", raw): # (the match of another word is on its way: this one, from what is shown)
       self.elsewhere()
+    if self.path and not self.chunks and not self.going: # (it could not be read)
+      self.load()
     if self.going: # (one waits for another place: from there, once it is shown. Pressed again as a match is on its way: that one)
       if not self.going[0][2]:
         self.going[1] = forward, raw
@@ -587,18 +589,19 @@ class Pager:
       return
     if not web_files.reachable(self.panel):
       return
-    def found_in_file(at):
+    def found_in_file(result):
       if self.searching is not searching: # (one is elsewhere meanwhile)
         return
       self.searching = None
-      if at is None:
-        toast(f"'{raw}' not found {'below' if forward else 'above'} (in the rest of the file)", type="warning")
-        self.not_shown()
+      if result and result[0] is not None:
+        self.jump("offset", result[0], select=raw)
         return
-      self.jump("offset", at, select=raw)
+      if result: # (None: it failed, which is said already)
+        toast(f"'{raw}' not found {'below' if forward else 'above'} (in the rest of the file)", type="warning")
+      self.not_shown()
     self.searching = searching
     toast(f"searching the rest of the file for '{raw}' …", timeout=3000)
-    self.work(lambda: files.grep_offset(path, raw, offset, forward), found_in_file, "search-file", "searching the file")
+    self.work(lambda: (files.grep_offset(path, raw, offset, forward),), found_in_file, "search-file", "searching the file")
     self.update_status()
 
   # ---- a text run again

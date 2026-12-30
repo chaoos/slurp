@@ -602,6 +602,8 @@ def test_the_time_of_a_file(check, channel, tmp_path):
   why = _raises(lambda: channel.stat(str(path)))
   check("it cannot be asked: why", isinstance(why, OSError) and not isinstance(why, FileNotFoundError) and "Resource temporarily unavailable" in str(why)
         and not channel.exists(str(path)), why)
+  why = str(_raises(lambda: channel.getsize(str(path))))
+  check("…nor its size: the same, not that it does not exist", "Resource temporarily unavailable" in why and "does not exist" not in why, why)
   channel.close()
   why = str(_raises(lambda: channel.stat(str(path))))
   check("nor over a connection that is closed: that, without the command", why.startswith(f"cannot look at {path} on {channel.destination}: ")
