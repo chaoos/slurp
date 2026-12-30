@@ -302,7 +302,7 @@ class DirView:
         self.go(path)
       elif isdir is not None:
         self.open_file(path)
-    remote.in_background(self.scheduler, lambda: remote.fs_isdir(path), found, group="go", name=f"opening {path}",
+    remote.in_background(self.scheduler, lambda: remote.fs_kind(path) == "dir", found, group="go", name=f"opening {path}",
                          connection=connection(self.panel))
 
   def open(self, name):
@@ -505,10 +505,6 @@ async def open_directory(panel):
   path = await ask_directory(panel, cluster, home)
   if not path or panel.box.is_deleted:
     return
-  def work():
-    if remote.fs_isdir(path):
-      return "dir"
-    return "file" if remote.fs_isfile(path) else "missing"
   def checked(kind):
     if kind == "dir":
       panel.next_dir = getattr(panel, "next_dir", 0) + 1
@@ -516,4 +512,5 @@ async def open_directory(panel):
                       label=label_of(path, "dir")) # (a key of its own: never an open subtab instead)
     elif kind is not None:
       toast(f"{path} is not a directory" if kind == "file" else f"{path} does not exist", type="warning")
-  remote.in_background(scheduler(panel), work, checked, group="open", name=f"opening {path}", connection=connection(panel))
+  remote.in_background(scheduler(panel), lambda: remote.fs_kind(path), checked, group="open", name=f"opening {path}",
+                       connection=connection(panel))

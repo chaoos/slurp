@@ -12,7 +12,7 @@ import humanize
 
 from .jobnodes import SEQUENCES, clean
 from .state import TAIL_BYTES
-from .cluster.remote import conn, fs_getsize, fs_isdir, fs_isfile, fs_read, run_cmd
+from .cluster.remote import conn, fs_getsize, fs_kind, fs_read, run_cmd
 from .cluster.paths import is_binary, is_core_dump, is_hdf5
 from .cluster.listing import can_read, can_write, matches_name, mode_text, short_acl
 
@@ -372,11 +372,9 @@ def must_answer(path):
 def path_kind(path):
   """(a worker, with the tab's connection) Which view the path opens in: one of KINDS ("missing": it does not exist
   (yet), or is neither a directory nor a file; raises OSError when the cluster gives no answer)"""
-  if fs_isdir(path):
-    return "dir"
-  if not fs_isfile(path):
-    must_answer(path)
-    return "missing"
+  kind = fs_kind(path)
+  if kind != "file":
+    return kind or "missing"
   if is_markdown(path):
     return "markdown"
   for kind, matches in (("hdf5", is_hdf5), ("core", is_core_dump), ("script", is_job_script)):

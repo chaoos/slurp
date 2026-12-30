@@ -729,10 +729,17 @@ class RemoteSSH:
   def isfile(self, path): return bool(self.path_info(path).get("isfile"))
   def isdir(self, path): return bool(self.path_info(path).get("isdir"))
   def getsize(self, path): return self.stat(path).st_size
-  def stat(self, path):
+  def asked(self, path):
+    """path_info of a path that could be asked for (where it could not, exists, isfile and isdir say False: OSError here)"""
     info = self.path_info(path)
     if "exists" not in info:
       raise OSError(f"cannot look at {path} on {self.destination}: {info.get('why') or 'no answer'}")
+    return info
+  def kind(self, path):
+    info = self.asked(path)
+    return "dir" if info.get("isdir") else "file" if info.get("isfile") else ""
+  def stat(self, path):
+    info = self.asked(path)
     if not info["exists"]:
       raise FileNotFoundError(f"remote path does not exist: {path}")
     return type("Stat", (), {"st_size": info["size"], "st_mtime": info["mtime"]})()
@@ -929,6 +936,12 @@ class RemoteFile:
 def fs_exists(path): return conn().exists(path) if conn() else os.path.exists(path)
 def fs_isfile(path): return conn().isfile(path) if conn() else os.path.isfile(path)
 def fs_isdir(path): return conn().isdir(path) if conn() else os.path.isdir(path)
+def local_kind(path):
+  """"dir", "file", or "": nothing is there (yet), or something else"""
+  return "dir" if os.path.isdir(path) else "file" if os.path.isfile(path) else ""
+def fs_kind(path):
+  """The same of a path of the tab: one question to a cluster; OSError: it gave no answer (for fs_isdir and fs_isfile that is False)"""
+  return conn().kind(path) if conn() else local_kind(path)
 def fs_getsize(path): return conn().getsize(path) if conn() else os.path.getsize(path)
 def fs_stat(path): return conn().stat(path) if conn() else os.stat(path)
 def fs_scandir(path): return conn().scandir(path) if conn() else os.scandir(path)

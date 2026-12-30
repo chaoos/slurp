@@ -405,8 +405,8 @@ def test_after_a_read_that_failed(check, home, monkeypatch):
       check("a search without an answer: that it failed", "searching the file failed: no answer from box within 600 s" in said
             and not any("not found" in text for text in said), said)
       no = lambda path: (_ for _ in ()).throw(OSError(f"cannot look at {path} on box: no answer from box within 60 s"))
-      for module, name, answer in ((files, "fs_isdir", lambda path: False), (files, "fs_isfile", lambda path: False), (slurp.files, "fs_getsize", no)):
-        monkeypatch.setattr(module, name, answer)
+      monkeypatch.setattr(files, "fs_kind", no)
+      monkeypatch.setattr(slurp.files, "fs_getsize", no)
       open_path(app, ["Local"], str(home / "other.log"))
       open_resolved(f, "run.out", ["Local"], [], None, quiet=False)
       ok = await until(pilot, lambda: sum("no answer from box within 60 s" in str(n.message) for n in app._notifications) == 2)

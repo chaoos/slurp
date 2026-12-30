@@ -82,10 +82,11 @@ class FilePicker:
     self.status.classes(replace="text-grey-7")
     def work():
       try:
-        if not remote.fs_isdir(path):
-          if remote.fs_isfile(path):
-            where = os.path.dirname(path) or "/"
-            return where, lister.listing(where, files.DIR_LIMIT)[1], os.path.basename(path)
+        kind = remote.fs_kind(path)
+        if kind == "file":
+          where = os.path.dirname(path) or "/"
+          return where, lister.listing(where, files.DIR_LIMIT)[1], os.path.basename(path)
+        if not kind:
           raise OSError(f"{path}: no such directory")
         return path, lister.listing(path, files.DIR_LIMIT)[1], select
       except OSError as e:

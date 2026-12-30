@@ -2,7 +2,9 @@
 text; a binary file and one that is not there are said so"""
 import subprocess
 
-from slurp import files
+import pytest
+
+from slurp import files, transferview
 from slurp.cluster import remote
 
 
@@ -20,18 +22,23 @@ def test_path_kind(check, tmp_path):
                                       "core.123": "core", "gone": "missing", ".": "dir"}, kinds)
 
 
-def test_a_cluster_that_gives_no_answer(check):
-  """isdir and isfile are False then as well: nobody is told that a file does not exist (yet)"""
+@pytest.mark.parametrize("what", ["a file that is opened", "a path of a transfer"])
+def test_a_cluster_that_gives_no_answer(check, what):
+  """isdir and isfile are False then as well: nobody is told that a file does not exist (yet), or shown a folder above it"""
+  look = files.path_kind if what == "a file that is opened" else lambda path: transferview.path_place(path, lambda p: True)
   class Daint(remote.RemoteSSH):
     destination = "daint"
     def __init__(self, *answer):
       self.answer = answer
     def run(self, command, *args, **how):
+      runs.append(command)
       return subprocess.CompletedProcess(command, *self.answer)
-  ask = lambda *answer: remote.run_with(Daint(*answer), lambda: files.path_kind("/scratch/run.out"))
-  check("it says that nothing is there: missing", ask(0, "", "") == "missing")
+  runs = []
+  ask = lambda *answer: remote.run_with(Daint(*answer), lambda: look("/run.out"))
+  check("it says that nothing is there: that, or the folder that is", ask(0, "", "") in ("missing", ("dir", "/", "")))
   try:
     said = ask(255, "", "sh -c 'p=$1 …' ... failed: no answer from daint within 60 s")
   except OSError as e:
     said = str(e)
-  check("no answer: that", said == "cannot look at /scratch/run.out on daint: no answer from daint within 60 s", said)
+  check("no answer: that", said == "cannot look at /run.out on daint: no answer from daint within 60 s", said)
+  check("asked once each (one waits a minute for no answer)", len(runs) == 2, len(runs))

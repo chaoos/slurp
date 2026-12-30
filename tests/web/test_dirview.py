@@ -13,6 +13,7 @@ from nicekit import back, disconnect, emit
 
 pytest.importorskip("nicegui")
 
+from slurp.cluster import remote  # noqa: E402
 from slurp.state import ClusterState  # noqa: E402
 
 
@@ -264,6 +265,16 @@ def test_open_a_directory(check, core, local, tree, monkeypatch):
     emit(field, "keydown.enter", {})
     await user.should_see(f"{tree}/a.out is not a directory", retries=20)
     check("a file typed: said so, no subtab", "dir 4" not in panel.views)
+    def no_answer(path):
+      raise OSError(f"cannot look at {path} on box: no answer from box within 60 s")
+    monkeypatch.setattr(remote, "fs_kind", no_answer)
+    user.find(kind=ui.button, content="Open a directory…").click()
+    await user.should_see("Open a directory on Local", retries=20)
+    field = next(e for e in user.find(ui.input).elements if (e.props.get("placeholder") or "").startswith("or a path"))
+    field.set_value(str(tree / "run"))
+    emit(field, "keydown.enter", {})
+    await user.should_see(f"opening {tree}/run failed: cannot look at {tree}/run on box: no answer from box within 60 s", retries=20)
+    check("the cluster gives no answer: that (it said that the directory does not exist)", "dir 4" not in panel.views)
   from test_pages import simulate
   simulate(core, scenario)
 

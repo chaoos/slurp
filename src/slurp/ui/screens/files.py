@@ -18,7 +18,7 @@ from textual.widgets.text_area import Selection
 
 from ...state import TAIL_BYTES
 from ...cluster.remote import (
-  cluster_work, fs_getsize, fs_isdir, fs_isfile, fs_read, in_background, start_worker, tab_name
+  cluster_work, fs_getsize, fs_kind, fs_read, in_background, local_kind, start_worker, tab_name
 )
 from ...cluster.paths import is_binary, resolve_path
 from ...cluster.storage import drive_dirs
@@ -54,16 +54,14 @@ def open_path(app, crumbs, path, bases=(), env=None, follow=False, here=False, a
   the worker and returns what to do on the UI thread. A text file opens at its top, not followed; at_end: at its end
   (a job's log, its progress file), follow: followed (the log of a running job; at its end too)."""
   def work():
-    if fs_isdir(path):
+    kind = fs_kind(path)
+    if kind == "dir":
       show = lambda: app.open_window(DirScreen(crumbs, path, bases=bases, env=env))
       return show if here else (lambda: app.in_new_subtab(show, key=f"path {os.path.normpath(path)}"))
-    show = file_view()
+    show = file_view() if kind else lambda: app.notify(f"{path} does not exist (yet)", severity="warning")
     return (lambda: app.in_new_subtab(show, key=f"path {os.path.normpath(path)}")) if show is not None else None
 
   def file_view():
-    if not fs_isfile(path):
-      must_answer(path)
-      return lambda: app.notify(f"{path} does not exist (yet)", severity="warning")
     for view in FILE_VIEWS:
       if view.matches(path):
         return view.open(app, crumbs, path, bases, env)
@@ -283,12 +281,13 @@ class FilePickScreen(ModalScreen[str | None]):
     """List a directory (in the background); a file: its directory, the file under the cursor; select: the entry to
     put the cursor on (a file or a directory of it)"""
     self.query_one("#fp-status", Static).update(Text(f"listing {path} …", style="dim"))
-    isdir, isfile, lister = (os.path.isdir, os.path.isfile, local_listing) if self.local else (fs_isdir, fs_isfile, listing)
+    kind_of, lister = (local_kind, local_listing) if self.local else (fs_kind, listing)
     def work():
       try:
-        if not isdir(path):
-          if isfile(path):
-            return os.path.dirname(path) or "/", lister(os.path.dirname(path) or "/", DIR_LIMIT)[1], os.path.basename(path)
+        kind = kind_of(path)
+        if kind == "file":
+          return os.path.dirname(path) or "/", lister(os.path.dirname(path) or "/", DIR_LIMIT)[1], os.path.basename(path)
+        if not kind:
           raise OSError(f"{path}: no such directory")
         return path, lister(path, DIR_LIMIT)[1], select
       except OSError as e:

@@ -29,7 +29,7 @@ from .. import jobactions
 
 from ..state import ClusterSession, collector, is_local_destination, log, View
 from ..cluster.remote import (
-  command_exists, connection_health, CURRENT, fs_isdir, fs_isfile, HEALTH_STYLES, in_background, RemoteSSH, run, scheduler_of, start_worker
+  command_exists, connection_health, CURRENT, fs_kind, HEALTH_STYLES, in_background, RemoteSSH, run, scheduler_of, start_worker
 )
 from ..cluster.jobs import (
   annotate, array_task_id, collapse_arrays, COLLAPSE_MIN, fetch_scripts, fmt_time, give_scripts, is_time, load_jobs, progress_for_job,
@@ -2110,12 +2110,12 @@ class Slurp(TransfersTab, App):
       if not path or cluster is not self.cluster:
         return
       def work():
-        if fs_isdir(path):
+        kind = fs_kind(path)
+        if kind == "dir":
           type(self).next_dir_view += 1
           key = f"dir {self.next_dir_view}" # (a key of its own: never an open subtab instead)
           return lambda: self.in_new_subtab(lambda: self.open_window(DirScreen([cluster.name], path, bases=[home])), key=key)
-        return lambda: self.notify(f"{path} is not a directory" if fs_isfile(path) else f"{path} does not exist",
-                                   severity="warning")
+        return lambda: self.notify(f"{path} is not a directory" if kind else f"{path} does not exist", severity="warning")
       in_background(self, work, lambda show: show() if show else None, group="open", name=f"opening {path}")
     self.push_screen(OpenDirScreen(cluster), chosen)
 
