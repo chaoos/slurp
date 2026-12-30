@@ -1,6 +1,7 @@
 """Which view a path opens in (slurp/files.py, both frontends): a directory, Markdown, an ELF core dump, a job script,
 text; a binary file and one that is not there are said so"""
 import os
+import shutil
 import subprocess
 
 import pytest
@@ -95,6 +96,23 @@ def test_a_disk_that_gives_no_answer(check, tmp_path):
   (tmp_path / "scratch").symlink_to(tmp_path / "gone" / "user")
   said = why_not(Daint(f"{tmp_path / 'bin'}:"), [tmp_path / "scratch", tmp_path / "scratch" / "run7" / "out.log", tmp_path / "gone" / "out.log"])
   check("why", all(isinstance(s, str) and s.startswith("cannot look at ") and s.endswith("Stale file handle") for s in said), said)
+
+
+def test_whether_a_file_is_there(check, tmp_path):
+  """The job list asks that at each load (its categories.json). One that is not there costs no process more on the login node, whose disk may
+  be slow; why nothing is seen is looked up where it is said"""
+  looks = tmp_path / "looks"
+  looks.write_text("")
+  (tmp_path / "bin").mkdir()
+  (tmp_path / "bin" / "stat").write_text(f"#!/bin/sh\necho one >> {looks}\nexec {shutil.which('stat')} \"$@\"\n")
+  (tmp_path / "bin" / "stat").chmod(0o755)
+  daint, path = Daint(f"{tmp_path / 'bin'}:"), str(tmp_path / "gone.json")
+  said = [daint.exists(path), daint.isfile(path), daint.isdir(path)]
+  check("it is not, and stat was not run", said == [False] * 3 and looks.read_text() == "", (said, looks.read_text()))
+  check("what is it? Nothing, which stat has said, once", daint.kind(path) == "" and looks.read_text() == "one\n", looks.read_text())
+  looks.write_text("")
+  (tmp_path / "gone.json").write_text("{}")
+  check("(it is there now)", [daint.exists(path), daint.kind(path)] == [True, "file"] and looks.read_text() == "one\none\n", looks.read_text())
 
 
 @pytest.mark.parametrize("what", ["a file that is opened", "a path of a transfer"])

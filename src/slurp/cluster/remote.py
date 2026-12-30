@@ -712,21 +712,25 @@ class RemoteSSH:
     """ssh command line for a new channel of the connection that runs a subsystem of the cluster's sshd (sftp)"""
     return ["ssh", "-S", self.control_path, "-T", "-s", self.destination, name]
 
-  def path_info(self, path):
+  def path_info(self, path, why=False):
+    """What is there: exists, isfile, isdir, size, mtime, realpath; {}: it could not be asked. why: one that is not seen is looked at once more
+    (a process on the login node), as it may be there all the same, in a folder one may not enter or on a disk that gives no answer: then no
+    exists, but why. nowhere: it is a link that leads to where nothing can be made either, as its folder is gone"""
     not_there = "|".join(f"*'{words}'" for words in NOT_THERE.values())
-    source = ("p=$1; [ -e \"$p\" ] || if [ -L \"$p\" ]; then ! readlink -f -- \"$p\" >/dev/null 2>&1; " # (what a link leads to, in a folder that
-              # is there, is not there either: it is made when that is written to)
-              f"else case $(LC_ALL=C stat -- \"$p\" 2>&1) in {not_there}) false;; esac; fi || exit 0; "
-              "f=0; d=0; [ ! -f \"$p\" ] || f=1; [ ! -d \"$p\" ] || d=1; "
+    seen = "[ -e \"$p\" ] || exit 0; " if not why else (
+      "if [ -e \"$p\" ]; then :; elif [ -L \"$p\" ]; then ! readlink -f -- \"$p\" >/dev/null 2>&1 || exit 0; " # (what a link leads to, in a folder
+      # that is there, is not there either: it is made when that is written to)
+      "elif w=$(LC_ALL=C stat -- \"$p\" 2>&1); then :; "
+      f"else case $w in {not_there}) exit 0;; esac; printf '%s\\n' \"$w\" >&2; exit 1; fi; ")
+    source = ("p=$1; " + seen + "f=0; d=0; [ ! -f \"$p\" ] || f=1; [ ! -d \"$p\" ] || d=1; "
               "LC_ALL=C stat -L -c \"$f $d %s %Y\" -- \"$p\"; readlink -f -- \"$p\"")
     result = self.run(["sh", "-c", source, "sh", path], quiet=True)
     lines = (result.stdout or "").splitlines()
     if not result.returncode and not lines:
-      return {"exists": False} # (for certain; the others: it could not be asked)
+      return {"exists": False} # (why: for certain; the others: it could not be asked)
     if result.returncode or len(lines) < 2:
-      why = (result.stderr or "").strip().rpartition(" ... failed: ")[2] # (without the command, where there was no answer)
-      # (nowhere: a link that leads to where nothing can be made either, as its folder is gone)
-      return {"nowhere": any(line.startswith("stat: ") and line.endswith(tuple(NOT_THERE.values())) for line in why.splitlines()), "why": why}
+      said = (result.stderr or "").strip().rpartition(" ... failed: ")[2] # (without the command, where there was no answer)
+      return {"nowhere": any(line.startswith("stat: ") and line.endswith(tuple(NOT_THERE.values())) for line in said.splitlines()), "why": said}
     try:
       isfile, isdir, size, mtime = lines[0].split()
       return {"exists": True, "isfile": isfile == "1", "isdir": isdir == "1",
@@ -741,7 +745,7 @@ class RemoteSSH:
   def asked(self, path, nowhere=False):
     """path_info of a path that could be asked for (where it could not, exists, isfile and isdir say False: OSError here).
     nowhere: what a link leads to in vain is an answer too"""
-    info = self.path_info(path)
+    info = self.path_info(path, why=True)
     if "exists" not in info and not (nowhere and info.get("nowhere")):
       raise OSError(f"cannot look at {path} on {self.destination}: {info.get('why') or 'no answer'}")
     return info
