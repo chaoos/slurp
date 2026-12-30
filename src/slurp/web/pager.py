@@ -69,7 +69,7 @@ class Pager:
     self.since = 0         # (…and the one since which its rows are these, and the place that was asked for is shown)
     self.where = "top"     # where the browser was last told to show (for a browser that asks for the text again)
     self.asked = 0         # (the places one asked for: what is read for an earlier one is not shown any more)
-    self.going = None      # (the one that is being read: [it, which way one looks for the next match from there: pressed meanwhile])
+    self.going = None      # (the one that is being read: [it, what is looked for from there, pressed meanwhile: find's arguments])
     self.searching = None  # the rest of the file is searched: (the word, forward, from where)
     self.stale = False     # (the file is being read, for the first time or again: that is shown wherever one goes meanwhile)
     self.mark = None       # (row, col, len) of the match shown (len 0: the line gone to)
@@ -175,8 +175,6 @@ class Pager:
 
   def show(self, where):
     self.elsewhere()
-    if self.going: # (not wanted any more, a line in a huge file: what is written meanwhile is read all the same)
-      self.going, self.reading = None, False
     self.brought(where)
     self.area.show(where, self.seq)
     self.update_status()
@@ -184,6 +182,8 @@ class Pager:
   def elsewhere(self):
     """One goes to another place: what is read for the one before is not shown any more, and a search ends (it may read GBs on the cluster)"""
     self.asked += 1
+    if self.going: # (not wanted any more, a line in a huge file: what is written meanwhile is read all the same)
+      self.going, self.reading = None, False
     if self.searching:
       self.searching = None
       self.scheduler.cancel_group("search-file")
@@ -240,8 +240,8 @@ class Pager:
         self.show_part(where, *result, select=select)
       else:
         self.not_shown(failed=result is None)
-      if match is not None:
-        self.find(match)
+      if match:
+        self.find(*match)
     self.reading = True
     self.work(read, got, "load", f"reading {path}")
     self.update_status()
@@ -545,15 +545,17 @@ class Pager:
     self.reload()
 
   # ---- searching
-  def find(self, forward):
+  def find(self, forward, raw=None):
     """The next (previous) match: in the text shown, then (a large file) in the rest of the file, searched on the
-    cluster; the whole file shown: around"""
-    raw = self.search_field.value or ""
+    cluster; the whole file shown: around (raw: the word, None: the one in the field)"""
+    raw = raw or self.search_field.value or ""
     if not raw:
       return
+    if self.going and self.going[0][2] not in ("", raw): # (the match of another word is on its way: this one, from what is shown)
+      self.elsewhere()
     if self.going: # (one waits for another place: from there, once it is shown. Pressed again as a match is on its way: that one)
       if not self.going[0][2]:
-        self.going[1] = forward
+        self.going[1] = forward, raw
       return
     term = raw.lower()
     top, bottom = self.view

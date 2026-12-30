@@ -376,6 +376,50 @@ def test_pressed_while_it_is_read(check, core, small, tmp_path, monkeypatch):
   simulate(core, scenario)
 
 
+def test_another_word_while_a_match_is_on_its_way(check, core, small, tmp_path, monkeypatch):
+  """The part with a match far below takes a second and longer to read over a slow connection. Another word looked for meanwhile is looked for,
+  from what is shown: its Enter did nothing, and the match of the first word came, with the other one in the field. A press that waits for a
+  file to be there is for the word it was pressed with, whatever is typed since"""
+  from slurp import files
+  log = tmp_path / "words.log"
+  words = {10: "alpha", 20: "bravo", 1500: "alpha", 2000: "bravo"}
+  log.write_text("".join(f"line {i:06d} {words.get(i, 'x' * 5)} " + "." * 80 + "\n" for i in range(1, N + 1)))
+  local_tab(core)
+  part_at, answers = files.part_at, threading.Event()
+  monkeypatch.setattr(files, "part_at", lambda *a: (answers.wait(5), part_at(*a))[1])
+  async def scenario(user, server):
+    panel, p = await opened(user, str(log))
+    async def pressed(*words):
+      """Each word and Enter, before what the first one leads to is there -> the line of the match that is shown then, how many asked for a part"""
+      with p.box:
+        for word in words:
+          p.search_field.set_value(word)
+          p.find(True)
+          await until(lambda: p.going or not p.searching)
+      line = p.mark and numbers(p, p.mark[0])[1]
+      answers.set()
+      await until(lambda: not p.reading and not p.scheduler.running("load"))
+      await asyncio.sleep(0.2)
+      answers.clear()
+      view(p, *((p.mark[0] - 5, p.mark[0] + 20) if p.mark else (0, 30)))
+      return line, p.mark and numbers(p, p.mark[0])[1]
+    p.search_field.set_value("alpha")
+    with p.box:
+      p.find(True)
+    p.search_field.set_value("bra")
+    answers.set()
+    ok = await until(lambda: p.mark is not None)
+    check("looked for before the file is there, and typed on: the word it was pressed with", ok and numbers(p, p.mark[0])[1] == 10, p.mark)
+    answers.clear()
+    view(p, 0, 30, at_top=True)
+    got = await pressed("alpha", "bravo")
+    check("the next match is on its way, and another word: that one, at once", got == (20, 20), got)
+    got = await pressed("bravo", "bravo")
+    check("the same word pressed again: its match, that is on its way", got == (20, 2000), got)
+  from test_pages import simulate
+  simulate(core, scenario)
+
+
 def test_much_written_at_once_to_a_followed_log(check, core, tmp_path, monkeypatch):
   """More than one read brings, while another subtab was shown (or a phone was locked): the end is shown, if it was in sight. The
   view stood where the first read ended, and nothing more came: that was not the end"""
