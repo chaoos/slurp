@@ -1061,8 +1061,8 @@ def test_a_followed_log_stays_at_its_end(views, check):
 
 
 def test_a_match_that_has_gone_up_in_a_followed_log(views, check):
-  """…as lines come: they are in sight from their start, also as each new one comes. Nothing but their numbers was then, in Safari for a moment
-  each time"""
+  """…as lines come: they are in sight from their start, also as each new one comes, or a bar is written on and the match's line is the topmost
+  one, most of it above the edge. Nothing but their numbers was then, in Safari for a moment each time"""
   page = views.page()
   name = f"up_{views.name}.log"
   views.write(name, "".join(f"line {k}\n" for k in range(1, 201)) + "argument=value " * 40 + "needle\n" + "more\n" * 3)
@@ -1073,10 +1073,24 @@ def test_a_match_that_has_gone_up_in_a_followed_log(views, check):
   page.get_by_role("button", name="Next", exact=True).filter(visible=True).click()
   page.wait_for_timeout(300)
   found = page.evaluate(MATCH)
-  views.write(name, "more\n" * 34 + "UP\n") # (its line is above the box then, and drawn still)
+  text = page.locator(".slurp-pager:visible").element_handle()
+  WATCH = "(e) => { window.farthest = 0; const look = () => { window.farthest = Math.max(window.farthest, e.scrollLeft); requestAnimationFrame(look); }; look(); }"
+  edges = text.evaluate("e => e.offsetHeight - e.clientHeight")
+  page.add_style_tag(content=f".slurp-pager {{ flex: none !important; max-height: none !important; height: {27.44 * 18 + edges}px !important; }}")
+  views.write(name, "more\n" * 23 + "bar 0") # (228 lines: the first one in sight is the match's, from its 0.56 on)
+  page.wait_for_function(LINE_IN_SIGHT, arg="bar 0", timeout=5000)
+  page.wait_for_timeout(500)
+  text.evaluate(WATCH)
+  for k in range(1, 4):
+    views.write(name, f"\rbar {k}")
+    page.wait_for_function(LINE_IN_SIGHT, arg=f"bar {k}", timeout=5000)
+    page.wait_for_timeout(300)
+  top = text.evaluate("e => e.scrollTop / 18")
+  check("a bar goes on below: from their start all the time", 200.5 < top < 200.6 and page.evaluate("window.farthest") == 0, (top, page.evaluate("window.farthest")))
+  views.write(name, "\n" + "more\n" * 10 + "UP\n") # (its line is above the box then, and drawn still)
   page.wait_for_function(LINE_IN_SIGHT, arg="UP", timeout=5000)
   page.wait_for_timeout(500)
-  page.locator(".slurp-pager:visible").evaluate("(e) => { window.farthest = 0; const look = () => { window.farthest = Math.max(window.farthest, e.scrollLeft); requestAnimationFrame(look); }; look(); }")
+  page.evaluate("window.farthest = 0")
   for k in range(3):
     views.write(name, f"one {k}\n")
     page.wait_for_function(LINE_IN_SIGHT, arg=f"one {k}", timeout=5000)

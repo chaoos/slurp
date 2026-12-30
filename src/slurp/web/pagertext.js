@@ -211,8 +211,8 @@ export default {
       }
       this.draw();
       if (this.want) return;
-      // (not a match that has gone up in a followed log: it may be drawn still, above the box)
-      if (this.led && this.mark?.len && (asked || there) && !(this.end && this.mark.row + 1 <= this.top)) this.sideways(there, moved);
+      // (not a match that has gone up in a followed log, its line or the most of it: it may be drawn still, above the box)
+      if (this.led && this.mark?.len && (asked || there) && !(this.end && this.mark.row + 0.5 <= this.top)) this.sideways(there, moved);
       else if (asked || !this.rest) this.straight(asked);
     },
     middle(row, high) {
