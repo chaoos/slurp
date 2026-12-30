@@ -1013,8 +1013,9 @@ class FileScreen(SplitScreen):
       if not data: # (its end: it was cut meanwhile, or its size was ahead)
         self.file_size = start
         return
-      y = area.scroll_y
+      kept, y = area.selection, area.scroll_y
       anew = self.append_text(data)
+      area.selection = kept # (an insert at the end takes a cursor that is there along, and so on to the file's end: PageDown)
       self.chunks.append([start, end, data.count(b"\n"), anew])
       self.trim("bottom", y)
     self.reading = True

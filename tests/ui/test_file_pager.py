@@ -362,6 +362,52 @@ def test_read_with_the_mouse_alone(check, home, monkeypatch):
   asyncio.run(main())
 
 
+def test_a_page_down_at_the_end_of_a_part(check, home, monkeypatch):
+  """…brings the next page: it went on by itself, part by part, to the end of the file. And g, pressed while a part is read, goes to its start
+  also when the first part goes for that one"""
+  small(monkeypatch)
+  big = home / "pages.log"
+  big.write_text("".join(f"line {i:06d} " + "." * 88 + "\n" for i in range(1, 2001))) # (10 parts of 200 lines)
+  async def main():
+    app = Slurp()
+    async with app.run_test(size=(140, 40)) as pilot:
+      await until(pilot, lambda: app.main is not None and app.cluster.loader is None)
+      open_path(app, ["Jobs", "1"], str(big))
+      await until(pilot, lambda: isinstance(app.screen, FileScreen) and app.screen.file_size is not None and not app.screen.reading and not app.screen.settling)
+      f = app.screen; a = f.area
+      reads, read_part, go = [], files.read_part, threading.Event()
+      go.set()
+      def counted(*a, **k):
+        reads.append(a[1])
+        go.wait(5)
+        return read_part(*a, **k)
+      monkeypatch.setattr(files, "read_part", counted)
+      a.move_cursor((190, 0))
+      await pilot.pause(0.2)
+      reads.clear()
+      await pilot.press("pagedown")
+      await until(pilot, lambda: reads and not f.reading, 5)
+      await pilot.pause(1)
+      check("PageDown: one part more is read", len(reads) == 1 and a.cursor_location[0] < 240, (reads, a.cursor_location, len(f.chunks)))
+      for _ in range(5): # (as many parts as are shown at most)
+        if len(f.chunks) < 4:
+          a.move_cursor((a.document.line_count - 2, 0))
+          await pilot.pause(0.1)
+          await until(pilot, lambda: not f.reading)
+      check("(four parts are shown)", len(f.chunks) == 4 and f.start_pos == 0, f.chunks)
+      go.clear(); reads.clear()
+      a.move_cursor((a.document.line_count - 1, 0))
+      ok = await until(pilot, lambda: reads, 5)
+      await pilot.press("g")
+      await pilot.pause(0.2)
+      go.set()
+      ok = ok and await until(pilot, lambda: not f.reading, 5)
+      await pilot.pause(0.3)
+      check("g while a part is read: the start of the file", ok and a.scroll_y == 0 and a.document.get_line(0).startswith("line 000001"), (a.scroll_y, f.chunks))
+      await pilot.press("q")
+  asyncio.run(main())
+
+
 def test_a_followed_log_written_in_blocks(check, home, monkeypatch):
   """A program writes in blocks, which seldom end with a line: the window stays bounded all the same (what is shown was one part for as
   long). A line longer than the window is one part, and stays when the next one begins: that was all that was left for a moment"""
