@@ -38,6 +38,7 @@ export default {
     this.still = 0; // the scroll as it was set: another one is the user's
     this.across = 0; // (…sideways, for a match…
     this.own = false; // …that was in sight where one had scrolled to: one's own place)
+    this.old = null; // (the match's line, a progress bar, as it was before it began to be written anew: hold)
     this.widest = 0; // (the letters of the longest line…
     this.wide = 0; // …and the px of the widest one drawn: a letter may be wider than a column)
     this.sent = "";
@@ -61,6 +62,7 @@ export default {
       this.base = first ?? 0;
       this.gen = gen;
       this.mark = where && typeof where === "object" ? where : null;
+      this.old = null;
       this.widest = this.wide = 0;
       this.end = null; // (kept where it was: as it comes out, settle)
       this.measure(this.lines);
@@ -76,11 +78,31 @@ export default {
       this.look();
       this.gen = gen;
       this.end = follow && (this.end || (this.want === null && this.from(this.high) >= this.scrollRows(this.high) - 1)); // (as it was seen last: its box may be hidden now, or have another height)
-      const parts = text.split("\n"), last = this.lines.length - 1;
-      parts[0] = this.lines[last] = (anew ? "" : this.lines[last]) + parts[0]; // (measured whole)
+      const parts = text.split("\n"), last = this.lines.length - 1, before = this.lines[last];
+      parts[0] = this.lines[last] = (anew ? "" : before) + parts[0]; // (measured whole)
       for (let i = 1; i < parts.length; i++) this.lines.push(parts[i]);
       this.measure(parts);
+      if (this.mark?.len && this.mark.row === last) this.hold(parts[0], before);
       this.show("keep");
+    },
+    hold(line, before) {
+      // (a match in a progress bar: a program writes it in blocks, which end somewhere in the line. What is not written over yet is there still,
+      // as in a terminal; for a while, as it may be gone)
+      if (this.reaches(line)) this.old = null;
+      else if (this.reaches(before)) {
+        this.old = before;
+        clearTimeout(this.gone);
+        this.gone = setTimeout(() => { this.old = null; this.settle(); }, 2500);
+      }
+    },
+    reaches(line) {
+      // (as far as the match, and with more than blanks there; unless blanks were looked for)
+      return line.length >= this.mark.col + this.mark.len && (this.mark.blank || line.slice(this.mark.col).trim() !== "");
+    },
+    text(row) {
+      // (a line as it is drawn)
+      const line = this.lines[row];
+      return this.old && row === this.mark?.row && row === this.lines.length - 1 ? line + this.old.slice(line.length) : line;
     },
     prepend(text, first, gen) {
       // (the part before the text shown; the view stays on the same lines)
@@ -131,7 +153,7 @@ export default {
     show(where, gen = this.gen) {
       // where: "top", "end", "keep" (the same row at the top, or at the end still), {row, col, len} (that row centred, marked)
       this.gen = gen;
-      if (where && typeof where === "object") this.mark = where;
+      if (where && typeof where === "object") this.mark = { ...where, blank: !this.lines[where.row]?.slice(where.col, where.col + where.len).trim() };
       if (where !== "keep") [this.want, this.end] = [where, where === "end"];
       this.settle();
     },
@@ -207,14 +229,13 @@ export default {
       // there. Again when a phone is turned, or the numbers come before the lines, until one scrolls sideways. In sight where one has scrolled
       // to: nothing moves)
       const box = this.$refs.box, left = box.scrollLeft, own = this.own || !(there || this.near()), mark = this.$refs.rows.querySelector("mark");
-      if (mark?.textContent.length === this.mark.len) { // (else its line is written anew, a progress bar, and ends before it for a moment)
+      if (mark && this.reaches(this.text(this.mark.row))) {
         const m = mark.getBoundingClientRect(), x = m.left - box.getBoundingClientRect().left - box.clientLeft; // (in the box)
         const from = mark.closest("[data-r]").querySelector(".n")?.offsetWidth ?? 0, to = box.clientWidth, start = x + left, out = x < from || x + m.width > to;
         if (start + m.width <= to && (out || !own)) box.scrollLeft = 0;
         else if (out) box.scrollLeft = start - Math.max(from, (to - m.width) / 2);
-        this.gone = clearTimeout(this.gone);
       } else {
-        this.gone ??= setTimeout(() => { this.gone = undefined; this.straight(); }, 2500); // (for good: the bar was cleared)
+        this.straight(); // (a progress bar that is gone, or was not written to there for a while)
       }
       this.own = own && box.scrollLeft === left;
       this.across = box.scrollLeft;
@@ -270,7 +291,7 @@ export default {
       const to = Math.min(this.lines.length, Math.max(Math.ceil(at + box.clientHeight / lh) + 20, selected[1] + 1));
       const made = [];
       for (let r = from; r < to; r++) {
-        let text = this.lines[r];
+        let text = this.text(r);
         const m = this.mark && this.mark.row === r ? this.mark : null;
         if (m && m.len > 0) {
           text = escape(text.slice(0, m.col)) + '<mark style="background: #ffd54f; color: #1d1d1f">' + escape(text.slice(m.col, m.col + m.len))

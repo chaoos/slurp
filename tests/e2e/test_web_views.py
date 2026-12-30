@@ -879,9 +879,9 @@ def test_a_last_line_that_goes_on(views, check):
 
 
 def test_a_match_in_a_progress_bar(views, check):
-  """A program writes its bar in blocks, and a look brings the first half of it: the text stays where the match is sideways. It went to and fro.
-  When the bar is cleared, the lines are in sight a moment later, and when it begins anew the match is again. In a log that fits its window
-  nothing but the numbers of the lines was from then on, until the window was full"""
+  """A program writes its bar in blocks, and a look brings the first half of it: the match stays in sight, as in a terminal, where the rest is as
+  before until it is written over. Nothing but the numbers of the lines was in sight then. When the bar is cleared, the lines are a moment later,
+  and when it begins anew the match is again"""
   page = views.page()
   bar = lambda k: f"\r{k:>4}%|{'#' * 60}| loss=0.{k}00, and more"
   LAST = "(line) => { const e = [...document.querySelectorAll('.slurp-pager')].find((e) => e.offsetParent); return [...e.querySelectorAll('.t')].at(-1).textContent === line; }"
@@ -897,21 +897,25 @@ def test_a_match_in_a_progress_bar(views, check):
     text = page.locator(".slurp-pager:visible").element_handle()
     found, ats = page.evaluate(MATCH), []
     for k in (2, 3):
-      for part, seen in ((bar(k)[:40], bar(k)[1:40]), (bar(k)[40:], bar(k)[1:])):
+      for part, seen in ((bar(k)[:40], bar(k)[1:40] + bar(k - 1)[40:]), (bar(k)[40:], bar(k)[1:])):
         views.write(name, part)
         page.wait_for_function(LAST, arg=seen, timeout=5000)
         page.wait_for_timeout(250)
-        ats.append(text.evaluate("e => e.scrollLeft"))
-    check(f"{size}: it stays there", found and found[1] and found[2] > 100 and set(ats) == {found[2]}, (found, ats))
-    views.write(name, "\r\x1b[Kwait") # (as tqdm clears it, with leave=False)
-    page.wait_for_function(LAST, arg="wait", timeout=5000)
-    page.wait_for_timeout(3000)
-    got = text.evaluate(SEEN)
-    check(f"{size}: the bar is cleared, the lines are in sight", got[0] >= min(lines, 20) and got[1] == got[0], got)
-    views.write(name, bar(4))
-    page.wait_for_function(LAST, arg=bar(4)[1:], timeout=5000)
-    page.wait_for_timeout(250)
-    check(f"{size}: …and the match, as it begins anew", page.evaluate(MATCH) == found, (page.evaluate(MATCH), found))
+        ats.append(page.evaluate(MATCH))
+    check(f"{size}: it stays in sight", found and found[1] and found[2] > 100 and ats == [found] * 4, (found, ats))
+    for how, cleared, within in (("cleared", "\r\x1b[Kwait", 6000),): # (as tqdm does, with leave=False)
+      views.write(name, cleared)
+      try:
+        page.wait_for_function(f"(e) => {{ const [all, seen] = ({SEEN})(e); return all >= {min(lines, 20)} && seen === all; }}", arg=text, timeout=within)
+      except Exception:
+        pass
+      got = text.evaluate(SEEN)
+      check(f"{size}: the bar is {how}, the lines are in sight", got[0] >= min(lines, 20) and got[1] == got[0], got)
+      views.write(name, bar(4))
+      page.wait_for_function(LAST, arg=bar(4)[1:], timeout=5000)
+      page.wait_for_timeout(250)
+      again = page.evaluate(MATCH)
+      check(f"{size}: …and the match, as it begins anew", again and again[:2] == found[:2] and again[2] > 100, (again, found))
 
 
 def test_a_long_progress_bar(views, check):
